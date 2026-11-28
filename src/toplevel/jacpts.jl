@@ -450,7 +450,7 @@ function _jacpts_asy2(n, a, b, npts)
     jk = besselroots(a, min(npts, smallK))
     # Use asymptotic formula for the remaining roots:
     if npts > smallK
-        mu = 4 * a^2
+        mu = 4 * float(a)^2
         a8 = 8 .* ((length(jk)+1:npts) .+ 0.5 * a .- 0.25) .* pi
         jk2 = 0.125 .* a8 .- (mu - 1) ./ a8 .- 4 * (mu - 1) * (7 * mu - 31) / 3 ./ a8 .^ 3 .-
               32 * (mu - 1) * (83 * mu .^ 2 - 982 * mu + 3779) / 15 ./ a8 .^ 5 .-

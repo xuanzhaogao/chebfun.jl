@@ -16,6 +16,7 @@ function besselroots(v::Real, n::Real)
     end
     n = Int(n)
     s = collect(1.0:n)
+    v = float(v)     # (MATLAB doubles: avoids Int overflow in the coefficients)
     mu = 4 * v^2
     a1 = 1 / 8
     a3 = (7 * mu - 31) / 384
