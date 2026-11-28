@@ -224,6 +224,25 @@ Julia:
   `svdvals`/`svd`, `eigvals`/`eigen`).
 * Document the convention in the docstring of each function.
 
+## 6b. Signatures and options
+
+* **Mirror MATLAB signatures positionally.**  A MATLAB method
+  `out = foo(f, g, n, 'opt', val)` becomes `foo(f, g, n, "opt", val)`
+  in Julia, with optional trailing arguments as optional positional
+  arguments.  MATLAB option strings / name-value pairs are passed as strings
+  (`roots(f, "all")`, `chebfun(op, [0, 1], "splitting", "on")`,
+  `max(f, "local")`); accept `Symbol`s too.  Keyword-argument conveniences
+  may be added *in addition*.  This lets independently ported components call
+  each other exactly as the MATLAB code does.
+* A MATLAB `[]` placeholder argument -> `nothing` (also accept an empty
+  array).
+* MATLAB `dim` arguments stay positional: `sum(f, 2)`, `cumsum(f, 2)`.
+* **Mixed-type methods** belong to the component of the *superior* class in
+  MATLAB's dispatch (e.g. `times(::SingFun, ::ChebTech)` lives in singfun,
+  `plus(::DeltaFun, ::BndFun)` in deltafun, anything involving a ChebFun in
+  chebfun, anything involving a ChebFun2 in chebfun2).  Write both argument
+  orders where MATLAB's single method handles both.
+
 ## 7. Operators and broadcasting
 
 MATLAB `.*`, `./`, `.\`, `.^` map to Julia `.*`, `./`, `.\`, `.^`; any dotted
