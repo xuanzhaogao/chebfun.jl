@@ -68,7 +68,7 @@ function vals2coeffs(::Type{ChebTech1}, values::AbstractMatrix)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
     w = 2 .* exp.(im .* collect(0:n-1) .* (pi / (2 * n)))
     tmp = [values[n:-1:1, :]; values]
-    coeffs = ifft(complex.(tmp), 1)
+    coeffs = _ifftcols(tmp)
     coeffs = w .* coeffs[1:n, :]
     coeffs[1, :] = coeffs[1, :] ./ 2
     if isreal(values)
@@ -101,7 +101,7 @@ function coeffs2vals(::Type{ChebTech1}, coeffs::AbstractMatrix)
     w[n+2:end] = -w[n+2:end]
     c_mirror = [coeffs; ones(1, m); coeffs[end:-1:2, :]]
     c_weight = c_mirror .* w
-    values = fft(c_weight, 1)
+    values = _fftcols(c_weight)
     values = values[n:-1:1, :]
     if isreal(coeffs)
         values = real.(values)

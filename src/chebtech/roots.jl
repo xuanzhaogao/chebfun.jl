@@ -124,7 +124,7 @@ function _roots_subdivisionMatrix(a, b)
         T[:, k] = 2 .* x .* T[:, k-1] .- T[:, k-2]
     end
     T = [T[513:-1:2, :]; T[1:512, :]]
-    T = real.(fft(complex.(T), 1) ./ 512)
+    T = real.(_fftcols(T) ./ 512)
     T = triu([0.5 .* T[1:1, :]; T[2:512, :]; 0.5 .* T[513:513, :]])
     return T
 end

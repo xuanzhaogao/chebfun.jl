@@ -29,6 +29,43 @@ _classname(x) = x isa Bool ? "logical" : x isa UInt8 ? "uint8" : x isa UInt16 ? 
                 x isa Int16 ? "int16" : x isa Int32 ? "int32" : x isa ChebTech ? "chebtech" :
                 lowercase(string(nameof(typeof(x))))
 
+# ------------------------------------------------------- column-wise FFTs ---
+# MATLAB's fft/ifft of a matrix give, column by column, bitwise the same
+# result as the transform of each column alone.  FFTW's batched plans (used
+# by Julia's fft(A, 1)) do not, so the columns of array-valued chebtechs would
+# differ at rounding level from scalar ones (changing chopping decisions).
+# These helpers transform each column with a single-vector plan.
+function _fftcols(A::AbstractVecOrMat; inverse::Bool = false)
+    if A isa AbstractVector
+        x = complex.(float.(A))
+        return inverse ? ifft(x) : fft(x)
+    end
+    n, m = size(A)
+    B = Matrix{ComplexF64}(A)
+    (n == 0 || m == 0) && return B
+    x1 = B[:, 1]
+    p = inverse ? plan_ifft(x1) : plan_fft(x1)
+    out = similar(B)
+    for j in 1:m
+        out[:, j] = p * B[:, j]
+    end
+    return out
+end
+_ifftcols(A) = _fftcols(A; inverse = true)
+
+# MATLAB ifft: real output when every column is conjugate symmetric.
+function _mifftcols(A::AbstractMatrix)
+    y = _ifftcols(A)
+    n = size(A, 1)
+    for j in axes(A, 2)
+        imag(A[1, j]) == 0 || return y
+        for k in 2:n
+            A[k, j] == conj(A[n-k+2, j]) || return y
+        end
+    end
+    return real.(y)
+end
+
 # ------------------------------------------------------------- techPref ------
 """
     techPref(ChebTech2)            -> default chebtech preferences (MStruct)
@@ -1044,6 +1081,6 @@ function _chebCoeffsTurbo(op, rho, n)
     K = 4 * n
     z = exp.(2 * pi * im .* collect(0:K-1) ./ K)
     gz = evalop(op, (rho .* z .+ 1 ./ (rho .* z)) ./ 2)
-    c = (fft(complex.(gz), 1) ./ K) ./ (rho .^ collect(0:K-1))
+    c = (_fftcols(gz) ./ K) ./ (rho .^ collect(0:K-1))
     return [c[1:1, :]; 2 .* c[2:n, :]]
 end

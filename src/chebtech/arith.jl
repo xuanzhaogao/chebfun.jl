@@ -170,9 +170,9 @@ function _coeff_times(fc::AbstractMatrix, gc::AbstractMatrix)
     mn = size(fc, 1)
     t = [2 .* fc[1:1, :]; fc[2:end, :]]                    # Toeplitz vector.
     x = [2 .* gc[1:1, :]; gc[2:end, :]]                    # Embed in Circulant.
-    xprime = fft(complex.([x; x[end:-1:2, :]]), 1)         # FFT for Circulant mult.
-    aprime = fft(complex.([t; t[end:-1:2, :]]), 1)
-    Tfg = mifft(aprime .* xprime)                          # Diag in function space.
+    xprime = _fftcols([x; x[end:-1:2, :]])        # FFT for Circulant mult.
+    aprime = _fftcols([t; t[end:-1:2, :]])
+    Tfg = _mifftcols(aprime .* xprime)                         # Diag in function space.
     hc = 0.25 .* [Tfg[1:1, :]; Tfg[2:end, :] .+ Tfg[end:-1:2, :]]  # Extract out result.
     return hc[1:mn, :]                                     # Take the first half.
 end
