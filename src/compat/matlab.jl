@@ -1,0 +1,484 @@
+# Helpers reproducing MATLAB semantics that differ from Julia's defaults.
+#
+# READ DESIGN.md ("MATLAB -> Julia pitfalls") before porting code.  The most
+# important differences handled here:
+#   * round(x) in MATLAB rounds ties AWAY from zero; Julia rounds ties to even.
+#       -> use mround(x)  (or mround(Int, x) for indices).
+#   * norm(A) of a MATRIX in MATLAB is the 2-norm (largest singular value) and
+#     norm(A, inf) is the max row sum; Julia's norm(A) is Frobenius.
+#       -> use mnorm(A, p).
+#   * max/min in MATLAB ignore NaNs; Julia propagates them.
+#       -> use mmax/mmin (elementwise) and mmaximum/mminimum (reductions).
+#   * sort of complex numbers in MATLAB orders by abs, then angle.
+#       -> use msort / msortperm.
+#   * unique in MATLAB returns sorted values.  -> use munique.
+#   * sqrt/log/acos/asin/... of out-of-domain reals return complex in MATLAB.
+#       -> use msqrt, mlog, macos, masin, mpower, ...
+#   * sum/prod/max/min/mean/any/all of a MATRIX in MATLAB work column-wise.
+#       -> always pass dims=1 in Julia for matrices.
+
+using LinearAlgebra
+
+# ------------------------------------------------------------------ rounding --
+"""MATLAB `round`: ties away from zero."""
+mround(x::Real) = round(x, RoundNearestTiesAway)
+mround(x::Complex) = complex(mround(real(x)), mround(imag(x)))
+mround(::Type{T}, x::Real) where {T<:Integer} = round(T, x, RoundNearestTiesAway)
+mround(x::AbstractArray) = mround.(x)
+"""MATLAB `round(x, n)` (n digits)."""
+mround(x::Real, n::Integer) = round(x, RoundNearestTiesAway; digits = n)
+
+"""MATLAB `fix`: round toward zero."""
+fix(x::Real) = trunc(x)
+fix(x::Complex) = complex(trunc(real(x)), trunc(imag(x)))
+fix(x::AbstractArray) = fix.(x)
+
+# --------------------------------------------------------------------- norms --
+"""
+    mnorm(A, p=2)
+
+MATLAB `norm`.  For vectors identical to `LinearAlgebra.norm`; for matrices:
+p=2 -> largest singular value, p=1 -> max column sum, p=Inf -> max row sum,
+p="fro" / :fro -> Frobenius.
+"""
+function mnorm(A::AbstractMatrix, p = 2)
+    if size(A, 1) == 1 || size(A, 2) == 1
+        return mnorm(vec(A), p)
+    end
+    if p isa AbstractString || p isa Symbol
+        String(p) == "fro" && return norm(A)
+        String(p) == "inf" && return opnorm(A, Inf)
+        error("mnorm: unknown norm type $p")
+    end
+    isempty(A) && return 0.0
+    return opnorm(A, p)
+end
+function mnorm(x::AbstractVector, p = 2)
+    if p isa AbstractString || p isa Symbol
+        String(p) == "fro" && return norm(x)
+        String(p) == "inf" && return norm(x, Inf)
+        String(p) == "-inf" && return norm(x, -Inf)
+        error("mnorm: unknown norm type $p")
+    end
+    isempty(x) && return 0.0
+    return norm(x, p)
+end
+mnorm(x::Number, p = 2) = abs(x)
+
+# ------------------------------------------------------------ NaN-aware max --
+"""MATLAB `max(a, b)` (elementwise, NaN ignored unless both NaN)."""
+mmax(a::Real, b::Real) = isnan(a) ? b : (isnan(b) ? a : max(a, b))
+mmin(a::Real, b::Real) = isnan(a) ? b : (isnan(b) ? a : min(a, b))
+mmax(a, b) = mmax.(a, b)
+mmin(a, b) = mmin.(a, b)
+
+"""
+    mmaximum(x; dims)
+
+MATLAB `max(x, [], dims)` ignoring NaNs (NaN only if all entries are NaN).
+For complex input MATLAB compares abs values (ties broken by angle); this is
+handled as well.  Without `dims`, a vector is reduced to a scalar and a matrix
+is reduced column-wise (MATLAB default) -- returns a 1xm Matrix.
+"""
+function mmaximum(x::AbstractVector{<:Real})
+    isempty(x) && return eltype(x)[]
+    m = NaN
+    for v in x
+        if !isnan(v) && (isnan(m) || v > m)
+            m = v
+        end
+    end
+    return isnan(m) ? oftype(float(first(x)), NaN) : m
+end
+function mminimum(x::AbstractVector{<:Real})
+    isempty(x) && return eltype(x)[]
+    m = NaN
+    for v in x
+        if !isnan(v) && (isnan(m) || v < m)
+            m = v
+        end
+    end
+    return isnan(m) ? oftype(float(first(x)), NaN) : m
+end
+mmaximum(x::AbstractVector{<:Complex}) = x[mfindmax(x)[2]]
+mminimum(x::AbstractVector{<:Complex}) = x[mfindmin(x)[2]]
+function mmaximum(x::AbstractMatrix; dims = 1)
+    if dims == 1
+        return reshape([mmaximum(view(x, :, j)) for j in axes(x, 2)], 1, :)
+    else
+        return reshape([mmaximum(view(x, i, :)) for i in axes(x, 1)], :, 1)
+    end
+end
+function mminimum(x::AbstractMatrix; dims = 1)
+    if dims == 1
+        return reshape([mminimum(view(x, :, j)) for j in axes(x, 2)], 1, :)
+    else
+        return reshape([mminimum(view(x, i, :)) for i in axes(x, 1)], :, 1)
+    end
+end
+
+"""
+    mfindmax(x) -> (value, index)
+
+MATLAB `[y, i] = max(x)` for a vector: NaNs ignored, first occurrence; for
+complex input compares `abs` then `angle`.
+"""
+function mfindmax(x::AbstractVector)
+    best = 0
+    for i in eachindex(x)
+        v = x[i]
+        _isnanany(v) && continue
+        if best == 0 || _mgt(v, x[best])
+            best = i
+        end
+    end
+    best == 0 && return (isempty(x) ? (eltype(x)[], 0) : (x[1], 1))
+    return (x[best], best)
+end
+function mfindmin(x::AbstractVector)
+    best = 0
+    for i in eachindex(x)
+        v = x[i]
+        _isnanany(v) && continue
+        if best == 0 || _mgt(x[best], v)
+            best = i
+        end
+    end
+    best == 0 && return (isempty(x) ? (eltype(x)[], 0) : (x[1], 1))
+    return (x[best], best)
+end
+_isnanany(v::Number) = isnan(v)
+_mgt(a::Real, b::Real) = a > b
+_mgt(a::Number, b::Number) = (abs(a) > abs(b)) || (abs(a) == abs(b) && angle(a) > angle(b))
+
+# ------------------------------------------------------------------- sorting --
+"""MATLAB `sort`: complex values are ordered by abs, then by angle."""
+msort(x::AbstractVector{<:Real}; rev::Bool = false) = sort(x; rev = rev)
+msort(x::AbstractVector; rev::Bool = false) = x[msortperm(x; rev = rev)]
+msortperm(x::AbstractVector{<:Real}; rev::Bool = false) = sortperm(x; rev = rev, alg = MergeSort)
+function msortperm(x::AbstractVector; rev::Bool = false)
+    if all(isreal, x)
+        return sortperm(real.(x); rev = rev, alg = MergeSort)
+    end
+    return sortperm(collect(zip(abs.(x), angle.(x))); rev = rev, alg = MergeSort)
+end
+
+"""MATLAB `unique`: sorted unique values."""
+munique(x::AbstractVector) = msort(unique(x))
+
+# ------------------------------------------------------- complex-on-demand ----
+"""MATLAB `sqrt`: negative reals give complex results."""
+msqrt(x::Real) = x < 0 ? sqrt(complex(float(x))) : sqrt(float(x))
+msqrt(x::Complex) = sqrt(x)
+msqrt(x::AbstractArray{<:Real}) = any(<(0), x) ? sqrt.(complex.(float.(x))) : sqrt.(float.(x))
+msqrt(x::AbstractArray) = sqrt.(x)
+
+mlog(x::Real) = x < 0 ? log(complex(float(x))) : log(float(x))
+mlog(x::Complex) = log(x)
+mlog(x::AbstractArray{<:Real}) = any(<(0), x) ? log.(complex.(float.(x))) : log.(float.(x))
+mlog(x::AbstractArray) = log.(x)
+mlog2(x) = mlog(x) ./ log(2)
+mlog2(x::Real) = x < 0 ? log2(complex(float(x))) : log2(float(x))
+mlog2(x::AbstractArray{<:Real}) = any(<(0), x) ? log2.(complex.(float.(x))) : log2.(float.(x))
+mlog10(x::Real) = x < 0 ? log10(complex(float(x))) : log10(float(x))
+mlog10(x::Complex) = log10(x)
+mlog10(x::AbstractArray{<:Real}) = any(<(0), x) ? log10.(complex.(float.(x))) : log10.(float.(x))
+mlog10(x::AbstractArray) = log10.(x)
+mlog1p(x::Real) = x < -1 ? log1p(complex(float(x))) : log1p(float(x))
+mlog1p(x::Complex) = log1p(x)
+mlog1p(x::AbstractArray{<:Real}) = any(<(-1), x) ? log1p.(complex.(float.(x))) : log1p.(float.(x))
+mlog1p(x::AbstractArray) = log1p.(x)
+
+for (mf, f, lo, hi) in ((:masin, :asin, -1, 1), (:macos, :acos, -1, 1), (:matanh, :atanh, -1, 1))
+    @eval begin
+        $mf(x::Real) = ($lo <= x <= $hi) ? $f(float(x)) : $f(complex(float(x)))
+        $mf(x::Complex) = $f(x)
+        $mf(x::AbstractArray{<:Real}) = all(v -> ($lo <= v <= $hi) || isnan(v), x) ? $f.(float.(x)) : $f.(complex.(float.(x)))
+        $mf(x::AbstractArray) = $f.(x)
+    end
+end
+macosh(x::Real) = x >= 1 ? acosh(float(x)) : acosh(complex(float(x)))
+macosh(x::Complex) = acosh(x)
+macosh(x::AbstractArray{<:Real}) = all(v -> v >= 1 || isnan(v), x) ? acosh.(float.(x)) : acosh.(complex.(float.(x)))
+macosh(x::AbstractArray) = acosh.(x)
+masec(x) = macos(1 ./ x)
+macsc(x) = masin(1 ./ x)
+masech(x) = macosh(1 ./ x)
+macoth(x) = matanh(1 ./ x)
+
+"""MATLAB `x.^p` (elementwise): negative real base with non-integer power -> complex."""
+function mpower(x::Real, p::Real)
+    if x < 0 && !isinteger(p)
+        return complex(float(x))^p
+    end
+    return float(x)^p
+end
+mpower(x::Number, p::Number) = x^p
+function mpower(x::AbstractArray{<:Real}, p::Real)
+    if !isinteger(p) && any(<(0), x)
+        return complex.(float.(x)) .^ p
+    end
+    return float.(x) .^ p
+end
+mpower(x::AbstractArray, p::Number) = x .^ p
+mpower(x::AbstractArray, p::AbstractArray) = mpower.(x, p)
+mpower(x::Number, p::AbstractArray) = mpower.(x, p)
+
+# -------------------------------------------------------- arrays & shapes ----
+numel(x::AbstractArray) = length(x)
+numel(x::Number) = 1
+numel(::Nothing) = 0
+
+"""MATLAB `linspace(a, b, n)` (same rounding as MATLAB)."""
+function linspace(a::Number, b::Number, n::Integer = 100)
+    n = max(n, 1)
+    n == 1 && return [float(b)]
+    n1 = n - 1
+    y = [a + k * (b - a) / n1 for k in 0:n1]
+    y[1] = a
+    y[end] = b
+    return y
+end
+
+"""MATLAB `nextpow2`."""
+function nextpow2(x::Real)
+    x = abs(x)
+    (x == 0 || !isfinite(x)) && return x == 0 ? 0 : x
+    f, p = frexp(float(x))
+    return f == 0.5 ? p - 1 : p
+end
+
+repmat(A::AbstractArray, m::Integer, n::Integer = m) = repeat(A, m, n)
+repmat(a::Number, m::Integer, n::Integer = m) = fill(a, m, n)
+
+fliplr(A::AbstractMatrix) = reverse(A, dims = 2)
+fliplr(a::AbstractVector) = a           # (a column vector is unchanged)
+flipud(A::AbstractMatrix) = reverse(A, dims = 1)
+flipud(a::AbstractVector) = reverse(a)
+
+eye(n::Integer) = Matrix{Float64}(I, n, n)
+eye(m::Integer, n::Integer) = Matrix{Float64}(I, m, n)
+
+"""Column vector (MATLAB `x(:)`)."""
+colvec(x::AbstractArray) = vec(x)
+colvec(x::Number) = [x]
+
+"""Return `x` as a 1xn Matrix (MATLAB row vector)."""
+rowmat(x::AbstractVector) = reshape(x, 1, :)
+rowmat(x::AbstractMatrix) = reshape(x, 1, :)
+rowmat(x::Number) = fill(x, 1, 1)
+
+"""Return `x` as an nx1 Matrix (MATLAB column vector stored as a matrix)."""
+colmat(x::AbstractVector) = reshape(x, :, 1)
+colmat(x::AbstractMatrix) = size(x, 2) == 1 ? x : reshape(x, :, 1)
+colmat(x::Number) = fill(x, 1, 1)
+
+"""
+    floatmat(x)
+
+Convert a number / vector / matrix to a `Matrix{Float64}` or
+`Matrix{ComplexF64}` (vectors become columns).  Complex data whose imaginary
+parts are all exactly zero is narrowed to real (as MATLAB does after
+arithmetic).
+"""
+floatmat(x::Number) = narrowreal(fill(_tofloat(x), 1, 1))
+floatmat(x::AbstractVector) = narrowreal(reshape(_tofloatarr(x), :, 1))
+floatmat(x::AbstractMatrix) = narrowreal(_tofloatarr(x))
+floatmat(::Nothing) = zeros(0, 0)
+_tofloat(x::Real) = Float64(x)
+_tofloat(x::Complex) = ComplexF64(x)
+_tofloatarr(x::AbstractArray{<:Real}) = Array{Float64}(x)
+_tofloatarr(x::AbstractArray{<:Complex}) = Array{ComplexF64}(x)
+function _tofloatarr(x::AbstractArray)
+    isempty(x) && return Array{Float64}(undef, size(x))
+    any(v -> v isa Complex, x) ? Array{ComplexF64}(x) : Array{Float64}(x)
+end
+
+"""Narrow complex arrays with all-zero imaginary parts to real (MATLAB-like)."""
+narrowreal(x::AbstractArray{<:Real}) = x
+function narrowreal(x::AbstractArray{<:Complex})
+    all(v -> imag(v) == 0, x) ? real.(x) : x
+end
+narrowreal(x::Real) = x
+narrowreal(x::Complex) = imag(x) == 0 ? real(x) : x
+
+"""Float vector (MATLAB column vector)."""
+floatvec(x::Number) = [_tofloat(x)]
+floatvec(x::AbstractArray) = vec(_tofloatarr(x))
+
+"""
+    toeplitz(c, r=c)
+
+MATLAB `toeplitz` (dense).  As in MATLAB, `c[1]` wins on the diagonal; with a
+single complex argument the row is `conj(c)` (Hermitian Toeplitz).
+"""
+function toeplitz(c::AbstractVector, r::AbstractVector)
+    m, n = length(c), length(r)
+    T = promote_type(eltype(c), eltype(r))
+    A = Matrix{T}(undef, m, n)
+    for j in 1:n, i in 1:m
+        A[i, j] = i >= j ? c[i-j+1] : r[j-i+1]
+    end
+    return A
+end
+function toeplitz(c::AbstractVector)
+    r = conj.(c)
+    A = toeplitz(c, r)
+    return A
+end
+
+"""MATLAB `hankel(c, r)`."""
+function hankel(c::AbstractVector, r::AbstractVector = zeros(eltype(c), length(c)))
+    m, n = length(c), length(r)
+    T = promote_type(eltype(c), eltype(r))
+    A = zeros(T, m, n)
+    for j in 1:n, i in 1:m
+        k = i + j - 1
+        A[i, j] = k <= m ? c[k] : r[k-m+1]
+    end
+    return A
+end
+
+"""MATLAB `polyval(p, x)` (p in descending powers)."""
+function polyval(p::AbstractVector, x)
+    y = zero(x) .+ (isempty(p) ? 0 : zero(eltype(p)))
+    isempty(p) && return y
+    y = fill!(similar(float.(x .+ zero(eltype(p)))), p[1])
+    for k in 2:length(p)
+        y = y .* x .+ p[k]
+    end
+    return y
+end
+function polyval(p::AbstractVector, x::Number)
+    isempty(p) && return zero(x)
+    y = p[1] + zero(x)
+    for k in 2:length(p)
+        y = y * x + p[k]
+    end
+    return y
+end
+
+"""MATLAB `polyfit(x, y, n)` (returns coefficients in descending powers)."""
+function polyfit(x::AbstractVector{<:Number}, y::AbstractVector{<:Number}, n::Integer)
+    V = [xi^(n - j) for xi in x, j in 0:n]
+    Q, R = qr(V)
+    p = R \ (Matrix(Q)' * y)
+    return vec(p)
+end
+
+"""MATLAB `trapz(x, y)` for vectors."""
+function trapz(x::AbstractVector, y::AbstractVector)
+    s = zero(promote_type(eltype(x), eltype(y)))
+    for k in 1:length(x)-1
+        s += (x[k+1] - x[k]) * (y[k+1] + y[k]) / 2
+    end
+    return s
+end
+
+"""MATLAB `cumtrapz`"""
+function cumtrapz(x::AbstractVector, y::AbstractVector)
+    out = zeros(promote_type(eltype(x), eltype(y), Float64), length(y))
+    for k in 2:length(x)
+        out[k] = out[k-1] + (x[k] - x[k-1]) * (y[k] + y[k-1]) / 2
+    end
+    return out
+end
+
+"""MATLAB `isequal` for numeric arrays (shape-insensitive for vectors)."""
+misequal(a, b) = size(a) == size(b) && all(a .== b)
+
+"""MATLAB `chebfun.ismember`-like helper: indicator of `a` entries found in `b`."""
+ismember(a::AbstractArray, b) = [x in b for x in a]
+ismember(a::Number, b) = a in b
+
+"""MATLAB `deal`-free helper for `[~, idx] = sort(x)`."""
+sortidx(x::AbstractVector; rev = false) = msortperm(x; rev = rev)
+
+"""MATLAB `mat2str`-like for messages."""
+mat2str(x) = string(x)
+
+"""MATLAB `num2str` for messages."""
+num2str(x::Integer) = string(x)
+num2str(x::Real) = isinteger(x) ? string(Int(x)) : string(round(x, sigdigits = 5))
+num2str(x) = string(x)
+
+"""
+    mfft(x) / mifft(x)
+
+FFT along the first dimension, as MATLAB `fft(x)` / `ifft(x)` for column
+vectors and matrices.  `mifft` returns real output when the input is
+conjugate-symmetric along dim 1 (MATLAB's ifft does the same).
+"""
+mfft(x::AbstractVector) = fft(complex.(float.(x)))
+mfft(x::AbstractMatrix) = fft(complex.(float.(x)), 1)
+mifft(x::AbstractVector) = _maybereal(ifft(complex.(float.(x))), x)
+mifft(x::AbstractMatrix) = _maybereal(ifft(complex.(float.(x)), 1), x)
+function _maybereal(y, x)
+    # MATLAB: if each column of x is conjugate symmetric, the result is real.
+    n = size(x, 1)
+    issym = true
+    for j in axes(x, 2), k in 2:n
+        if x[k, j] != conj(x[n-k+2, j])
+            issym = false
+            break
+        end
+    end
+    if issym && all(v -> imag(v) == 0, view(x, 1:min(1, n), :))
+        return real.(y)
+    end
+    return y
+end
+
+"""MATLAB `cross` for 3-vectors."""
+mcross(a, b) = [a[2]*b[3]-a[3]*b[2], a[3]*b[1]-a[1]*b[3], a[1]*b[2]-a[2]*b[1]]
+
+"""MATLAB `sinc` is NOT the same as Chebfun's sinc; Julia's sinc(x) = sin(pi x)/(pi x)."""
+nothing
+
+# ------------------------------------------- default-dimension reductions ----
+# MATLAB reductions such as sum(A), max(A), any(A) work along the first
+# non-singleton dimension: a vector (row or column) reduces to a scalar, an
+# n x m matrix (n > 1) reduces to a 1 x m row.  Julia's sum(A) reduces
+# everything.  These helpers reproduce MATLAB exactly.
+_mdefdim(A::AbstractMatrix) = size(A, 1) == 1 ? 2 : 1
+_mdefdim(A::AbstractVector) = 1
+
+function _mreduce(f, A::AbstractMatrix, dim)
+    return f(A; dims = dim)
+end
+"""MATLAB `sum(A)` / `sum(A, dim)`."""
+msum(A::AbstractVector) = sum(A)
+msum(A::AbstractMatrix) = size(A, 1) == 1 ? sum(A) : sum(A; dims = 1)
+msum(A::AbstractArray, dim::Integer) = sum(A; dims = dim)
+msum(a::Number) = a
+"""MATLAB `prod(A)`."""
+mprod(A::AbstractVector) = prod(A)
+mprod(A::AbstractMatrix) = size(A, 1) == 1 ? prod(A) : prod(A; dims = 1)
+mprod(A::AbstractArray, dim::Integer) = prod(A; dims = dim)
+"""MATLAB `mean(A)`."""
+mmean(A::AbstractVector) = sum(A) / length(A)
+mmean(A::AbstractMatrix) = size(A, 1) == 1 ? sum(A) / length(A) : sum(A; dims = 1) ./ size(A, 1)
+"""MATLAB `cumsum(A)` (along dim 1 unless A is a row)."""
+mcumsum(A::AbstractVector) = cumsum(A)
+mcumsum(A::AbstractMatrix) = size(A, 1) == 1 ? cumsum(A; dims = 2) : cumsum(A; dims = 1)
+mcumsum(A::AbstractArray, dim::Integer) = cumsum(A; dims = dim)
+"""MATLAB `any(A)` / `all(A)` (default dimension)."""
+many(A::AbstractVector) = any(x -> x != 0, A)
+many(A::AbstractMatrix) = size(A, 1) == 1 ? any(x -> x != 0, A) : mapslices(c -> any(x -> x != 0, c), A; dims = 1)
+mall(A::AbstractVector) = all(x -> x != 0, A)
+mall(A::AbstractMatrix) = size(A, 1) == 1 ? all(x -> x != 0, A) : mapslices(c -> all(x -> x != 0, c), A; dims = 1)
+"""MATLAB `if A` truth value: nonempty and all entries nonzero."""
+mtrue(A::AbstractArray) = !isempty(A) && all(x -> x != 0, A)
+mtrue(a::Number) = a != 0
+mtrue(a::Bool) = a
+
+"""MATLAB `max(A)` (1 argument): default dimension, NaNs ignored."""
+mmax(A::AbstractVector) = mmaximum(A)
+mmax(A::AbstractMatrix) = size(A, 1) == 1 ? mmaximum(vec(A)) : mmaximum(A; dims = 1)
+mmin(A::AbstractVector) = mminimum(A)
+mmin(A::AbstractMatrix) = size(A, 1) == 1 ? mminimum(vec(A)) : mminimum(A; dims = 1)
+mmax(a::Number) = a
+mmin(a::Number) = a
+"""MATLAB `max(A, [], dim)`."""
+mmaxdim(A::AbstractMatrix, dim::Integer) = mmaximum(A; dims = dim)
+mmindim(A::AbstractMatrix, dim::Integer) = mminimum(A; dims = dim)

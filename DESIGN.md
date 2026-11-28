@@ -1,0 +1,292 @@
+# Chebfun.jl: design and porting conventions
+
+Chebfun.jl is a faithful, function-by-function port of MATLAB Chebfun
+(source in `../chebfun`, test suite in `../chebfun/tests`).  The goal is that
+**every MATLAB function has a Julia counterpart with the same algorithm, so that
+it reaches the same accuracy**.  Ported tests use the same tolerances as the
+MATLAB tests.  Do not swap in a different algorithm, even a "better" one; port
+the MATLAB algorithm line by line.
+
+Read this whole file before porting anything.
+
+## 1. Layout
+
+```
+src/Chebfun.jl            module: imports, includes components in order
+src/compat/               MATLAB-semantics helpers (MStruct, errors, mround, ...)
+src/types_core.jl         core struct definitions (OneFun ... ChebFun)
+src/pref/                 ChebfunPref
+src/<component>/types.jl  (optional) struct definitions of the component
+src/<component>/include.jl  list of the component's source files + exports
+test/runtests.jl          runs test/<component>/runtests.jl for all components
+test/<component>/test_<name>.jl   one file per MATLAB test file
+```
+
+Components (directory, MATLAB sources):
+
+| component  | MATLAB sources |
+|------------|----------------|
+| toplevel   | top-level `chebfun/*.m` that do not need chebfun objects (chebpts, legpts, jacpts, cheb2leg, ...) and ones that do (chebpoly, aaa, minimax, ...) |
+| chebtech   | @chebtech, @chebtech1, @chebtech2 |
+| trigtech   | @trigtech |
+| singfun    | @singfun |
+| classicfun | @fun, @onefun, @smoothfun, @classicfun, @bndfun, @unbndfun, @mapping |
+| deltafun   | @deltafun |
+| chebfun    | @chebfun, @domain, @chebfunpref (rest), @chebpref |
+| chebop     | @chebop, @linop, @chebmatrix, @opDiscretization, @chebcolloc*, @ultraS, @trigcolloc, @trigspec, @valsDiscretization, @coeffsDiscretization, @blockFunction, @blockCoeff, @linBlock, @operatorBlock, @functionalBlock, @linopConstraint, @adchebfun, @treeVar, @cheboppref, @chebdouble |
+| chebfun2   | @separableApprox, @chebfun2, @chebfun2v, @adchebfun2 |
+| chebfun3   | @chebfun3, @chebfun3v, @chebfun3t |
+| spherefun  | @spherefun, @spherefunv |
+| diskfun    | @diskfun, @diskfunv |
+| ballfun    | @ballfun, @ballfunv |
+| spin       | @spinoperator, @spinop, @spinop2, @spinop3, @spinopsphere, @spinpref*, @spinscheme, @expinteg, @imex, spin*.m |
+| chebop2    | @chebop2 |
+| cheb       | +cheb package (cheb.gallery, ...) |
+| plotting   | plot methods (RecipesBase recipes) |
+
+GUI code (@chebgui*, chebguiDemos) is not ported.
+
+**Ownership:** when working on a component, only create/edit files in
+`src/<component>/` and `test/<component>/`.  If you need a change in another
+component (a missing method, a bug), write the method in *your* component
+only if it is clearly yours; otherwise note it in your final report
+(`NOTES-<component>.md`) instead of editing another component's files.  The
+infrastructure files (`src/compat`, `src/types_core.jl`, `src/pref`,
+`src/Chebfun.jl`, `src/exports.jl`) are owned by the integrator; ask (in your
+report) for changes rather than editing them, except for adding *new* helper
+functions in a new file `src/compat/extra_<component>.jl`, which you must
+then include from your own `include.jl`.
+
+Method overwriting is an error during precompilation: never define the same
+method (same name and signature) twice in the package.  Before adding a
+helper, `grep -rn "function name\|^name(" src/` to check it does not exist.
+
+## 2. Naming
+
+* MATLAB class `foo` -> Julia type in CamelCase with compound words
+  capitalised: `ChebTech1`, `ChebTech2`, `TrigTech`, `SingFun`, `BndFun`,
+  `UnbndFun`, `DeltaFun`, `ChebFun`, `ChebFun2`, `ChebFun2v`, `ChebFun3`,
+  `SphereFun`, `DiskFun`, `BallFun`, `ChebOp`, `LinOp`, `ChebMatrix`,
+  `ChebOp2`, `SpinOp`, ...  Abstract classes: `OneFun`, `SmoothFun`,
+  `ChebTech`, `Fun`, `ClassicFun`, `SeparableApprox`, ...
+  (The type is not called `Chebfun` because that is the module name.)
+* The MATLAB *constructor* is a lowercase function with the MATLAB name and
+  MATLAB semantics: `chebfun(...)`, `chebtech2(op, data, pref)`,
+  `bndfun(op, data, pref)`, `chebfun2(...)`, `chebop(...)`.  The CamelCase
+  type constructor is the raw field constructor.
+* MATLAB methods keep their MATLAB names (`roots`, `minandmax`, `restrict`,
+  `standardChop`, `chebcoeffs`, `happinessCheck`, ...).  Where a Julia Base /
+  LinearAlgebra function has the same meaning, extend it (`sum`, `cumsum`,
+  `diff`, `abs`, `sin`, `real`, `norm`, `qr`, `svd`, `length`, `size`, ...);
+  most are imported at the top of `src/Chebfun.jl`; otherwise define it
+  qualified (`Base.foo(f::ChebFun) = ...`).
+* MATLAB static methods `cls.meth(args)` -> `meth(::Type{Cls}, args)` when the
+  name is shared by several classes and dispatch on the class is natural
+  (`chebpts(ChebTech2, n)`, `vals2coeffs(ChebTech2, v)`, `make(BndFun, ...)`,
+  `createMap(BndFun, dom)`), or `cls_meth(args)` (lowercase class prefix)
+  for one-off static helpers (`chebfun_getValuesAtBreakpoints`,
+  `chebfunpref_setDefaults`, `chebfun2_outerProduct`).  Instance calls of
+  static methods (`f.vals2coeffs(v)`) become `vals2coeffs(typeof(f), v)`.
+* `max`/`min`: MATLAB `max(f)` (global max) -> `maximum(f)`,
+  `[y, x] = max(f)` -> `findmax(f)` returning `(y, x)`; `max(f, g)` stays
+  `max(f, g)` (pointwise).  Same for min.  `minandmax(f)` returns
+  `(vals, pos)`.
+* `feval(f, x)` -> `feval(f, x)` **and** call syntax `f(x)`.
+
+## 3. Data model
+
+* All class types are `mutable struct`s.  **MATLAB objects have value
+  semantics.**  Every ported method that assigns a field of an argument must
+  first copy it: `f = copy(f); f.coeffs = ...` (`copy` is a shallow
+  field-by-field copy, defined via `shallowcopy`).  Never mutate an array that
+  belongs to an argument in place (`f.coeffs[1,:] .= ...`) -- copy the array
+  first or build a new one.
+* Numeric data fields (`coeffs`, `values`, `pointValues`, `deltaMag`) are
+  `NumMat = Union{Matrix{Float64}, Matrix{ComplexF64}}` (n x m, one column
+  per column of an array-valued function).  Assigning any number / vector /
+  matrix normalises it (`floatmat`): vectors become n x 1, complex data with
+  zero imaginary part is narrowed to real (MATLAB does this after
+  arithmetic).
+* **MATLAB row vectors are 1 x m `Matrix`** in ported code whenever they take
+  part in implicit expansion with n x m matrices (vscale, epslevel, tol,
+  lval/rval results, sum of a chebtech, ...).  Julia broadcasting of a 1 x m
+  matrix with an n x m matrix matches MATLAB's implicit expansion exactly.
+  MATLAB column vectors are `Vector`s (or n x 1 matrices).  Helpers:
+  `rowmat`, `colmat`, `colvec`, `floatmat`.
+* MATLAB structs (`data`, `pref` sub-structs, options) are `MStruct`
+  (Dict-backed, `s.field` syntax, `isfield`, `rmfield`, `copy`).  MStruct is a
+  reference type: copy before modifying an argument.
+* Preferences: `chebfunpref()` returns a `ChebfunPref` (a copy of the current
+  defaults).  `pref.splitting`, `pref.chebfuneps` (tech prefs are found
+  automatically), `pref.techPrefs.maxLength = n` all work as in MATLAB.
+  `pref.tech` is a Julia type (`ChebTech2`, `TrigTech`, ...).  Tech prefs:
+  `techPref(ChebTech2)` / `techPref(T, prefOrStruct)` return an MStruct.
+  `chebfunpref_setDefaults(:splitting, true)` and
+  `chebfunpref_setDefaults("factory")`.
+* Empty objects: `ChebTech2()` (0x0 coeffs), `BndFun(Float64[], nothing,
+  nothing)`, `ChebFun()`.  `isempty` works on all of them.
+* A MATLAB chebfun *array* (quasimatrix, `numel(f) > 1`) is a `Quasimatrix`
+  holding `columns::Vector{ChebFun}`.  Use `numel(F)`; methods that loop over
+  `F(k)` in MATLAB loop over `F.columns[k]`.  A ChebFun with several columns
+  in one object (array-valued) is a single `ChebFun`.
+
+## 4. Function handles
+
+MATLAB evaluates function handles on whole vectors (`feval(op, x)`).  In
+Julia:
+
+* A user-supplied function (`x -> exp(x)*sin(5x)`) is evaluated
+  **pointwise**.  If it returns a vector/tuple of length m per point, the
+  function is array-valued (n x m).
+* `VecOp(f)` marks a *vectorised* op: `f(x::Vector)` returns a Vector or n x m
+  Matrix.  Use it in ported internal code where MATLAB builds handles like
+  `@(x) feval(f, x) .* feval(g, x)`: write
+  `VecOp(x -> feval_mat(f, x) .* feval_mat(g, x))`.
+* `evalop(op, x)` evaluates any op at a column of points and always returns an
+  n x m Matrix (the replacement for MATLAB `feval(op, x)` inside
+  constructors/refinement).  `feval_mat(f, x)` evaluates a chebfun object and
+  returns an n x m Matrix.
+* `applyelem(op, V)` applies a scalar function elementwise to an array (or
+  calls a VecOp on it).  `opcompose(op, map)` builds `x -> op(map(x))`
+  keeping vectorisation.
+* MATLAB `{values, coeffs}` cell inputs to tech constructors ->
+  `ValsCoeffs(values_or_nothing, coeffs)`.
+* MATLAB `isnumeric(op)` -> `isnumeric_op(op)`.
+
+## 5. MATLAB -> Julia pitfalls (all of these have caused real bugs)
+
+1. `round` ties: MATLAB rounds half away from zero.  **Always use
+   `mround(x)`** (or `mround(Int, x)`); never Julia's `round`.
+2. `norm(A)` of a matrix: MATLAB = 2-norm, `norm(A, inf)` = max row sum.
+   Julia `norm(A)` = Frobenius.  Use `mnorm(A, p)` whenever the argument may
+   be a matrix.  `norm(v, Inf)` on vectors is fine.
+3. Reductions on matrices: MATLAB `sum(A)`, `max(A)`, `min(A)`, `prod(A)`,
+   `mean(A)`, `any(A)`, `all(A)`, `cumsum(A)` work column-wise (first
+   non-singleton dim) and reduce a row vector to a scalar.  Julia reduces
+   everything.  Use `msum`, `mmax`, `mmin`, `mprod`, `mmean`, `many`, `mall`,
+   `mcumsum` (exact MATLAB default-dimension semantics) or pass `dims=1`.
+4. NaNs: MATLAB `max/min` ignore NaN; Julia propagates.  Use `mmax`, `mmin`
+   (elementwise 2-arg and default-dim 1-arg), `mmaximum`, `mfindmax`.
+5. Complex sort: MATLAB sorts complex numbers by `abs`, then `angle`.  Use
+   `msort`/`msortperm`.  `unique` in MATLAB sorts: use `munique`.
+6. Out-of-domain elementary functions return complex in MATLAB:
+   `sqrt(-1)`, `log(-1)`, `acos(2)`, `(-8)^(1/3)`.  Use `msqrt`, `mlog`,
+   `mlog2`, `mlog10`, `mlog1p`, `macos`, `masin`, `matanh`, `macosh`,
+   `mpower`.
+7. `if A` with an array `A` in MATLAB is true iff A is nonempty and all
+   entries are nonzero: use `mtrue(A)`.
+8. Indices must be `Int` in Julia (`floor(Int, n/2)`, `Int(x)`), ranges with
+   negative steps work the same (`n:-1:1`), `end` works the same.
+   `x(:)` -> `vec(x)`, `x.'` -> `transpose(x)` / `permutedims(x)`,
+   `x'` -> `x'` (adjoint), `A(:, k)` returns a Vector in Julia (use `A[:, k:k]`
+   to keep a matrix), `zeros(n, 1)` is a Matrix, `zeros(n)` a Vector.
+9. FFTs: MATLAB `fft(A)`/`ifft(A)` act along dim 1 for matrices: use
+   `fft(A, 1)`.  MATLAB's `ifft` returns *real* output when the input is
+   conjugate-symmetric; take `real(...)` in those places (or use `mifft`).
+10. MATLAB `A\b` = Julia `A\b` (square: LU; rectangular: least squares).
+    `eig(A)` -> `eigvals(A)` / `eigen(A)`; ordering is LAPACK's in both.
+11. MATLAB `linspace` -> `linspace(a, b, n)` (provided, MATLAB rounding).
+12. `max(a, [], 2)` -> `mmaxdim(a, 2)`.  `[~, idx] = sort(x)` ->
+    `msortperm(x)`.  `find(x, 1, 'last')` -> `findlast(x)`.
+13. `isreal` in MATLAB is a storage test; in Julia it is a value test.  Use
+    `isreal(x)` (value test) -- that is what MATLAB code effectively relies on
+    because MATLAB narrows complex results with zero imaginary part.
+14. MATLAB `eps` -> `eps()`; `eps(x)` same.  `pi`, `Inf`, `NaN` same.
+    `1i` -> `im`.
+15. `mod`, `rem` behave the same; `fix` -> `fix` (provided) or `trunc`.
+16. `nargin` default arguments -> Julia default/optional args or `nothing`.
+    MATLAB `isempty(x)` checks on optional args -> `x === nothing ||
+    isempty(x)` (`_isemptyval(x)`).
+17. Strings: `strcmpi(a, 'b')` -> `lowercase(a) == "b"`.  Accept both
+    `String` and `Symbol` for option names.
+18. `warning('off', id)` etc.: see `src/compat/errors.jl`
+    (`cheb_warn`, `warning_off`, `warning_on`, `lastwarn`,
+    `with_warnings_off`).  `error(id, msg)` -> `cheb_error(id, msg)` which
+    throws `ChebfunError(identifier, message)`.
+19. Random numbers: Julia's RNG differs from MATLAB's; `seedRNG(k)` ->
+    `Random.seed!(k)`.  Tests must not depend on the exact random values.
+20. MATLAB integer-valued doubles: keep loop counters and sizes as `Int`.
+21. `persistent` variables -> module-level `const` `Ref`s.
+22. `inputname`, `evalin`, `eval` of strings: avoid; MATLAB string
+    function inputs (`chebfun('sin(x)')`) are not supported unless trivial.
+
+## 6. Multiple outputs (nargout)
+
+* If a MATLAB function's behaviour does not depend on `nargout`, return all
+  outputs as a tuple only when there is more than one *commonly used* output;
+  Julia allows partial destructuring (`x, w = legpts(n)` works when `legpts`
+  returns `(x, w, v)`).
+* If the behaviour or cost depends on `nargout` (e.g. `[x, w] = chebpts(n)`
+  vs `x = chebpts(n)`, `roots` with extra outputs, `qr` returning Q only),
+  add a keyword `nargout::Int=1` and return a tuple when `nargout > 1`.
+  Example: `x = chebpts(10)`, `x, w = chebpts(10; nargout=2)`.
+* Where Base has a matching split, use it (`maximum`/`findmax`,
+  `svdvals`/`svd`, `eigvals`/`eigen`).
+* Document the convention in the docstring of each function.
+
+## 7. Operators and broadcasting
+
+MATLAB `.*`, `./`, `.\`, `.^` map to Julia `.*`, `./`, `.\`, `.^`; any dotted
+expression involving a Chebfun object is evaluated **eagerly**, one MATLAB op
+at a time (see `src/compat/broadcast.jl`): `f .* g` calls `times(f, g)`,
+`f ./ g` -> `rdivide`, `f .\ g` -> `ldivide`, `f .^ p` -> `power`,
+`f .+ g` -> `plus`, `.-f` -> `uminus`, `f .> g` -> `gt`, `sin.(f)` -> `sin(f)`
+(or `compose(f, op)` if no method exists).  Implement the MATLAB-named
+methods (`times`, `rdivide`, `ldivide`, `power`, `plus`, `minus`, `uminus`,
+`gt`, `lt`, `ge`, `le`, `eq`, `ne`, `and`, `or`, `not`) for your types, plus
+the undotted Julia operators with MATLAB meaning: `+`, `-`, `*` (MATLAB
+`mtimes`), `/` (`mrdivide`), `\` (`mldivide`), `^` (`mpower`), `'`
+(`ctranspose` = `adjoint`), `transpose`.
+
+## 8. Tests
+
+* Port **every** MATLAB test file `../chebfun/tests/<dir>/test_<name>.m` of
+  your component to `test/<dir>/test_<name>.jl`, check for check, with the
+  **same tolerances**.  Structure:
+
+  ```julia
+  # Port of tests/chebtech/test_sum.m
+  using Chebfun, Test, LinearAlgebra, Random
+  @testset "chebtech/sum" begin
+      for testclass in (ChebTech1, ChebTech2)
+          f = make(testclass, x -> exp(x) - 1)
+          @test abs(sum(f)[1] - 0.350402387287603) < 10*vscale(f)[1]*eps()
+          ...
+      end
+  end
+  ```
+  Use the non-exported internals via `using Chebfun: make, ...` or
+  `Chebfun.make`.
+* `test/<dir>/runtests.jl` includes all `test_*.jl` in that directory (copy
+  the template from `test/chebtech/runtests.jl`).  Run one component with
+  `julia --project=. test/<dir>/runtests.jl`; run one file with
+  `julia --project=. test/<dir>/test_sum.jl`.
+* A test that fails must be investigated: usually it is a porting bug
+  (rounding, reductions, value semantics).  Compare intermediate results with
+  MATLAB (Section 9).  Only if a test cannot pass for a reason outside your
+  component, mark it `@test_broken` with a comment explaining why, and list it
+  in your report.
+* Tests that only check MATLAB-specific things (GUI, display strings,
+  `inputname`, string inputs) may be skipped with a comment.
+
+## 9. Comparing against MATLAB
+
+MATLAB R2025a with the original Chebfun is available:
+
+```sh
+module load matlab/R2025a
+matlab -batch "addpath('/mnt/home/xgao1/project/chebfun_jl/chebfun'); f = chebfun(@(x) exp(x).*sin(5*x)); fprintf('%d %.17g\n', length(f), sum(f))"
+```
+
+(startup takes ~20 s; batch several checks into one call).  Use it to check
+lengths, coefficients and intermediate values of your port.  The Julia port
+should give the same lengths and agree to rounding level (~1e-15 relative)
+with MATLAB.
+
+## 10. Julia
+
+Use the juliaup-managed `julia` (1.13) on PATH; never `module load julia`.
+Run with `julia --project=/mnt/home/xgao1/project/chebfun_jl/chebfun.jl`.
+Dependencies available: LinearAlgebra, SparseArrays, FFTW, SpecialFunctions,
+Random, Printf, Statistics, RecipesBase.  Do not add dependencies without a
+strong reason (note it in your report).
