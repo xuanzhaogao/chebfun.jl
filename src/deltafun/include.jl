@@ -9,6 +9,5 @@ include("arith.jl")
 include("calculus.jl")
 include("plotData.jl")
 
-export deltafun, anyDelta, isdelta, removeDeltas, simplifyDeltas, sameDeltaLocs,
-    transferDeltas, minandmax, restrict, roots, innerProduct, conv, changeMap,
-    chebcoeffs, mrdivide, uplus, issing, normest, sample, plotData, lval, rval
+export deltafun, anyDelta, isdelta, removeDeltas, simplifyDeltas, minandmax,
+    restrict, roots, innerProduct, conv, chebcoeffs

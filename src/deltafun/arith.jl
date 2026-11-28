@@ -274,6 +274,12 @@ function _deltafun_rdivide(f, g)
 
     # DELTAFUN./DOUBLE
     if f isa DeltaFun && g isa _DFNum
+        # (Only a scalar double is meaningful here: 1/g is MATLAB mrdivide.)
+        if g isa AbstractArray
+            length(g) == 1 || cheb_error("CHEBFUN:DELTAFUN:rdivide:size",
+                                         "Matrix dimensions must agree.")
+            g = first(g)
+        end
         # Copy the DELTAFUN in the output:
         s = copy(f)
         # Divide the funPart with the double g:
@@ -315,8 +321,8 @@ for (fn, impl) in ((:rdivide, :_deltafun_rdivide), (:ldivide, :_deltafun_ldivide
                    (:mrdivide, :_deltafun_rdivide))
     @eval begin
         $fn(f::DeltaFun, g::DeltaFun) = $impl(f, g)
-        $fn(f::DeltaFun, g::Number) = $impl(f, g)
-        $fn(f::Number, g::DeltaFun) = $impl(f, g)
+        $fn(f::DeltaFun, g::_DFNum) = $impl(f, g)
+        $fn(f::_DFNum, g::DeltaFun) = $impl(f, g)
     end
     for T in _DFClassic
         @eval begin
@@ -333,8 +339,8 @@ end
 for (op, fn) in ((:+, :plus), (:-, :minus), (:*, :mtimes), (:/, :mrdivide))
     @eval begin
         $op(f::DeltaFun, g::DeltaFun) = $fn(f, g)
-        $op(f::DeltaFun, g::Number) = $fn(f, g)
-        $op(f::Number, g::DeltaFun) = $fn(f, g)
+        $op(f::DeltaFun, g::_DFNum) = $fn(f, g)
+        $op(f::_DFNum, g::DeltaFun) = $fn(f, g)
     end
     for T in _DFClassic
         @eval begin
