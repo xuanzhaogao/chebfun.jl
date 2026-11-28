@@ -309,3 +309,17 @@ Run with `julia --project=/mnt/home/xgao1/project/chebfun_jl/chebfun.jl`.
 Dependencies available: LinearAlgebra, SparseArrays, FFTW, SpecialFunctions,
 Random, Printf, Statistics, RecipesBase.  Do not add dependencies without a
 strong reason (note it in your report).
+
+## 11. MATLAB comparison harness
+
+`tools/compare/run.jl` runs a list of cases in MATLAB (one batch call) and in
+Julia, and compares the results:
+
+```sh
+julia --project=tools/compare tools/compare/run.jl tools/compare/cases_core.jl --tol=1e-13
+```
+
+Each `cases_*.jl` file defines `CASES = [(name, matlab_code, julia_code), ...]`
+where both snippets assign a numeric array/scalar to `out`.  Add a
+`tools/compare/cases_<component>.jl` file for your component with
+representative cases (lengths, coefficients, values, integrals, roots, ...).
