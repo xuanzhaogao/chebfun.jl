@@ -5,15 +5,15 @@
 # [-1,1]).  Almost all methods delegate to the ONEFUN.  As MATLAB objects have
 # value semantics, every method that modifies a field first copies `f`.
 
-const _NumOrArr = Union{Number,AbstractArray{<:Number}}
+const _CFNum = Union{Number,AbstractArray{<:Number}}
 
 # Empty CLASSICFUN of the same class as f (MATLAB methods return [] here; an
 # empty object of the class is the Julia equivalent).
-_emptyfun(::Type{T}) where {T<:ClassicFun} = T(Float64[], nothing, nothing)
-_emptyfun(f::ClassicFun) = _emptyfun(typeof(f))
+_cf_emptyfun(::Type{T}) where {T<:ClassicFun} = T(Float64[], nothing, nothing)
+_cf_emptyfun(f::ClassicFun) = _cf_emptyfun(typeof(f))
 
 # Return a copy of f with the onefun replaced.
-function _setonefun(f::ClassicFun, onefun)
+function _cf_setonefun(f::ClassicFun, onefun)
     f = copy(f)
     f.onefun = onefun
     return f
@@ -27,7 +27,7 @@ Port of `classicfun.constructor`: constructs a BndFun or an UnbndFun,
 depending on whether `data.domain` (default `pref.domain`) is bounded.
 """
 function classicfun_constructor(op = nothing, data = nothing, pref = nothing)
-    data = _isemptydata(data) ? MStruct() : copy(data)
+    data = _cf_isemptydata(data) ? MStruct() : copy(data)
     pref = pref === nothing ? chebfunpref() : chebfunpref(pref)
 
     # Parse the inputs:
@@ -55,18 +55,18 @@ make(f::ClassicFun, args...) = make(typeof(f), args...)
 
 # --------------------------------------------------------- simple methods ---
 """Port of @classicfun/abs.m."""
-Base.abs(f::ClassicFun, args...) = _setonefun(f, abs(f.onefun, args...))
+Base.abs(f::ClassicFun, args...) = _cf_setonefun(f, abs(f.onefun, args...))
 
 """Port of @classicfun/and.m."""
-and(f::ClassicFun, g::ClassicFun) = _setonefun(f, and(f.onefun, g.onefun))
+and(f::ClassicFun, g::ClassicFun) = _cf_setonefun(f, and(f.onefun, g.onefun))
 Base.:&(f::ClassicFun, g::ClassicFun) = and(f, g)
 
 """Port of @classicfun/or.m."""
-or(f::ClassicFun, g::ClassicFun) = _setonefun(f, or(f.onefun, g.onefun))
+or(f::ClassicFun, g::ClassicFun) = _cf_setonefun(f, or(f.onefun, g.onefun))
 Base.:|(f::ClassicFun, g::ClassicFun) = or(f, g)
 
 """Port of @classicfun/not.m."""
-not(f::ClassicFun) = _setonefun(f, not(f.onefun))
+not(f::ClassicFun) = _cf_setonefun(f, not(f.onefun))
 Base.:!(f::ClassicFun) = not(f)
 
 """
@@ -80,21 +80,21 @@ function Base.any(f::ClassicFun, dim::Integer = 1)
     if dim == 1
         return any(f.onefun, 1)
     elseif dim == 2
-        return _setonefun(f, any(f.onefun, 2))
+        return _cf_setonefun(f, any(f.onefun, 2))
     end
     cheb_error("CHEBFUN:CLASSICFUN:any:dim", "DIM input must be 1 or 2.")
 end
 
 """Port of @classicfun/assignColumns.m."""
 assignColumns(f::ClassicFun, colIdx, g::ClassicFun) =
-    _setonefun(f, assignColumns(f.onefun, colIdx, g.onefun))
-assignColumns(f::ClassicFun, colIdx, g) = _setonefun(f, assignColumns(f.onefun, colIdx, g))
+    _cf_setonefun(f, assignColumns(f.onefun, colIdx, g.onefun))
+assignColumns(f::ClassicFun, colIdx, g) = _cf_setonefun(f, assignColumns(f.onefun, colIdx, g))
 
 """Port of @classicfun/chebcoeffs.m."""
 chebcoeffs(f::ClassicFun, args...) = chebcoeffs(f.onefun, args...)
 
 """Port of @classicfun/conj.m."""
-Base.conj(f::ClassicFun) = _setonefun(f, conj(f.onefun))
+Base.conj(f::ClassicFun) = _cf_setonefun(f, conj(f.onefun))
 
 """Port of @classicfun/ctranspose.m: CLASSICFUN objects are not transposable."""
 Base.adjoint(f::ClassicFun) =
@@ -111,39 +111,39 @@ Base.transpose(f::ClassicFun) =
 dispData(f::ClassicFun) = dispData(f.onefun)
 
 """Port of @classicfun/extractColumns.m."""
-extractColumns(f::ClassicFun, colIdx) = _setonefun(f, extractColumns(f.onefun, colIdx))
+extractColumns(f::ClassicFun, colIdx) = _cf_setonefun(f, extractColumns(f.onefun, colIdx))
 
 """Port of @classicfun/fix.m."""
-fix(f::ClassicFun) = _setonefun(f, fix(f.onefun))
+fix(f::ClassicFun) = _cf_setonefun(f, fix(f.onefun))
 
 """Port of @classicfun/floor.m."""
-Base.floor(f::ClassicFun) = _setonefun(f, floor(f.onefun))
+Base.floor(f::ClassicFun) = _cf_setonefun(f, floor(f.onefun))
 
 """Port of @classicfun/round.m."""
-Base.round(f::ClassicFun) = _setonefun(f, round(f.onefun))
+Base.round(f::ClassicFun) = _cf_setonefun(f, round(f.onefun))
 
 """Port of @classicfun/fliplr.m (flip the columns of an array-valued FUN)."""
-fliplr(f::ClassicFun) = _setonefun(f, fliplr(f.onefun))
+fliplr(f::ClassicFun) = _cf_setonefun(f, fliplr(f.onefun))
 
 """Port of @classicfun/imag.m."""
-Base.imag(f::ClassicFun) = _setonefun(f, imag(f.onefun))
+Base.imag(f::ClassicFun) = _cf_setonefun(f, imag(f.onefun))
 
 """Port of @classicfun/real.m."""
-Base.real(f::ClassicFun) = _setonefun(f, real(f.onefun))
+Base.real(f::ClassicFun) = _cf_setonefun(f, real(f.onefun))
 
 """Port of @classicfun/sign.m."""
-Base.sign(f::ClassicFun, args...) = _setonefun(f, sign(f.onefun, args...))
+Base.sign(f::ClassicFun, args...) = _cf_setonefun(f, sign(f.onefun, args...))
 
 """Port of @classicfun/logical.m."""
-logical(f::ClassicFun) = _setonefun(f, logical(f.onefun))
+logical(f::ClassicFun) = _cf_setonefun(f, logical(f.onefun))
 
 """Port of @classicfun/polyfit.m."""
-polyfit(y::ClassicFun, n::Integer) = _setonefun(y, polyfit(y.onefun, n))
+polyfit(y::ClassicFun, n::Integer) = _cf_setonefun(y, polyfit(y.onefun, n))
 
 """Port of @classicfun/simplify.m."""
 function simplify(f::ClassicFun, args...)
     isempty(f) && return f
-    return _setonefun(f, simplify(f.onefun, args...))
+    return _cf_setonefun(f, simplify(f.onefun, args...))
 end
 
 """Port of @classicfun/get.m."""
@@ -310,33 +310,33 @@ double + CLASSICFUN.
 """
 function plus(f::ClassicFun, g::ClassicFun)
     if isempty(f) || isempty(g)       # CLASSICFUN + [] = []
-        return _emptyfun(f)
+        return _cf_emptyfun(f)
     end
-    return _setonefun(f, plus(f.onefun, g.onefun))    # CLASSICFUN + CLASSICFUN
+    return _cf_setonefun(f, plus(f.onefun, g.onefun))    # CLASSICFUN + CLASSICFUN
 end
-function plus(f::ClassicFun, g::_NumOrArr)
+function plus(f::ClassicFun, g::_CFNum)
     if isempty(f) || isempty(g)
-        return _emptyfun(f)
+        return _cf_emptyfun(f)
     end
-    return _setonefun(f, plus(f.onefun, g))           # CLASSICFUN + double
+    return _cf_setonefun(f, plus(f.onefun, g))           # CLASSICFUN + double
 end
-function plus(f::_NumOrArr, g::ClassicFun)
+function plus(f::_CFNum, g::ClassicFun)
     if isempty(f) || isempty(g)
-        return _emptyfun(g)
+        return _cf_emptyfun(g)
     end
-    return _setonefun(g, plus(g.onefun, f))           # double + CLASSICFUN
+    return _cf_setonefun(g, plus(g.onefun, f))           # double + CLASSICFUN
 end
 
 """Port of @classicfun/uminus.m."""
-uminus(f::ClassicFun) = _setonefun(f, uminus(f.onefun))
+uminus(f::ClassicFun) = _cf_setonefun(f, uminus(f.onefun))
 
 """Port of @classicfun/uplus.m."""
 uplus(f::ClassicFun) = f
 
 """Port of @classicfun/minus.m: `plus(f, uminus(g))`."""
 minus(f::ClassicFun, g::ClassicFun) = plus(f, uminus(g))
-minus(f::ClassicFun, g::_NumOrArr) = plus(f, -g)
-minus(f::_NumOrArr, g::ClassicFun) = plus(f, uminus(g))
+minus(f::ClassicFun, g::_CFNum) = plus(f, -g)
+minus(f::_CFNum, g::ClassicFun) = plus(f, uminus(g))
 
 """
     times(f, g, args...)
@@ -345,21 +345,21 @@ Port of @classicfun/times.m (pointwise multiplication, MATLAB `.*`).
 """
 function times(f::ClassicFun, g::ClassicFun, args...)
     if isempty(f) || isempty(g)       # CLASSICFUN .* [] = []
-        return _emptyfun(f)
+        return _cf_emptyfun(f)
     end
-    return _setonefun(f, times(f.onefun, g.onefun, args...))
+    return _cf_setonefun(f, times(f.onefun, g.onefun, args...))
 end
-function times(f::ClassicFun, g::_NumOrArr, args...)
+function times(f::ClassicFun, g::_CFNum, args...)
     if isempty(f) || isempty(g)
-        return _emptyfun(f)
+        return _cf_emptyfun(f)
     end
-    return _setonefun(f, times(f.onefun, g, args...))
+    return _cf_setonefun(f, times(f.onefun, g, args...))
 end
-function times(f::_NumOrArr, g::ClassicFun, args...)
+function times(f::_CFNum, g::ClassicFun, args...)
     if isempty(f) || isempty(g)
-        return _emptyfun(g)
+        return _cf_emptyfun(g)
     end
-    return _setonefun(g, times(f, g.onefun, args...))
+    return _cf_setonefun(g, times(f, g.onefun, args...))
 end
 
 """
@@ -368,28 +368,28 @@ end
 Port of @classicfun/mtimes.m: CLASSICFUN * double and double * CLASSICFUN
 (MATLAB `*`).  Use `times` (`.*`) to multiply two CLASSICFUNs.
 """
-function mtimes(f::ClassicFun, c::_NumOrArr)
+function mtimes(f::ClassicFun, c::_CFNum)
     if isempty(f) || isempty(c)       # CLASSICFUN * [] = []
-        return _emptyfun(f)
-    elseif _isdouble(c)               # CLASSICFUN * double
-        return _setonefun(f, f.onefun * c)
+        return _cf_emptyfun(f)
+    elseif _cf_isdouble(c)               # CLASSICFUN * double
+        return _cf_setonefun(f, f.onefun * c)
     end
     cheb_error("CHEBFUN:CLASSICFUN:mtimes:classicfunMtimesUnknown",
-               "mtimes does not know how to multiply a CLASSICFUN and a $(_mclass(c)).")
+               "mtimes does not know how to multiply a CLASSICFUN and a $(_cf_mclass(c)).")
 end
-function mtimes(f::_NumOrArr, c::ClassicFun)
+function mtimes(f::_CFNum, c::ClassicFun)
     if isempty(f) || isempty(c)
-        return _emptyfun(c)
+        return _cf_emptyfun(c)
     end
     # CLASSICFUN is not the first input
     if length(f) > 1
         cheb_error("CHEBFUN:CLASSICFUN:mtimes:size", "Inner matrix dimensions must agree.")
     end
-    return _setonefun(c, c.onefun * f)
+    return _cf_setonefun(c, c.onefun * f)
 end
 function mtimes(f::ClassicFun, c::ClassicFun)
     if isempty(f) || isempty(c)
-        return _emptyfun(f)
+        return _cf_emptyfun(f)
     end
     cheb_error("CHEBFUN:CLASSICFUN:mtimes:classicfunMtimesClassicfun",
                "Use .* to multiply CLASSICFUN objects.")
@@ -401,7 +401,7 @@ end
 Port of @classicfun/power.m (MATLAB `f.^b`): if `f` has a root at an
 endpoint its ONEFUN is first cast to a SINGFUN.
 """
-function power(f::ClassicFun, b::_NumOrArr)
+function power(f::ClassicFun, b::_CFNum)
     lv = get(f, :lval)          # Value at left of domain.
     rv = get(f, :rval)          # Value at right of domain.
     tol = 1e3 * eps() .* get(f, :vscale)  # Tolerance for a root.
@@ -421,36 +421,36 @@ CLASSICFUN denominator are extracted first (see `extractBoundaryRoots`).
 """
 function rdivide(f::ClassicFun, g::ClassicFun, args...)
     if isempty(f) || isempty(g)
-        return _emptyfun(f)
+        return _cf_emptyfun(f)
     end
     g = extractBoundaryRoots(g)
-    return _setonefun(f, rdivide(f.onefun, g.onefun, args...))   # CLASSICFUN ./ CLASSICFUN
+    return _cf_setonefun(f, rdivide(f.onefun, g.onefun, args...))   # CLASSICFUN ./ CLASSICFUN
 end
-function rdivide(f::ClassicFun, g::_NumOrArr, args...)
+function rdivide(f::ClassicFun, g::_CFNum, args...)
     if isempty(f) || isempty(g)
-        return _emptyfun(f)
+        return _cf_emptyfun(f)
     end
-    return _setonefun(f, rdivide(f.onefun, g, args...))          # CLASSICFUN ./ DOUBLE
+    return _cf_setonefun(f, rdivide(f.onefun, g, args...))          # CLASSICFUN ./ DOUBLE
 end
-function rdivide(f::_NumOrArr, g::ClassicFun, args...)
+function rdivide(f::_CFNum, g::ClassicFun, args...)
     if isempty(f) || isempty(g)
-        return _emptyfun(g)
+        return _cf_emptyfun(g)
     end
     g = extractBoundaryRoots(g)
-    return _setonefun(g, rdivide(f, g.onefun, args...))          # DOUBLE ./ CLASSICFUN
+    return _cf_setonefun(g, rdivide(f, g.onefun, args...))          # DOUBLE ./ CLASSICFUN
 end
 
 # Julia operators with MATLAB meaning.
 Base.:+(f::ClassicFun, g::ClassicFun) = plus(f, g)
-Base.:+(f::ClassicFun, g::_NumOrArr) = plus(f, g)
-Base.:+(f::_NumOrArr, g::ClassicFun) = plus(f, g)
+Base.:+(f::ClassicFun, g::_CFNum) = plus(f, g)
+Base.:+(f::_CFNum, g::ClassicFun) = plus(f, g)
 Base.:+(f::ClassicFun) = uplus(f)
 Base.:-(f::ClassicFun, g::ClassicFun) = minus(f, g)
-Base.:-(f::ClassicFun, g::_NumOrArr) = minus(f, g)
-Base.:-(f::_NumOrArr, g::ClassicFun) = minus(f, g)
+Base.:-(f::ClassicFun, g::_CFNum) = minus(f, g)
+Base.:-(f::_CFNum, g::ClassicFun) = minus(f, g)
 Base.:-(f::ClassicFun) = uminus(f)
-Base.:*(f::ClassicFun, c::_NumOrArr) = mtimes(f, c)
-Base.:*(c::_NumOrArr, f::ClassicFun) = mtimes(c, f)
+Base.:*(f::ClassicFun, c::_CFNum) = mtimes(f, c)
+Base.:*(c::_CFNum, f::ClassicFun) = mtimes(c, f)
 Base.:*(f::ClassicFun, g::ClassicFun) = mtimes(f, g)
 
 # ------------------------------------------------------------- roots etc. ---

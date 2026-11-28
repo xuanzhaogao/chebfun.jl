@@ -12,12 +12,12 @@ values, `ValsCoeffs(nothing, coeffs)` or a ONEFUN.  `bndfun()` is empty.
 """
 function bndfun(op = nothing, data = nothing, pref = nothing)
     # Construct an empty bndfun:
-    if _isemptyop(op)
+    if _cf_isemptyop(op)
         return BndFun(Float64[], nothing, nothing)
     end
 
     # Obtain preferences and data:
-    data = _isemptydata(data) ? MStruct() : copy(data)
+    data = _cf_isemptydata(data) ? MStruct() : copy(data)
     pref = pref === nothing ? chebfunpref() : chebfunpref(pref)
     data = _bndfun_parseDataInputs(data, pref)
 
@@ -109,7 +109,7 @@ end
 function compose(f::BndFun, op, g, data, pref = nothing)
     # out = OP(F,G). Data (and maybe prefs) passed.
     pref = pref === nothing ? chebfunpref() : chebfunpref(pref)
-    data = _isemptydata(data) ? nothing : data
+    data = _cf_isemptydata(data) ? nothing : data
     f = copy(f)
     if g === nothing || (g isa AbstractArray && isempty(g))
         f.onefun = compose(f.onefun, op, nothing, data, pref)
@@ -190,7 +190,7 @@ function feval(f::BndFun, x, args...)
 end
 
 """Port of @bndfun/flipud.m: flip/reverse a BNDFUN object."""
-flipud(f::BndFun) = _setonefun(f, flipud(f.onefun))
+flipud(f::BndFun) = _cf_setonefun(f, flipud(f.onefun))
 
 """Port of @bndfun/fracInt.m: fractional integral of order `mu`."""
 function fracInt(f::BndFun, mu)
@@ -216,12 +216,12 @@ function innerProduct(f::BndFun, g::BndFun)
     rescaleFactor = 0.5 * (f.domain[2] - f.domain[1])
     return innerProduct(f.onefun, g.onefun) * rescaleFactor
 end
-function innerProduct(f::BndFun, g::_NumOrArr)
+function innerProduct(f::BndFun, g::_CFNum)
     isempty(f) || isempty(g) ? Float64[] :
     cheb_error("CHEBFUN:BNDFUN:innerProduct:input",
                "innerProduct() only operates on two BNDFUN objects.")
 end
-function innerProduct(f::_NumOrArr, g::BndFun)
+function innerProduct(f::_CFNum, g::BndFun)
     isempty(f) || isempty(g) ? Float64[] :
     cheb_error("CHEBFUN:BNDFUN:innerProduct:input",
                "innerProduct() only operates on two BNDFUN objects.")
@@ -233,14 +233,14 @@ end
 Port of @bndfun/mldivide.m: least-squares solution of `A*X = B`.
 """
 mldivide(A::BndFun, B::BndFun) = A.onefun \ B.onefun
-mldivide(A::BndFun, B::_NumOrArr) = _bndfun_mldivide_error()
-mldivide(A::_NumOrArr, B::BndFun) = _bndfun_mldivide_error()
+mldivide(A::BndFun, B::_CFNum) = _bndfun_mldivide_error()
+mldivide(A::_CFNum, B::BndFun) = _bndfun_mldivide_error()
 _bndfun_mldivide_error() =
     cheb_error("CHEBFUN:BNDFUN:mldivide:bndfunMldivideUnknown",
                "Arguments to BNDFUN mldivide must both be BNDFUN objects")
 Base.:\(A::BndFun, B::BndFun) = mldivide(A, B)
-Base.:\(A::BndFun, B::_NumOrArr) = mldivide(A, B)
-Base.:\(A::_NumOrArr, B::BndFun) = mldivide(A, B)
+Base.:\(A::BndFun, B::_CFNum) = mldivide(A, B)
+Base.:\(A::_CFNum, B::BndFun) = mldivide(A, B)
 
 """
     mrdivide(A, B)   /  A / B
@@ -248,10 +248,10 @@ Base.:\(A::_NumOrArr, B::BndFun) = mldivide(A, B)
 Port of @bndfun/mrdivide.m: BNDFUN / double (least squares for a matrix) and
 double / BNDFUN.
 """
-function mrdivide(A::BndFun, B::_NumOrArr)
-    if (size(B, 2) != size(A, 2)) && !(_isdouble(B) && length(B) == 1)
+function mrdivide(A::BndFun, B::_CFNum)
+    if (size(B, 2) != size(A, 2)) && !(_cf_isdouble(B) && length(B) == 1)
         cheb_error("CHEBFUN:BNDFUN:mrdivide:size", "Matrix dimensions must agree.")
-    elseif _isdouble(B)    # BNDFUN / double
+    elseif _cf_isdouble(B)    # BNDFUN / double
         X = copy(A)
         if length(B) == 1
             X.onefun = X.onefun / B               # mrdivide of the onefun
@@ -261,18 +261,18 @@ function mrdivide(A::BndFun, B::_NumOrArr)
         return X
     end
     cheb_error("CHEBFUN:BNDFUN:mrdivide:badArg",
-               "bndfun/$(_mclass(B)) is not well-defined.")
+               "bndfun/$(_cf_mclass(B)) is not well-defined.")
 end
-function mrdivide(A::_NumOrArr, B::BndFun)
+function mrdivide(A::_CFNum, B::BndFun)
     if size(B, 2) != size(A, 2)
         cheb_error("CHEBFUN:BNDFUN:mrdivide:size", "Matrix dimensions must agree.")
-    elseif _isdouble(A)    # double / BNDFUN
+    elseif _cf_isdouble(A)    # double / BNDFUN
         X = copy(B)
         X.onefun = A / B.onefun
         return X / (0.5 * (B.domain[2] - B.domain[1]))
     end
     cheb_error("CHEBFUN:BNDFUN:mrdivide:badArg",
-               "$(_mclass(A))/bndfun is not well-defined.")
+               "$(_cf_mclass(A))/bndfun is not well-defined.")
 end
 function mrdivide(A::BndFun, B::BndFun)
     if size(B, 2) != size(A, 2)
@@ -281,8 +281,8 @@ function mrdivide(A::BndFun, B::BndFun)
     cheb_error("CHEBFUN:BNDFUN:mrdivide:bndfunDivBndfun",
                "Use ./ to divide BNDFUN by a BNDFUN.")
 end
-Base.:/(A::BndFun, B::_NumOrArr) = mrdivide(A, B)
-Base.:/(A::_NumOrArr, B::BndFun) = mrdivide(A, B)
+Base.:/(A::BndFun, B::_CFNum) = mrdivide(A, B)
+Base.:/(A::_CFNum, B::BndFun) = mrdivide(A, B)
 Base.:/(A::BndFun, B::BndFun) = mrdivide(A, B)
 
 """

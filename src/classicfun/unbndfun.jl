@@ -13,12 +13,12 @@ infinite endpoint.  `unbndfun()` is empty.
 """
 function unbndfun(op = nothing, data = nothing, pref = nothing)
     # Construct an empty unbndfun:
-    if _isemptyop(op)
+    if _cf_isemptyop(op)
         return UnbndFun(Float64[], nothing, nothing)
     end
 
     # Obtain preferences and data:
-    data = _isemptydata(data) ? MStruct() : copy(data)
+    data = _cf_isemptydata(data) ? MStruct() : copy(data)
     pref = pref === nothing ? chebfunpref() : chebfunpref(pref)
     data = _unbndfun_parseDataInputs(data, pref)
 
@@ -39,7 +39,7 @@ function unbndfun(op = nothing, data = nothing, pref = nothing)
     if op isa Function
         op = opcompose(op, unbndmap.For)
     elseif isnumeric_op(op)
-        if !_anynz(vec(collect(op)))
+        if !_cf_anynz(vec(collect(op)))
             m = size(op, 2)
             op = VecOp(x -> zeros(length(x), m))
         else
@@ -51,8 +51,8 @@ function unbndfun(op = nothing, data = nothing, pref = nothing)
     # Deal with the exponents:
     if _isemptyval(data.exponents)
         # Detect blowup at the endpoints:
-        lVal = _evalcol(op, -1.0)
-        rVal = _evalcol(op, 1.0)
+        lVal = _cf_evalcol(op, -1.0)
+        rVal = _cf_evalcol(op, 1.0)
         if any(isinf, lVal) || any(isinf, rVal)
             pref.blowup = true
             singType = pref.blowupPrefs.defaultSingType
@@ -129,7 +129,7 @@ end
 function compose(f::UnbndFun, op, g, data = nothing, pref = nothing)
     # out = OP(F, G):
     pref = pref === nothing ? chebfunpref() : chebfunpref(pref)
-    if _isemptydata(data)
+    if _cf_isemptydata(data)
         data = MStruct()
     end
     f = copy(f)
@@ -249,12 +249,12 @@ function innerProduct(f::UnbndFun, g::UnbndFun)
     integrand = times(conj(f), g)
     return sum(integrand)
 end
-function innerProduct(f::UnbndFun, g::_NumOrArr)
+function innerProduct(f::UnbndFun, g::_CFNum)
     isempty(f) || isempty(g) ? Float64[] :
     cheb_error("CHEBFUN:UNBNDFUN:innerProduct:input",
                "innerProduct() only operates on two UNBNDFUN objects.")
 end
-function innerProduct(f::_NumOrArr, g::UnbndFun)
+function innerProduct(f::_CFNum, g::UnbndFun)
     isempty(f) || isempty(g) ? Float64[] :
     cheb_error("CHEBFUN:UNBNDFUN:innerProduct:input",
                "innerProduct() only operates on two UNBNDFUN objects.")
@@ -265,10 +265,10 @@ mldivide(A::UnbndFun, B::UnbndFun) = A.onefun \ B.onefun
 Base.:\(A::UnbndFun, B::UnbndFun) = mldivide(A, B)
 
 """Port of @unbndfun/mrdivide.m: UNBNDFUN / double."""
-function mrdivide(A::UnbndFun, B::_NumOrArr)
-    if (size(B, 2) != size(A, 2)) && !(_isdouble(B) && length(B) == 1)
+function mrdivide(A::UnbndFun, B::_CFNum)
+    if (size(B, 2) != size(A, 2)) && !(_cf_isdouble(B) && length(B) == 1)
         cheb_error("CHEBFUN:UNBNDFUN:mrdivide:size", "Matrix dimensions must agree.")
-    elseif _isdouble(B)    # UNBNDFUN / double
+    elseif _cf_isdouble(B)    # UNBNDFUN / double
         X = copy(A)
         if length(B) == 1
             X.onefun = X.onefun / B               # mrdivide of the onefun
@@ -278,17 +278,17 @@ function mrdivide(A::UnbndFun, B::_NumOrArr)
         return X
     end
     cheb_error("CHEBFUN:UNBNDFUN:mrdivide:badArg",
-               "unbndfun/$(_mclass(B)) is not well-defined.")
+               "unbndfun/$(_cf_mclass(B)) is not well-defined.")
 end
-function mrdivide(A::_NumOrArr, B::UnbndFun)
+function mrdivide(A::_CFNum, B::UnbndFun)
     if size(B, 2) != size(A, 2)
         cheb_error("CHEBFUN:UNBNDFUN:mrdivide:size", "Matrix dimensions must agree.")
-    elseif _isdouble(A)
+    elseif _cf_isdouble(A)
         cheb_error("CHEBFUN:UNBNDFUN:mrdivide:doubleDivUnbndfun",
                    "/ does not support the division of a numerical matrix divided by by an UNBNDFUN.")
     end
     cheb_error("CHEBFUN:UNBNDFUN:mrdivide:badArg",
-               "$(_mclass(A))/unbndfun is not well-defined.")
+               "$(_cf_mclass(A))/unbndfun is not well-defined.")
 end
 function mrdivide(A::UnbndFun, B::UnbndFun)
     if size(B, 2) != size(A, 2)
@@ -297,8 +297,8 @@ function mrdivide(A::UnbndFun, B::UnbndFun)
     cheb_error("CHEBFUN:UNBNDFUN:mrdivide:unbndfunDivUnbndfun",
                "Use ./ to divide UNBNDFUN by an UNBNDFUN.")
 end
-Base.:/(A::UnbndFun, B::_NumOrArr) = mrdivide(A, B)
-Base.:/(A::_NumOrArr, B::UnbndFun) = mrdivide(A, B)
+Base.:/(A::UnbndFun, B::_CFNum) = mrdivide(A, B)
+Base.:/(A::_CFNum, B::UnbndFun) = mrdivide(A, B)
 Base.:/(A::UnbndFun, B::UnbndFun) = mrdivide(A, B)
 
 """
@@ -408,7 +408,7 @@ function restrict(f::UnbndFun, s)
     exps = nothing
     if issing(f)
         exps = Float64.(collect(get(f, :exponents)))
-        if _anynz(exps)
+        if _cf_anynz(exps)
             interiorExps = zeros(numSubDom - 1)
             exps = [exps[1]; interiorExps; exps[2]]
             if s[1] == -Inf
@@ -429,7 +429,7 @@ function restrict(f::UnbndFun, s)
     data = MStruct()
     for k in 1:numSubDom
         pref = chebfunpref()
-        if exps !== nothing && _anynz(exps[k:k+1])
+        if exps !== nothing && _cf_anynz(exps[k:k+1])
             data.exponents = exps[k:k+1]
             if k == 1 || k == numSubDom
                 pref.techPrefs.extrapolate = true
@@ -470,7 +470,7 @@ function _unbndfun_unbndFilter(r, f)
     mask = falses(numRoots)
     tol = 10 * eps() * mmax(get(f, :vscale))
     n = max(numRoots, 20)
-    if abs(_scalar(feval(f, -1.0))) < tol
+    if abs(_cf_scalar(feval(f, -1.0))) < tol
         for k in 1:numRoots
             if r[k] > 0
                 continue
@@ -483,7 +483,7 @@ function _unbndfun_unbndFilter(r, f)
             end
         end
     end
-    if abs(_scalar(feval(f, 1.0))) < tol
+    if abs(_cf_scalar(feval(f, 1.0))) < tol
         for k in numRoots:-1:1
             if r[k] < 0
                 continue
@@ -498,8 +498,8 @@ function _unbndfun_unbndFilter(r, f)
     end
     return r[.!mask]
 end
-_scalar(x::Number) = x
-_scalar(x::AbstractArray) = x[1]
+_cf_scalar(x::Number) = x
+_cf_scalar(x::AbstractArray) = x[1]
 
 """
     sum(f::UnbndFun)

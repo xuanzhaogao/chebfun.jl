@@ -4,40 +4,40 @@
 # ------------------------------------------------------------- helpers ------
 # MATLAB `isempty(data)` for the optional DATA argument of constructors (a 1x1
 # struct with no fields is NOT empty in MATLAB).
-_isemptydata(d) = d === nothing || (d isa AbstractArray && isempty(d))
+_cf_isemptydata(d) = d === nothing || (d isa AbstractArray && isempty(d))
 
 # MATLAB `isempty(op)` for the OP argument of constructors.
-_isemptyop(op) = op === nothing || (op isa AbstractArray && isempty(op)) ||
+_cf_isemptyop(op) = op === nothing || (op isa AbstractArray && isempty(op)) ||
                  (op isa OneFun && isempty(op))
 
 # MATLAB `any(x)` for a vector (NaNs are ignored, as in MATLAB).
-_anynz(x) = x !== nothing && any(v -> !(v isa Number && isnan(v)) && v != 0, x)
+_cf_anynz(x) = x !== nothing && any(v -> !(v isa Number && isnan(v)) && v != 0, x)
 
 # MATLAB `isa(x, 'double')` for numeric arguments (Julia integer literals are
 # accepted since MATLAB literals are doubles; Bool and unsigned integers are
 # not doubles).
-_isdouble(x::Union{AbstractFloat,Signed,Complex{<:Union{AbstractFloat,Signed,Bool}}}) = true
-_isdouble(x::AbstractArray{<:Union{AbstractFloat,Signed,Complex{<:Union{AbstractFloat,Signed,Bool}}}}) = true
-_isdouble(x::AbstractArray) = isempty(x) && !(eltype(x) <: Union{Bool,Unsigned})
-_isdouble(x) = false
+_cf_isdouble(x::Union{AbstractFloat,Signed,Complex{<:Union{AbstractFloat,Signed,Bool}}}) = true
+_cf_isdouble(x::AbstractArray{<:Union{AbstractFloat,Signed,Complex{<:Union{AbstractFloat,Signed,Bool}}}}) = true
+_cf_isdouble(x::AbstractArray) = isempty(x) && !(eltype(x) <: Union{Bool,Unsigned})
+_cf_isdouble(x) = false
 
 # MATLAB class name for error messages.
-_mclass(x::Bool) = "logical"
-_mclass(x::AbstractArray{Bool}) = "logical"
-_mclass(x::Union{Float64,AbstractArray{Float64},ComplexF64,AbstractArray{ComplexF64}}) = "double"
-_mclass(x::AbstractString) = "char"
-_mclass(x::Number) = lowercase(string(typeof(x)))
-_mclass(x::AbstractArray) = lowercase(string(eltype(x)))
-_mclass(x) = lowercase(string(nameof(typeof(x))))
+_cf_mclass(x::Bool) = "logical"
+_cf_mclass(x::AbstractArray{Bool}) = "logical"
+_cf_mclass(x::Union{Float64,AbstractArray{Float64},ComplexF64,AbstractArray{ComplexF64}}) = "double"
+_cf_mclass(x::AbstractString) = "char"
+_cf_mclass(x::Number) = lowercase(string(typeof(x)))
+_cf_mclass(x::AbstractArray) = lowercase(string(eltype(x)))
+_cf_mclass(x) = lowercase(string(nameof(typeof(x))))
 
 # First output of a function that may return a tuple of outputs.
-_first(x::Tuple) = x[1]
-_first(x) = x
+_cf_first(x::Tuple) = x[1]
+_cf_first(x) = x
 
 # Evaluate an op at a column of points, always returning an n x m Matrix.
-_evalcol(op, x::Number) = _evalcol(op, [float(x)])
-_evalcol(op, x::AbstractVector) = evalop(op, collect(x))
-_evalcol(op::Union{OneFun,Fun}, x::AbstractVector) = feval_mat(op, collect(x))
+_cf_evalcol(op, x::Number) = _cf_evalcol(op, [float(x)])
+_cf_evalcol(op, x::AbstractVector) = evalop(op, collect(x))
+_cf_evalcol(op::Union{OneFun,Fun}, x::AbstractVector) = feval_mat(op, collect(x))
 
 # ----------------------------------------------------------- constructor ----
 """
@@ -47,7 +47,7 @@ Port of `fun.constructor`: returns `op` if it is already a `Fun`, otherwise
 calls `classicfun_constructor(op, data, pref)`.
 """
 function fun_constructor(op = nothing, data = nothing, pref = nothing)
-    if _isemptydata(data)
+    if _cf_isemptydata(data)
         data = MStruct()
     end
     pref = pref === nothing ? chebfunpref() : chebfunpref(pref)
@@ -81,7 +81,7 @@ function fun_detectEdge(f, op, hscale, vscale, pref)
         # bounded domain
         forHandle = x -> x
         derHandle = x -> 0 .* x .+ 1
-        if _anynz(exps)
+        if _cf_anynz(exps)
             # Compensating for exponents:
             op0 = op
             d1, d2, e1, e2 = dom[1], dom[2], exps[1], exps[2]
@@ -94,7 +94,7 @@ function fun_detectEdge(f, op, hscale, vscale, pref)
         dom = [-1 + eps(), 1 - eps()]
         op0 = op
         op = VecOp(x -> evalop(op0, forHandle(x)))
-        if _anynz(exps)
+        if _cf_anynz(exps)
             # nonzero exponents
             op1 = op
             e1, e2 = exps[1], exps[2]
@@ -106,7 +106,7 @@ function fun_detectEdge(f, op, hscale, vscale, pref)
     vscale = mmax(vscale)
 
     # Call the main routine:
-    edge = _detectedgeMain(op, dom, vscale, hscale, derHandle, pref)
+    edge = _fun_detectedgeMain(op, dom, vscale, hscale, derHandle, pref)
 
     # Tidy the results:
     htol = 1e-14 * hscale
@@ -135,7 +135,7 @@ function fun_detectEdge(f, op, hscale, vscale, pref)
     return forHandle(edge)
 end
 
-function _detectedgeMain(op, dom, vscale, hscale, derHandle = x -> 0 .* x .+ 1, pref = chebfunpref())
+function _fun_detectedgeMain(op, dom, vscale, hscale, derHandle = x -> 0 .* x .+ 1, pref = chebfunpref())
     # Assume no edge is found:
     edge = nothing
 
@@ -144,7 +144,7 @@ function _detectedgeMain(op, dom, vscale, hscale, derHandle = x -> 0 .* x .+ 1, 
     gridSize234 = 15  # Grid size for higher derivative computations in loop.
 
     # Compute norm_inf of first numTestDers derivatives.
-    new_a, new_b, maxDer = _findMaxDer(op, dom, numTestDers, gridSize1, derHandle)
+    new_a, new_b, maxDer = _fun_findMaxDer(op, dom, numTestDers, gridSize1, derHandle)
 
     # Keep track of endpoints:
     ends = [new_a[numTestDers], new_b[numTestDers]]
@@ -158,7 +158,7 @@ function _detectedgeMain(op, dom, vscale, hscale, derHandle = x -> 0 .* x .+ 1, 
         maxDerPrev = maxDer[1:numTestDers]
 
         # Compute maximum derivatives on interval:
-        new_a, new_b, maxDer = _findMaxDer(op, ends, numTestDers, gridSize234, derHandle)
+        new_a, new_b, maxDer = _fun_findMaxDer(op, ends, numTestDers, gridSize234, derHandle)
         # Choose how many derivatives to test in this iteration:
         k = 1:numTestDers
         idx = findfirst((maxDer .> (5.5 .- k) .* maxDerPrev) .&
@@ -171,7 +171,7 @@ function _detectedgeMain(op, dom, vscale, hscale, derHandle = x -> 0 .* x .+ 1, 
         numTestDers = idx
         if (numTestDers == 1) && ((ends[2] - ends[1]) < 1e-3 * hscale)
             # Blow up in first derivative; use findjump().
-            return _findJump(op, ends, vscale, hscale, derHandle)
+            return _fun_findJump(op, ends, vscale, hscale, derHandle)
         end
 
         # Edge is within this interval. Now repeat process.
@@ -179,8 +179,8 @@ function _detectedgeMain(op, dom, vscale, hscale, derHandle = x -> 0 .* x .+ 1, 
 
         # If the function value turns out to be very large between ENDS, then
         # there might be a blowing up point.
-        if checkBlowUp && mtrue(abs.(_evalcol(op, (ends[1] + ends[2]) / 2)) .> 1e2 * vscale)
-            blowUpPoint = _findBlowup(op, ends, gridSize1, gridSize234, vscale)
+        if checkBlowUp && mtrue(abs.(_cf_evalcol(op, (ends[1] + ends[2]) / 2)) .> 1e2 * vscale)
+            blowUpPoint = _fun_findBlowup(op, ends, gridSize1, gridSize234, vscale)
             if blowUpPoint === nothing
                 checkBlowUp = false
             else
@@ -193,7 +193,7 @@ function _detectedgeMain(op, dom, vscale, hscale, derHandle = x -> 0 .* x .+ 1, 
 end
 
 # Detect blowup in first the derivative and use bisection to locate the edge.
-function _findJump(op, dom, vscale, hscale, derHandle)
+function _fun_findJump(op, dom, vscale, hscale, derHandle)
     a = dom[1]
     b = dom[2]
 
@@ -201,7 +201,7 @@ function _findJump(op, dom, vscale, hscale, derHandle)
     edge = nothing
 
     # Compute values at ends:
-    y = _evalcol(op, [a, b])
+    y = _cf_evalcol(op, [a, b])
     ya = y[1:1, :]
     yb = y[2:2, :]
 
@@ -226,7 +226,7 @@ function _findJump(op, dom, vscale, hscale, derHandle)
     while ((cont < 2) || any(==(Inf), maxDer)) && (e0 != e1)
         # Evaluate OP at c, the center of the interval [a,b]:
         c = (a + b) / 2
-        yc = _evalcol(op, c)
+        yc = _cf_evalcol(op, c)
 
         # Find the undivided difference on each side of interval
         dyl = mmax(vec(abs.(yc .- ya) ./ derHandle((a + c) / 2)))
@@ -261,7 +261,7 @@ function _findJump(op, dom, vscale, hscale, derHandle)
 
     if (e0 - e1) <= 2 * eps(e0)
         # Look at the floating point at the right:
-        yright = _evalcol(op, b + eps(b))
+        yright = _cf_evalcol(op, b + eps(b))
         # If there is a small jump, that is it!
         if mtrue(abs.(yright .- yb) .> eps() * 100 * vscale)
             edge = b
@@ -274,7 +274,7 @@ function _findJump(op, dom, vscale, hscale, derHandle)
 end
 
 # Compute the norm_inf of derivatives 1:nder of f.
-function _findMaxDer(op, dom, numTestDers, gridSize, derHandle)
+function _fun_findMaxDer(op, dom, numTestDers, gridSize, derHandle)
     a = dom[1]
     b = dom[2]
 
@@ -286,7 +286,7 @@ function _findMaxDer(op, dom, numTestDers, gridSize, derHandle)
     # Generate FD grid points and values
     dx = (b - a) / (gridSize - 1)
     x = [a .+ (0:gridSize-2) .* dx; b]
-    y = _evalcol(op, x)
+    y = _cf_evalcol(op, x)
 
     # Main loop (through derivatives), undivided differences:
     dy = y
@@ -315,24 +315,24 @@ function _findMaxDer(op, dom, numTestDers, gridSize, derHandle)
 end
 
 # Detects blowup location in function values.
-function _findBlowup(op, dom, gridSize1, gridSize234, vscale)
+function _fun_findBlowup(op, dom, gridSize1, gridSize234, vscale)
     a = dom[1]
     b = dom[2]
 
     # Evaluate OP at the ends of [a, b]:
     x = [a, b]
-    y = vec(abs.(_evalcol(op, x)))
+    y = vec(abs.(_cf_evalcol(op, x)))
     ya = y[1]
     yb = y[2]
 
     # If the current interval is large:
     while (b - a) > 1e7 * eps(a)
-        a, b, ya, yb = _zoomIn(op, a, b, ya, yb, gridSize1)
+        a, b, ya, yb = _fun_zoomIn(op, a, b, ya, yb, gridSize1)
     end
 
     # If the interval is now of medium size:
     while (b - a) > 50 * eps(a)
-        a, b, ya, yb = _zoomIn(op, a, b, ya, yb, gridSize234)
+        a, b, ya, yb = _fun_zoomIn(op, a, b, ya, yb, gridSize234)
     end
 
     # If the interval is small now:
@@ -341,7 +341,7 @@ function _findBlowup(op, dom, gridSize1, gridSize234, vscale)
         x = linspace(a, b, 4)
 
         # Get the function values at the sampling points:
-        yv = abs.(_evalcol(op, x[2:end-1]))
+        yv = abs.(_cf_evalcol(op, x[2:end-1]))
         y = [ya; vec(yv); yb]
 
         # Compare the function values at the two interior points:
@@ -368,12 +368,12 @@ function _findBlowup(op, dom, gridSize1, gridSize234, vscale)
 end
 
 # Narrow down the interval in which the blow-up point is located.
-function _zoomIn(op, a, b, ya, yb, gridSize)
+function _fun_zoomIn(op, a, b, ya, yb, gridSize)
     # Sampling points:
     x = linspace(a, b, gridSize)
 
     # Get the function values at the sampling points:
-    yv = abs.(_evalcol(op, x[2:end-1]))
+    yv = abs.(_cf_evalcol(op, x[2:end-1]))
     y = [ya; vec(yv); yb]
 
     # Locate the maximum point:
@@ -454,7 +454,7 @@ function Base.merge(f::Fun, g::Fun, vscale = nothing, hscale = nothing, pref = n
     end
 
     # Attempt to form a merged FUN:
-    h = fun_constructor(VecOp(x -> _merge_myFun(x, f, g, dom)), data, pref)
+    h = fun_constructor(VecOp(x -> _fun_merge_myFun(x, f, g, dom)), data, pref)
 
     ishappy = get(h, :ishappy)
     if !ishappy && nargout < 2
@@ -466,7 +466,7 @@ function Base.merge(f::Fun, g::Fun, vscale = nothing, hscale = nothing, pref = n
 end
 
 # MYFUN(X, F, G, DOM) evaluates F or G, depending in which domain X lies.
-function _merge_myFun(x, f, g, dom)
+function _fun_merge_myFun(x, f, g, dom)
     x = collect(x)
     idxF = x .<= dom[2]
     idxG = x .>= dom[3]
@@ -512,7 +512,7 @@ function extractBoundaryRoots(f::ClassicFun)
             f.onefun = h
         elseif issing(f)
             # If F is a SINGFUN, call EXTRACTBOUNDARYROOTS@SINGFUN:
-            f.onefun = _first(extractBoundaryRoots(f.onefun))
+            f.onefun = _cf_first(extractBoundaryRoots(f.onefun))
         end
     end
 

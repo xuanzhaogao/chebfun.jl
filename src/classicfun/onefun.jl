@@ -9,7 +9,7 @@ SINGFUN (or its smooth part, if it turns out to be smooth) if blowup is on or
 nonzero exponents are given; otherwise `smoothfun_constructor(op, data, pref)`.
 """
 function onefun_constructor(op = nothing, data = nothing, pref = nothing)
-    if _isemptydata(data)
+    if _cf_isemptydata(data)
         data = MStruct()
     end
     pref = pref === nothing ? chebfunpref() : chebfunpref(pref)
@@ -17,7 +17,7 @@ function onefun_constructor(op = nothing, data = nothing, pref = nothing)
     if op isa OneFun
         # OP is already a ONEFUN!
         return op
-    elseif mtrue(pref.blowup) || (isfield(data, :exponents) && _anynz(data.exponents))
+    elseif mtrue(pref.blowup) || (isfield(data, :exponents) && _cf_anynz(data.exponents))
         # Blowup mode or the exponents are given.
         obj = singfun(op, data, pref)
         # Return just a SMOOTHFUN if no singularities found:
@@ -46,7 +46,7 @@ pref.techPrefs)`).  With `pref.enableFunqui` the values `op` are first turned
 into an equispaced-data interpolant by `funqui`.
 """
 function smoothfun_constructor(op = nothing, data = nothing, pref = nothing)
-    if _isemptydata(data)
+    if _cf_isemptydata(data)
         data = MStruct()
     end
     pref = pref === nothing ? chebfunpref() : chebfunpref(pref)
@@ -105,12 +105,12 @@ function funqui(vals)
     else
         for d in 0:min(n - 2, maxd)
             if d <= (n - 5) / 2
-                wl = abs.(_fhBaryWts(xrm, d, d + 2))
-                wr = flipud(abs.(_fhBaryWts(flipud(xrm), d, d + 2)))
+                wl = abs.(_smoothfun_fhBaryWts(xrm, d, d + 2))
+                wr = flipud(abs.(_smoothfun_fhBaryWts(flipud(xrm), d, d + 2)))
                 w = [wl; wl[end] .* ones(max(n - 5 - 2 * d, 0)); wr]
                 w[1:2:end] = -w[1:2:end]
             else
-                w = _fhBaryWts(xrm, d)
+                w = _smoothfun_fhBaryWts(xrm, d)
             end
             yyrm = bary(x[rmIndex], fvalsrm, xrm, w)
             push!(errs, mmax(vec(abs.(yyrm .- fvals[rmIndex]))))
@@ -123,7 +123,7 @@ function funqui(vals)
     end
 
     if dOpt <= (n + 1) / 2
-        wl = abs.(_fhBaryWts(x, dOpt, dOpt + 1))
+        wl = abs.(_smoothfun_fhBaryWts(x, dOpt, dOpt + 1))
         wm = fill(wl[end], max(n - 1 - 2 * dOpt, 0))
         w = [wl; wm]
         w = w[1:ceil(Int, (n + 1) / 2)]
@@ -134,7 +134,7 @@ function funqui(vals)
         end
         w[1:2:end] = -w[1:2:end]
     else
-        w = _fhBaryWts(x, dOpt)
+        w = _smoothfun_fhBaryWts(x, dOpt)
     end
 
     return VecOp(zz -> bary(zz, vals, x, w))
@@ -142,7 +142,7 @@ end
 
 # Barycentric weights of the Floater--Hormann interpolant of degree D on the
 # nodes X (only the first MAXIND weights are computed).
-function _fhBaryWts(x, d, maxind = nothing)
+function _smoothfun_fhBaryWts(x, d, maxind = nothing)
     n = length(x) - 1
     if maxind === nothing
         maxind = n + 1
