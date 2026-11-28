@@ -163,8 +163,18 @@ function msortperm(x::AbstractVector; rev::Bool = false)
     return sortperm(collect(zip(abs.(x), angle.(x))); rev = rev, alg = MergeSort)
 end
 
-"""MATLAB `unique`: sorted unique values."""
-munique(x::AbstractVector) = msort(unique(x))
+"""MATLAB `unique`: sorted unique values (-0.0 == 0.0; NaNs kept distinct)."""
+function munique(x::AbstractVector)
+    s = msort(collect(x))
+    out = similar(s, 0)
+    for v in s
+        if isempty(out) || !(v == out[end])
+            push!(out, v + zero(v))   # (+0 turns -0.0 into 0.0)
+        end
+    end
+    return out
+end
+munique(x::AbstractMatrix) = munique(vec(x))
 
 # ------------------------------------------------------- complex-on-demand ----
 """MATLAB `sqrt`: negative reals give complex results."""
