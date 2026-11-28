@@ -11,6 +11,10 @@ include("quadmisc.jl")
 include("lagpts.jl")
 include("hermpts.jl")
 include("transforms.jl")
+include("cheb2leg.jl")
+include("leg2cheb.jl")
+include("jac2jac.jl")
+include("ultra2ultra.jl")
 include("nufft.jl")
 include("coeffconv.jl")
 include("diffmat.jl")
@@ -24,6 +28,7 @@ export legpts, jacpts, lobpts, radaupts, lagpts, hermpts
 export chebfun_dct, chebfun_idct, chebfun_dst, chebfun_idst, chebfun_ndct,
     chebfun_dlt, chebfun_idlt
 export chebfun_nufft, chebfun_inufft, chebfun_nufft2
+export cheb2leg, leg2cheb, jac2jac, cheb2jac, jac2cheb, ultra2ultra, ultracoeffs
 export chebcoeffs2chebvals, chebcoeffs2legcoeffs, chebcoeffs2legvals,
     chebvals2chebcoeffs, chebvals2chebvals, chebvals2legcoeffs, chebvals2legvals,
     legcoeffs2chebcoeffs, legcoeffs2chebvals, legcoeffs2legvals,

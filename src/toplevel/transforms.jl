@@ -352,7 +352,7 @@ function _dlt_ndct_legpts(c)
     tol = eps()                       # Tolerance
     L = 18                            # Max number of terms in series
     n, m = size(c)
-    nn = collect(0:n-1)               # Transform size
+    nn = collect(0.0:n-1)             # Transform size (Float: avoids Int overflow)
     dt = _dlt_dt(n)
     dt = repeat(dt, 1, m)
     nn = repeat(nn, 1, m)             # Support matrix input.
@@ -445,7 +445,7 @@ function _idlt_ndct_transpose(f)
     tol = eps()                       # Tolerance
     L = 18                            # Max number of terms in series
     n, m = size(f)
-    nn = collect(0:n-1)               # Transform size
+    nn = collect(0.0:n-1)             # Transform size (Float: avoids Int overflow)
     f = f[end:-1:1, :]                # Get right-left ordering
     dt = _dlt_dt(n)
     dt = repeat(dt, 1, m)
