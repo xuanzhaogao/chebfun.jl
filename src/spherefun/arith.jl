@@ -87,6 +87,10 @@ plus(f, g::SphereFun) = plus(g, f)                  # ??? + SPHEREFUN
 plus(f::SphereFun, g::SphereFun) = invoke(plus, Tuple{SphereFun,Any}, f, g)
 plus(f::SphereFun, g::SeparableApprox) = invoke(plus, Tuple{SphereFun,Any}, f, g)
 plus(f::SeparableApprox, g::SphereFun) = invoke(plus, Tuple{SeparableApprox,Any}, f, g)
+# (Resolve ambiguities with the CHEBFUN2V and ADCHEBFUN2 methods.)
+plus(f::AdChebFun2, g::SphereFun) = invoke(plus, Tuple{AdChebFun2,SeparableApprox}, f, g)
+plus(f::ChebFun2v, g::SphereFun) = invoke(plus, Tuple{ChebFun2v,SeparableApprox}, f, g)
+plus(f::SphereFun, g::AdChebFun2) = invoke(plus, Tuple{SeparableApprox,AdChebFun2}, f, g)
 
 # MATLAB plus@separableApprox(f, g) on SPHEREFUN arguments.
 _spherefun_saplus(f::SphereFun, g::SphereFun) = invoke(plus, Tuple{SeparableApprox,Any}, f, g)
