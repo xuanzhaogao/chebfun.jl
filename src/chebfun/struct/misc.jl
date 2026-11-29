@@ -305,7 +305,7 @@ function chebtune(f::AbstractChebfun, d = 2; nargout::Int = 0)
     s = real.(s isa AbstractVector ? reshape(s, :, 1) : s)
     s[(abs.(s) .> 60) .| isnan.(s)] .= -Inf  # Silence
     tone0 = 523.25                       # c''
-    s = tone0 .* 2 .^ (s ./ 12)          # Note to frequency.
+    s = tone0 .* mpower(2.0, s ./ 12)    # Note to frequency.
     s = kron(s, ones(df, 1))             # Upsampling.
     s = 0.5 .* sin.(2 * pi .* cumsum(s; dims = 1) ./ Fc)  # Frequency to waveform.
     ch = size(s, 2)                      # Number of channels.

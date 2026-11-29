@@ -47,7 +47,7 @@ function explain(ff, epsval = nothing)
     # the plot, which depends on MATLAB's automatic axis scaling.)
     # Ruler from Step 3 of the standardChop algorithm
     tilt = (1 / 3) * log10(epsval) / (j2 - 1)
-    ruler = 10 .^ (tilt .* collect(0:j2-1))
+    ruler = mpower(10.0, tilt .* collect(0:j2-1))
     ruler = ruler .* m[nf+1] ./ ruler[nf+1]
     return MStruct(f = f, g = g, gc = gc, fc = fc, plateauPoint = pp, envelope = m,
                    j2 = j2, ruler = ruler, epsval = epsval)
@@ -116,7 +116,7 @@ function _explain_standardChop(coeffs, tol = nothing)
         end
         e1 = envelope[j]
         e2 = envelope[j2]
-        r = 3 * (1 - log(e1) / log(tol))
+        r = 3 * (1 - mlog(e1) / mlog(tol))
         plateau = (e1 == 0) | (e2 / e1 > r)
         if plateau
             # a plateau has been found: go to Step 3
@@ -129,10 +129,10 @@ function _explain_standardChop(coeffs, tol = nothing)
     if envelope[plateauPoint] == 0
         cutoff = plateauPoint
     else
-        j3 = sum(envelope .>= tol^(7 / 6))
+        j3 = sum(envelope .>= mpower(tol, 7 / 6))
         if j3 < j2
             j2 = j3 + 1
-            envelope[j2] = tol^(7 / 6)
+            envelope[j2] = mpower(tol, 7 / 6)
         end
         cc = log10.(envelope[1:j2])
         cc = cc .+ linspace(0, (-1 / 3) * log10(tol), j2)
