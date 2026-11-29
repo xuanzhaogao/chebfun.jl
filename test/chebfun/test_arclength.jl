@@ -16,7 +16,7 @@ using Chebfun, Test, LinearAlgebra
         err < tol
     end
 
-    # needs core: restrict; arith: power, sqrt
+    # needs struct: isPeriodicTech; arith: power, sqrt
     @test_broken begin
         dom = [-0.5, 0.7]
         lPart = arcLength(restrict(f, dom))
@@ -57,7 +57,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Test on finite SINGFUN:
-    # needs core: splitting; arith: power, sqrt
+    # needs arith: power, sqrt
     @test_broken begin
         f = chebfun(x -> sin(2 * x) * ((x + 1)^0.5), "exps", [0.5, 0], "splitting", "on")
         l = arcLength(f)

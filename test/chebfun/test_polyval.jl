@@ -18,7 +18,7 @@ using Chebfun, Test, LinearAlgebra, Random
 
     ## Test quasimatrix:
     x1 = x
-    # needs struct: repmat; core: horzcat, subsref f[:, k]; arith: power, times, plus
+    # needs struct: repmat; arith: power, times, plus
     @test_broken begin
         x2 = x .^ 2
         xx = [x1 x2]
@@ -34,7 +34,7 @@ using Chebfun, Test, LinearAlgebra, Random
     seedRNG(667)
     c2 = rand(3)
     cc = [c c2]
-    # needs struct: repmat; core: subsref f[:, k]; arith: power, times, plus
+    # needs struct: repmat; arith: power, times, plus
     @test_broken begin
         g1 = c[1] * x1 .^ 2 + c[2] * x1 + c[3]
         f3 = polyval(cc, x)

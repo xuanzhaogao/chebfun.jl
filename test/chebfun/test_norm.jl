@@ -48,7 +48,7 @@ using Chebfun, Test, LinearAlgebra
         (col == 3) && abs(normVal - (exp(1) - exp(-1))) < 10 * vscale(f) * eps()
     end
 
-    # needs arith: mtimes(::ChebFun, ::Matrix)
+    # needs arith: mtimes(::ChebFun, ::Matrix/Vector), ::Matrix)
     @test_broken begin
         U = chebfun(x -> [(1 + 0 * x), exp(2 * pi * im * x), exp(2 * pi * im * 2 * x)], [0, 1], pref)
         S = diagm([pi, exp(1), 1])
@@ -93,7 +93,7 @@ using Chebfun, Test, LinearAlgebra
 
     ## Tests for singular functions:
     # p-norm (p = 3) - Tests on power:
-    # needs core: splitting
+    # needs arith: abs
     @test_broken begin
         f = chebfun(x -> sin(50 * x), "splitting", "on")
         p = norm(f, 3)
@@ -111,7 +111,7 @@ using Chebfun, Test, LinearAlgebra
         norm(p2 - p2_exact, Inf) < 1e1 * vscale(f) * eps()
     end
     # 1-norm:
-    # needs core: splitting
+    # needs arith: abs
     @test_broken begin
         f = chebfun(x -> sin(100 * x) * ((x + 1)^0.6), "exps", [0.6, 0], "splitting", "on")
         p1 = norm(f, 1)
@@ -119,7 +119,7 @@ using Chebfun, Test, LinearAlgebra
         norm(p1 - p1_exact, Inf) < 1e7 * vscale(f) * eps()
     end
     # Inf-norm:
-    # needs core: splitting
+    # needs arith: minandmax
     @test_broken begin
         f = chebfun(x -> sin(x) * ((1 - x)^0.6), "exps", [0, 0.6], "splitting", "on")
         normF, normLoc = norm(f, Inf; nargout = 2)
@@ -128,7 +128,7 @@ using Chebfun, Test, LinearAlgebra
         norm(err, Inf) < 1e1 * vscale(f) * eps()
     end
     # -Inf-norm:
-    # needs core: splitting
+    # needs arith: conj
     @test_broken begin
         f = chebfun(x -> (sin(x + 1.1)) * ((x + 1)^0.8), "exps", [0.8, 0], "splitting", "on")
         normF, normLoc = norm(f, -Inf; nargout = 2)
@@ -185,7 +185,7 @@ using Chebfun, Test, LinearAlgebra
     ## Array-valued function defined on unbounded domain:
     dom = [-Inf, -1]
     # 1-norm:
-    # needs core: restrict(::ChebFun); struct: mat2cell; arith: abs
+    # needs struct: isPeriodicTech, mat2cell; arith: abs
     @test_broken begin
         op = x -> [exp(x), x * exp(x), (1 - exp(x)) / (x^2)]
         f = chebfun(op, dom)
@@ -209,7 +209,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # #920: sum of array-valued chebfun defined on unbounded domain:
-    # needs arith: conj; core: get(::ChebFun, "vscale")
+    # needs arith: conj
     @test_broken begin
         f = chebfun(x -> exp.(-[x, x] .^ 2), [0, Inf])
         I = norm(f)

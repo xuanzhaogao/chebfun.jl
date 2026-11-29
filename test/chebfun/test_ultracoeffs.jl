@@ -6,7 +6,7 @@ using Chebfun, Test, LinearAlgebra, Random
     tol = 1e2 * eps()
 
     ##
-    # needs core: restrict (in ultrapoly); arith: mtimes(::ChebFun, ::Vector)
+    # needs struct: isPeriodicTech; arith: mtimes(::ChebFun, ::Vector)
     @test_broken begin
         n = 10
         lam = 0.1

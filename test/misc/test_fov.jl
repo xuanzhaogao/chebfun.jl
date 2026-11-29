@@ -8,7 +8,7 @@ using Chebfun, Test, LinearAlgebra
 @testset "misc/fov" begin
     pref = chebfunpref()
 
-    # needs core: splitting constructor (fov sets pref.splitting = true); arith: real, maximum
+    # needs arith: real, maximum
     @test_broken begin
         A = [1 2; 3 2im]
         F = fov(A)
@@ -17,7 +17,7 @@ using Chebfun, Test, LinearAlgebra
         err < tol
     end
 
-    # needs core: splitting constructor (fov sets pref.splitting = true); arith: abs
+    # needs arith: abs
     @test_broken begin
         B = 7
         F = fov(B)

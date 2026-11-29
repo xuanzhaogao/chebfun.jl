@@ -11,37 +11,37 @@ using Chebfun: linspace
     tol = pref.chebfuneps
 
     # Test polynomial interpolation.
-    # needs core: simplify(::ChebFun); arith: minandmax (norm(L, Inf))
+    # needs arith: minandmax (norm(L, Inf))
     @test_broken begin
         L, C = lebesgue(chebpts(3); nargout = 2)
         abs(C - 5 / 4) < 10 * tol
     end
 
-    # needs core: simplify(::ChebFun); arith: minandmax (norm(L, Inf))
+    # needs arith: minandmax (norm(L, Inf))
     @test_broken begin
         L, C = lebesgue(legpts(3), [-1, 1]; nargout = 2)
         abs(C - 7 / 3) < 11 * tol
     end
 
-    # needs core: simplify(::ChebFun); arith: minandmax (norm(L, Inf))
+    # needs arith: minandmax (norm(L, Inf))
     @test_broken begin
         L, C = lebesgue(linspace(5, 9, 3), 5, 9; nargout = 2)
         abs(C - 5 / 4) < 10 * tol
     end
 
-    # needs core: simplify(::ChebFun); arith: minandmax (norm(L, Inf))
+    # needs arith: minandmax (norm(L, Inf))
     @test_broken begin
         L = lebesgue([1, 2], [0, 7])
         abs(norm(L, Inf) - 11) < 100 * tol
     end
 
-    # needs core: simplify(::ChebFun); arith: minandmax (norm(L, Inf)), maximum
+    # needs arith: minandmax (norm(L, Inf)), maximum
     @test_broken begin
         L, C = lebesgue([-1, 0, 1], [-1, 2]; nargout = 2)
         norm([7, 7] - [C, maximum(L)], Inf) < 100 * tol
     end
 
-    # needs core: simplify(::ChebFun); arith: minimum
+    # needs arith: minandmax, minimum
     @test_broken begin
         s = linspace(0.25, 1, 17)
         s = [-s; s]

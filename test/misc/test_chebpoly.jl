@@ -36,7 +36,7 @@ using Chebfun: linspace
 
     # And a little quasimatrix
     T = chebpoly(7:8)
-    # needs arith: mtimes(::ChebFun, ::Vector) (MATLAB T*[1;1])
+    # needs arith: mtimes(::ChebFun, ::Vector) (MATLAB T*[1; 1])
     @test_broken begin
         v = T * [1, 1]
         abs(v(-1)) < tol

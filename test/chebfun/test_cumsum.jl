@@ -211,7 +211,7 @@ using Chebfun: msqrt
     end
 
     # Check quasi matrix with delta functions:
-    # needs arith: heaviside; core: horzcat, subsref S[:, k]
+    # needs arith: heaviside
     @test_broken begin
         f = heaviside(x)
         g = heaviside(x - 0.5)

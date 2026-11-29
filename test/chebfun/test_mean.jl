@@ -89,12 +89,12 @@ end
     end
 
     x = chebfun(x -> x)
-    # needs core: horzcat
+    # needs struct: issing
     @test_broken begin
         f = mean([x 3 * x], 2)
         norm(f - 2 * x) < 1e2 * eps()
     end
-    # needs core: horzcat
+    # needs struct: issing
     @test_broken begin
         f = mean([x 3 * x], 1)
         norm(f - mean([x 3 * x])) == 0

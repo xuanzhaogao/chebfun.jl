@@ -13,7 +13,7 @@ using Chebfun, Test, LinearAlgebra, Random
 
     # Check the 'nothing to do' case with breakpoints:
     F = chebfun(x -> x^2 + 3 * x^4, [-1, -0.5, 0, 0.5, 1])
-    # needs core: overlap (for p - F)
+    # needs struct: isPeriodicTech
     @test_broken begin
         p = polyfit(F, 6)
         norm(p - F) < 10 * eps() * vscale(p)
@@ -26,7 +26,7 @@ using Chebfun, Test, LinearAlgebra, Random
 
     # Fit a quartic chebfun with breakpoints:
     F = chebfun(x -> x^2 + 3 * x^4, [-1, -0.5, 0, 0.5, 1])
-    # needs core: overlap (for p - F)
+    # needs struct: isPeriodicTech
     @test_broken begin
         p = polyfit(F, 5)
         norm(p - F) < 10 * eps() * vscale(p)
@@ -41,7 +41,7 @@ using Chebfun, Test, LinearAlgebra, Random
     end
 
     # Fit a row quartic chebfun with breakpoints:
-    # needs struct: transpose; core: overlap
+    # needs struct: transpose
     @test_broken begin
         F = transpose(chebfun(x -> x^2 + 3 * x^4, [-1, -0.5, 0, 0.5, 1]))
         p = polyfit(F, 4)
@@ -50,7 +50,7 @@ using Chebfun, Test, LinearAlgebra, Random
 
     ## Test CONTINUOUSPOLYFIT on [0 500]:
     # Fit a quartic chebfun with breakpoint:
-    # needs core: overlap (for p - F)
+    # needs struct: isPeriodicTech
     @test_broken begin
         F = chebfun(x -> 3 * x^2, [0, 100, 500])
         p = polyfit(F, 2)
@@ -58,7 +58,7 @@ using Chebfun, Test, LinearAlgebra, Random
     end
 
     ## Test CONTINUOUSPOLYFIT for array-valued inputs:
-    # needs core: overlap; struct: scalar vscale
+    # needs struct: isPeriodicTech, scalar vscale
     @test_broken begin
         F = chebfun(x -> [3 * x^3, (x^2 + 3 * x^4)], [-1, -0.5, 0, 0.5, 1])
         p = polyfit(F, 4)
@@ -88,7 +88,7 @@ using Chebfun, Test, LinearAlgebra, Random
     end
 
     # Test best constant fit:
-    # needs core: splitting; arith: minandmax
+    # needs arith: minandmax
     @test_broken begin
         y = chebfun(x -> sqrt(x + 1), "splitting", "on")
         f = polyfit(y, 0)

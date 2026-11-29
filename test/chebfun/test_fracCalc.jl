@@ -62,7 +62,7 @@ using Chebfun: linspace, numel
     end
 
     ## Test quasimatrix support
-    # needs struct: cheb2quasi, quasimatrix; linalg: vander; core: subsref V[:, k]
+    # needs struct: cheb2quasi, quasimatrix; linalg: vander
     @test_broken begin
         x = chebfun(x -> x, [0, 1])
         V = cheb2quasi(vander(x, 5))

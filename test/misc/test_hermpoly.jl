@@ -8,28 +8,28 @@ using Chebfun: linspace
     tol = 1e6 * prefs.techPrefs.chebfuneps
 
     # Physicists' Hermite polynomials
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly; struct: cheb2quasi (L2 norm on an unbounded domain)
+    # needs struct: issing, cheb2quasi (L2 norm on an unbounded domain)
     @test_broken begin
         h0 = hermpoly(0)
         err = norm(h0 - chebfun(x -> 1 + 0 * x, [-Inf, Inf]))
         err < tol
     end
 
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly; struct: cheb2quasi (L2 norm on an unbounded domain)
+    # needs struct: issing, cheb2quasi (L2 norm on an unbounded domain)
     @test_broken begin
         h1 = hermpoly(1)
         err = norm(h1 - chebfun(x -> 2 * x, [-Inf, Inf]))
         err < tol
     end
 
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly; struct: cheb2quasi (L2 norm on an unbounded domain)
+    # needs struct: issing, cheb2quasi (L2 norm on an unbounded domain)
     @test_broken begin
         h2 = hermpoly(2)
         err = norm(h2 - chebfun(x -> 4 * x .^ 2 - 2, [-Inf, Inf]))
         err < tol
     end
 
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly
+    # needs struct: issing
     @test_broken begin
         h3 = hermpoly(3)
         x = linspace(-1, 1)
@@ -37,7 +37,7 @@ using Chebfun: linspace
         err < tol
     end
 
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly
+    # needs struct: issing
     @test_broken begin
         h4 = hermpoly(4)
         x = linspace(-1, 1)
@@ -45,7 +45,7 @@ using Chebfun: linspace
         err < tol
     end
 
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly
+    # needs struct: issing
     @test_broken begin
         h5 = hermpoly(5)
         x = linspace(-1, 1)
@@ -53,7 +53,7 @@ using Chebfun: linspace
         err < 10 * tol
     end
 
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly
+    # needs struct: issing
     @test_broken begin
         h6 = hermpoly(6)
         x = linspace(-1, 1)
@@ -62,21 +62,21 @@ using Chebfun: linspace
     end
 
     # probabilists' Hermite polynomials:
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly; struct: cheb2quasi (L2 norm on an unbounded domain)
+    # needs struct: issing, cheb2quasi (L2 norm on an unbounded domain)
     @test_broken begin
         h0 = hermpoly(0, "prob")
         err = norm(h0 - chebfun(x -> 1 + 0 * x, [-Inf, Inf]))
         err < tol
     end
 
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly; struct: cheb2quasi (L2 norm on an unbounded domain)
+    # needs struct: issing, cheb2quasi (L2 norm on an unbounded domain)
     @test_broken begin
         h1 = hermpoly(1, "prob")
         err = norm(h1 - chebfun(x -> x, [-Inf, Inf]))
         err < tol
     end
 
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly; struct: cheb2quasi (L2 norm on an unbounded domain)
+    # needs struct: issing, cheb2quasi (L2 norm on an unbounded domain)
     @test_broken begin
         h2 = hermpoly(2, "prob")
         g2 = chebfun(x -> x .^ 2 - 1, [-Inf, Inf])
@@ -84,7 +84,7 @@ using Chebfun: linspace
         err < tol
     end
 
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly
+    # needs struct: issing
     @test_broken begin
         h3 = hermpoly(3, "prob")
         x = linspace(-1, 1)
@@ -92,7 +92,7 @@ using Chebfun: linspace
         err < tol
     end
 
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly
+    # needs struct: issing
     @test_broken begin
         h4 = hermpoly(4, "prob")
         x = linspace(-1, 1)
@@ -102,7 +102,7 @@ using Chebfun: linspace
 
     # (MATLAB checks 13 and 14 share err: check 14 only evaluates the norm and
     # then tests the err of check 13 against 10*tol.)
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly
+    # needs struct: issing
     @test_broken begin
         h5 = hermpoly(5, "prob")
         x = linspace(-1, 1)
@@ -110,7 +110,7 @@ using Chebfun: linspace
         err < tol
     end
 
-    # needs core: horzcat ([H, x]) and column extraction (H(:,k)) in hermpoly
+    # needs struct: issing
     @test_broken begin
         h5 = hermpoly(5, "prob")
         x = linspace(-1, 1)

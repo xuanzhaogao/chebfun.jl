@@ -12,7 +12,7 @@ using Chebfun, Test, LinearAlgebra
     q = chebfun(x -> exp(cos(3 * x)), [-1, 1])
 
     ## 1. Test the commutativity.
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         H1 = conv(f, g)
         H2 = conv(g, f)
@@ -20,7 +20,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     ## 2. Test the associativity.
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         H1 = conv(conv(f, g), h)
         H2 = conv(f, conv(g, h))
@@ -28,7 +28,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     ## 3. Test the distributivity.
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         H1 = conv(f, (p + q))
         H2 = conv(f, p) + conv(f, q)
@@ -36,7 +36,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     ## 4. Test B-splines.
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         B = (1 / 6) * chebfun(Any[x -> (2 + x)^3,
                                   x -> 1 + 3 * (1 + x) + 3 * (1 + x)^2 - 3 * (1 + x)^3,
@@ -51,7 +51,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     ## 5. Test more splines.
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         f = chebfun(1 / 2)
         g = f
@@ -62,7 +62,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     ## 6. Test the example from the HELP text:
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         f = chebfun(1 / 2)
         g = f
@@ -79,7 +79,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     ## 7. Test the example from ATAP
-    # needs core: chebfun option "chebkind"; struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         a = 0.2885554757
         b = 0.3549060246
@@ -95,7 +95,7 @@ using Chebfun, Test, LinearAlgebra
     ## An Example due to Mohsin Javed:
     f = chebfun(x -> x, [-1.5, 0])
     g = chebfun(x -> sin(x), [-1, 1])
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         h1 = conv(f, g)
         h2 = conv(f, g, "old")
@@ -106,7 +106,7 @@ using Chebfun, Test, LinearAlgebra
 
     ## Testing Delta function convolution
     # Delta function reproduces the function under convolution:
-    # needs struct: dirac; struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: dirac, issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         f = chebfun(Any[x -> sin(x), x -> cos(x), x -> sin(4 * x^2)], [-2, -1, 0, 1])
         x = chebfun(x -> x, [-2, 1])
@@ -122,7 +122,7 @@ using Chebfun, Test, LinearAlgebra
 
     # Derivative of delta function differentiates the function:
     x = chebfun(x -> x)
-    # needs struct: dirac; struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: dirac, issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         f = sin(x)
         g = conv(f, diff(dirac(x)))
@@ -136,7 +136,7 @@ using Chebfun, Test, LinearAlgebra
 
     # Second order ODE via delta functions and convolutions:
     # g = f'' + f
-    # needs struct: dirac; struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: dirac, issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         f = sin(x)
         g = conv(f, diff(dirac(x), 2) + dirac(x))
@@ -152,7 +152,7 @@ using Chebfun, Test, LinearAlgebra
     fX1 = chebfun(x -> exp(x), [0, log(2)])
     fX2 = chebfun(x -> exp(x), [log(2), log(3)])
     fX3 = chebfun(x -> exp(x), [log(3), log(4)])
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         g1 = conv(fX1, fX3)
         g2 = conv(g1, fX2)
@@ -160,7 +160,7 @@ using Chebfun, Test, LinearAlgebra
         g4 = conv(g3, fX3)
         normest(g2 - g4) < 1e1 * tol
     end
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         g1 = conv(fX1, fX3)
         g2 = conv(g1, fX2)
@@ -172,12 +172,12 @@ using Chebfun, Test, LinearAlgebra
     ## test 'same' option
     f = chebfun(x -> exp(-x^2), [-10, 10])
     g = chebfun(x -> exp(-x^2), [-20, 20])
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         h = conv(f, f, "same")
         norm(h.domain[[1, end]] - [-10, 10], Inf) < eps() * 10
     end
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         h = conv(f, g, "same")
         norm(h.domain[[1, end]] - [-10, 10], Inf) < eps() * 10
@@ -186,7 +186,7 @@ using Chebfun, Test, LinearAlgebra
     ## test quasimatrix option
     f = chebfun(sin)
     g = chebfun(cos)
-    # needs core: horzcat; struct: mat2cell; struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: mat2cell, issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         fg = [f g]
         gg = [g g]
@@ -194,13 +194,13 @@ using Chebfun, Test, LinearAlgebra
         h2 = [conv(f, g) conv(g, g)]
         norm(h1 - h2) < eps() * 10
     end
-    # needs core: horzcat; struct: mat2cell; struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs struct: mat2cell, issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         ffg = conv([f f], g)
         fgg = conv(f, [g g])
         norm(ffg - fgg) < 10 * eps()
     end
-    # needs arith: abs; struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs arith: abs; struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         x = chebfun(x -> x)
         phi = t -> chebfun(x -> exp(-x^2 / (4 * t)) / sqrt(4 * pi * t))
@@ -210,7 +210,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     ## test small intervals
-    # needs classicfun: bndfun conv quadrature branch (legpts needs nargout=2); struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs classicfun: bndfun conv quadrature branch (legpts needs nargout=2); struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         f = chebfun(sin)
         g = chebfun(cos, [-1, 1] ./ 1e3)
@@ -218,7 +218,7 @@ using Chebfun, Test, LinearAlgebra
         h2 = conv(f, g, "Old")
         norm(h1 - h2) < eps() * 10
     end
-    # needs classicfun: bndfun conv quadrature branch (legpts needs nargout=2); struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs classicfun: bndfun conv quadrature branch (legpts needs nargout=2); struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         f = chebfun(sin)
         g = chebfun(cos, [-1, 1] ./ 1e6)
@@ -230,7 +230,7 @@ using Chebfun, Test, LinearAlgebra
     ## Issue #2456
     # This would crash because it would result in an interval of (relative)
     # width less than eps.
-    # needs classicfun: bndfun conv quadrature branch (legpts needs nargout=2); arith: sign; struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs classicfun: bndfun conv quadrature branch (legpts needs nargout=2); arith: sign; struct: issing; core: defineInterval bug with an empty side (see NOTES)
     @test_broken begin
         z = chebfun(z -> z, [-0.1, 0, 0.1])
         g = sign(z)

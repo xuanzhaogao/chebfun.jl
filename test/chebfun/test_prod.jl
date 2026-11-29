@@ -14,48 +14,48 @@ using Chebfun, Test, LinearAlgebra
     @test_broken abs(prod(transpose(f)) - 27 * exp(-2)) < tol
 
     # Array-valued, continuous dimension.
-    # needs core: horzcat; arith: log
+    # needs struct: issing; arith: log
     @test_broken begin
         fa = [f f]
         norm(abs.(prod(fa) - [27*exp(-2) 27*exp(-2)]), Inf) < tol
     end
-    # needs core: horzcat; arith: log
+    # needs struct: issing; arith: log
     @test_broken begin
         fa = [f f]
         isequal(prod(fa), prod(fa, 1))
     end
 
     # Array-valued, continuous dimension, transposed.
-    # needs struct: transpose; core: horzcat; arith: log
+    # needs struct: issing, transpose; arith: log
     @test_broken begin
         fa = [f f]
         norm(abs.(prod(transpose(fa)) - [27 * exp(-2), 27 * exp(-2)]), Inf) < tol
     end
-    # needs struct: transpose; core: horzcat; arith: log
+    # needs struct: issing, transpose; arith: log
     @test_broken begin
         fa = [f f]
         isequal(prod(transpose(fa)), prod(transpose(fa), 2))
     end
 
     # Quasimatrix, continuous dimension.
-    # needs struct: cheb2quasi; core: horzcat; arith: log
+    # needs struct: cheb2quasi; arith: log
     @test_broken begin
         fq = cheb2quasi([f f])
         norm(abs.(prod(fq) - [27*exp(-2) 27*exp(-2)]), Inf) < tol
     end
-    # needs struct: cheb2quasi; core: horzcat; arith: log
+    # needs struct: cheb2quasi; arith: log
     @test_broken begin
         fq = cheb2quasi([f f])
         isequal(prod(fq), prod(fq, 1))
     end
 
     # Quasimatrix, continuous dimension, transposed.
-    # needs struct: cheb2quasi, transpose; core: horzcat; arith: log
+    # needs struct: cheb2quasi, transpose; arith: log
     @test_broken begin
         fq = cheb2quasi([f f])
         norm(abs.(prod(transpose(fq)) - [27 * exp(-2), 27 * exp(-2)]), Inf) < tol
     end
-    # needs struct: cheb2quasi, transpose; core: horzcat; arith: log
+    # needs struct: cheb2quasi, transpose; arith: log
     @test_broken begin
         fq = cheb2quasi([f f])
         isequal(prod(transpose(fq)), prod(transpose(fq), 2))
@@ -64,7 +64,7 @@ using Chebfun, Test, LinearAlgebra
     f = chebfun(x -> x, pref)
 
     # Array-valued, discrete dimension.
-    # needs core: horzcat; struct: cheb2quasi; arith: times, power
+    # needs struct: issing, cheb2quasi; arith: times, power
     @test_broken begin
         fa = [f f]
         pfa2 = prod(fa, 2)
@@ -72,7 +72,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Array-valued, discrete dimension, transposed.
-    # needs struct: transpose, cheb2quasi; core: horzcat; arith: power
+    # needs struct: issing, transpose, cheb2quasi; arith: power
     @test_broken begin
         fa = [f f]
         pfat2 = prod(transpose(fa), 1)
@@ -80,7 +80,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Quasimatrix, discrete dimension.
-    # needs struct: cheb2quasi; core: horzcat; arith: power
+    # needs struct: cheb2quasi; arith: power
     @test_broken begin
         fq = cheb2quasi([f f])
         pfq2 = prod(fq, 2)
@@ -88,7 +88,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Quasimatrix, discrete dimension, transposed.
-    # needs struct: transpose, cheb2quasi; core: horzcat; arith: power
+    # needs struct: issing, transpose, cheb2quasi; arith: power
     @test_broken begin
         fa = [f f]
         pfat2 = prod(transpose(fa), 1)

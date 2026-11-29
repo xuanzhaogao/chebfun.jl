@@ -18,7 +18,7 @@ using Chebfun, Test, LinearAlgebra, SpecialFunctions
     err = c - rev(c_exact)
     @test norm(err, Inf) < 1e2 * vscale(f) * eps()
 
-    # needs core: horzcat
+    # needs struct: issing (used by horzcat)
     @test_broken begin
         g = [f f]
         c = chebpoly(g, n)
@@ -35,7 +35,7 @@ using Chebfun, Test, LinearAlgebra, SpecialFunctions
     err = c - rev(c_exact)
     @test norm(err, Inf) < 1e3 * vscale(f) * eps()
 
-    # needs core: horzcat
+    # needs struct: issing (used by horzcat)
     @test_broken begin
         g = [f f]
         c = chebpoly(g, n, "kind", 2)
@@ -52,7 +52,7 @@ using Chebfun, Test, LinearAlgebra, SpecialFunctions
         c = chebpoly(f, n)
         norm(c - rev(c_exact), Inf) < 10 * vscale(f) * eps()
     end
-    # needs core: horzcat; arith: rdivide, sqrt, times; struct: extractColumns
+    # needs struct: issing, extractColumns; arith: rdivide, sqrt, times
     @test_broken begin
         g = [f f]
         c = chebpoly(g, n)
@@ -60,12 +60,12 @@ using Chebfun, Test, LinearAlgebra, SpecialFunctions
     end
 
     c_exact = [4 / (3 * pi), 0, 4 / (5 * pi), 0, -4 / (21 * pi), 0, 4 / (45 * pi)]
-    # needs arith: rdivide, sqrt, times; struct: extractColumns
+    # needs struct: issing, extractColumns; arith: rdivide, sqrt, times
     @test_broken begin
         c = chebpoly(f, n, "kind", 2)
         norm(c - rev(c_exact), Inf) < 1e2 * vscale(f) * eps()
     end
-    # needs core: horzcat; arith: rdivide, sqrt, times; struct: extractColumns
+    # needs struct: issing, extractColumns; arith: rdivide, sqrt, times
     @test_broken begin
         g = [f f]
         c = chebpoly(g, n, "kind", 2)

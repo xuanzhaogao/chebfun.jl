@@ -35,7 +35,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Check optimality in the easy case:
-    # needs core: splitting; arith: abs; linalg: chebfun_interp1 (chebfun.interp1); arith: sign, times (quasimatrix .* chebfun)
+    # needs arith: abs, sign, times (quasimatrix .* chebfun); linalg: chebfun_interp1 (chebfun.interp1)
     @test_broken begin
         f = chebfun(x -> abs(x), "splitting", "on")
         n = 7
@@ -46,7 +46,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # General interval, easy case:
-    # needs core: splitting; arith: abs; linalg: chebfun_interp1 (chebfun.interp1); arith: sign, times (quasimatrix .* chebfun)
+    # needs arith: abs, sign, times (quasimatrix .* chebfun); linalg: chebfun_interp1 (chebfun.interp1)
     @test_broken begin
         dom = [-2, 2]
         f = chebfun(x -> abs(x), dom, "splitting", "on")

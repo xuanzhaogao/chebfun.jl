@@ -6,7 +6,7 @@ using Chebfun, Test, LinearAlgebra, Random
     seedRNG(42)
 
     ## Smooth domain:
-    # needs core: restrict (in jacpoly); arith: mtimes(::ChebFun, ::Vector)
+    # needs struct: isPeriodicTech; arith: mtimes(::ChebFun, ::Vector)
     @test_broken begin
         n = 10
         a = 0.1
@@ -20,7 +20,7 @@ using Chebfun, Test, LinearAlgebra, Random
     end
 
     ## Piecewise domain:
-    # needs core: restrict (in jacpoly); arith: mtimes(::ChebFun, ::Vector); linalg: mldivide
+    # needs struct: isPeriodicTech; arith: mtimes(::ChebFun, ::Vector); linalg: mldivide
     @test_broken begin
         n = 11
         a = 1.1

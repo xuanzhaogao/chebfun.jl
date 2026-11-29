@@ -217,14 +217,14 @@ using Chebfun: numel
     I = sum(f)
     # The following exact value is obtained by Mathematica.
     I_exact = 0.886226925452758 * ones(1, 2)
-    # needs core: get(::ChebFun, "vscale")
+    # needs struct: scalar vscale
     @test_broken norm(I - I_exact, Inf) < 1e1 * eps() * get(f, "vscale")
 
     # #920: (different functions but both decay fast so that integrable)
     f = chebfun(x -> [exp(-x^2), 1 / (x^3)], [1, Inf])
     I = sum(f)
     I_exact = [0.139402792640331 0.5]
-    # needs core: get(::ChebFun, "vscale")
+    # needs struct: scalar vscale
     @test_broken norm(I - I_exact, Inf) < 1e6 * eps() * get(f, "vscale")
 
     # #920: (two different functions one of which is integrable and the
@@ -232,7 +232,7 @@ using Chebfun: numel
     f = chebfun(x -> [exp(-x^2), 0 * x + 1], [1, Inf])
     I = sum(f)
     I_exact = 0.139402792640331
-    # needs core: get(::ChebFun, "vscale")
+    # needs struct: scalar vscale
     @test_broken abs(I[1] - I_exact) < 1e1 * eps() * get(f, "vscale") && isinf(I[2])
 
     ## Complex limits are not supported

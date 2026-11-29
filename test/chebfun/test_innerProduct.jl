@@ -9,7 +9,7 @@ using Chebfun: msqrt, mpower
     dom = [-2, 7]
 
     ## Test for singular function: piecewise smooth chebfun - splitting on.
-    # needs core: splitting
+    # needs struct: isPeriodicTech
     @test_broken begin
         pow1 = -0.3
         pow2 = -0.5
@@ -26,7 +26,7 @@ using Chebfun: msqrt, mpower
 
     ## Functions on [-inf inf]:
     dom = [-Inf, Inf]
-    # needs struct: cheb2quasi; core: get
+    # needs struct: cheb2quasi
     @test_broken begin
         opf = x -> 2 - exp(-x^2)
         opg = x -> exp(-x^2)
@@ -40,7 +40,7 @@ using Chebfun: msqrt, mpower
 
     ## Functions on [a inf]:
     dom = [1, Inf]
-    # needs struct: cheb2quasi; core: get
+    # needs struct: cheb2quasi
     @test_broken begin
         opf = x -> x
         opg = x -> exp(-x)
@@ -56,7 +56,7 @@ using Chebfun: msqrt, mpower
 
     ## Functions on [-inf b]:
     dom = [-Inf, -3 * pi]
-    # needs struct: cheb2quasi; core: get
+    # needs struct: cheb2quasi
     @test_broken begin
         opf = x -> 1 / x
         opg = x -> 2 / x
@@ -70,7 +70,7 @@ using Chebfun: msqrt, mpower
 
     ## From #559
     x = chebfun(x -> x, [-1, 1], pref)
-    # needs arith: abs, sqrt; core: horzcat, get
+    # needs struct: issing; arith: abs, sqrt
     @test_broken begin
         X = [x x]
         S = sqrt(abs(x))
@@ -79,7 +79,7 @@ using Chebfun: msqrt, mpower
         tol = eps() * get(x, "vscale")
         err < tol
     end
-    # needs arith: abs, sqrt, exp; core: horzcat, get
+    # needs struct: issing; arith: abs, sqrt, exp
     @test_broken begin
         X = [x x]
         S = sqrt(abs(x))
@@ -101,14 +101,14 @@ using Chebfun: msqrt, mpower
 
     f = chebfun(x -> [sin(pi * x), cos(pi * x)])
     g = chebfun(x -> [sin(pi * x), cos(pi * x)], "trig")
-    # needs core: chebfun(f::ChebFun, dom, "tech", T), get
+    # needs struct: scalar vscale
     @test_broken begin
         err = opnorm(innerProduct(f, g) - [1 0; 0 1], Inf)
         tol = 10 * eps() * get(f, "vscale")
         err < tol
     end
 
-    # needs struct: cheb2quasi; core: domain(::Quasimatrix), get
+    # needs struct: cheb2quasi
     @test_broken begin
         fq = cheb2quasi(f)
         gq = cheb2quasi(g)

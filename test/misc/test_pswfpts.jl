@@ -9,7 +9,7 @@ using Chebfun: colvec
 
     # Check nodes are roots of P9:
     x, w = pswfpts(9, 4; nargout = 2)
-    # needs core: subsref P[:, end]
+    # needs struct: extractColumns
     @test_broken norm(x - sort(roots(P[:, end]))) < 1e-10
 
     # Check integrals of P(0:9):

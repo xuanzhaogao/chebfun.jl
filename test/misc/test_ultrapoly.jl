@@ -8,7 +8,7 @@ using Chebfun: linspace
 
     tol = 1e-14
 
-    # needs core: restrict (ultrapoly calls restrict(p, dom))
+    # needs struct: isPeriodicTech
     @test_broken begin
         lambda = 2.1
         U = ultrapoly(10, lambda)
@@ -17,7 +17,7 @@ using Chebfun: linspace
         norm(sort(r) - sort(exact)) < tol
     end
 
-    # needs core: restrict (ultrapoly calls restrict(p, dom))
+    # needs struct: isPeriodicTech
     @test_broken begin
         lambda = 1.9
         U = ultrapoly(11, lambda)
@@ -26,7 +26,7 @@ using Chebfun: linspace
         norm(sort(r) - sort(exact)) < tol
     end
 
-    # needs core: restrict (ultrapoly and jacpoly call restrict(p, dom))
+    # needs struct: isPeriodicTech
     @test_broken begin
         lambda = 1.9
         U = ultrapoly(0:15, lambda)
@@ -38,7 +38,7 @@ using Chebfun: linspace
         opnorm(A - ones(100, 1) * A[1:1, :]) < 1e4 * tol
     end
 
-    # needs core: restrict (ultrapoly and jacpoly call restrict(p, dom))
+    # needs struct: isPeriodicTech
     @test_broken begin
         lambda = 4
         U = ultrapoly(0:15, lambda)
@@ -50,7 +50,7 @@ using Chebfun: linspace
         opnorm(A - ones(100, 1) * A[1:1, :]) < 1e5 * tol
     end
 
-    # needs core: restrict (ultrapoly calls restrict(p, dom))
+    # needs struct: isPeriodicTech
     @test_broken begin
         lambda = 0.25
         U = ultrapoly([0, 2, 3], lambda)

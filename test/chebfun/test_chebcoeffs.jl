@@ -16,7 +16,7 @@ using Chebfun, Test, LinearAlgebra, SpecialFunctions
     err = vec(c) - c_exact
     @test norm(err, Inf) < 1e2 * vscale(f) * eps()
 
-    # needs core: horzcat
+    # needs struct: issing
     @test_broken begin
         g = [f f]
         c = chebcoeffs(g, n)
@@ -33,7 +33,7 @@ using Chebfun, Test, LinearAlgebra, SpecialFunctions
     err = vec(c) - c_exact
     @test norm(err, Inf) < 1e3 * vscale(f) * eps()
 
-    # needs core: horzcat
+    # needs struct: issing
     @test_broken begin
         g = [f f]
         c = chebcoeffs(g, n, "kind", 2)
@@ -51,7 +51,7 @@ using Chebfun, Test, LinearAlgebra, SpecialFunctions
         norm(vec(c) - c_exact, Inf) < 10 * vscale(f) * eps()
     end
 
-    # needs core: horzcat; arith: rdivide, sqrt, times; struct: extractColumns
+    # needs struct: issing, extractColumns; arith: rdivide, sqrt, times
     @test_broken begin
         g = [f f]
         c = chebcoeffs(g, n)
@@ -65,7 +65,7 @@ using Chebfun, Test, LinearAlgebra, SpecialFunctions
         norm(vec(c) - c_exact, Inf) < 1e2 * vscale(f) * eps()
     end
 
-    # needs core: horzcat; arith: rdivide, sqrt, times; struct: extractColumns
+    # needs struct: issing, extractColumns; arith: rdivide, sqrt, times
     @test_broken begin
         g = [f f]
         c = chebcoeffs(g, n, "kind", 2)
