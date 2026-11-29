@@ -101,7 +101,7 @@ function _roots_scalar(f::ChebTech, varargin...)
 
     # Prune the roots, if required:
     if mtrue(rootsPref.prune) && !mtrue(rootsPref.recurse)
-        rho = sqrt(eps())^(-1 / length(f))
+        rho = mpower(sqrt(eps()), -1 / length(f))
         rho_roots = abs.(r .+ msqrt.(r .^ 2 .- 1))
         rho_roots[rho_roots .< 1] = 1 ./ rho_roots[rho_roots .< 1]
         return r[rho_roots .<= rho]
@@ -200,7 +200,7 @@ function _roots_main(c::AbstractVector, htol, rootsPref)
                 r[end] = min(r[end], 1)
             end
         elseif mtrue(rootsPref.prune)
-            rho = sqrt(eps())^(-1 / n)
+            rho = mpower(sqrt(eps()), -1 / n)
             rho_roots = abs.(r .+ msqrt.(r .^ 2 .- 1))
             rho_roots[rho_roots .< 1] = 1 ./ rho_roots[rho_roots .< 1]
             r = r[rho_roots .<= rho]
