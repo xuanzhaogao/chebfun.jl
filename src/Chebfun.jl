@@ -55,7 +55,7 @@ const _COMPONENTS = [
     "toplevel",
     "odesolvers",
     "chebtech", "trigtech", "singfun", "classicfun", "deltafun",
-    "chebfun", "chebop", "chebfun2", "chebfun3", "spherefun", "diskfun",
+    "chebfun", "linop", "chebop", "chebfun2", "chebfun3", "spherefun", "diskfun",
     "ballfun", "spin", "chebop2", "cheb", "plotting",
 ]
 for _c in _COMPONENTS
