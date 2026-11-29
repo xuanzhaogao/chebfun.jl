@@ -44,10 +44,11 @@ _tt_true(x::AbstractString) = lowercase(x) in ("on", "true", "1", "yes")
 _tt_true(x::AbstractArray) = mtrue(x)
 _tt_true(::Nothing) = false
 
-"""Is `x` a MATLAB `double` (the only numeric type trigtech methods accept)?"""
-_tt_isdouble(x) = x isa Union{AbstractFloat,Signed,Complex{<:Union{AbstractFloat,Signed}}} ||
-                  (x isa AbstractArray && (isempty(x) ? true :
-                                           eltype(x) <: Union{AbstractFloat,Signed,Complex{<:Union{AbstractFloat,Signed}}}))
+"""Is `x` a MATLAB `double` (the only numeric type trigtech methods accept)?
+Julia integers and the imaginary unit `im` (Complex{Bool}) count as double."""
+const _TTDouble = Union{AbstractFloat,Signed,Complex{<:Union{AbstractFloat,Signed,Bool}}}
+_tt_isdouble(x) = x isa _TTDouble ||
+                  (x isa AbstractArray && (isempty(x) || eltype(x) <: _TTDouble))
 """MATLAB class name of `x` (for error messages)."""
 function _tt_mclass(x)
     x isa TrigTech && return "trigtech"
