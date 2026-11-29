@@ -521,7 +521,7 @@ function conv(f::BndFun, g::BndFun)
         # Use quadrature for the interior piece:
         h_left = conv(f, restrict(g, c .+ [0, b - a]))      # Left triangle
         h_right = conv(f, restrict(g, d .- [b - a, 0]))     # Right triangle
-        lp = legpts(ceil(Int, (M + N + 5) / 2), [a, b])     # Legendre grid
+        lp = legpts(ceil(Int, (M + N + 5) / 2), [a, b]; nargout = 2)   # Legendre grid
         t = vec(lp[1])
         w = vec(lp[2])
         tt = repeat(permutedims(t), length(x), 1)           # meshgrid(t, x)

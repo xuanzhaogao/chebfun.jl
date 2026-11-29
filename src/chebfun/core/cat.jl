@@ -180,6 +180,9 @@ end
 Base.cat(dim::Integer, f::Union{ChebFun,Quasimatrix}, varargin...) = _chebfun_cat(dim, f, varargin...)
 Base.cat(dim::Integer, a, f::Union{ChebFun,Quasimatrix}, varargin...) = _chebfun_cat(dim, a, f, varargin...)
 Base.cat(f::Union{ChebFun,Quasimatrix}, varargin...) = _chebfun_cat(f, varargin...)
+# Disambiguation of the two methods above when both leading args are chebfuns.
+Base.cat(dim::Integer, f::Union{ChebFun,Quasimatrix}, g::Union{ChebFun,Quasimatrix}, varargin...) =
+    _chebfun_cat(dim, f, g, varargin...)
 
 # Julia array syntax: [f g] -> hcat, [f; g] -> vcat.
 const _CatArg = Union{Number,AbstractVecOrMat{<:Number}}
