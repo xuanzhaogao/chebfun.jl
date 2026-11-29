@@ -362,7 +362,7 @@ function _stringParser_lexer(str, problemType)
     if lowercase(String(problemType)) == "pde" && (rExists + tExists + xExists) > 2
         cheb_error("CHEBFUN:STRINGPARSER:lexer:tooManyIndVars",
                    "Too many independent variables in input.")
-    elseif lowercase(String(problemType)) != "pde" && (rExists + tExists + xExists) > 1
+    elseif (rExists + tExists + xExists) > 1   # (also for PDEs, as in MATLAB)
         cheb_error("CHEBFUN:STRINGPARSER:lexer:tooManyIndVars",
                    "Too many independent variables in input.")
     end
