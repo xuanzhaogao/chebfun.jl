@@ -201,8 +201,9 @@ function mtimes(N::ChebOp2, u::Number)
     return N
 end
 mtimes(u::Number, N::ChebOp2) = mtimes(N, u)
-mtimes(N::ChebOp2, u) = cheb_error("CHEBFUN:CHEBOP2:mtimes:badInput",
-    "Can only times a CHEBOP2 by a double or forward apply to a CHEBFUN2.")
+# (Other arguments: MATLAB's error CHEBFUN:CHEBOP2:mtimes:badInput, "Can only
+# times a CHEBOP2 by a double or forward apply to a CHEBFUN2." -- a
+# MethodError here.)
 
 Base.:*(N::ChebOp2, u::Union{Number,SeparableApprox}) = mtimes(N, u)
 Base.:*(u::Number, N::ChebOp2) = mtimes(u, N)

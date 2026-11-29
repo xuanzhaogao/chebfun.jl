@@ -6,9 +6,11 @@
 Solve CHEBOP2 partial differential equations (port of @chebop2/mldivide.m,
 a wrapper for `solvepde`).  See `solvepde`.
 """
-mldivide(N::ChebOp2, f, varargin...) = solvepde(N, f, varargin...)
+const _Chebop2Rhs = Union{Number,SeparableApprox,ChebFun,Function}
 
-Base.:\(N::ChebOp2, f) = mldivide(N, f)
+mldivide(N::ChebOp2, f::_Chebop2Rhs, varargin...) = solvepde(N, f, varargin...)
+
+Base.:\(N::ChebOp2, f::_Chebop2Rhs) = mldivide(N, f)
 
 """
     u = solvepde(N::ChebOp2, f)
