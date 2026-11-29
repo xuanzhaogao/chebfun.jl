@@ -158,8 +158,8 @@ function aaa(F, varargin...; nargout::Int = 1)
 
         # Compute rational approximant:
         i0 = findall(!=(0), wj)               # Omit columns with wj = 0
-        N = C[:, i0] * (wj[i0] .* fj[i0])     # Numerator
-        D = C[:, i0] * wj[i0]                 # Denominator
+        N = _aaa_matvec(C[:, i0], wj[i0] .* fj[i0])   # Numerator
+        D = _aaa_matvec(C[:, i0], wj[i0])             # Denominator
         R = N ./ D
         Dinf = isinf.(D)
         R = Vector{promote_type(eltype(R), eltype(F))}(R)
@@ -295,6 +295,26 @@ function _aaa_weights(s, V, sign_flag)
 end
 
 _aaa_rhandle(zj, fj, wj) = zz -> reval(zz, zj, fj, wj)
+
+# C*v for a Cauchy matrix C with infinite entries at the support points.
+# Rows containing a non-finite entry are summed with plain (textbook) complex
+# arithmetic, as MATLAB does (OpenBLAS zgemv turns (Inf+0i)*w into NaN+NaN*i,
+# where MATLAB gets an infinite value, so that isinf(D) detects the support
+# points); the other rows use BLAS.
+function _aaa_matvec(C::AbstractMatrix, v::AbstractVector)
+    y = C * v
+    T = promote_type(eltype(C), eltype(v))
+    for i in axes(C, 1)
+        if any(x -> !isfinite(x), view(C, i, :))
+            s = zero(T)
+            for k in axes(C, 2)
+                s += C[i, k] * v[k]
+            end
+            y[i] = s
+        end
+    end
+    return y
+end
 
 # ---------------------------------------------------------------- PARSEINPUTS
 function _aaa_parseInputs(F, varargin...)
