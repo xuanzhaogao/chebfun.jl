@@ -5,12 +5,14 @@
     compose(f::ChebFun, op::ChebFun2)
     compose(f::ChebFun, op::ChebFun2v)
 
+(`f` may also be a quasimatrix, e.g. with columns of different techs.)
+
 `op(f)` for a CHEBFUN `f` with one column (interpreted as op(real(f),
 imag(f)), regardless whether f is real or complex) or with two real columns
 (op(f(:,1), f(:,2))).  With a CHEBFUN2V `op` the result has one column per
 component (port of the CHEBFUN2/CHEBFUN2V branches of @chebfun/compose.m).
 """
-function compose(f::ChebFun, op::ChebFun2)
+function compose(f::Union{ChebFun,Quasimatrix}, op::ChebFun2)
     if size(f, 2) == 1
         # Interpret as OP(real(f), imag(f)), regardless whether f is real- or
         # complex-valued.
@@ -38,7 +40,7 @@ function compose(f::ChebFun, op::ChebFun2)
     end
 end
 
-function compose(f::ChebFun, op::ChebFun2v)
+function compose(f::Union{ChebFun,Quasimatrix}, op::ChebFun2v)
     if size(f, 2) == 1
         # Interpret as OP(real(f), imag(f)), regardless whether f is real- or
         # complex-valued.
@@ -59,3 +61,7 @@ end
 # A chebfun can be composed with CHEBFUN2 and CHEBFUN2V objects: f(G).
 _subsref_iscomposable(::SeparableApprox) = true
 _subsref_iscomposable(::ChebFun2v) = true
+
+# A SEPARABLEAPPROX can be composed with CHEBFUN3 and CHEBFUN3V objects:
+# f(G) and f(G1, G2) (the compositions themselves are CHEBFUN3 methods).
+_sa_iscomposable(::Union{ChebFun3,ChebFun3v}) = true

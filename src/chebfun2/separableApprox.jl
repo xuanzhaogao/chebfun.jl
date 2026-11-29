@@ -406,7 +406,7 @@ function (f::SeparableApprox)(x, y)
     elseif x isa ChebFun2 && y isa ChebFun2
         return compose(vertcat(x, y), f)
     elseif _sa_iscomposable(x) && _sa_iscomposable(y)
-        return compose(vertcat(x, y), f)
+        return compose(vcat(x, y), f)
     else
         cheb_error("CHEBFUN:SEPARABLEAPPROX:subsref:nonnumeric",
                    "Cannot evaluate chebfun2 for these inputs type.")
