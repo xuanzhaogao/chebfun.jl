@@ -170,6 +170,7 @@ function diff(f::BndFun, k = 1, dim::Integer = 1)
     if k === nothing || (k isa AbstractArray && isempty(k))
         k = 1
     end
+    isempty(f) && return f
     # Rescaling factor, (b - a)/2, to the kth power:
     rescaleFactork = (0.5 * (f.domain[2] - f.domain[1]))^k
     f = copy(f)
@@ -191,7 +192,7 @@ function feval(f::BndFun, x, args...)
 end
 
 """Port of @bndfun/flipud.m: flip/reverse a BNDFUN object."""
-flipud(f::BndFun) = _cf_setonefun(f, flipud(f.onefun))
+flipud(f::BndFun) = _cf_unary(f, o -> flipud(o))
 
 """Port of @bndfun/fracInt.m: fractional integral of order `mu`."""
 function fracInt(f::BndFun, mu)

@@ -182,10 +182,10 @@ function _roots_main(c::AbstractVector, htol, rootsPref)
             cOld[end-1] = cOld[end-1] + 0.5 * B[1, 1]
             A = Matrix{promote_type(eltype(A), eltype(cOld))}(A)
             A[:, 1] = flipud(cOld)
-            r = eigvals(A, B)
+            r = eigvals(A, B; sortby = nothing)   # (LAPACK order, as MATLAB)
         else
             # Standard colleague matrix (QR algorithm):
-            r = eigvals(A)
+            r = eigvals(A; sortby = nothing)   # (LAPACK order, as MATLAB)
         end
         # Clean the roots up a bit:
         if !allr

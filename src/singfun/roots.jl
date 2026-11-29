@@ -277,7 +277,7 @@ compose(f::SingFun, op, g = nothing, data = nothing, pref = nothing) =
     _singfun_compose(f, op, g, data, pref)
 # (SINGFUN is superior to the SMOOTHFUNs: compose(smoothfun, singfun) and
 # compose(smoothfun, op, singfun) are handled by this method too.)
-for T in (:ChebTech, :TrigTech)
+for T in (:ChebTech, :ChebTech1, :ChebTech2, :TrigTech)
     @eval compose(f::$T, op::SingFun, g = nothing, data = nothing, pref = nothing) =
         _singfun_compose(f, op, g, data, pref)
     @eval compose(f::$T, op, g::SingFun, data = nothing, pref = nothing) =
