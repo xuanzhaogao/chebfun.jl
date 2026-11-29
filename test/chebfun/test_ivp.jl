@@ -1,0 +1,45 @@
+# Port of tests/chebfun/test_ivp.m
+using Chebfun, Test, LinearAlgebra
+
+@testset "chebfun/ivp" begin
+    # Van der Pol equation with mu = 1 (MATLAB's vdp1):
+    vdp1 = (t, y) -> [y[2]; (1 - y[1]^2) * y[2] - y[1]]
+
+    # Test the CHEBFUN ODE solvers against MATLAB's (here: the ODE solvers of
+    # the odesolvers component):
+    t, y = chebfun_ode15s(vdp1, [0, 5], [2; 0]; nargout = 2)   # CHEBFUN solution
+    tm, ym = ode15s(vdp1, [0, 5], [2; 0]; nargout = 2)         # Matlab's solution
+    @test maximum(abs.(ym - feval(y, tm))) < 2e-2
+
+    t, y = chebfun_ode45(vdp1, [0, 5], [2; 0]; nargout = 2)
+    tm, ym = ode45(vdp1, [0, 5], [2; 0]; nargout = 2)
+    @test maximum(abs.(ym - feval(y, tm))) < 1e-2
+
+    opts = odeset("RelTol", 1e-6)
+    t, y = chebfun_ode113(vdp1, [0, 20], [2; 0], opts; nargout = 2)
+    tm, ym = ode113(vdp1, [0, 20], [2; 0], opts; nargout = 2)
+    @test maximum(abs.(ym - feval(y, tm))) < 1e-5
+
+    # ode78 and ode89 (MATLAB >= R2021b) are not available in the Julia port:
+    @test_throws ChebfunError chebfun_ode78(vdp1, [0, 20], [2; 0], opts)
+    @test_throws ChebfunError chebfun_ode89(vdp1, [0, 20], [2; 0], opts)
+    @test_broken false  # needs odesolvers: ode78
+    @test_broken false  # needs odesolvers: ode89
+
+    # Complex problem:
+    f = (x, u) -> 1im * u
+    d = [0, 1]
+    soln = exp(1im)
+
+    y = chebfun_ode15s(f, d, 1)
+    @test abs(y(1) - soln) < 2e-2
+
+    y = chebfun_ode45(f, d, 1)
+    @test abs(y(1) - soln) < 2e-2
+
+    y = chebfun_ode113(f, d, 1)
+    @test abs(y(1) - soln) < 2e-2
+
+    @test_broken false  # needs odesolvers: ode78
+    @test_broken false  # needs odesolvers: ode89
+end
