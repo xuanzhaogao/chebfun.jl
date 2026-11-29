@@ -511,10 +511,15 @@ function _chebfun3_fminsearch(fun, x0, tolFun, tolX)
     maxIter = 200 * n
     maxFunEvals = 200 * n
     x0 = Float64.(vec(collect(x0)))
+    # (As in MATLAB, a complex-valued objective is allowed: comparisons use
+    # the real parts, sorting is MATLAB's complex sort.)
+    lt(a, b) = real(a) < real(b)
+    le(a, b) = real(a) <= real(b)
     v = zeros(n, n + 1)
-    fv = zeros(n + 1)
+    f0 = fun(x0)
+    fv = Vector{typeof(float(f0))}(undef, n + 1)
     v[:, 1] = x0
-    fv[1] = fun(x0)
+    fv[1] = f0
     usual_delta = 0.05
     zero_term_delta = 0.00025
     for j in 1:n
@@ -528,11 +533,11 @@ function _chebfun3_fminsearch(fun, x0, tolFun, tolX)
         fv[j+1] = fun(y)
     end
     func_evals = n + 1
-    perm = sortperm(fv; alg = MergeSort)
+    perm = msortperm(fv)
     v = v[:, perm]; fv = fv[perm]
     itercount = 1
     while func_evals < maxFunEvals && itercount < maxIter
-        if maximum(abs.(fv[1] .- fv[2:n+1])) <= max(tolFun, 10 * eps(fv[1])) &&
+        if maximum(abs.(fv[1] .- fv[2:n+1])) <= max(tolFun, 10 * eps(abs(real(fv[1])))) &&
            maximum(abs.(v[:, 2:n+1] .- v[:, 1])) <= max(tolX, 10 * eps(maximum(v[:, 1])))
             break
         end
@@ -542,27 +547,27 @@ function _chebfun3_fminsearch(fun, x0, tolFun, tolX)
         fxr = fun(xr)
         func_evals += 1
         shrink = false
-        if fxr < fv[1]
+        if lt(fxr, fv[1])
             # Calculate the expansion point.
             xe = (1 + rho * chi) .* xbar .- rho * chi .* v[:, end]
             fxe = fun(xe)
             func_evals += 1
-            if fxe < fxr
+            if lt(fxe, fxr)
                 v[:, end] = xe; fv[end] = fxe
             else
                 v[:, end] = xr; fv[end] = fxr
             end
         else
-            if fxr < fv[n]
+            if lt(fxr, fv[n])
                 v[:, end] = xr; fv[end] = fxr
             else
                 # Perform contraction.
-                if fxr < fv[end]
+                if lt(fxr, fv[end])
                     # Contract outside.
                     xc = (1 + psi * rho) .* xbar .- psi * rho .* v[:, end]
                     fxc = fun(xc)
                     func_evals += 1
-                    if fxc <= fxr
+                    if le(fxc, fxr)
                         v[:, end] = xc; fv[end] = fxc
                     else
                         shrink = true
@@ -572,7 +577,7 @@ function _chebfun3_fminsearch(fun, x0, tolFun, tolX)
                     xcc = (1 - psi) .* xbar .+ psi .* v[:, end]
                     fxcc = fun(xcc)
                     func_evals += 1
-                    if fxcc < fv[end]
+                    if lt(fxcc, fv[end])
                         v[:, end] = xcc; fv[end] = fxcc
                     else
                         shrink = true
@@ -587,7 +592,7 @@ function _chebfun3_fminsearch(fun, x0, tolFun, tolX)
                 end
             end
         end
-        perm = sortperm(fv; alg = MergeSort)
+        perm = msortperm(fv)
         v = v[:, perm]; fv = fv[perm]
         itercount += 1
     end
@@ -617,7 +622,9 @@ end
 
 Port of @chebfun3/norm.m.
 """
-function norm(f::ChebFun3, p = "fro"; nargout::Int = 1)
+norm(f::ChebFun3, p::Real; nargout::Int = 1) = _c3norm(f, p, nargout)
+norm(f::ChebFun3, p = "fro"; nargout::Int = 1) = _c3norm(f, p, nargout)
+function _c3norm(f::ChebFun3, p, nargout::Int)
     isempty(f) && return Float64[]
     normloc = nothing
     if p isa Number && p == 1

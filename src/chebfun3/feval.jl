@@ -473,6 +473,7 @@ Base.isempty(f::ChebFun3) = isempty(f.cols) && isempty(f.rows) && isempty(f.tube
 Port of @chebfun3/iszero.m: true if `f` is identically zero on its domain.
 """
 function Base.iszero(f::ChebFun3)
+    isempty(f) && return true      # (MATLAB: norm([], inf) == 0)
     fCore, fCols, fRows, fTubes = tucker(f; nargout = 4)
     if norm(vec(fCore), Inf) == 0
         return true
@@ -574,8 +575,9 @@ end
 Port of @chebfun3/permute.m: permute the variables of `f`
 (`g(x1, x2, x3) = f(...)` with the order `dims`, e.g. `[2, 1, 3]`).
 """
-function permute(f::ChebFun3, dims)
+function permute(f::ChebFun3, dims = nothing)
     isempty(f) && return ChebFun3()
+    dims === nothing && cheb_error("MATLAB:minrhs", "Not enough input arguments.")
     g = copy(f)
     dom = f.domain
     dims = collect(Int, vec([dims;]))

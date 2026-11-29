@@ -344,6 +344,52 @@ end
 function compose(f::Number, op, g::ChebFun3)
     return compose(chebfun3(f, g.domain), op, g)
 end
+# The CHEBFUN3 / CHEBFUN3V branches of @chebfun/compose.m: OP(F) for a chebfun F
+# with three (real) columns, i.e., OP evaluated along the curve F.
+"""
+    compose(F::ChebFun, op::ChebFun3)     (op(F(:,1), F(:,2), F(:,3)))
+    compose(F::ChebFun, op::ChebFun3v)
+
+The CHEBFUN3 and CHEBFUN3V branches of @chebfun/compose.m: compose a chebfun
+`F` with three real columns (a curve) with a chebfun3 (a ChebFun) or a
+chebfun3v (a ChebFun with one column per component).
+"""
+function compose(f::AbstractChebfun, op::ChebFun3)
+    if size(f, 2) == 3
+        # Extract the columns of f:
+        x = extractColumns(f, 1)
+        y = extractColumns(f, 2)
+        z = extractColumns(f, 3)
+        # Make sure all components are real-valued.
+        if !isreal(x) || !isreal(y) || !isreal(z)
+            cheb_error("CHEBFUN:CHEBFUN:compose:complex3",
+                       "CHEBFUN3(F) is defined for a chebfun F with three real columns.")
+        end
+        o = op
+        h = VecOp(t -> feval(o, feval(x, t), feval(y, t), feval(z, t)))
+        if isPeriodicTech(x) && isPeriodicTech(y) && isPeriodicTech(z)
+            # OP(f) should be periodic if f is:
+            return chebfun(h, x.domain, "trig")
+        else
+            return chebfun(h, x.domain)
+        end
+    end
+    cheb_error("CHEBFUN:CHEBFUN:compose:Cheb3ofCheb",
+               "CHEBFUN3(F) is defined for a chebfun F with three columns.")
+end
+function compose(f::AbstractChebfun, op::ChebFun3v)
+    if size(f, 2) == 3
+        # Call compose for each component of OP.
+        F = compose(f, op.components[1])
+        for jj in 2:op.nComponents
+            F = hcat(F, compose(f, op.components[jj]))
+        end
+        return F
+    end
+    cheb_error("CHEBFUN:CHEBFUN:compose:Cheb3VofCheb",
+               "CHEBFUN3V(F) is defined for a chebfun F with three columns.")
+end
+
 _c3maxscalar(v::Number) = v
 _c3maxscalar(v::AbstractArray) = mmaximum(vec(v))
 # Evaluate a ChebFun at an array of values, keeping the shape.
