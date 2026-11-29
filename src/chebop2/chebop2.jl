@@ -383,7 +383,7 @@ function (N::ChebOp2)(indx...)
         # Return discretisation of size indx{1} x indx{2}.
         n = Int(indx[1])
         m = Int(indx[2])
-        CC = chebop2_discretize(N, chebfun2(0), m + 2, n + 2)
+        CC = chebop2_discretize(N, chebfun2(0), m + 2, n + 2)[1]
         sz = size(CC[1, 1], 1) * size(CC[1, 2], 2)
 
         # Return as a matrix:
