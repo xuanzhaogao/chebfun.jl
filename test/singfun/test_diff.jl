@@ -1,14 +1,15 @@
 # Port of tests/singfun/test_diff.m
 using Chebfun, Test, LinearAlgebra, Random
-using Chebfun: MStruct
+using Chebfun: MStruct, fdpow
+include(joinpath(@__DIR__, "matlab_rand.jl"))
 
 @testset "singfun/diff" begin
     pref = chebfunpref()
 
     # Generate a few random points to use as test values.
-    Random.seed!(6178)
+    # (MATLAB: seedRNG(6178); x = 2*(1-10^(-d))*rand(100, 1) - (1-10^(-d)).)
     d = 2
-    x = 2 * (1 - 10.0^(-d)) .* rand(100) .- (1 - 10.0^(-d))
+    x = 2 * (1 - fdpow(10.0, -d)) .* SINGFUN_MATLAB_RAND[6178][1:100] .- (1 - fdpow(10.0, -d))
 
     # The order of the exponents:
     a = 0.56

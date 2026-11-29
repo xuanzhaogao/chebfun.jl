@@ -1,14 +1,15 @@
 # Port of tests/singfun/test_times.m
 using Chebfun, Test, LinearAlgebra, Random
-using Chebfun: MStruct, smoothfun_constructor
+using Chebfun: MStruct, fdpow, smoothfun_constructor
+include(joinpath(@__DIR__, "matlab_rand.jl"))
 
 @testset "singfun/times" begin
     pref = chebfunpref()
 
     # Generate a few random points to use as test values.
-    Random.seed!(6178)
+    # (MATLAB: seedRNG(6178); x = 2*(1-10^(-d))*rand(500, 1) - (1-10^(-d)).)
     d = 14
-    x = 2 * (1 - 10.0^(-d)) .* rand(500) .- (1 - 10.0^(-d))
+    x = 2 * (1 - fdpow(10.0, -d)) .* SINGFUN_MATLAB_RAND[6178][1:500] .- (1 - fdpow(10.0, -d))
 
     # The order of the exponents:
     a = 0.64

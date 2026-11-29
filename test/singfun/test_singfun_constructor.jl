@@ -1,13 +1,14 @@
 # Port of tests/singfun/test_singfun_constructor.m
 using Chebfun, Test, LinearAlgebra, Random
 using Chebfun: MStruct, smoothfun_constructor
+include(joinpath(@__DIR__, "matlab_rand.jl"))
 
 @testset "singfun/singfun_constructor" begin
     pref = chebfunpref()
 
     # Select some random points as sample points in [-1, 1]:
-    Random.seed!(7890)
-    x = sort(-1 .+ 2 .* rand(100))
+    # (MATLAB: seedRNG(7890); x = sort(-1 + 2*rand(1, 100)).)
+    x = sort(-1 .+ 2 .* SINGFUN_MATLAB_RAND[7890][1:100])
 
     # Some arbitrary values to use for exponents.
     a = 0.338745372057174

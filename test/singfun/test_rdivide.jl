@@ -1,6 +1,7 @@
 # Port of tests/singfun/test_rdivide.m
 using Chebfun, Test, LinearAlgebra, Random
 using Chebfun: MStruct, smoothfun_constructor
+include(joinpath(@__DIR__, "matlab_rand.jl"))
 
 # Test the division of a SINGFUN F, specified by FH, by a scalar C using a grid
 # of points X for testing samples.
@@ -22,8 +23,9 @@ end
     pref = chebfunpref()
 
     # Generate a few random points to use as test values.
-    Random.seed!(666)
-    x = sort(2 .* rand(100) .- 1)
+    # (MATLAB: seedRNG(666); x = sort(2*rand(100, 1) - 1); later g = rand(),
+    # a = randi(20), b = randi(20).)
+    x = sort(2 .* SINGFUN_MATLAB_RAND[666][1:100] .- 1)
 
     ## Check operation in the case of empty arguments.
     f = singfun()
@@ -47,7 +49,7 @@ end
     data.exponents = [-1, -1]
     f = singfun(fh, data)
     # A random double:
-    g = rand()
+    g = SINGFUN_MATLAB_RAND[666][101]
     @test singfun_test_division_by_scalar(f, fh, g, x)
 
     ## Check reciprocal of a singfun.
@@ -91,8 +93,8 @@ end
     @test norm(feval(h1, x) - feval(h2, x), Inf) < tol
 
     ## Check exponents of reciprocals of singfuns.
-    a = rand(1:20)
-    b = rand(1:20)
+    a = SINGFUN_MATLAB_RANDI_RDIVIDE[1]
+    b = SINGFUN_MATLAB_RANDI_RDIVIDE[2]
 
     # flip the exponents from positive to negative
     gh = x -> ((1 + x)^a) * ((1 - x)^b)

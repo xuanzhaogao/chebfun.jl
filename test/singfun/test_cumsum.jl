@@ -1,14 +1,15 @@
 # Port of tests/singfun/test_cumsum.m
 using Chebfun, Test, LinearAlgebra, Random
-using Chebfun: MStruct
+using Chebfun: MStruct, fdpow
+include(joinpath(@__DIR__, "matlab_rand.jl"))
 
 @testset "singfun/cumsum" begin
     pref = chebfunpref()
 
     # Generate a few random points to use as test values.
-    Random.seed!(6178)
+    # (MATLAB: seedRNG(6178); x = 2*(1-10^(-D))*rand(100, 1) - (1-10^(-D)).)
     D = 2
-    x = 2 * (1 - 10.0^(-D)) .* rand(100) .- (1 - 10.0^(-D))
+    x = 2 * (1 - fdpow(10.0, -D)) .* SINGFUN_MATLAB_RAND[6178][1:100] .- (1 - fdpow(10.0, -D))
 
     # The order of the exponents:
     a = 0.64
@@ -47,7 +48,9 @@ using Chebfun: MStruct
     f = singfun(x -> (1 + x)^a, data, pref)
     g = cumsum(f)
     vals_g = feval(g, x)
-    g_exact = x -> (1 + x)^(a + 1) / (a + 1)
+    # (The tolerance is one eps: evaluate the exact solution with MATLAB's
+    # power function `fdpow`, Julia's `^` differs in the last bit.)
+    g_exact = x -> fdpow(1 + x, a + 1) / (a + 1)
     vals_exact = g_exact.(x)
     err = vals_g - vals_exact
     @test norm(err, Inf) < eps() * norm(vals_exact, Inf)

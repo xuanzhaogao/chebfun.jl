@@ -148,8 +148,8 @@ function cumsum(f::SingFun, dim::Integer = 1)
     elseif all(f.exponents .!= 0)
         # Singularities at both endpoints: introduce a breakpoint at 0.
         fr = restrict(f, [-1.0, 0.0, 1.0])
-        g1 = mrdivide(_singfun_singIntegral(fr[1]), 2)
-        g2 = mrdivide(_singfun_singIntegral(fr[2]), 2)
+        g1 = _singfun_singIntegral(fr[1]) / 2
+        g2 = _singfun_singIntegral(fr[2]) / 2
         # Adjust the second piece:
         rVal = _sf_scalar(get(g1, :rval))
         g2 = plus(g2, rVal)

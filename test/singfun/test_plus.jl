@@ -2,6 +2,7 @@
 # (This has been adapted from bndfun test for plus.)
 using Chebfun, Test, LinearAlgebra, Random
 using Chebfun: MStruct, smoothfun_constructor, with_warnings_off
+include(joinpath(@__DIR__, "matlab_rand.jl"))
 
 # Test the addition of a SINGFUN F, specified by FH, to a scalar C using a grid
 # of points X in [-1, 1] for testing samples.
@@ -29,8 +30,8 @@ end
     pref = chebfunpref()
 
     # Generate a few random points to use as test values.
-    Random.seed!(666)
-    x = 2 .* rand(100) .- 1
+    # (MATLAB: seedRNG(666); x = 2*rand(100, 1) - 1.)
+    x = 2 .* SINGFUN_MATLAB_RAND[666][1:100] .- 1
 
     # A random number to use as an arbitrary additive constant.
     alpha = -0.194758928283640 + 0.075474485412665im
