@@ -25,6 +25,11 @@ Base.getindex(d::Domain, i::Int) = d.data[i]
 Base.setindex!(d::Domain, v, i::Int) = (d.data[i] = v)
 Base.copy(d::Domain) = Domain(copy(d.data))
 
+# Hooks of the CHEBFUN constructor (core/chebfun.jl) for @domain arguments
+# (MATLAB: chebfun(op, domain(a, b)) uses double(dom)).
+_chebfun_isdomainobj(::Domain) = true
+_chebfun_domaindouble(d::Domain) = copy(d.data)
+
 """
     domain(varargin...)
 
