@@ -1,0 +1,77 @@
+# Port of lobpts.m and radaupts.m.
+
+"""
+    x = lobpts(n)
+    x = lobpts(n, alpha, beta)
+    x, w, v = lobpts(n, alpha=0, beta=0; nargout=3)
+
+Port of lobpts.m: Gauss-Jacobi-Lobatto nodes (including -1 and 1), weights
+and barycentric weights (via `jacpts(n-2, alpha+1, beta+1)`).
+"""
+function lobpts(n::Integer, alp::Real = 0, bet::Real = 0; nargout::Int = 1)
+    out(x, w, v) = nargout <= 1 ? x : (x, w, v)[1:min(nargout, 3)]
+    if n == 1
+        cheb_error("CHEBFUN:lobpts:notSupported", "N = 1 is not supported.")
+    elseif n == 2
+        x = [-1.0, 1.0]
+        w = 2^(1 + alp + bet) .* [beta(bet + 1, alp + 2), beta(alp + 1, bet + 2)]
+        v = [-1.0, 1.0]
+        return out(x, w, v)
+    end
+    # Call JACPTS():
+    xi, w, v = jacpts(n - 2, alp + 1, bet + 1; nargout = 3)
+    # Nodes:
+    x = [-1.0; xi; 1.0]
+    # Quadrature weights:
+    w = [-1.0; w; 1.0]
+    w = w ./ (1 .- x .^ 2)
+    if alp == 0 && bet == 0
+        w[1] = 2 / (n * (n - 1))
+        w[n] = 2 / (n * (n - 1))
+    else
+        w[1] = 2^(1 + alp + bet) * beta(bet + 1, alp + n) * beta(bet + 2, n - 2) * (n - 2)
+        w[n] = 2^(1 + alp + bet) * beta(alp + 1, bet + n) * beta(alp + 2, n - 2) * (n - 2)
+    end
+    # Barycentric weights:
+    v = v ./ (1 .- xi .^ 2)
+    v = v ./ maximum(abs.(v))
+    rhs = -[sum(v); sum(v .* xi)]
+    vend = [1.0 1.0; -1.0 1.0] \ rhs
+    v = [vend[1]; v; vend[2]]
+    return out(x, w, v)
+end
+
+"""
+    x = radaupts(n)
+    x = radaupts(n, alpha, beta)
+    x, w, v = radaupts(n, alpha=0, beta=0; nargout=3)
+
+Port of radaupts.m: Gauss-Jacobi-Radau nodes (including -1), weights and
+barycentric weights (via `jacpts(n-1, alpha, beta+1)`).
+"""
+function radaupts(n::Integer, alp::Real = 0, bet::Real = 0; nargout::Int = 1)
+    out(x, w, v) = nargout <= 1 ? x : (x, w, v)[1:min(nargout, 3)]
+    if n == 1
+        x = [-1.0]
+        w = [2^(1 + alp + bet) * beta(1 + alp, 1 + bet)]
+        v = [1.0]
+        return out(x, w, v)
+    end
+    # Call JACPTS():
+    xi, w, v = jacpts(n - 1, alp, bet + 1; nargout = 3)
+    # Nodes:
+    x = [-1.0; xi]
+    # Quadrature weights:
+    wi = w ./ (1 .+ xi)
+    if alp == 0 && bet == 0
+        w = [2 / n^2; wi]
+    else
+        w = [2^(alp + bet + 1) * beta(bet + 1, n) * beta(alp + n, bet + 1) * (bet + 1); wi]
+    end
+    # Barycentric weights:
+    v = v ./ (1 .+ xi)
+    v = v ./ maximum(abs.(v))
+    v1 = -sum(v)
+    v = [v1; v]
+    return out(x, w, v)
+end
