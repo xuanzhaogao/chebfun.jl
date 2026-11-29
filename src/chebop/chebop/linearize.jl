@@ -153,7 +153,7 @@ function linearize(N::ChebOp, u = nothing, x = nothing, linCheckFlag = nothing,
 
     # Deal with parameterized problems: any variable that is never
     # differentiated or integrated while others are is a parameter.
-    notDiff = L.isNotDiffOrInt
+    notDiff = L.isNotDiffOrInt .!= 0
     isParam = vec(any(.!notDiff) .& all(notDiff, dims = 1))
 
     # If we have any parameters involved that are still thought to be

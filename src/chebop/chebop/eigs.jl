@@ -275,7 +275,8 @@ end
 Port of CHEBOP/POLYEIGS: polynomial eigenvalue problems are not supported
 for CHEBOPs (only `polyeigs(A, B)`, which is EIGS).
 """
-function polyeigs(varargin...; nargout::Int = 1)
+function polyeigs(A::ChebOp, varargin...; nargout::Int = 1)
+    varargin = (A, varargin...)
     isChebop = Bool[v isa ChebOp for v in varargin]
     if length(varargin) > 2 && any(isChebop[3:end])
         cheb_error("CHEBFUN:CHEBOP:polyeigs:notSupported",
