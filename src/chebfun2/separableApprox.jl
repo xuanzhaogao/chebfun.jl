@@ -160,6 +160,10 @@ function cdr(f::SeparableApprox; nargout::Int = 1)
     return cols, _sa_diagm(d), rows
 end
 
+# MATLAB A*B where A and B may be numeric arrays or CHEBFUN objects.
+_sa_mtimes(A::Union{Number,AbstractArray{<:Number}}, B::Union{Number,AbstractArray{<:Number}}) = A * B
+_sa_mtimes(A, B) = mtimes(A, B)
+
 # MATLAB diag(d) of a vector: a full square matrix.
 _sa_diagm(d::AbstractVector) = Matrix(Diagonal(d))
 _sa_diagm(d::Number) = fill(d, 1, 1)
@@ -283,8 +287,9 @@ function _sa_fevalnum(f, cols, D, rows, x, y)
        size(x) == size(y)
         # Determine whether inputs are pure vectors.
         out = (_sa_fevalcols(cols, y) .* _sa_fevalcols(rows, x)) * diag(D)
-        if isrowx
-            return permutedims(out)
+        if x isa AbstractMatrix
+            # (MATLAB: a column, transposed for a row x.)
+            return isrowx ? permutedims(out) : reshape(out, :, 1)
         end
         return out
     else
@@ -404,6 +409,26 @@ function (f::SeparableApprox)(x, y)
                    "Cannot evaluate chebfun2 for these inputs type.")
     end
 end
+
+"""
+    subsref(f, index::MStruct)
+
+Port of @separableApprox/subsref.m for a MATLAB substruct `index` (fields
+`type` and `subs`), or a vector of them.
+"""
+subsref(f::SeparableApprox, index::MStruct) = subsref(f, [index])
+function subsref(f::SeparableApprox, index::AbstractVector)
+    out = subsref(f, String(index[1].type), _sa_subslist(index[1].subs)...)
+    if length(index) > 1
+        # Recurse on SUBSREF():
+        return out isa SeparableApprox ? subsref(out, index[2:end]) :
+               _subsref_chain(out, index[2:end])
+    end
+    return out
+end
+_sa_subslist(s::AbstractVector) = Tuple(s)
+_sa_subslist(s::Tuple) = s
+_sa_subslist(s) = (s,)
 
 # Other objects that a SEPARABLEAPPROX can be composed with (CHEBFUN3,
 # DISKFUNV, ...): their components may add methods.
@@ -555,7 +580,7 @@ Test an evaluation of the input OP against a SEPARABLEAPPROX at Halton points
 of the domain (port of @separableApprox/sampleTest.m).  If FLAG is true, the
 op is evaluated point by point (unvectorized).
 """
-function sampleTest(f::SeparableApprox, sampleOP, tol, flag = false)
+function sampleTest(f::SeparableApprox, @nospecialize(sampleOP), tol, flag = false)
     domain = f.domain
     if !flag
         # Sample at lots of points if the op is vectorized.

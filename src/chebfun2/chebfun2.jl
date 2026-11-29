@@ -388,10 +388,10 @@ function eig(f::ChebFun2; nargout::Int = 1)
                    "Domain of chebfun2 needs to be in form [a b a b]")
     end
     u, S, v = svd(f; nargout = 3) # SVD of chebfun2
-    ev = eigen(Matrix(mtimes(mtimes(ctranspose(v), u), S)))   # eig(AB) = eig(BA)
+    ev = eigen(Matrix(_sa_mtimes(_sa_mtimes(ctranspose(v), u), S)))   # eig(AB) = eig(BA)
     V = ev.vectors
     D = Matrix(Diagonal(ev.values))
-    V = mtimes(mtimes(u, S), V) # eigenfunctions
+    V = _sa_mtimes(_sa_mtimes(u, S), V) # eigenfunctions
     if nargout > 1
         cols = [V[:, ii] / norm(V[:, ii]) for ii in 1:size(V, 2)] # normalize eigenfunctions
         V = reduce(horzcat, cols)
@@ -439,8 +439,8 @@ function fred(K::ChebFun2, v)
                        "Domain of CHEBFUN and CHEBFUN2 kernel do not match")
         end
     end
-    cols = transpose(mtimes(transpose(cols), v))
-    return mtimes(mtimes(cols, D), transpose(rows))
+    cols = permutedims(_sa_asmat(mtimes(transpose(cols), v)))
+    return _sa_mtimes(_sa_mtimes(cols, D), transpose(rows))
 end
 
 """

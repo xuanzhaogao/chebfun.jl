@@ -27,7 +27,7 @@ a `VecOp` (called on whole matrices of points), a number, a matrix of
 samples, a string (`"cos(x) + sin(x.*y)"`, simple MATLAB expressions) or a
 CHEBFUN2.  `chebfun2()` is the empty CHEBFUN2.
 """
-function chebfun2(args...; kw...)
+function chebfun2(@nospecialize(args...); kw...)
     if !isempty(kw)
         extra = Any[]
         for (k, v) in kw
@@ -53,7 +53,7 @@ _chebfun2_isemptyop(op) = op === nothing || (op isa AbstractArray && isempty(op)
     (op isa AbstractString && isempty(op)) || (op isa SeparableApprox && isempty(op))
 
 # ------------------------------------------------------------- constructor ---
-function _chebfun2_constructor(g::ChebFun2, op, varargin...)
+function _chebfun2_constructor(g::ChebFun2, @nospecialize(op), @nospecialize(varargin...))
     # Parse the inputs:
     op, dom, prefx, prefy, isEqui, isTrig, fixedRank, vectorize =
         _chebfun2_parseInputs(op, varargin...)
@@ -477,7 +477,7 @@ Evaluate `op` on the matrices `xx`, `yy`.  A Julia function is evaluated
 pointwise (MATLAB's 'vectorize' loop); a `VecOp` is called on the whole
 matrices unless `flag` is set; a CHEBFUN2 is evaluated with FEVAL.
 """
-function _chebfun2_evaluate(op, xx, yy, flag)
+function _chebfun2_evaluate(@nospecialize(op), xx, yy, flag)
     if flag
         # (MATLAB loops over xx(1, kk) and yy(jj, 1).)
         vals = Matrix{Any}(undef, size(yy, 1), size(xx, 2))
@@ -497,13 +497,13 @@ _sa_evalscalar(op::SeparableApprox, x, y) = feval(op, x, y)
 _sa_evalscalar(op::Number, x, y) = op
 
 # Evaluate op at the arrays x, y (of equal size), MATLAB `op(x, y)`.
-function _sa_evalarrays(op, x::AbstractArray, y::AbstractArray)
+function _sa_evalarrays(@nospecialize(op), x::AbstractArray, y::AbstractArray)
     return _sa_tonummat(map((a, b) -> op(a, b), x, y), size(x))
 end
 function _sa_evalarrays(op::VecOp, x::AbstractArray, y::AbstractArray)
     v = op.f(x, y)
     v isa Number && return _sa_tonummat(fill(v, size(x)), size(x))
-    return _sa_tonummat(v, size(v))
+    return _sa_tonummat(v, length(v) == length(x) ? size(x) : size(v))
 end
 _sa_evalarrays(op::SeparableApprox, x::AbstractArray, y::AbstractArray) = _sa_tonummat(feval(op, x, y), size(x))
 _sa_evalarrays(op::Number, x::AbstractArray, y::AbstractArray) = _sa_tonummat(fill(op, size(x)), size(x))
@@ -511,7 +511,7 @@ _sa_evalarrays(op, x::Number, y::Number) = _sa_evalscalar(op, x, y)
 
 function _sa_tonummat(v, sz = size(v))
     v isa Number && return v
-    if v isa AbstractVector && length(sz) == 2
+    if size(v) != sz && length(v) == prod(sz)
         v = reshape(v, sz)
     end
     if eltype(v) <: Real
@@ -697,7 +697,7 @@ function _sa_nargin1(op)
     return has1 && !has2
 end
 
-function _chebfun2_parseInputs(op, varargin...)
+function _chebfun2_parseInputs(@nospecialize(op), @nospecialize(varargin...))
     varargin = Any[varargin...]
 
     if op isa AbstractString     # CHEBFUN2( CHAR )
@@ -918,7 +918,7 @@ _sa_coeffs2vals(T, c::AbstractMatrix) = coeffs2vals(T, Matrix(c))
 # ------------------------------------------------------------- vectorCheck ---
 # Check for cases: @(x,y) x*y, and @(x,y) x*y'.  Julia functions are
 # evaluated pointwise, so only vectorised ops (VecOp) can fail this check.
-function _chebfun2_vectorCheck(op, dom, pseudoLevel)
+function _chebfun2_vectorCheck(@nospecialize(op), dom, pseudoLevel)
     vectorize = false
     if op isa ChebFun2 || !(op isa VecOp)
         return vectorize, op
