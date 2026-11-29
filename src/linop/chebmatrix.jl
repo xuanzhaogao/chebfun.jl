@@ -410,7 +410,7 @@ Base.minimum(A::AbstractChebMatrix) = cellfun(minimum, A, "UniformOutput", true)
 """Port of chebmatrix/sum: the sum (definite integral) of each block."""
 Base.sum(A::AbstractChebMatrix) = cellfun(sum, A, "UniformOutput", true)
 """Port of chebmatrix/uminus."""
-uminus(A::AbstractChebMatrix) = cellfun(uminus, A)
+uminus(A::AbstractChebMatrix) = cellfun(_cm_uminus, A)
 uplus(A::AbstractChebMatrix) = A
 Base.:-(A::AbstractChebMatrix) = uminus(A)
 Base.:+(A::AbstractChebMatrix) = A
@@ -571,15 +571,21 @@ function subsasgn(A::AbstractChebMatrix, typ::AbstractString, idx, B)
     A = copy(A)
     blocks = copy(A.blocks)
     if typ == "()" || typ == "{}"
+        dest = view(blocks, idx...)
         if B isa AbstractChebMatrix
             data = B.blocks
-            if length(data) == 1
-                blocks[idx...] = data[1]
-            else
-                blocks[idx...] = data
-            end
+        elseif typ == "{}" && B isa AbstractArray && !(B isa AbstractArray{<:Number})
+            data = B
         else
-            blocks[idx...] = B
+            data = Matrix{Any}(undef, 1, 1)
+            data[1] = B
+        end
+        if ndims(dest) == 0
+            blocks[idx...] = data[1]
+        elseif length(data) == 1
+            fill!(dest, data[1])
+        else
+            dest .= reshape(data, size(dest))
         end
         A.blocks = blocks
     else
@@ -1117,7 +1123,10 @@ square root of the sum of squares of the 2-norms of the blocks), `Inf`
 (maximum of the infinity norms of the blocks) or `-Inf` (minimum).
 Operator blocks are not supported.
 """
-function LinearAlgebra.norm(A::AbstractChebMatrix, n = "fro")
+LinearAlgebra.norm(A::AbstractChebMatrix) = _chebmatrix_norm(A, "fro")
+LinearAlgebra.norm(A::AbstractChebMatrix, n::Real) = _chebmatrix_norm(A, n)
+LinearAlgebra.norm(A::AbstractChebMatrix, n::Union{AbstractString,Symbol}) = _chebmatrix_norm(A, String(n))
+function _chebmatrix_norm(A::AbstractChebMatrix, n)
     # Empty CHEBMATRIX has norm 0.
     if isempty(A)
         return 0.0
@@ -1279,3 +1288,5 @@ spy(A::AbstractChebMatrix, varargin...) =
 # Broadcasting: dotted operations with CHEBMATRIX objects are evaluated
 # eagerly with the MATLAB-named methods (see src/compat/broadcast.jl).
 chebbroadcastable(::Type{<:AbstractChebMatrix}) = true
+Base.BroadcastStyle(::Type{<:AbstractChebMatrix}) = ChebStyle()
+Base.broadcastable(A::AbstractChebMatrix) = A

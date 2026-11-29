@@ -58,7 +58,7 @@ inner(A::BlockFunction, f) = blockFunction(z -> mtimes(adjoint(f), z))
 function mtimes(A::Union{Number,BlockFunction}, B::BlockFunction)
     if A isa Number
         Bf = B.func
-        return blockFunction(z -> A * Bf(z))
+        return blockFunction(z -> _cm_mtimes(A, Bf(z)))
     else
         Af = A.func
         Bf = B.func
@@ -90,7 +90,7 @@ _blockFunction_col(z, k) = size(z, 2) == 1 ? z : extractColumns(z, k)
 function plus(A::BlockFunction, B::BlockFunction)
     Af = A.func
     Bf = B.func
-    return blockFunction(z -> plus(Af(z), Bf(z)))
+    return blockFunction(z -> _cm_plus(Af(z), Bf(z)))
 end
 Base.:+(A::BlockFunction, B::BlockFunction) = plus(A, B)
 
@@ -103,7 +103,7 @@ Base.sum(A::BlockFunction) = blockFunction(z -> sum(z))
 """Port of blockFunction/uminus."""
 function uminus(A::BlockFunction)
     Af = A.func
-    return blockFunction(z -> uminus(Af(z)))
+    return blockFunction(z -> _cm_uminus(Af(z)))
 end
 Base.:-(A::BlockFunction) = uminus(A)
 uplus(A::BlockFunction) = A
