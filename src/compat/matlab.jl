@@ -183,32 +183,57 @@ munique(x::AbstractMatrix) = munique(vec(x))
 #   acos(2) = +1.317i, acos(-2) = pi - 1.317i, asin(2) = pi/2 - 1.317i,
 #   atanh(-2) = -0.549 - pi/2 i  (checked against MATLAB R2025a).
 # log2/log10 of a negative real: real part log2(|x|), imaginary pi/log(2).
+# MATLAB's real exp, log, log1p, expm1, sinh, cosh, tanh, asinh, acosh,
+# atanh, asin, acos, atan and tan are bit-identical to openlibm (fdlibm),
+# Julia's native versions are not (checked against MATLAB R2025a on 4001
+# points each).  MATLAB's sin, cos, log2 and log10 match neither (no exact
+# equivalent available; Julia's are used).
+for f in (:exp, :log, :log1p, :expm1, :sinh, :cosh, :tanh, :asinh, :acosh,
+          :atanh, :asin, :acos, :atan, :tan)
+    olf = Symbol(:_ol_, f)
+    @eval $olf(x::Float64) = ccall(($(QuoteNode(f)), Base.Math.libm), Float64, (Float64,), x)
+    @eval $olf(x::Real) = $f(x)
+end
+
 _mbr_acos(v) = acos(complex(v, v > 1 ? -0.0 : 0.0))
 _mbr_asin(v) = asin(complex(v, v > 1 ? -0.0 : 0.0))
 _mbr_atanh(v) = atanh(complex(v, v < -1 ? -0.0 : 0.0))
 _mbr_log2(v) = complex(log2(-v), pi / log(2))
 _mbr_log10(v) = complex(log10(-v), pi / log(10))
-for (mf, f, cf, indom) in (
-        (:msqrt, :sqrt, :(v -> sqrt(complex(v))), :(v -> !(v < 0))),
-        (:mlog, :log, :(v -> log(complex(v))), :(v -> !(v < 0))),
-        (:mlog2, :log2, :_mbr_log2, :(v -> !(v < 0))),
-        (:mlog10, :log10, :_mbr_log10, :(v -> !(v < 0))),
-        (:mlog1p, :log1p, :(v -> log1p(complex(v))), :(v -> !(v < -1))),
-        (:masin, :asin, :_mbr_asin, :(v -> !(v < -1 || v > 1))),
-        (:macos, :acos, :_mbr_acos, :(v -> !(v < -1 || v > 1))),
-        (:matanh, :atanh, :_mbr_atanh, :(v -> !(v < -1 || v > 1))),
-        (:macosh, :acosh, :(v -> acosh(complex(v))), :(v -> !(v < 1))))
+# (MATLAB name, complex-argument function, real in-domain evaluator,
+#  out-of-domain complex evaluator, in-domain test)
+for (mf, f, rf, cf, indom) in (
+        (:msqrt, :sqrt, :sqrt, :(v -> sqrt(complex(v))), :(v -> !(v < 0))),
+        (:mlog, :log, :_ol_log, :(v -> log(complex(v))), :(v -> !(v < 0))),
+        (:mlog2, :log2, :log2, :_mbr_log2, :(v -> !(v < 0))),
+        (:mlog10, :log10, :log10, :_mbr_log10, :(v -> !(v < 0))),
+        (:mlog1p, :log1p, :_ol_log1p, :(v -> log1p(complex(v))), :(v -> !(v < -1))),
+        (:masin, :asin, :_ol_asin, :_mbr_asin, :(v -> !(v < -1 || v > 1))),
+        (:macos, :acos, :_ol_acos, :_mbr_acos, :(v -> !(v < -1 || v > 1))),
+        (:matanh, :atanh, :_ol_atanh, :_mbr_atanh, :(v -> !(v < -1 || v > 1))),
+        (:macosh, :acosh, :_ol_acosh, :(v -> acosh(complex(v))), :(v -> !(v < 1))))
     @eval begin
         function $mf(x::Real)
             v = float(x)
-            return $indom(v) ? $f(v) : $cf(v)
+            return $indom(v) ? $rf(v) : $cf(v)
         end
         $mf(x::Complex) = $f(x)
         function $mf(x::AbstractArray{<:Real})
             xf = float.(x)
-            all($indom, xf) && return $f.(xf)
-            return map(v -> $indom(v) ? complex($f(v)) : $cf(v), xf)
+            all($indom, xf) && return $rf.(xf)
+            return map(v -> $indom(v) ? complex($rf(v)) : $cf(v), xf)
         end
+        $mf(x::AbstractArray) = $f.(x)
+    end
+end
+# Functions real on the whole real line: MATLAB-exact real evaluation.
+for (mf, f) in ((:mexp, :exp), (:mexpm1, :expm1), (:msinh, :sinh), (:mcosh, :cosh),
+                (:mtanh, :tanh), (:masinh, :asinh), (:matan, :atan), (:mtan, :tan))
+    olf = Symbol(:_ol_, f)
+    @eval begin
+        $mf(x::Real) = $olf(float(x))
+        $mf(x::Complex) = $f(x)
+        $mf(x::AbstractArray{<:Real}) = map(v -> $olf(float(v)), x)
         $mf(x::AbstractArray) = $f.(x)
     end
 end
@@ -430,32 +455,7 @@ num2str(x::Integer) = string(x)
 num2str(x::Real) = isinteger(x) ? string(Int(x)) : string(round(x, sigdigits = 5))
 num2str(x) = string(x)
 
-"""
-    mfft(x) / mifft(x)
-
-FFT along the first dimension, as MATLAB `fft(x)` / `ifft(x)` for column
-vectors and matrices.  `mifft` returns real output when the input is
-conjugate-symmetric along dim 1 (MATLAB's ifft does the same).
-"""
-mfft(x::AbstractVector) = fft(complex.(float.(x)))
-mfft(x::AbstractMatrix) = fft(complex.(float.(x)), 1)
-mifft(x::AbstractVector) = _maybereal(ifft(complex.(float.(x))), x)
-mifft(x::AbstractMatrix) = _maybereal(ifft(complex.(float.(x)), 1), x)
-function _maybereal(y, x)
-    # MATLAB: if each column of x is conjugate symmetric, the result is real.
-    n = size(x, 1)
-    issym = true
-    for j in axes(x, 2), k in 2:n
-        if x[k, j] != conj(x[n-k+2, j])
-            issym = false
-            break
-        end
-    end
-    if issym && all(v -> imag(v) == 0, view(x, 1:min(1, n), :))
-        return real.(y)
-    end
-    return y
-end
+# mfft / mifft: see src/compat/fft.jl
 
 """MATLAB `cross` for 3-vectors."""
 mcross(a, b) = [a[2]*b[3]-a[3]*b[2], a[3]*b[1]-a[1]*b[3], a[1]*b[2]-a[2]*b[1]]

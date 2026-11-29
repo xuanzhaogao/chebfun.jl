@@ -76,11 +76,7 @@ end
 # returns a real result (conjugate-symmetric input), i.e. an r2c/c2r
 # convolution.
 function _sf_fftconv(u, v, n)
-    if isreal(u) && isreal(v)
-        p = irfft(rfft(float.(real(u))) .* rfft(float.(real(v))), length(u))
-    else
-        p = ifft(fft(complex.(float.(u))) .* fft(complex.(float.(v))))
-    end
+    p = mifft(mfft(u) .* mfft(v))
     return p[1:n]
 end
 
