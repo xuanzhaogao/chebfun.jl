@@ -210,8 +210,7 @@ function _c3matrixCase(f::ChebFun3, xeval, yeval, zeval)
     return out
 end
 
-(f::ChebFun3)(x, y, z) = subsref(f, "()", x, y, z)
-(f::ChebFun3)(x) = subsref(f, "()", x)
+(f::ChebFun3)(args...) = subsref(f, "()", args...)
 
 # --------------------------------------------------------------- fevalt -----
 """

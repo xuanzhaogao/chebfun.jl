@@ -9,6 +9,7 @@ include("calculus.jl")
 include("misc.jl")
 include("chebfun3v.jl")
 include("chebfun3t.jl")
+include("plotdata.jl")
 
 # Eager broadcasting (MATLAB .* ./ .^ etc.) for chebfun3 objects.
 chebbroadcastable(::Type{ChebFun3}) = true
@@ -24,3 +25,4 @@ export fevalt, chebpolyval3, tucker, domainvolume, ndf, squeeze, permute, isPeri
     jacobian, laplacian, lap, biharmonic, biharm, max2, min2, max3, min3, minandmax3,
     minandmax3est, root, curl, divergence, divgrad, vertscale, quiver3, uplus, mrdivide,
     mldivide, outerProd
+export plotData, sliceData, isosurfaceData, scanData, surfData, coreplotData, plotcoeffsData
