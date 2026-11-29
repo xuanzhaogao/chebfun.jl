@@ -14,9 +14,30 @@ n x m Matrix (m > 1 for array-valued functions), exactly like MATLAB's
 * `op::Number`            -> constant
 """
 function evalop(op, x::AbstractVector)
-    vals = map(op, x)
+    vals = map(v -> _evalpt(op, v), x)
     return _stackvals(vals, length(x))
 end
+
+# MATLAB returns NaN (sin(Inf)) or a complex value (sqrt(-1), log(-2)) where
+# Julia's real functions throw DomainError.  On a DomainError, re-evaluate at
+# the complex point: NaN if the result is NaN, real if its imaginary part is 0.
+function _evalpt(op, v)
+    try
+        return op(v)
+    catch e
+        (e isa DomainError && v isa Real) || rethrow()
+        y = try
+            op(complex(float(v)))
+        catch
+            return NaN
+        end
+        return _evalpt_narrow(y)
+    end
+end
+_evalpt_narrow(y::Number) = (isnan(real(y)) || isnan(imag(y))) ? NaN : (imag(y) == 0 ? real(y) : y)
+_evalpt_narrow(y::AbstractArray) = map(_evalpt_narrow, y)
+_evalpt_narrow(y::Tuple) = map(_evalpt_narrow, y)
+_evalpt_narrow(y) = y
 evalop(op::VecOp, x::AbstractVector) = _tomatrix_n(op.f(x), length(x))
 evalop(op::Number, x::AbstractVector) = floatmat(fill(op, length(x)))
 evalop(op::AbstractVecOrMat{<:Number}, x::AbstractVector) =
