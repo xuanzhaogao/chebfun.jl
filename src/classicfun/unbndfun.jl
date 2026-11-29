@@ -196,6 +196,7 @@ function diff(f::UnbndFun, k = 1, dim::Integer = 1)
     if k === nothing || (k isa AbstractArray && isempty(k))
         k = 1
     end
+    isempty(f) && return f
     if dim == 2
         f = copy(f)
         f.onefun = diff(f.onefun, k, 2)
