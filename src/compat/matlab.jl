@@ -491,8 +491,10 @@ mcumsum(A::AbstractVector) = cumsum(A)
 mcumsum(A::AbstractMatrix) = size(A, 1) == 1 ? cumsum(A; dims = 2) : cumsum(A; dims = 1)
 mcumsum(A::AbstractArray, dim::Integer) = cumsum(A; dims = dim)
 """MATLAB `any(A)` / `all(A)` (default dimension)."""
-many(A::AbstractVector) = any(x -> x != 0, A)
-many(A::AbstractMatrix) = size(A, 1) == 1 ? any(x -> x != 0, A) : mapslices(c -> any(x -> x != 0, c), A; dims = 1)
+# MATLAB `any` ignores NaN entries (any(NaN) == false).
+_mnz(x) = x != 0 && !isnan(x)
+many(A::AbstractVector) = any(_mnz, A)
+many(A::AbstractMatrix) = size(A, 1) == 1 ? any(_mnz, A) : mapslices(c -> any(_mnz, c), A; dims = 1)
 mall(A::AbstractVector) = all(x -> x != 0, A)
 mall(A::AbstractMatrix) = size(A, 1) == 1 ? all(x -> x != 0, A) : mapslices(c -> all(x -> x != 0, c), A; dims = 1)
 """MATLAB `if A` truth value: nonempty and all entries nonzero."""
