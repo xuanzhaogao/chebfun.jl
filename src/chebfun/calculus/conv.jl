@@ -118,8 +118,8 @@ function conv(f::AbstractChebfun, g::AbstractChebfun, varargin...)
         intDom = dom[2:end-1]
         if !isempty(intDom)
             pv = Matrix{promote_type(eltype(h.pointValues), Float64)}(copy(h.pointValues))
-            vl = colmat(feval(h, intDom, "left"))
-            vr = colmat(feval(h, intDom, "right"))
+            vl = _calc_colmat(feval(h, intDom, "left"))
+            vr = _calc_colmat(feval(h, intDom, "right"))
             pv = Matrix{promote_type(eltype(pv), eltype(vl), eltype(vr))}(pv)
             pv[2:end-1, :] = (vl .+ vr) ./ 2
             h = copy(h)

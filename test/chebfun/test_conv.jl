@@ -210,7 +210,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     ## test small intervals
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs classicfun: bndfun conv quadrature branch (legpts needs nargout=2); struct: issing; core: tweakDomain, restrict, defineInterval, simplify
     @test_broken begin
         f = chebfun(sin)
         g = chebfun(cos, [-1, 1] ./ 1e3)
@@ -218,7 +218,7 @@ using Chebfun, Test, LinearAlgebra
         h2 = conv(f, g, "Old")
         norm(h1 - h2) < eps() * 10
     end
-    # needs struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs classicfun: bndfun conv quadrature branch (legpts needs nargout=2); struct: issing; core: tweakDomain, restrict, defineInterval, simplify
     @test_broken begin
         f = chebfun(sin)
         g = chebfun(cos, [-1, 1] ./ 1e6)
@@ -230,7 +230,7 @@ using Chebfun, Test, LinearAlgebra
     ## Issue #2456
     # This would crash because it would result in an interval of (relative)
     # width less than eps.
-    # needs arith: sign; struct: issing; core: tweakDomain, restrict, defineInterval, simplify
+    # needs classicfun: bndfun conv quadrature branch (legpts needs nargout=2); arith: sign; struct: issing; core: tweakDomain, restrict, defineInterval, simplify
     @test_broken begin
         z = chebfun(z -> z, [-0.1, 0, 0.1])
         g = sign(z)

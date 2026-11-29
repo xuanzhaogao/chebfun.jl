@@ -4,7 +4,7 @@ using Chebfun, Test, LinearAlgebra, SpecialFunctions
 @testset "chebfun/chebpoly" begin
     pref = chebfunpref()
     warning_off("CHEBFUN:CHEBFUN:chebpoly:deprecated")
-    rev = A -> permutedims(reverse(Chebfun.colmat(A); dims = 1))
+    rev = A -> permutedims(reverse(A isa AbstractVector ? reshape(A, :, 1) : A; dims = 1))
 
     # Test on a smooth chebfun.
     f = chebfun(x -> cos(x))

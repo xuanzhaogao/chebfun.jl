@@ -94,7 +94,7 @@ function polyfit(y::ChebFun, n)
     end
 
     # Compute first n+1 Legendre coeffs:
-    cleg = colmat(legcoeffs(y, n + 1))
+    cleg = _calc_colmat(legcoeffs(y, n + 1))
     c = zeros(eltype(cleg), size(cleg))
     # Convert to Chebyshev coeffs:
     for k in 1:size(c, 2)

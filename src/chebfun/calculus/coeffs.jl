@@ -108,7 +108,7 @@ function chebpoly(f::AbstractChebfun, varargin...)
     cheb_warn("CHEBFUN:CHEBFUN:chebpoly:deprecated",
               "CHEBPOLY is deprecated. Please use CHEBCOEFFS instead.")
     warning_off("CHEBFUN:CHEBFUN:chebpoly:deprecated")
-    return permutedims(flipud(colmat(chebcoeffs(f, varargin...))))
+    return permutedims(flipud(_calc_colmat(chebcoeffs(f, varargin...))))
 end
 
 """

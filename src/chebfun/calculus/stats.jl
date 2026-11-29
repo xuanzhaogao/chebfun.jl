@@ -67,7 +67,7 @@ end
 
 Standard deviation of a CHEBFUN over its domain, `sqrt(var(f))`.
 """
-std(f::AbstractChebfun) = sqrt(var(f))
+std(f::AbstractChebfun) = sqrt.(var(f))    # (elementwise for array-valued f)
 
 """
     var(f::ChebFun)
@@ -168,7 +168,7 @@ function prod(F::AbstractChebfun, dim = nothing)
         dim = continuousDim
     end
     if dim == continuousDim
-        return exp(sum(log(F), dim))
+        return exp.(sum(log(F), dim))     # (MATLAB exp is elementwise)
     else
         return _prod_prodDiscrete(F)
     end

@@ -162,7 +162,7 @@ function area(f::AbstractChebfun, varargin...)
     end
 
     x = copy(vec(data.xLine))
-    y = copy(colmat(data.yLine))
+    y = copy(_calc_colmat(data.yLine))
     T = eltype(y)
     y = Matrix{T}(y)
     if isnan(x[1])
@@ -246,5 +246,6 @@ function _volt_volt_col(k, v, onevar)
             return sum(chebfun(VecOp(y -> feval_mat(v, y) .* k.(x, y)), [dom[dom .< x]; x], opt1...))
         end
     end
-    return chebfun(int, dom, "blowup", "off", "vectorize", "vscale", normv, "extrapolate", 1)
+    # (MATLAB passes 'extrapolate', 1; `true` is the same flag as a Julia Bool.)
+    return chebfun(int, dom, "blowup", "off", "vectorize", "vscale", normv, "extrapolate", true)
 end
