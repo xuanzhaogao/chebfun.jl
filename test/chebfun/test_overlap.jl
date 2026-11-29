@@ -5,6 +5,10 @@ using Chebfun: vscale, linspace, mpower, munique
 @testset "chebfun/overlap" begin
     pref = chebfunpref()
 
+    # (The MATLAB test does not seed the random number generator; we do, to
+    # make the checks reproducible.)
+    seedRNG(6178)
+
     # Test empty input.
     f = chebfun()
     g = chebfun()

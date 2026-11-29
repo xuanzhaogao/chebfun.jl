@@ -34,6 +34,8 @@ using Chebfun: vscale, linspace, ishappy, warning_off, warning_on
     f = chebfun(Any[0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5, 6])
     g = chebfun(f.funs)
     @test length(g.funs) == 6 && all(g.domain .== 0:6)
+    # (Julia: a Vector{Any} of numbers is a MATLAB cell array {0, 1, ...}.)
+    @test [length(fk) for fk in f.funs] == ones(Int, 6) && feval(f, 2.5) == 2
 
     # Test array-valued construction from an array of FUN objects:
     f = chebfun([[0 1], [2 3], [4 5]], [0, 1, 2, 3])

@@ -2,7 +2,8 @@
 #
 # MATLAB evaluates function handles and strings on whole vectors, so `x*x`,
 # `x/(2+x)` and `x^2` (no dots) only work because vectorCheck vectorises
-# them.  Plain Julia functions and string inputs are evaluated pointwise.
+# them.  Plain Julia functions and string inputs are evaluated pointwise;
+# the vectorCheck path is exercised by extra checks with VecOps.
 # The undotted operators on chebfuns (mtimes, mrdivide, mpower, owned by the
 # arith/linalg groups) must agree with the dotted ones.
 using Chebfun, Test, LinearAlgebra, Random
@@ -34,6 +35,14 @@ using Chebfun, Test, LinearAlgebra, Random
         b = chebfun(x -> x^2)
         c = chebfun("x^2")
         @test norm(a - b) + norm(a - c) < tol
+    end
+
+    # (Extra checks: the undotted ops as vectorised VecOps, which fail on a
+    # vector, as MATLAB's handles do, and must be repaired by vectorCheck.)
+    @testset "vectorCheck of undotted VecOps" begin
+        for op in (x -> x * x, x -> x / (2 + x), x -> x^2)
+            @test norm(chebfun(op) - chebfun(VecOp(op))) < tol
+        end
     end
 
     ## Vector-valued functions

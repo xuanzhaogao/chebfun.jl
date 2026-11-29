@@ -5,6 +5,11 @@ using Chebfun: vscale, evalop, mnorm
 @testset "chebfun/constructor_unbndfun" begin
     pref = chebfunpref()
 
+    # (The MATLAB test does not seed the random number generator; we do, to
+    # make the checks reproducible.  Some ops, e.g. (1-exp(-x^2))/x, lose
+    # accuracy by cancellation near x = 0, in MATLAB as well.)
+    seedRNG(6178)
+
     ## Functions on [-inf inf]:
 
     # Set the domain:

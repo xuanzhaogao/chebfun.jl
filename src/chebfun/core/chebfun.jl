@@ -166,9 +166,10 @@ _chebfun_strneq(a, s::AbstractString, n::Integer) =
 _chebfun_ischar(a) = a isa AbstractString || a isa Symbol
 
 # MATLAB isnumeric for parser arguments (Bool is "logical", not numeric).
+# (An array with a non-numeric element type, e.g. Any[0, 1], is a MATLAB cell
+# array, not numeric data.)
 _chebfun_isnumeric(a) = (a isa Number && !(a isa Bool)) ||
-    (a isa AbstractArray && (isempty(a) || (eltype(a) <: Number && !(eltype(a) <: Bool)) ||
-                             all(x -> x isa Number && !(x isa Bool), a)))
+    (a isa AbstractArray && (isempty(a) || (eltype(a) <: Number && !(eltype(a) <: Bool))))
 _chebfun_isnumeric(::Nothing) = false
 
 # Normalise a tech specification (Type, constructor function or string).
@@ -633,7 +634,16 @@ _vc_size(v) = size(v)
 
 # Call an op on a column of points (MATLAB op(y)).
 _vc_call(op::VecOp, x::AbstractVector) = op.f(x)
-_vc_call(op::VecOp, x::Number) = op.f([x])   # (a 1x1 MATLAB array)
+# A MATLAB scalar is a 1x1 array: call a vectorised op with the scalar, or, if
+# the op does not accept a scalar, with a 1-element vector.
+function _vc_call(op::VecOp, x::Number)
+    try
+        return op.f(x)
+    catch err
+        err isa MethodError || rethrow()
+        return op.f([x])
+    end
+end
 _vc_call(op, x::AbstractVector) = evalop(op, x)
 _vc_call(op, x::Number) = op(x)
 
