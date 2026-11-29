@@ -41,7 +41,7 @@ function quadwts(::Type{ChebTech2}, n::Integer)
     n == 1 && return [2.0]
     c = 2 ./ [1.0; 1 .- (2:2:(n-1)) .^ 2]          # Exact integrals of T_k (even)
     c = [c; c[div(n, 2):-1:2]]                      # Mirror for DCT via FFT
-    w = real(ifft(c))                               # Interior weights
+    w = real.(_ifftvec(c))                          # Interior weights
     w = [w; 0.0]
     w[1] = w[1] / 2                                 # Boundary weights
     w[n] = w[1]
@@ -53,7 +53,7 @@ function angles(::Type{ChebTech2}, n::Integer)
     n == 0 && return Float64[]
     n == 1 && return [pi / 2]
     m = n - 1
-    return collect(m:-1:0) .* (pi / m)
+    return collect(m:-1:0) .* pi ./ m
 end
 
 """
