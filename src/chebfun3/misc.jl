@@ -695,3 +695,31 @@ function root(f::ChebFun3, g::ChebFun3, h::ChebFun3)
     end
     return reshape(r, 1, 3)
 end
+
+# ------------------------------------------------------------- outerProd ----
+"""
+    k = outerProd(f::ChebFun, g::ChebFun, h::ChebFun)
+
+Port of the top-level outerProd.m: the chebfun3 `k(x,y,z) = sum_i
+f_i(x) g_i(y) h_i(z)` of three (array-valued) ChebFuns with the same number
+of columns (diagonal core).
+"""
+function outerProd(f, g, h)
+    if isempty(f) || isempty(g) || isempty(h)
+        return ChebFun3()
+    end
+    if !(f isa ChebFun) || !(g isa ChebFun) || !(h isa ChebFun)
+        cheb_error("CHEBFUN:CHEBFUN3:outerProd:badInputs",
+                   "Outer product must involve three chebfun objects.")
+    end
+    dom = [f.domain[[1, end]]; g.domain[[1, end]]; h.domain[[1, end]]]
+    nf, ng, nh = numColumns(f), numColumns(g), numColumns(h)
+    if nf == ng && nf == nh
+        core = zeros(nf, ng, nh)
+        for i in 1:nf
+            core[i, i, i] = 1
+        end
+        return ChebFun3(f, g, h, core, dom)
+    end
+    cheb_error("CHEBFUN:CHEBFUN3:outerProd:sizes", "Sizes not consistent for outer product.")
+end

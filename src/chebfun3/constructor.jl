@@ -36,7 +36,22 @@ end
 # callables are evaluated pointwise.
 _c3evalop(op::VecOp, x, y, z) = _c3fillsize(op.f(x, y, z), x)
 _c3evalop(op::Number, x, y, z) = x isa Number ? op : fill(op, size(x))
-_c3evalop(op, x, y, z) = op.(x, y, z)
+_c3evalop(op, x, y, z) = _c3evalpt.(Ref(op), x, y, z)
+# Pointwise evaluation; as MATLAB, a real argument outside the domain of a
+# real function gives NaN or a complex value (see `_evalpt` in compat/ops.jl).
+function _c3evalpt(op, x, y, z)
+    try
+        return op(x, y, z)
+    catch e
+        (e isa DomainError && x isa Real && y isa Real && z isa Real) || rethrow()
+        v = try
+            op(complex(float(x)), complex(float(y)), complex(float(z)))
+        catch
+            return NaN
+        end
+        return _evalpt_narrow(v)
+    end
+end
 _c3fillsize(v::Number, x::AbstractArray) = fill(v, size(x))
 _c3fillsize(v, x) = v
 

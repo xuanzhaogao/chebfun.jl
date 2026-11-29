@@ -23,4 +23,4 @@ export fevalt, chebpolyval3, tucker, domainvolume, ndf, squeeze, permute, isPeri
     cumsum3, diffx, diffy, diffz, mean2, mean3, std2, std3, gradient, grad, normal,
     jacobian, laplacian, lap, biharmonic, biharm, max2, min2, max3, min3, minandmax3,
     minandmax3est, root, curl, divergence, divgrad, vertscale, quiver3, uplus, mrdivide,
-    mldivide
+    mldivide, outerProd
