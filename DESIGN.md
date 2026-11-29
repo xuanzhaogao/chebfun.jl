@@ -213,8 +213,10 @@ Julia:
     lazy `StepRangeLen`s computed in extended precision (TwicePrecision), so
     elements differ from MATLAB in the last bit.  `collect` the range first:
     `14.3 .- collect(0:M-1)`.  (Integer ranges with integer ops are fine.)
-24. Special functions on integers: `gamma(3)`, `beta(2,3)` etc. may hit
-    integer methods or throw; `float()` integer arguments first.  Julia's
+24. Integer inputs: MATLAB numbers are always doubles, Julia callers may pass
+    `Int`s, and integer arithmetic differs (`2^-1` throws, `Int` overflow,
+    integer-only method paths).  `float()` numeric arguments at the entry of
+    numeric routines (e.g. `gammaratio(3, 0.5)` must work).  Julia's
     `besselj` with a negative non-integer order differs from MATLAB by ~1e-13
     (acceptable; note it in the test if a tolerance must be loosened).
 25. Run Julia with `OPENBLAS_NUM_THREADS=1`: the node is shared and threaded
