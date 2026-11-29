@@ -21,4 +21,7 @@ export numel, numColumns, dimCheck, ishappy, issing, isdelta, isQuasi,
     quasi2cheb, repmat, disp, dispData, fliplr, flipud, jump, removeDeltas,
     dirac, logical, deriv, why, chebtune, measure
 export quasimatrix, chebvar, @chebvar, isSubset, explain
-export Domain, domain_merge, domain_toDouble, validate
+export Domain, domain_merge, domain_toDouble
+# (Methods of @domain for these MATLAB names; the @chebfun methods are owned by
+# other groups.)
+export poly, polyfit, interp1, fred, volt

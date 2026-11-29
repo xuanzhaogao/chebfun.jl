@@ -34,7 +34,8 @@ using Chebfun, Test
     # Specify the domain:
     dom = [0, Inf]
 
-    op = x -> 0.75 + sin(10x) / exp(x)
+    # (MATLAB sin(Inf) = NaN; Julia throws a DomainError.)
+    op = x -> 0.75 + (isfinite(x) ? sin(10x) : NaN) / exp(x)
     f = chebfun(op, dom, "splitting", "on")
     @test isfinite(f)
 

@@ -400,8 +400,9 @@ function quasi2cheb(F::AbstractChebfun; nargout::Int = 1)
     F = restrict(F, get(F, "domain"))
     # Collect each column in a cell:
     C = cheb2cell(F)
-    # Call CAT to collate the columns:
-    F = cat(2 - C[1].isTransposed, C...)
+    # Call CAT to collate the columns:  (MATLAB cat(2 - isTransposed, ...),
+    # i.e., HORZCAT for column and VERTCAT for row CHEBFUNs.)
+    F = C[1].isTransposed ? vcat(C...) : hcat(C...)
     isArrayValued = numel(F) == 1
     return nargout > 1 ? (F, isArrayValued) : F
 end
