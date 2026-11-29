@@ -270,6 +270,11 @@ Julia:
     `matanh`, `mlog2`, ...) reproduce MATLAB's branch sides for real inputs
     outside the real domain (`acos(2) = +1.317i`); never call `acos(complex(x))`
     directly for that.
+27. Powers: MATLAB `x.^p` for real `x` equals libm `pow` bit for bit; Julia's
+    `^` does not, and literal integer powers are rewritten (`x^-2` is
+    `inv(x)^2`, `x^3` is `x*x*x`).  Use `mpower(x, p)` for MATLAB `.^` in
+    numerical code where the last bit can matter (sample points, exponents,
+    adaptive tests); `x^2` is safe (always exact rounding of x*x).
 
 ## 6. Multiple outputs (nargout)
 
