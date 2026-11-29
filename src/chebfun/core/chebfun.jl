@@ -439,6 +439,7 @@ function chebfun_parseInputs(op, varargin...)
                 # false here.)
                 val = false
             end
+            val = _prefbool(name, val)    # MATLAB 0/1 for logical prefs
             setproperty!(keywordPrefs, name, val)
             popfirst!(args); popfirst!(args)
         else
