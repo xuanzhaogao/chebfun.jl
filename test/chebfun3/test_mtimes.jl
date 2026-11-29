@@ -11,16 +11,14 @@ using Chebfun, Test, LinearAlgebra
     hExact = chebfun3((x, y, z) -> c * (x + cos(y + 2z)), fDom)
     @test norm(hExact - h) < tol
 
-    # needs chebfun2: the result of CHEBFUN3 * CHEBFUN is a chebfun2
-    @test_broken begin
+    @test begin
         g1D = chebfun(x -> 2x + 3)
         h = f * g1D
         hExact = chebfun2((y, z) -> 4 / 3 + 6 * cos(y + 2z), fDom[3:6])
         norm(hExact - h) < tol
     end
 
-    # needs chebfun2: chebfun2 constructor
-    @test_broken begin
+    @test begin
         gDom = [-1, 1, 3, 5]
         g2D = chebfun2((x, t) -> x + t, gDom)
         h = f * g2D

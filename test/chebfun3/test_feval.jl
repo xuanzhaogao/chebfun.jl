@@ -113,25 +113,24 @@ using Chebfun, Test, LinearAlgebra, Random
     @test norm(vec(fT(xx, yy, zz)) - vec(ff.(xx, yy, zz))) < 100 * tol
 
     ## Evaluation at slices: chebfun2 objects
-    # needs chebfun2: chebfun2 constructor, chebfun2 outer products (f(x,:,:) etc.)
     dom = [-1, 1, -4, -2, 6, 8]
     for ff in Any[(x, y, z) -> sin(x + y + z) + x + y, (x, y, z) -> cos(y + z) * sin(z) * exp(x),
                   (x, y, z) -> cos(x + z) * sin(z) * exp(y), (x, y, z) -> cos(x + y) * sin(y) * exp(z)]
-        @test_broken begin
+        @test begin
             f = chebfun3(ff, dom)
             norm(chebfun2((y, z) -> ff(0.5, y, z), dom[3:6]) - f(0.5, :, :)) < 100 * tol
         end
     end
     for ff in Any[(x, y, z) -> sin(x + y + z) + x + y, (x, y, z) -> cos(y + z) * sin(z) * exp(x),
                   (x, y, z) -> cos(x + z) * sin(z) * exp(y), (x, y, z) -> cos(x + y) * sin(y) * exp(z)]
-        @test_broken begin
+        @test begin
             f = chebfun3(ff, dom)
             norm(chebfun2((x, z) -> ff(x, -3, z), [dom[1:2]; dom[5:6]]) - f(:, -3, :)) < 100 * tol
         end
     end
     for ff in Any[(x, y, z) -> sin(x + y + z) + z + y, (x, y, z) -> cos(y + z) * sin(z) * exp(x),
                   (x, y, z) -> cos(x + z) * sin(z) * exp(y), (x, y, z) -> cos(x + y) * sin(y) * exp(z)]
-        @test_broken begin
+        @test begin
             f = chebfun3(ff, dom)
             norm(chebfun2((x, y) -> ff(x, y, 7), dom[1:4]) - f(:, :, 7)) < 100 * tol
         end

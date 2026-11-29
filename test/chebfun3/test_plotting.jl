@@ -35,8 +35,7 @@ using Chebfun, Test, LinearAlgebra
     # arithmetic, as in MATLAB its values are real.)
     @test doesNotCrash(() -> surfData(f2))
 
-    # needs chebfun2: plot(x, y, z, density) draws chebfun2 slices
-    @test_broken begin
+    @test begin
         dom = [0, 1, 0, 2pi, pi / 4, pi / 2]
         r = chebfun3((r, t, p) -> r, dom)
         t = chebfun3((r, t, p) -> t, dom)

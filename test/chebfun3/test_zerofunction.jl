@@ -18,8 +18,7 @@ using Chebfun, Test, LinearAlgebra
     v = v + rank(f)
     @test v == 0
 
-    # needs chebfun2: sum(f) of a chebfun3 is a chebfun2
-    @test_broken abs(norm(sum(f))) == 0
+    @test abs(norm(sum(f))) == 0
     v = abs(sum3(f))
     v = v + abs(norm(diff(f)))
     v = v + abs(norm(diff(f, 1, 1)))
