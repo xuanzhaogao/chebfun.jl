@@ -89,7 +89,7 @@ function hypot(f::AbstractChebfun, g::AbstractChebfun, pref = nothing)
     f = addBreaksAtRoots(f, pref)
     g = addBreaksAtRoots(g, pref)
     # Call COMPOSE:
-    return compose(f, hypot, g, pref)
+    return compose(f, mhypot, g, pref)    # (MATLAB-exact hypot)
 end
 
 """

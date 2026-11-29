@@ -55,6 +55,7 @@ function use_fftw_library(path::AbstractString)
     old = _FFTLIB[] === nothing ? nothing : _FFTLIB[].path
     h = _Libdl.dlopen(path)
     s(name) = _Libdl.dlsym(h, name)
+    lock(() -> filter!(kv -> first(kv.first) !== :ext, _PLANCACHE), _PLANLOCK)
     _FFTLIB[] = _FFTWLib(String(path), h, s(:fftw_plan_dft_1d), s(:fftw_plan_dft_r2c_1d),
                          s(:fftw_plan_dft_c2r_1d), s(:fftw_execute), s(:fftw_destroy_plan),
                          s(:fftw_malloc), s(:fftw_free))
@@ -78,93 +79,105 @@ end
 _fftw_free(L::_FFTWLib, p::Ptr) = ccall(L.free, Cvoid, (Ptr{Cvoid},), p)
 
 # ---------------------------------------------------- column primitives ----
-"""Unnormalized complex DFT of a vector; `sign = -1` forward, `+1` backward."""
-function _fft_c2c(x::AbstractVector, sign::Integer)
-    xin = Vector{ComplexF64}(x)
-    n = length(xin)
-    n == 0 && return xin
-    L = _FFTLIB[]
-    if L === nothing
-        return sign < 0 ? FFTW.fft(xin) : FFTW.bfft(xin)
+# One FFTW plan (and one pair of aligned buffers) per (backend, kind, length)
+# is created on first use and reused: planning is FFTW_ESTIMATE, so a reused
+# plan computes exactly what a fresh plan would, and matrices transformed
+# column by column cost one plan instead of one per column.
+const _PLANCACHE = Dict{Any,Any}()
+const _PLANLOCK = ReentrantLock()
+
+function _jl_plan(kind::Symbol, n::Int)
+    get!(_PLANCACHE, (:jl, kind, n)) do
+        if kind === :fwd || kind === :bwd
+            b = Vector{ComplexF64}(undef, n)
+            (kind === :fwd ? FFTW.plan_fft(b) : FFTW.plan_bfft(b), b, Vector{ComplexF64}(undef, n))
+        elseif kind === :r2c
+            b = Vector{Float64}(undef, n)
+            (FFTW.plan_rfft(b), b, Vector{ComplexF64}(undef, n ÷ 2 + 1))
+        else # :c2r
+            b = Vector{ComplexF64}(undef, n ÷ 2 + 1)
+            (FFTW.plan_brfft(b, n), b, Vector{Float64}(undef, n))
+        end
     end
-    pin = _fftw_buf(L, ComplexF64, n)
-    pout = _fftw_buf(L, ComplexF64, n)
-    out = Vector{ComplexF64}(undef, n)
-    try
-        p = ccall(L.plan_c2c, Ptr{Cvoid}, (Cint, Ptr{ComplexF64}, Ptr{ComplexF64}, Cint, Cuint),
-                  n, pin, pout, sign, _FFTW_ESTIMATE)
-        unsafe_copyto!(pin, pointer(xin), n)
-        ccall(L.execute, Cvoid, (Ptr{Cvoid},), p)
-        ccall(L.destroy, Cvoid, (Ptr{Cvoid},), p)
-        unsafe_copyto!(pointer(out), pout, n)
-    finally
-        _fftw_free(L, pin)
-        _fftw_free(L, pout)
+end
+
+function _ext_plan(L::_FFTWLib, kind::Symbol, n::Int)
+    get!(_PLANCACHE, (:ext, L.path, kind, n)) do
+        h = n ÷ 2 + 1
+        if kind === :fwd || kind === :bwd
+            pin = _fftw_buf(L, ComplexF64, n); pout = _fftw_buf(L, ComplexF64, n)
+            p = ccall(L.plan_c2c, Ptr{Cvoid}, (Cint, Ptr{ComplexF64}, Ptr{ComplexF64}, Cint, Cuint),
+                      n, pin, pout, kind === :fwd ? -1 : 1, _FFTW_ESTIMATE)
+            (p, pin, pout)
+        elseif kind === :r2c
+            pin = _fftw_buf(L, Float64, n); pout = _fftw_buf(L, ComplexF64, h)
+            p = ccall(L.plan_r2c, Ptr{Cvoid}, (Cint, Ptr{Float64}, Ptr{ComplexF64}, Cuint),
+                      n, pin, pout, _FFTW_ESTIMATE)
+            (p, pin, pout)
+        else # :c2r
+            pin = _fftw_buf(L, ComplexF64, h); pout = _fftw_buf(L, Float64, n)
+            p = ccall(L.plan_c2r, Ptr{Cvoid}, (Cint, Ptr{ComplexF64}, Ptr{Float64}, Cuint),
+                      n, pin, pout, _FFTW_ESTIMATE)
+            (p, pin, pout)
+        end
+    end
+end
+
+# Execute the cached plan of `kind` and length n on `x` (length nin).
+function _fft_exec(kind::Symbol, n::Int, x::AbstractVector, ::Type{Tin}, ::Type{Tout},
+                   nin::Int, nout::Int) where {Tin,Tout}
+    xin = Vector{Tin}(x)
+    out = Vector{Tout}(undef, nout)
+    lock(_PLANLOCK) do
+        L = _FFTLIB[]
+        if L === nothing
+            p, b, o = _jl_plan(kind, n)
+            copyto!(b, xin)
+            LinearAlgebra.mul!(o, p, b)
+            copyto!(out, o)
+        else
+            p, pin, pout = _ext_plan(L, kind, n)
+            unsafe_copyto!(pin, pointer(xin), nin)
+            ccall(L.execute, Cvoid, (Ptr{Cvoid},), p)
+            unsafe_copyto!(pointer(out), pout, nout)
+        end
     end
     return out
 end
 
+"""Unnormalized complex DFT of a vector; `sign = -1` forward, `+1` backward."""
+function _fft_c2c(x::AbstractVector, sign::Integer)
+    n = length(x)
+    n == 0 && return ComplexF64[]
+    return _fft_exec(sign < 0 ? :fwd : :bwd, n, x, ComplexF64, ComplexF64, n, n)
+end
+
 """Forward real-to-complex DFT of a real vector: the first `n÷2+1` coefficients."""
 function _fft_r2c(x::AbstractVector{<:Real})
-    xin = Vector{Float64}(x)
-    n = length(xin)
+    n = length(x)
     n == 0 && return ComplexF64[]
-    L = _FFTLIB[]
-    L === nothing && return FFTW.rfft(xin)
-    h = n ÷ 2 + 1
-    pin = _fftw_buf(L, Float64, n)
-    pout = _fftw_buf(L, ComplexF64, h)
-    out = Vector{ComplexF64}(undef, h)
-    try
-        p = ccall(L.plan_r2c, Ptr{Cvoid}, (Cint, Ptr{Float64}, Ptr{ComplexF64}, Cuint),
-                  n, pin, pout, _FFTW_ESTIMATE)
-        unsafe_copyto!(pin, pointer(xin), n)
-        ccall(L.execute, Cvoid, (Ptr{Cvoid},), p)
-        ccall(L.destroy, Cvoid, (Ptr{Cvoid},), p)
-        unsafe_copyto!(pointer(out), pout, h)
-    finally
-        _fftw_free(L, pin)
-        _fftw_free(L, pout)
-    end
-    return out
+    return _fft_exec(:r2c, n, x, Float64, ComplexF64, n, n ÷ 2 + 1)
 end
 
 """Unnormalized complex-to-real inverse DFT of length `n` from the first
 `n÷2+1` coefficients `y` (the rest are implied by conjugate symmetry)."""
 function _fft_c2r(y::AbstractVector, n::Integer)
+    n == 0 && return Float64[]
     h = n ÷ 2 + 1
     yin = Vector{ComplexF64}(y[1:h])
-    n == 0 && return Float64[]
-    L = _FFTLIB[]
-    if L === nothing
+    if _FFTLIB[] === nothing && ispow2(n)
         # FFTW.jl (3.3.11) cannot reproduce MATLAB's c2r bits anyway; for
         # power-of-2 lengths (chebtech2 grids) the real part of a c2c
         # transform reproduces MATLAB's chopping decisions more often.
-        if ispow2(n)
-            full = Vector{ComplexF64}(undef, n)
-            full[1:h] = yin
-            for k in h+1:n
-                full[k] = conj(yin[n-k+2])
-            end
-            return real.(FFTW.bfft(full))
+        full = Vector{ComplexF64}(undef, n)
+        full[1:h] = yin
+        for k in h+1:n
+            full[k] = conj(yin[n-k+2])
         end
-        return FFTW.brfft(yin, n)
+        return real.(_fft_c2c(full, 1))
     end
-    pin = _fftw_buf(L, ComplexF64, h)
-    pout = _fftw_buf(L, Float64, n)
-    out = Vector{Float64}(undef, n)
-    try
-        p = ccall(L.plan_c2r, Ptr{Cvoid}, (Cint, Ptr{ComplexF64}, Ptr{Float64}, Cuint),
-                  n, pin, pout, _FFTW_ESTIMATE)
-        unsafe_copyto!(pin, pointer(yin), h)   # c2r destroys its input: copy after planning
-        ccall(L.execute, Cvoid, (Ptr{Cvoid},), p)
-        ccall(L.destroy, Cvoid, (Ptr{Cvoid},), p)
-        unsafe_copyto!(pointer(out), pout, n)
-    finally
-        _fftw_free(L, pin)
-        _fftw_free(L, pout)
-    end
-    return out
+    # (c2r destroys its input buffer; it is refilled on every call.)
+    return _fft_exec(:c2r, Int(n), yin, ComplexF64, Float64, h, Int(n))
 end
 
 # --------------------------------------------------- MATLAB fft / ifft ----
