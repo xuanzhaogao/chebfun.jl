@@ -53,7 +53,12 @@ backwardsWaveEquation 1/1, construction 4/4, domain 10/10, heatequation
 waveequation 5/5.  (No method conflicts between chebop and chebop2.)
 
 test/chebfun2/test_poisson.jl: the 9 checks that were `@test_broken`
-("needs chebop2") now pass; switched to `@test` (9/9).
+("needs chebop2") now pass; switched to `@test` (9/9).  Whole chebfun2
+suite with this branch: 581 passed, 9 broken, 1 error; the error is an
+"Unexpected Pass" of test_integralEqns.jl:39 (`fred(K, domain([-1, 1]))`,
+marked broken "needs linop/chebop"), which now works because linop is in
+main -- not related to chebop2, left for the chebfun2 owner/integrator
+(switch that `@test_broken` to `@test`).
 
 ## Agreement with MATLAB
 
