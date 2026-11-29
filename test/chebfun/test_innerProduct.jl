@@ -9,8 +9,7 @@ using Chebfun: msqrt, mpower
     dom = [-2, 7]
 
     ## Test for singular function: piecewise smooth chebfun - splitting on.
-    # needs struct: isPeriodicTech
-    @test_broken begin
+    @test begin
         pow1 = -0.3
         pow2 = -0.5
         op1 = x -> mpower(x - dom[2], pow1) * sin(100 * x)
@@ -67,8 +66,7 @@ using Chebfun: msqrt, mpower
 
     ## From #559
     x = chebfun(x -> x, [-1, 1], pref)
-    # needs struct: issing; arith: abs, sqrt
-    @test_broken begin
+    @test begin
         X = [x x]
         S = sqrt(abs(x))
         I = innerProduct(X, S)
@@ -76,8 +74,7 @@ using Chebfun: msqrt, mpower
         tol = eps() * get(x, "vscale")
         err < tol
     end
-    # needs struct: issing; arith: abs, sqrt, exp
-    @test_broken begin
+    @test begin
         X = [x x]
         S = sqrt(abs(x))
         E = exp(X)
@@ -98,15 +95,13 @@ using Chebfun: msqrt, mpower
 
     f = chebfun(x -> [sin(pi * x), cos(pi * x)])
     g = chebfun(x -> [sin(pi * x), cos(pi * x)], "trig")
-    # needs struct: scalar vscale
-    @test_broken begin
+    @test begin
         err = opnorm(innerProduct(f, g) - [1 0; 0 1], Inf)
         tol = 10 * eps() * get(f, "vscale")
         err < tol
     end
 
-    # needs struct: cheb2quasi
-    @test_broken begin
+    @test begin
         fq = cheb2quasi(f)
         gq = cheb2quasi(g)
         err = opnorm(innerProduct(fq, gq) - [1 0; 0 1], Inf)

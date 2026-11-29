@@ -19,8 +19,7 @@ using Chebfun: msqrt
     @test norm(feval(If1, xr) - If1_exact.(xr), Inf) < 10 * vscale(If1) * eps()
 
     ## Check behavior for row chebfuns.
-    # needs struct: transpose
-    @test_broken begin
+    @test begin
         f1t = transpose(f1)
         If1t = cumsum(f1t)
         If1t_exact = x -> sin(x) - sin(-1)
@@ -31,11 +30,9 @@ using Chebfun: msqrt
     f3 = chebfun(x -> [cos(x), -sin(x), exp(x)], [-1, -0.5, 0.5, 1], pref)
     If3 = cumsum(f3)
     If3_exact = x -> [sin.(x) cos.(x) exp.(x)] .- [sin(-1) cos(-1) exp(-1)]
-    # needs struct: scalar vscale(f) of an array-valued chebfun
-    @test_broken maximum(abs.(feval(If3, xr) - If3_exact(xr))) < 10 * vscale(If3) * eps()
+    @test maximum(abs.(feval(If3, xr) - If3_exact(xr))) < 10 * vscale(If3) * eps()
 
-    # needs struct: transpose, scalar vscale
-    @test_broken begin
+    @test begin
         f3t = transpose(f3)
         If3t = cumsum(f3t)
         maximum(abs.(feval(If3t, xr) - permutedims(If3_exact(xr)))) < 10 * vscale(If3t) * eps()
@@ -53,8 +50,7 @@ using Chebfun: msqrt
         y[int2, 2] = cos.(x[int2])
         return y .- [sin(-1) cos(-1)]
     end
-    # needs struct: scalar vscale
-    @test_broken maximum(abs.(feval(If4, xr) - test_If4(xr))) < 10 * vscale(If4) * eps()
+    @test maximum(abs.(feval(If4, xr) - test_If4(xr))) < 10 * vscale(If4) * eps()
 
     # Check second argument.
     I2f1 = cumsum(f1, 2)
@@ -68,8 +64,7 @@ using Chebfun: msqrt
     I2f3 = cumsum(f3, 2)
     I2f3_exact = x -> [-cos.(x) sin.(x) exp.(x)] .- [sin(-1) .* x cos(-1) .* x exp(-1) .* x] .-
                       [(-cos(-1) - sin(-1) * -1) (sin(-1) - cos(-1) * -1) (exp(-1) - exp(-1) * -1)]
-    # needs struct: scalar vscale
-    @test_broken maximum(abs.(feval(I2f3, xr) - I2f3_exact(xr))) < 10 * vscale(I2f3) * eps()
+    @test maximum(abs.(feval(I2f3, xr) - I2f3_exact(xr))) < 10 * vscale(I2f3) * eps()
 
     ## Test on singular function:
     dom = [-2, 7]
@@ -193,8 +188,7 @@ using Chebfun: msqrt
 
     ## Check delta functions:
     x = chebfun(x -> x)
-    # needs arith: heaviside
-    @test_broken begin
+    @test begin
         f = heaviside(x + 0.5) + heaviside(x) + heaviside(x - 0.5)
         fp = diff(f)
         fpp = diff(fp)
@@ -203,16 +197,14 @@ using Chebfun: msqrt
     end
 
     # Bug reported by LNT #1289:
-    # needs arith: sign
-    @test_broken begin
+    @test begin
         f = sign(x) - x
         f2 = cumsum(diff(f))
         norm(f - f2) < 100 * eps()
     end
 
     # Check quasi matrix with delta functions:
-    # needs arith: heaviside
-    @test_broken begin
+    @test begin
         f = heaviside(x)
         g = heaviside(x - 0.5)
         s = [diff(f) diff(g)]
@@ -243,8 +235,7 @@ using Chebfun: msqrt
     f3 = chebfun(x -> [cos(x), -sin(x), cos(x + sqrt(3))], [-pi, pi], "trig", pref)
     If3 = cumsum(f3)
     If3_exact = x -> [sin.(x) cos.(x) sin.(x .+ sqrt(3))] .- [sin(-pi) cos(-pi) sin(-pi + sqrt(3))]
-    # needs struct: scalar vscale
-    @test_broken maximum(abs.(feval(If3, xr) - If3_exact(xr))) < 10 * vscale(If3) * eps()
+    @test maximum(abs.(feval(If3, xr) - If3_exact(xr))) < 10 * vscale(If3) * eps()
     @test isPeriodicTech(f3.funs[1])
 
     # Even length with non-zero mean
@@ -266,8 +257,7 @@ using Chebfun: msqrt
     ## See #1727
     x = chebfun(x -> x)
     n = 2
-    # needs arith: power of chebfuns ((1+x).^b), times
-    @test_broken begin
+    @test begin
         a1 = 0
         b1 = 0.5
         w1 = (1 + x) .^ b1 .* (1 - x) .^ a1

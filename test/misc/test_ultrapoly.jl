@@ -8,8 +8,7 @@ using Chebfun: linspace
 
     tol = 1e-14
 
-    # needs struct: isPeriodicTech
-    @test_broken begin
+    @test begin
         lambda = 2.1
         U = ultrapoly(10, lambda)
         r = roots(U)
@@ -17,8 +16,7 @@ using Chebfun: linspace
         norm(sort(r) - sort(exact)) < tol
     end
 
-    # needs struct: isPeriodicTech
-    @test_broken begin
+    @test begin
         lambda = 1.9
         U = ultrapoly(11, lambda)
         r = roots(U)
@@ -26,8 +24,7 @@ using Chebfun: linspace
         norm(sort(r) - sort(exact)) < tol
     end
 
-    # needs struct: isPeriodicTech
-    @test_broken begin
+    @test begin
         lambda = 1.9
         U = ultrapoly(0:15, lambda)
         J = jacpoly(0:15, lambda - 0.5, lambda - 0.5)
@@ -38,8 +35,7 @@ using Chebfun: linspace
         opnorm(A - ones(100, 1) * A[1:1, :]) < 1e4 * tol
     end
 
-    # needs struct: isPeriodicTech
-    @test_broken begin
+    @test begin
         lambda = 4
         U = ultrapoly(0:15, lambda)
         J = jacpoly(0:15, lambda - 0.5, lambda - 0.5)
@@ -50,8 +46,7 @@ using Chebfun: linspace
         opnorm(A - ones(100, 1) * A[1:1, :]) < 1e5 * tol
     end
 
-    # needs struct: isPeriodicTech
-    @test_broken begin
+    @test begin
         lambda = 0.25
         U = ultrapoly([0, 2, 3], lambda)
         C = chebcoeffs(U)
