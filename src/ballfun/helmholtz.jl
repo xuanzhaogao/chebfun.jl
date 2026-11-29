@@ -185,7 +185,7 @@ function _ballfun_ComputeBoundary(BC, m, n, p, isNeumann)
         BC1 = permutedims(coeffs2(BC, n, p))
     else
         BC = BC isa Number ? fill(BC, 1, 1) : BC
-        BC1 = permutedims(alias(TrigTech, permutedims(alias(TrigTech, permutedims(BC), p)), n))
+        BC1 = alias(TrigTech, permutedims(alias(TrigTech, permutedims(BC), p)), n)
     end
 
     if !isNeumann
