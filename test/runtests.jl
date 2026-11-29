@@ -4,7 +4,7 @@ using Test
 const TEST_COMPONENTS = [
     "misc", "odesolvers", "cheb", "chebtech", "chebtech1", "chebtech2", "trigtech", "singfun",
     "classicfun", "bndfun", "unbndfun", "fun", "deltafun", "domain", "chebpref",
-    "chebfun", "linop", "chebmatrix", "chebop", "adchebfun", "treeVar",
+    "chebfun", "linop", "chebmatrix", "chebop", "adchebfun", "treeVar", "stringParser",
     "functionalBlock", "operatorBlock", "trigspec", "chebfun2", "chebfun2v",
     "chebfun3", "chebfun3v", "chebfun3t", "spherefun", "spherefunv", "diskfun",
     "diskfunv", "ballfun", "ballfunv", "spinop", "spinop2", "spinop3",
