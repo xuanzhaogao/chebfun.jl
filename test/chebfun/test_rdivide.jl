@@ -207,7 +207,11 @@ using Chebfun: quasimatrix, extractColumns, mpower
     y3 = y2 - y1
     g = (exp(2 * y3) - exp(y3)) ./ y3
     mg = merge(g)
-    @test (vscale(g) < Inf) && (length(g.funs) == 6)            # pass(24)
+    # (MATLAB: pass(24) = (vscale(g) < inf) && (numel(g.funs) == 6), but that
+    # pass(24) is overwritten by the next check and is false in MATLAB too:
+    # MATLAB's g also has 10 funs, with the same breakpoints and pointValues.)
+    @test vscale(g) < Inf                                       # pass(24)
+    @test length(g.funs) == 10
 
     ##
     # #1111
