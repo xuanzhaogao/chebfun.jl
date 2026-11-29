@@ -150,7 +150,7 @@ function _get_getArbitraryLocalProp(f, prop, simpLevel)
 end
 
 # Get a simple numeric local property from an array-valued CHEBFUN.  Returns a
-# vector (one entry per column) of nFuns x 1 cells (Matrix{Any}).
+# 1 x nCols cell (one entry per column) of nFuns x 1 cells (Matrix{Any}).
 function _get_getSimpleNumericLocalPropArrayValued(f::ChebFun, prop)
     nCols = numColumns(f)
     nFuns = length(f.funs)
@@ -172,19 +172,19 @@ function _get_getSimpleNumericLocalPropArrayValued(f::ChebFun, prop)
         end
     end
 
-    out = Vector{Any}(undef, nCols)
+    out = Matrix{Any}(undef, 1, nCols)
     for k in 1:nCols
         out[k] = tmp[:, k:k]
     end
     return out
 end
 
-# Get a local property from a quasimatrix.  Returns a vector (one entry per
-# column) of nFuns x 1 cells (Matrix{Any}).
+# Get a local property from a quasimatrix.  Returns a 1 x nCols cell (one
+# entry per column) of nFuns x 1 cells (Matrix{Any}).
 function _get_getArbitraryLocalPropQuasimatrix(f, prop)
     cols = f isa Quasimatrix ? f.columns : ChebFun[f]
     nCols = length(cols)
-    out = Vector{Any}(undef, nCols)
+    out = Matrix{Any}(undef, 1, nCols)
     for k in 1:nCols
         nFuns = length(cols[k].funs)
         c = Matrix{Any}(undef, nFuns, 1)
@@ -200,7 +200,7 @@ end
 # possible if every cell array in the given cell array has the same number of
 # rows, since then we can just horizontally concatenate.
 _get_canConvertCellOfCellsTo2DCellArray(out) =
-    !any(Base.diff([size(C, 1) for C in out]) .!= 0)
+    !any(Base.diff(vec([size(C, 1) for C in out])) .!= 0)
 
 # Can a 2D cell array of numeric values be converted to a numeric array?
 function _get_canConvert2DCellArrayToNumeric(out)

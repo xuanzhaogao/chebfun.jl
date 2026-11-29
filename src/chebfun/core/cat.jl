@@ -191,3 +191,17 @@ Base.hcat(f::Union{ChebFun,Quasimatrix}, args...) = _chebfun_horzcat(f, args...)
 Base.hcat(a::_CatArg, f::Union{ChebFun,Quasimatrix}, args...) = _chebfun_horzcat(a, f, args...)
 Base.vcat(f::Union{ChebFun,Quasimatrix}, args...) = _chebfun_vertcat(f, args...)
 Base.vcat(a::_CatArg, f::Union{ChebFun,Quasimatrix}, args...) = _chebfun_vertcat(a, f, args...)
+# [a b; c d] -> vertcat(horzcat(a, b), horzcat(c, d)), as MATLAB evaluates it.
+function _chebfun_hvcat(rows::Tuple{Vararg{Int}}, xs...)
+    k = 0
+    rowcats = Any[]
+    for nr in rows
+        push!(rowcats, nr == 1 ? xs[k+1] : _chebfun_horzcat(xs[k+1:k+nr]...))
+        k += nr
+    end
+    return length(rowcats) == 1 ? rowcats[1] : _chebfun_vertcat(rowcats...)
+end
+Base.hvcat(rows::Tuple{Vararg{Int}}, a::Union{ChebFun,Quasimatrix}, xs...) =
+    _chebfun_hvcat(rows, a, xs...)
+Base.hvcat(rows::Tuple{Vararg{Int}}, a::_CatArg, b::Union{ChebFun,Quasimatrix}, xs...) =
+    _chebfun_hvcat(rows, a, b, xs...)
