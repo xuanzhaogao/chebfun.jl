@@ -430,6 +430,13 @@ function chebfun_parseInputs(op, varargin...)
             val = args[2]
             if name === :tech
                 val = _chebfun_techtype(val)
+            elseif _chebfun_streq(val, "on")
+                # (MATLAB treats the string 'on' as true in `if` tests.)
+                val = true
+            elseif _chebfun_streq(val, "off")
+                # (In MATLAB `if 'off'` is also true; 'off' is taken to mean
+                # false here.)
+                val = false
             end
             setproperty!(keywordPrefs, name, val)
             popfirst!(args); popfirst!(args)
@@ -625,7 +632,8 @@ _vc_size(v::Tuple) = (1, length(v))
 _vc_size(v) = size(v)
 
 # Call an op on a column of points (MATLAB op(y)).
-_vc_call(op::VecOp, x) = op.f(x)
+_vc_call(op::VecOp, x::AbstractVector) = op.f(x)
+_vc_call(op::VecOp, x::Number) = op.f([x])   # (a 1x1 MATLAB array)
 _vc_call(op, x::AbstractVector) = evalop(op, x)
 _vc_call(op, x::Number) = op(x)
 
@@ -747,16 +755,17 @@ to determine whether `op` is array-valued.
 function _chebfun_vec(op, y)
     # Check to see if OP is array-valued:
     opy = _vc_call(op, y)
-    f = op isa VecOp ? op.f : op
+    # Evaluate OP at a single point (a 1x1 array for a vectorised op):
+    f1 = xj -> _vc_call(op, xj)
     if any(>(1), _vc_size(opy))
         # Array-valued case:
         return VecOp(function (x)
             x = vec(collect(x))
-            numCol = _vc_size(f(x[1]))[2]
+            numCol = _vc_size(f1(x[1]))[2]
             numRow = length(x)
             v = zeros(numRow, numCol)
             for j in 1:numRow
-                vj = _vc_mat(f(x[j]))
+                vj = _vc_mat(f1(x[j]))
                 v = eltype(vj) <: Complex && !(eltype(v) <: Complex) ? complex(v) : v
                 v[j, :] = vec(vj)
             end
@@ -767,7 +776,7 @@ function _chebfun_vec(op, y)
         return VecOp(function (x)
             v = zeros(size(x))
             for j in eachindex(x)
-                vj = f(x[j])
+                vj = f1(x[j])
                 vj = vj isa Number ? vj : vj[1]
                 v = vj isa Complex && !(eltype(v) <: Complex) ? complex(v) : v
                 v[j] = vj
