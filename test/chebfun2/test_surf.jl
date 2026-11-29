@@ -1,0 +1,21 @@
+using Chebfun, Test, LinearAlgebra, Random
+using Chebfun: linspace, _sa_meshgrid as meshgrid
+# Port of tests/chebfun2/test_surf.m (plot data only: the graphics belong to
+# the plotting component).
+@testset "chebfun2/surf" begin
+    f = chebfun2((x, y) -> cos(x * y))
+    x = chebfun2((x, y) -> x)
+    y = chebfun2((x, y) -> y)
+    pass = true
+    try
+        surfData(f)
+        surfData(f, f)
+        surfData(f, f, f)
+        surfData(f, "numpts", 10)
+        surfData(x, y, f)
+        surfData(x, y, f, "edgecolor", "r")
+    catch ME
+        pass = false
+    end
+    @test pass
+end
