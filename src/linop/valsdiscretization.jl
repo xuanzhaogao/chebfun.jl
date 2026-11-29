@@ -480,7 +480,7 @@ Port of chebcolloc/reduce: project the blocks of each column of the
 discretized operator `A` to the (smaller) equation space by barycentric
 interpolation from the function points to the equation points.
 """
-function reduce(disc::ChebColloc, A, S)
+function Base.reduce(disc::ChebColloc, A, S)
     r = _disc_row1(disc.projOrder)
     dim = disc.dimension
     dimAdjust = _disc_row1(disc.dimAdjust)
@@ -720,7 +720,7 @@ functionPoints(disc::TrigColloc; nargout::Int = 1) =
 getExpmDimAdjust(disc::TrigColloc) = 0 .* max.(getDiffOrder(disc.source), 0)
 
 """Port of trigcolloc/reduce: no projection."""
-function reduce(disc::TrigColloc, A, S)
+function Base.reduce(disc::TrigColloc, A, S)
     PA = _disc_cell2mat(A)
     P = sparse(1.0I, maximum(size(PA)), maximum(size(PA)))
     return PA, P, P

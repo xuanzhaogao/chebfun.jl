@@ -538,7 +538,7 @@ end
 Port of ultraS/reduce: remove the last rows (of the highest coefficients) of
 each block row, to make the system square.
 """
-function reduce(disc::UltraS, A, S)
+function Base.reduce(disc::UltraS, A, S)
     r = _disc_row1(disc.projOrder)
     dim = disc.dimension
     dimAdjust = _disc_row1(disc.dimAdjust)
@@ -789,7 +789,7 @@ function quasi2diffmat(disc::TrigSpec; nargout::Int = 1)
 end
 
 """Port of trigspec/reduce: no projection."""
-function reduce(disc::TrigSpec, A, S)
+function Base.reduce(disc::TrigSpec, A, S)
     PA = _disc_cell2mat(A)
     P = sparse(1.0I, maximum(size(PA)), maximum(size(PA)))
     return PA, P, P
