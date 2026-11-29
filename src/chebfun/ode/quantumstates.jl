@@ -5,7 +5,7 @@
     U, D = quantumstates(...; nargout = 2)
 
 Port of CHEBFUN/QUANTUMSTATES: eigenvalues `d` (sorted) and eigenfunctions
-`U` (an array-valued CHEBFUN; `D` the diagonal matrix of eigenvalues) of the
+`U` (a 1 x n CHEBMATRIX; `D` the diagonal matrix of eigenvalues) of the
 Schroedinger operator `L u = -h^2 u'' + V(x) u` on the domain of the
 potential `V` (a CHEBFUN), with `u = 0` at both ends (periodic boundary
 conditions if `V` is periodic).  Defaults: `n = 10` states, `h = 0.1`
@@ -50,7 +50,7 @@ function quantumstates(varargin...; nargout::Int = 1)
     d = diag(D)                                        # vector of evals
     ii = msortperm(d)                                  # sort them
     d = d[ii]
-    U = extractColumns(U, ii)
+    U = U isa AbstractChebMatrix ? chebmatrix(U.blocks[:, ii]) : extractColumns(U, ii)
 
     if nargout == 2
         return U, Diagonal(d) |> Matrix
