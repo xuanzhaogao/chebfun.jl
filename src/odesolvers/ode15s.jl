@@ -127,12 +127,10 @@ function ode15s(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
     Jcurrent = true
 
     if DAE
-        y, yp, f0 = _ode_daeic(a, fcn, t0, y, f0, Mt, jac, rtol)
+        y, yp, f0 = _ode_daeic(a, fcn, t0, y, f0, Mt, dfdy, rtol)
         if a.Mtype >= 2
             Mt = _ode_mass(a, t0, y)
         end
-        dfdy = _ode_jac_eval(jac, a, fcn, t, y, f0)
-        npds += 1
     else
         yp = Mt === nothing ? copy(f0) : (Matrix(Mt) \ f0)
     end
