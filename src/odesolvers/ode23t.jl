@@ -48,11 +48,24 @@ function _ode23t_deval(sol::MStruct, i::Int, tt::Real, wantyp::Bool)
     return _ode23t_ntrp(tt, t, y, tnew, ynew, h, id.z[:, i+1], id.znew[:, i+1], idxNN)
 end
 
+# Extrapolation of the "free" (quadratic) interpolant of the previous step
+#   y(t_{n-1} + s hp) = y_{n-1} + s zp + s^2 (znp - zp)/2
+# to t_n + h: returns the predicted y_{n+1} and z_{n+1} = h y'(t_{n+1}).
+function _ode23t_quadpred(yprev, zprev, znprev, hprev, h)
+    s = 1 + h / hprev
+    ypred = yprev .+ s .* zprev .+ (s^2 / 2) .* (znprev .- zprev)
+    zpred = (h / hprev) .* (zprev .+ s .* (znprev .- zprev))
+    return ypred, zpred
+end
+
+const _ODE23T_DEBUG = Ref(false)
+const _ODE23T_EXTRAP = Ref(false)   # predictor: extrapolated z (true) or z_n (false)
+
 # Step-size control constants
-const _TR_SAFETY = 0.7       # safety factor on the optimal step
-const _TR_MINGROW = 1.2      # increase the step only by at least this factor
-const _TR_MAXGROW = 5.0      # largest increase
-const _TR_MINSHRINK = 0.1    # largest decrease after a failure
+const _TR_SAFETY = Ref(0.7)      # safety factor on the optimal step
+const _TR_MINGROW = Ref(1.2)     # increase the step only by at least this factor
+const _TR_MAXGROW = Ref(5.0)     # largest increase
+const _TR_MINSHRINK = Ref(0.1)   # largest decrease after a failure
 
 """
     ode23t(odefun, tspan, y0, opts = nothing; nargout = 1)
@@ -103,12 +116,10 @@ function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
     npds += 1
     Jcurrent = true
     if DAE
-        y, yp, f0 = _ode_daeic(a, fcn, t0, y, f0, Mt, jac, rtol)
+        y, yp, f0 = _ode_daeic(a, fcn, t0, y, f0, Mt, dfdy, rtol)
         if a.Mtype >= 2
             Mt = _ode_mass(a, t0, y)
         end
-        dfdy = _ode_jac_eval(jac, a, fcn, t, y, f0)
-        npds += 1
     else
         yp = Mt === nothing ? copy(f0) : (Matrix(Mt) \ f0)
     end
@@ -175,7 +186,12 @@ function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
     err = 0.0
     ynew = y
     zn = yp0
+    zstart = yp0
     tnew = t
+    hcap = Inf                # cap on |h| after a Newton convergence failure
+    ncap = 0
+    nhist = 0                 # number of completed steps (history for the predictor)
+    yprev2 = y; hprev2 = 1.0
 
     wtvec(y1, y2) = normcontrol ? fill(max(max(norm(y1), norm(y2)), threshold[1]), neq) :
                     _ode_errwt(y1, y2, threshold)
@@ -193,7 +209,6 @@ function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
         nofailed = true
         while true
             gotynew = false
-            local zstart
             while !gotynew
                 tnew = t + h
                 if done
@@ -202,7 +217,9 @@ function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
                 h = tnew - t
                 zstart = h .* yp0
                 gam = order == 1 ? 1.0 : 0.5
-                c = gam * h
+                # (the iteration matrix is refactored only when |h| or the
+                # order change, not when h is "purified" at the step end)
+                c = gam * tdir * absh
                 if c != LUc
                     Miter = _ode_itermat(Mt, c, dfdy)
                     LUf = _ode_lu(Miter)
@@ -212,9 +229,20 @@ function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
                 end
                 # predictor for z_{n+1}
                 if have_prev
-                    s = 1 + h / hprev
-                    _, ypx = _ode23t_ntrp(t + h, t - hprev, yprev, t, y, hprev, zprev, znprev)
-                    zn = h .* ypx
+                    # predict y_{n+1} by extrapolating the interpolant and
+                    # take the z_{n+1} consistent with it through the TR
+                    # relation (robust when z oscillates, i.e. for stiff
+                    # components)
+                    ypr, zpr = _ode23t_quadpred(yprev, zprev, znprev, hprev, h)
+                    if !_ODE23T_EXTRAP[] && nhist >= 2
+                        # quadratic through y_{n-2}, y_{n-1}, y_n
+                        x0 = -(hprev + hprev2); x1 = -hprev; xx = h
+                        l0 = (xx - x1) * xx / ((x0 - x1) * x0)
+                        l1 = (xx - x0) * xx / ((x1 - x0) * x1)
+                        l2 = (xx - x0) * (xx - x1) / (x0 * x1)
+                        ypr = l0 .* yprev2 .+ l1 .* yprev .+ l2 .* y
+                    end
+                    zn = _ODE23T_EXTRAP[] ? zpr : (2 .* (ypr .- y) .- zstart)
                 else
                     zn = copy(zstart)
                 end
@@ -235,6 +263,7 @@ function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
                     zn = zn .+ del
                     ynew = order == 1 ? (y .+ zn) : (y .+ 0.5 .* (zstart .+ zn))
                     newnrm = errnorm(gam .* del, w)
+                    _ODE23T_DEBUG[] && println("   it=$it newnrm/rtol=$(newnrm/rtol) havrate=$havrate rate=$rate")
                     if newnrm <= minnrm
                         gotynew = true
                         break
@@ -269,6 +298,7 @@ function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
                     oldnrm = newnrm
                 end
                 if !gotynew
+                    _ODE23T_DEBUG[] && println("t=$t h=$h Newton failure, Jcurrent=$Jcurrent")
                     nfailed += 1
                     if !Jcurrent
                         fty = fcn(t, y)
@@ -286,6 +316,10 @@ function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
                         idata = _ode23t_idata(zs, zns, tstepv, ystepv, idxNN, neq, T)
                         return _ode_finish(a, out, ev, stats, idata, nargout)
                     else
+                        # remember the step size at which the iteration
+                        # failed and do not try it again for a while
+                        hcap = 0.9 * absh
+                        ncap = 0
                         absh = max(0.3 * absh, hmin)
                         h = tdir * absh
                         done = false
@@ -295,13 +329,21 @@ function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
             end
 
             # local error estimate
+            # The raw estimate is filtered with the iteration matrix,
+            # est = (M - c J) \ (M * raw), so that it stays meaningful for
+            # stiff components (cf. Hosea & Shampine 1996).
             w = wtvec(y, ynew)
             if order == 1
-                err = errnorm(ynew .- (y .+ zstart), w) / 2
+                raw = (ynew .- (y .+ zstart)) ./ 2
             else
-                ypred, _ = _ode23t_ntrp(tnew, t - hprev, yprev, t, y, hprev, zprev, znprev)
-                err = errnorm(ynew .- ypred, w) / 6
+                ypred, _ = _ode23t_quadpred(yprev, zprev, znprev, hprev, h)
+                raw = (ynew .- ypred) ./ 6
             end
+            Mx = a.Mtype <= 1 ? Mt : _ode_mass(a, tnew, ynew)
+            Mraw = Mx === nothing ? raw : Mx * raw
+            est = LUf \ Mraw
+            nsolves += 1
+            err = errnorm(est, w)
             NNreject = false
             if nonNegative && err <= rtol && any(i -> real(ynew[i]) < 0, idxNN)
                 errNN = norm(max.(0, -real.(ynew[idxNN])) ./ thrNN, Inf)
@@ -310,6 +352,8 @@ function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
                     NNreject = true
                 end
             end
+            _ODE23T_DEBUG[] && println("t=$t h=$h order=$order err/rtol=$(err/rtol) ",
+                                       "raw/rtol=$(errnorm(raw, w)/rtol) nsteps=$nsteps")
             if err > rtol
                 nfailed += 1
                 if absh <= hmin
@@ -325,7 +369,7 @@ function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
                 if nofailed && !NNreject
                     nofailed = false
                     p = order == 1 ? 1 / 2 : 1 / 3
-                    absh = max(hmin, absh * max(_TR_MINSHRINK, _TR_SAFETY * (rtol / err)^p))
+                    absh = max(hmin, absh * max(_TR_MINSHRINK[], _TR_SAFETY[] * (rtol / err)^p))
                 else
                     nofailed = false
                     absh = max(hmin, 0.5 * absh)
@@ -373,13 +417,22 @@ function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 
             nconh = 0
         elseif nofailed
             q = err == 0 ? Inf : (rtol / err)^(1 / 3)
-            hopt = absh * min(_TR_MAXGROW, _TR_SAFETY * q)
-            if hopt < absh || (hopt >= _TR_MINGROW * absh && nconh >= 2)
+            hopt = absh * min(_TR_MAXGROW[], _TR_SAFETY[] * q)
+            ncap += 1
+            if ncap > 10
+                hcap = Inf
+            end
+            hopt > absh && (hopt = max(absh, min(hopt, hcap)))
+            if hopt < absh || (hopt >= _TR_MINGROW[] * absh && nconh >= 2)
                 absh = hopt
                 nconh = 0
             end
         end
         have_prev = true
+        if nhist >= 1
+            yprev2, hprev2 = yprev, hprev
+        end
+        nhist += 1
         yprev, zprev, znprev, hprev = y, zstart, zn, h
         yp0 = zn ./ h
         t = tnew

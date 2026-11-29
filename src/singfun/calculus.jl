@@ -388,7 +388,7 @@ function _singfun_innerProduct(f, g)
     return (m == 1 && n == 1) ? out[1] : out
 end
 innerProduct(f::SingFun, g::SingFun) = _singfun_innerProduct(f, g)
-for T in (:SmoothFun, :ChebTech, :TrigTech)
+for T in (:SmoothFun, :ChebTech, :ChebTech1, :ChebTech2, :TrigTech)
     @eval innerProduct(f::SingFun, g::$T) = _singfun_innerProduct(f, g)
     @eval innerProduct(f::$T, g::SingFun) = _singfun_innerProduct(f, g)
 end

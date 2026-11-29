@@ -153,15 +153,14 @@ using Chebfun: MStruct, get, feval, unbndfun
     # MATLAB's f3(1) = f3(1), i.e. setting a point value / breakpoint):
     @testset "chebfun" begin
         vsc = f -> maximum(Chebfun.vscale(f))
+        IMathematica = 0.88622692545274
         f1 = chebfun(t -> sqrt(t) / exp(t), [0, Inf], "exps", [0.5, 0])
+        @test abs(s(sum(f1)) - IMathematica) < 5e1 * eps() * vsc(f1)
         f2 = chebfun(t -> sqrt(t) / exp(t), [0, 1, Inf], "exps", [0.5, 0, 0, 0])
+        @test abs(s(sum(f2)) - IMathematica) < 1e3 * eps() * vsc(f2)
+        # MATLAB f3 = f1; f3(1) = f3(1) (introduces a breakpoint at 1):
         f3 = copy(f1)
         f3[1] = f3(1)
-        I = [s(sum(f1)); s(sum(f2)); s(sum(f3))]
-        IMathematica = 0.88622692545274
-        err = abs.(I .- IMathematica)
-        @test err[1] < 5e1 * eps() * vsc(f1)
-        @test err[2] < 1e3 * eps() * vsc(f2)
-        @test err[3] < 1e3 * eps() * vsc(f3)
+        @test abs(s(sum(f3)) - IMathematica) < 1e3 * eps() * vsc(f3)
     end
 end

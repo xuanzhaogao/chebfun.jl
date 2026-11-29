@@ -79,9 +79,8 @@ end
 
 function _deval_step(solver::String, sol::MStruct, i::Int, tt::Real, wantyp::Bool)
     x = vec(sol.x)
-    if solver in ("ode45", "ode23", "ode78", "ode89")
-        m = solver == "ode45" ? _RK_DP5 : solver == "ode23" ? _RK_BS3 :
-            solver == "ode78" ? _RK_V78 : _RK_V89
+    if solver in ("ode45", "ode23")
+        m = solver == "ode45" ? _RK_DP5 : _RK_BS3
         id = sol.idata
         h = isfield(id, :h) ? id.h[i] : x[i+1] - x[i]
         F = id.f3d[:, :, i]

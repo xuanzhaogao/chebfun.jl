@@ -205,7 +205,7 @@ factorization of M; the algebraic variables are corrected by simplified
 Newton iterations until the algebraic equations hold to within the
 tolerances.  Returns `(y0, yp0)`.
 """
-function _ode_daeic(a, fcn, t0, y0, f0, M, jac::_ODEJac, rtol)
+function _ode_daeic(a, fcn, t0, y0, f0, M, dfdy, rtol)
     neq = length(y0)
     Mf = Matrix(M)
     F = qr(Mf, ColumnNorm())
@@ -215,32 +215,33 @@ function _ode_daeic(a, fcn, t0, y0, f0, M, jac::_ODEJac, rtol)
     Q = Matrix(F.Q)
     # algebraic equations: last neq-r rows of Q' * (M y' - f) = - Q2' f
     Q2 = Q[:, r+1:end]
-    # null space of M: algebraic directions
+    # null space of M: the algebraic directions
     Nf = nullspace(Mf)
     y = copy(y0)
     f = copy(f0)
     thr = length(a.threshold) == 1 ? fill(a.threshold[1], neq) : a.threshold
+    G = transpose(Q2) * Matrix(dfdy) * Nf        # dg/dz for y = y + Nf*z
+    (size(G, 1) == size(G, 2)) || cheb_error("MATLAB:daeic12:IndexGTOne",
+        "This DAE appears to be of index greater than 1.")
+    Gf = lu(G; check = false)
+    issuccess(Gf) || cheb_error("MATLAB:daeic12:IndexGTOne",
+        "This DAE appears to be of index greater than 1.")
+    # simplified Newton iteration on the algebraic equations
     for iter in 1:10
         g = transpose(Q2) * f
         wt = [max(abs(y[i]), thr[i]) for i in 1:neq]
-        dfdy = _ode_jac_eval(jac, a, fcn, t0, y, f)
-        G = transpose(Q2) * dfdy * Nf           # dg/dz for y = y + Nf*z
-        dz = -(G \ g)
-        dy = Nf * dz
+        dy = Nf * (-(Gf \ g))
+        norm(dy ./ wt, Inf) <= 1e-3 * rtol && break
         y = y + dy
         f = fcn(t0, y)
-        if norm(dy ./ wt, Inf) <= 1e-3 * rtol
-            break
-        end
+        iter == 10 && cheb_error("MATLAB:daeic12:ConvergenceFailure",
+            "Need a better guess y0 for consistent initial conditions.")
     end
-    # consistent slope: solve M yp = f in the least squares sense on the
-    # differential part (yp has no component restrictions from the DAE).
+    # consistent slope: M yp = f on the differential part; the algebraic
+    # part follows from differentiating the constraints (f_t neglected).
     yp = pinv(Mf) * f
-    dfdy = _ode_jac_eval(jac, a, fcn, t0, y, f)
-    G = transpose(Q2) * dfdy * Nf
-    if size(G, 1) == size(G, 2) && size(G, 1) > 0
-        w = -(G \ (transpose(Q2) * (dfdy * yp)))
-        yp = yp + Nf * w
+    if size(G, 1) > 0
+        yp = yp + Nf * (-(Gf \ (transpose(Q2) * (dfdy * yp))))
     end
     return y, yp, f
 end

@@ -35,6 +35,9 @@ chebbroadcast(::typeof(-), a, b) = minus(a, b)
 chebbroadcast(::typeof(+), a) = a
 chebbroadcast(::typeof(-), a) = uminus(a)
 chebbroadcast(::typeof(Base.literal_pow), ::typeof(^), a, ::Val{p}) where {p} = power(a, p)
+# `f .^ 2` lowers to broadcasted(literal_pow, Ref(^), f, Ref(Val(2))): unwrap.
+chebbroadcast(::typeof(Base.literal_pow), r::Base.RefValue, a, v::Base.RefValue) =
+    chebbroadcast(Base.literal_pow, r[], a, v[])
 # n-ary + and * (e.g. a .+ b .+ c is nested, but a .* b .* c may be n-ary).
 chebbroadcast(::typeof(*), a, b, c, rest...) = chebbroadcast(*, times(a, b), c, rest...)
 chebbroadcast(::typeof(+), a, b, c, rest...) = chebbroadcast(+, plus(a, b), c, rest...)

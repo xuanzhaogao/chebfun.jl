@@ -26,13 +26,13 @@ function chebpts(::Type{ChebTech1}, n::Integer; nargout::Int = 1)
 end
 
 """Port of `chebtech1.angles`: angles of the 1st-kind points (`x = cos(t)`)."""
-angles(::Type{ChebTech1}, n::Integer) = collect((n-0.5):-1:0.5) .* (pi / n)
+angles(::Type{ChebTech1}, n::Integer) = collect((n-0.5):-1:0.5) .* pi ./ n
 
 """Port of `chebtech1.barywts`: barycentric weights of the 1st-kind points."""
 function barywts(::Type{ChebTech1}, n::Integer)
     n == 0 && return Float64[]
     n == 1 && return [1.0]
-    v = sin.((collect(n-1:-1:0) .+ 0.5) .* (pi / n))
+    v = sin.((collect(n-1:-1:0) .+ 0.5) .* pi ./ n)
     h = div(n, 2)
     v[1:h] = v[end:-1:n-h+1]
     v[end-1:-2:1] = -v[end-1:-2:1]
@@ -49,9 +49,9 @@ function quadwts(::Type{ChebTech1}, n::Integer)
     else
         c = [m; 0.0; -m[div(n, 2):-1:2]]
     end
-    v = exp.(im .* collect(0:n-1) .* (pi / n))        # Rotation vector
+    v = exp.(im .* (collect(0:n-1) .* pi ./ n))        # Rotation vector
     c = c .* v
-    return real(ifft(c))
+    return real.(_ifftvec(c))
 end
 
 """
@@ -66,7 +66,7 @@ function vals2coeffs(::Type{ChebTech1}, values::AbstractMatrix)
     values = floatmat(values)
     isEven = vec(mmaxdim(abs.(values .- flipud(values)), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
-    w = 2 .* exp.(im .* collect(0:n-1) .* (pi / (2 * n)))
+    w = 2 .* exp.(im .* (collect(0:n-1) .* pi ./ (2 * n)))
     tmp = [values[n:-1:1, :]; values]
     coeffs = _ifftcols(tmp)
     coeffs = w .* coeffs[1:n, :]
@@ -95,7 +95,7 @@ function coeffs2vals(::Type{ChebTech1}, coeffs::AbstractMatrix)
     coeffs = floatmat(coeffs)
     isEven = vec(mmaxdim(abs.(coeffs[2:2:end, :]), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(coeffs[1:2:end, :]), 1) .== 0)
-    w = exp.(-im .* collect(0:2n-1) .* (pi / (2 * n))) ./ 2
+    w = exp.(im .* (-(collect(0:2n-1) .* pi ./ (2 * n)))) ./ 2
     w[1] = 2 * w[1]
     w[n+1] = 0
     w[n+2:end] = -w[n+2:end]

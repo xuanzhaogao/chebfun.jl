@@ -12,6 +12,10 @@ const _CFNum = Union{Number,AbstractArray{<:Number}}
 _cf_emptyfun(::Type{T}) where {T<:ClassicFun} = T(Float64[], nothing, nothing)
 _cf_emptyfun(f::ClassicFun) = _cf_emptyfun(typeof(f))
 
+# Apply a unary ONEFUN method (an empty FUN, whose ONEFUN is MATLAB [], is
+# returned unchanged, as MATLAB's op([]) = []).
+_cf_unary(f::ClassicFun, fn) = f.onefun === nothing ? f : _cf_setonefun(f, fn(f.onefun))
+
 # Return a copy of f with the onefun replaced.
 function _cf_setonefun(f::ClassicFun, onefun)
     f = copy(f)
@@ -55,18 +59,18 @@ make(f::ClassicFun, args...) = make(typeof(f), args...)
 
 # --------------------------------------------------------- simple methods ---
 """Port of @classicfun/abs.m."""
-Base.abs(f::ClassicFun, args...) = _cf_setonefun(f, abs(f.onefun, args...))
+Base.abs(f::ClassicFun, args...) = _cf_unary(f, o -> abs(o, args...))
 
 """Port of @classicfun/and.m."""
-and(f::ClassicFun, g::ClassicFun) = _cf_setonefun(f, and(f.onefun, g.onefun))
+and(f::ClassicFun, g::ClassicFun) = _cf_unary(f, o -> and(o, g.onefun))
 Base.:&(f::ClassicFun, g::ClassicFun) = and(f, g)
 
 """Port of @classicfun/or.m."""
-or(f::ClassicFun, g::ClassicFun) = _cf_setonefun(f, or(f.onefun, g.onefun))
+or(f::ClassicFun, g::ClassicFun) = _cf_unary(f, o -> or(o, g.onefun))
 Base.:|(f::ClassicFun, g::ClassicFun) = or(f, g)
 
 """Port of @classicfun/not.m."""
-not(f::ClassicFun) = _cf_setonefun(f, not(f.onefun))
+not(f::ClassicFun) = _cf_unary(f, o -> not(o))
 Base.:!(f::ClassicFun) = not(f)
 
 """
@@ -80,21 +84,21 @@ function Base.any(f::ClassicFun, dim::Integer = 1)
     if dim == 1
         return any(f.onefun, 1)
     elseif dim == 2
-        return _cf_setonefun(f, any(f.onefun, 2))
+        return _cf_unary(f, o -> any(o, 2))
     end
     cheb_error("CHEBFUN:CLASSICFUN:any:dim", "DIM input must be 1 or 2.")
 end
 
 """Port of @classicfun/assignColumns.m."""
 assignColumns(f::ClassicFun, colIdx, g::ClassicFun) =
-    _cf_setonefun(f, assignColumns(f.onefun, colIdx, g.onefun))
-assignColumns(f::ClassicFun, colIdx, g) = _cf_setonefun(f, assignColumns(f.onefun, colIdx, g))
+    _cf_unary(f, o -> assignColumns(o, colIdx, g.onefun))
+assignColumns(f::ClassicFun, colIdx, g) = _cf_unary(f, o -> assignColumns(o, colIdx, g))
 
 """Port of @classicfun/chebcoeffs.m."""
 chebcoeffs(f::ClassicFun, args...) = chebcoeffs(f.onefun, args...)
 
 """Port of @classicfun/conj.m."""
-Base.conj(f::ClassicFun) = _cf_setonefun(f, conj(f.onefun))
+Base.conj(f::ClassicFun) = _cf_unary(f, o -> conj(o))
 
 """Port of @classicfun/ctranspose.m: CLASSICFUN objects are not transposable."""
 Base.adjoint(f::ClassicFun) =
@@ -111,31 +115,31 @@ Base.transpose(f::ClassicFun) =
 dispData(f::ClassicFun) = dispData(f.onefun)
 
 """Port of @classicfun/extractColumns.m."""
-extractColumns(f::ClassicFun, colIdx) = _cf_setonefun(f, extractColumns(f.onefun, colIdx))
+extractColumns(f::ClassicFun, colIdx) = _cf_unary(f, o -> extractColumns(o, colIdx))
 
 """Port of @classicfun/fix.m."""
-fix(f::ClassicFun) = _cf_setonefun(f, fix(f.onefun))
+fix(f::ClassicFun) = _cf_unary(f, o -> fix(o))
 
 """Port of @classicfun/floor.m."""
-Base.floor(f::ClassicFun) = _cf_setonefun(f, floor(f.onefun))
+Base.floor(f::ClassicFun) = _cf_unary(f, o -> floor(o))
 
 """Port of @classicfun/round.m."""
-Base.round(f::ClassicFun) = _cf_setonefun(f, round(f.onefun))
+Base.round(f::ClassicFun) = _cf_unary(f, o -> round(o))
 
 """Port of @classicfun/fliplr.m (flip the columns of an array-valued FUN)."""
-fliplr(f::ClassicFun) = _cf_setonefun(f, fliplr(f.onefun))
+fliplr(f::ClassicFun) = _cf_unary(f, o -> fliplr(o))
 
 """Port of @classicfun/imag.m."""
-Base.imag(f::ClassicFun) = _cf_setonefun(f, imag(f.onefun))
+Base.imag(f::ClassicFun) = _cf_unary(f, o -> imag(o))
 
 """Port of @classicfun/real.m."""
-Base.real(f::ClassicFun) = _cf_setonefun(f, real(f.onefun))
+Base.real(f::ClassicFun) = _cf_unary(f, o -> real(o))
 
 """Port of @classicfun/sign.m."""
-Base.sign(f::ClassicFun, args...) = _cf_setonefun(f, sign(f.onefun, args...))
+Base.sign(f::ClassicFun, args...) = _cf_unary(f, o -> sign(o, args...))
 
 """Port of @classicfun/logical.m."""
-logical(f::ClassicFun) = _cf_setonefun(f, logical(f.onefun))
+logical(f::ClassicFun) = _cf_unary(f, o -> logical(o))
 
 """Port of @classicfun/polyfit.m."""
 polyfit(y::ClassicFun, n::Integer) = _cf_setonefun(y, polyfit(y.onefun, n))
@@ -143,7 +147,7 @@ polyfit(y::ClassicFun, n::Integer) = _cf_setonefun(y, polyfit(y.onefun, n))
 """Port of @classicfun/simplify.m."""
 function simplify(f::ClassicFun, args...)
     isempty(f) && return f
-    return _cf_setonefun(f, simplify(f.onefun, args...))
+    return _cf_unary(f, o -> simplify(o, args...))
 end
 
 """Port of @classicfun/get.m."""
@@ -328,7 +332,7 @@ function plus(f::_CFNum, g::ClassicFun)
 end
 
 """Port of @classicfun/uminus.m."""
-uminus(f::ClassicFun) = _cf_setonefun(f, uminus(f.onefun))
+uminus(f::ClassicFun) = _cf_unary(f, o -> uminus(o))
 
 """Port of @classicfun/uplus.m."""
 uplus(f::ClassicFun) = f
@@ -347,7 +351,7 @@ function times(f::ClassicFun, g::ClassicFun, args...)
     if isempty(f) || isempty(g)       # CLASSICFUN .* [] = []
         return _cf_emptyfun(f)
     end
-    return _cf_setonefun(f, times(f.onefun, g.onefun, args...))
+    return _cf_unary(f, o -> times(o, g.onefun, args...))
 end
 function times(f::ClassicFun, g::_CFNum, args...)
     if isempty(f) || isempty(g)

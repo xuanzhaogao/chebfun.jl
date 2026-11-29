@@ -94,6 +94,9 @@ Port of gammaratio.m: gamma(m + delta) / gamma(m) computed stably (Taylor
 series / Stirling expansion for large m).
 """
 function gammaratio(m::Real, delta::Real)
+    # (MATLAB doubles: integer inputs are converted to avoid Int arithmetic.)
+    m = float(m)
+    delta = float(delta)
     if m <= 15 || m < delta          # Determined heuristically
         return exp(loggamma(m + delta) - loggamma(m))
     end
