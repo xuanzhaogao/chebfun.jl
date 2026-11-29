@@ -106,25 +106,30 @@ function feval(N::ChebOp, varargin...)
     else
         # Evaluate the operator on each column of the inputs.
         numCols = maximum(_chebop_numcols(v) for v in varargin)
-        # Expand CHEBMATRIX arguments into their blocks:
-        args = Any[]
+        # Expand CHEBMATRIX arguments into their blocks (MATLAB: args = [args,
+        # varargin{k}.blocks.'] ... args = args.'):
+        argsM = Matrix{Any}(undef, 0, 0)
         for v in varargin
-            if v isa AbstractChebMatrix
-                append!(args, vec(permutedims(v.blocks)))
-            else
-                push!(args, v)
-            end
+            piece = v isa AbstractChebMatrix ? permutedims(v.blocks) : reshape(Any[v], 1, 1)
+            argsM = isempty(argsM) ? Matrix{Any}(piece) : hcat(argsM, piece)
         end
+        argsM = permutedims(argsM)
 
         if numCols > 1
             outs = Any[]
             for k in 1:numCols
-                argsk = Any[_chebop_numcols(a) > 1 ? extractColumns(a, k) : a for a in args]
+                if size(argsM, 2) >= k
+                    argsk = Any[argsM[:, k]...]
+                else
+                    # Array-valued CHEBFUN inputs: use their k-th columns.
+                    argsk = Any[_chebop_numcols(a) > 1 ? extractColumns(a, k) : a
+                                for a in argsM[:, 1]]
+                end
                 push!(outs, _chebop_doEval(N, argsk))
             end
             out = horzcat(outs...)
         else
-            out = _chebop_doEval(N, args)
+            out = _chebop_doEval(N, Any[vec(argsM)...])
         end
     end
 

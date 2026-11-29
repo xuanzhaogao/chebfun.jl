@@ -26,7 +26,7 @@ function linearize(N::ChebOp, u = nothing, x = nothing, linCheckFlag = nothing,
 
     # Construct the zero function on N.DOMAIN to linearize around if no U was
     # passed.
-    if _isemptyval(u)
+    if _chebop_isempty(u)
         # Initialise a zero CHEBFUN:
         zeroFun = chebfun(0, dom)
         # Find out how many unknown variables N acts on.
@@ -135,7 +135,9 @@ function linearize(N::ChebOp, u = nothing, x = nothing, linCheckFlag = nothing,
 
     # Construct the residual by vertically concatenating all functions stored
     # in NU. RES will be a CHEBMATRIX (or a CHEBFUN for scalar problems).
-    res = _chebop_vertcat(Any[el.func for el in NuEl])
+    # (As in MATLAB, VERTCAT of CHEBFUNs gives a CHEBMATRIX, also for a single
+    # CHEBFUN.)
+    res = _chebop_vertcatFunc(Any[el.func for el in NuEl])
 
     # Linearity information:
     isLinear[1] = all(el -> all(_chebop_truthy, el.linearity), NuEl)
@@ -266,6 +268,12 @@ function linearize(N::ChebOp, u = nothing, x = nothing, linCheckFlag = nothing,
     return _chebop_nargout((L, res, isLinear, u), nargout)
 end
 
+# MATLAB isempty for values that may be [] (nothing), arrays, CHEBMATRIX or
+# CHEBFUN objects.
+_chebop_isempty(v) = _isemptyval(v)
+_chebop_isempty(v::AbstractChebMatrix) = isempty(v)
+_chebop_isempty(v::Union{ChebFun,Quasimatrix}) = isempty(v)
+
 # Return the first NARGOUT outputs (a single output is returned as itself).
 _chebop_nargout(t::Tuple, nargout::Int) = nargout <= 1 ? t[1] : t[1:min(nargout, length(t))]
 
@@ -291,6 +299,16 @@ function _chebop_vertcat(items::AbstractVector)
         return collect(items)
     end
     return vcat(items...)
+end
+
+# MATLAB vertcat(f.func) of the function parts of an ADCHEBFUN array: a
+# numeric vector if all are numbers, otherwise a CHEBMATRIX (chebfun/vertcat
+# returns a CHEBMATRIX even for a single CHEBFUN).
+function _chebop_vertcatFunc(items::AbstractVector)
+    if all(v -> v isa Number, items)
+        return length(items) == 1 ? items[1] : collect(items)
+    end
+    return chebmatrix(reshape(collect(Any, items), :, 1))
 end
 
 _chebop_tonum(v::Number) = v

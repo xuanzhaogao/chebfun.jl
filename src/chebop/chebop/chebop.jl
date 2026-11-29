@@ -127,21 +127,11 @@ _chebop_isrowdomain(dom) = false
 
 # String operators (CHEBOP('u'' + u')) are converted with the stringParser
 # (group ad): MATLAB evaluates the string returned by
-# stringParser.str2anon(op, 'bvp', 'de').
+# stringParser.str2anon(op, 'bvp', 'de'); stringParser_anon2fun is the Julia
+# counterpart of that EVAL.
 function _chebop_str2op(str::AbstractString)
     anF = stringParser_str2anon(str, "bvp", "de")
-    return _chebop_evalAnon(anF)
-end
-
-# Evaluate the result of stringParser.str2anon: either a function, or Julia
-# source code of an anonymous function (evaluated in this module).  The
-# evaluated function is wrapped so that it can be called in the current world
-# age, keeping its number of arguments.
-function _chebop_evalAnon(anF)
-    anF isa AbstractString || return anF
-    f = Core.eval(@__MODULE__, Meta.parse(anF))
-    n = Base.invokelatest(_chebop_nargin, f)
-    return _chebop_withnargs(n, (args...) -> Base.invokelatest(f, args...))
+    return stringParser_anon2fun(anF)
 end
 
 Base.copy(N::ChebOp) = shallowcopy(N)
