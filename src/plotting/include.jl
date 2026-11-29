@@ -6,5 +6,15 @@ include("graphics.jl")
 include("parsePlotStyle.jl")
 include("plotData.jl")
 include("plot.jl")
+include("techplot.jl")
+include("misc.jl")
+include("surf.jl")
+include("toplevel.jl")
+include("recipes.jl")
 
-export ChebAxes, hold, ishold, plot3, loglog, semilogx, semilogy
+# (Chebfun.plot, Chebfun.spy, Chebfun.surface and Chebfun.mesh are not
+# exported: Plots.jl / Makie export functions of these names.)
+export ChebAxes, hold, ishold, plot3, loglog, semilogx, semilogy, plotcoeffs,
+    chebpolyplot, comet, comet3, arrowplot, plotregion, chebellipseplot, surf, surfc,
+    waterfall, cylinder, movie, sound, phaseplot, cheblogo, cheb2logo, scribble,
+    scribble2, chebsnake, chebsnake2, chebfun_parsePlotStyle

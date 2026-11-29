@@ -37,6 +37,9 @@ const _MATLAB_LINESTYLES = ("-", "--", ":", "-.", "none")
 # Property names of the graphics objects (for MATLAB's case-insensitive,
 # unambiguous-prefix property name matching).
 const _GPROPS = Dict(
+    "animatedline" => ["Color", "LineStyle", "LineWidth", "Marker", "MarkerSize",
+                       "MarkerEdgeColor", "MarkerFaceColor", "XData", "YData", "ZData",
+                       "DisplayName", "Visible", "HandleVisibility", "Tag", "Parent"],
     "line" => ["Color", "LineStyle", "LineWidth", "Marker", "MarkerSize",
                "MarkerEdgeColor", "MarkerFaceColor", "MarkerIndices", "XData",
                "YData", "ZData", "DisplayName", "Visible", "HandleVisibility",
@@ -175,6 +178,10 @@ function _axset!(ax::ChebAxes, args...)
         v = args[k+1]
         if p in ("XLim", "YLim", "ZLim")
             v = Float64.(collect(vec(v)))
+            (length(v) == 2 && (v[2] > v[1] || v[2] == Inf)) ||
+                cheb_error("MATLAB:hg:shaped_arrays:LimitsPredicate",
+                           "Value must be a 1x2 vector of numeric type in which the " *
+                           "second element is greater than the first element or is Inf.")
             setproperty!(ax.props, Symbol(p), v)
             setproperty!(ax.props, Symbol(p * "Mode"), "manual")
         elseif p in ("XScale", "YScale", "ZScale", "XLimMode", "YLimMode", "ZLimMode",
@@ -201,7 +208,7 @@ function _axdatavalues(ax::ChebAxes, d::Symbol)
     vals = Float64[]
     logscale = getproperty(ax.props, Symbol(string(d) * "Scale")) == "log"
     for h in ax.children
-        h.Type in ("line", "surface", "patch", "contour") || continue
+        h.Type in ("line", "animatedline", "surface", "patch", "contour") || continue
         key = Symbol(string(d) * "Data")
         isfield(h, key) || continue
         v = getproperty(h, key)
@@ -335,10 +342,23 @@ function _gpropvalue(p::AbstractString, v)
     elseif p in ("Visible", "HandleVisibility", "MeshStyle")
         v isa Bool && return v ? "on" : "off"
         return lowercase(_mstr(v))
-    elseif p in ("XData", "YData", "ZData", "CData")
+    elseif p in ("XData", "YData", "ZData", "CData", "Position")
         return v isa Number ? [float(v)] : float.(collect(v))
+    elseif p == "HorizontalAlignment"
+        return _menumvalue(v, ("left", "center", "right"), p)
+    elseif p == "VerticalAlignment"
+        return _menumvalue(v, ("middle", "top", "bottom", "baseline", "cap"), p)
     end
     return _mstr(v)
+end
+
+# MATLAB enumerated property values (unambiguous prefixes allowed).
+function _menumvalue(v, choices, p)
+    s = lowercase(_mstr(v))
+    s in choices && return s
+    m = [c for c in choices if startswith(c, s)]
+    length(m) == 1 && return m[1]
+    cheb_error("MATLAB:datatypes:InvalidEnumValueFor", "'$s' is not a valid value for $p.")
 end
 
 """
@@ -579,8 +599,10 @@ function _msurface!(ax::ChebAxes, kind::AbstractString, args...)
         X = collect(1.0:size(Z, 2)); Y = collect(1.0:size(Z, 1)); C = Z
     elseif nnum == 3
         X, Y, Z = _numarr.(nums); C = Z
+        _msurfcheck(X, Y, Z)
     elseif nnum == 4
         X, Y, Z, C = _numarr.(nums)
+        _msurfcheck(X, Y, Z)
     else
         cheb_error("MATLAB:surf:InvalidInputs", "Invalid number of numeric inputs to $kind.")
     end
@@ -600,6 +622,41 @@ function _msurface!(ax::ChebAxes, kind::AbstractString, args...)
         ax.props.XGrid = ax.props.YGrid = ax.props.ZGrid = "on"
     end
     return h
+end
+
+# MATLAB surf(X, Y, Z): X and Y are vectors (length(X) = size(Z, 2),
+# length(Y) = size(Z, 1)) or matrices of the size of Z.
+function _msurfcheck(X, Y, Z)
+    okx = _misvector(X) ? length(X) == size(Z, 2) : size(X) == size(Z)
+    oky = _misvector(Y) ? length(Y) == size(Z, 1) : size(Y) == size(Z)
+    (okx && oky) || cheb_error("MATLAB:surface:DataDimensionsMismatch",
+                               "Data dimensions must agree.")
+end
+
+# MATLAB comet(x, y, p) / comet3(x, y, z, p): the final state of the
+# animation: a head marker at the last point, the 'body' (the last
+# max(1, ceil(p*m)) points) and the 'tail' (the whole curve), with the axis
+# limits fixed to the data range.
+function _mcomet!(ax::ChebAxes, x, y, z, p)
+    x = vec(_mreal(_numarr(x))); y = vec(_mreal(_numarr(y)))
+    dim3 = z !== nothing
+    dim3 && (z = vec(_mreal(_numarr(z))))
+    m = length(x)
+    _newplot!(ax)
+    lims(v) = (w = filter(isfinite, v); [minimum(w), maximum(w)])
+    _axset!(ax, "XLim", lims(x), "YLim", lims(y))
+    dim3 && _axset!(ax, "ZLim", lims(z))
+    k = max(1, ceil(Int, p * m))
+    head = _mnewline(ax, x[end:end], y[end:end], dim3 ? z[end:end] : nothing,
+                     (dim3 ? "-" : "none", "o", nothing))
+    body = _mnewline(ax, x[m-k+1:m], y[m-k+1:m], dim3 ? z[m-k+1:m] : nothing, nothing)
+    tail = _mnewline(ax, x, y, dim3 ? z : nothing, nothing)
+    body.Type = "animatedline"
+    tail.Type = "animatedline"
+    hs = [head, body, tail]
+    _addchildren!(ax, hs)
+    dim3 && (ax.props.View = [-37.5, 30.0])
+    return hs
 end
 
 # MATLAB surfc: a surface and a contour plot beneath it.
@@ -647,7 +704,7 @@ function _mfill!(ax::ChebAxes, args...)
             fc = _isstr(C) || (C isa AbstractArray && length(C) == 3) ? _mcolor(C) : "flat"
             push!(hs, _gobject("patch"; XData = x, YData = y, ZData = Float64[],
                                CData = _isstr(C) ? Float64[] : float.(collect(C)),
-                               FaceColor = fc, EdgeColor = [0.0, 0.0, 0.0],
+                               FaceColor = fc, EdgeColor = copy(_MATLAB_SURF_EDGECOLOR),
                                FaceAlpha = 1.0, EdgeAlpha = 1.0, LineStyle = "-",
                                LineWidth = 0.5, Marker = "none", MarkerSize = 6.0,
                                DisplayName = "", Visible = "on",
@@ -696,4 +753,26 @@ function _marrow!(ax::ChebAxes, args...)
     isempty(args) || _mset!(h, args...)
     _addchildren!(ax, [h])
     return h
+end
+
+# MATLAB built-in semilogy / semilogx / loglog: PLOT, and (unless hold is on)
+# logarithmic axis scales.
+function _msemilogy!(ax::ChebAxes, args...)
+    held = ishold(ax)
+    hs = _mplot!(ax, args...)
+    held || _axset!(ax, "YScale", "log")
+    return hs
+end
+
+# MATLAB title(ax, str), xlabel, ylabel, zlabel.
+_mtitle!(ax::ChebAxes, str) = (ax.props.Title = _mstr(str); ax)
+_mxlabel!(ax::ChebAxes, str) = (ax.props.XLabel = _mstr(str); ax)
+_mylabel!(ax::ChebAxes, str) = (ax.props.YLabel = _mstr(str); ax)
+_mzlabel!(ax::ChebAxes, str) = (ax.props.ZLabel = _mstr(str); ax)
+
+# MATLAB grid(ax, 'on' / 'off').
+function _mgrid!(ax::ChebAxes, state = "on")
+    v = lowercase(_mstr(state))
+    ax.props.XGrid = ax.props.YGrid = ax.props.ZGrid = v
+    return ax
 end
