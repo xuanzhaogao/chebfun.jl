@@ -17,7 +17,7 @@ using Chebfun: linspace, _sa_meshgrid as meshgrid
     F = chebfun2v((h, hp) -> hp, (h, hp) -> -1 - 0.01 * hp, (h, hp) -> 1 + 0 * h, [0, 30, 0, 2])
     u0 = [2, 0, 0]  # u0 = [h(0) h'(0) x(0)]
     options = odeset("RelTol", 100 * eps(), "events", p1Event1)
-    T, Y = ode45(F, [t0, Tend], u0, options)
+    T, Y = ode45(F, [t0, Tend], u0, options; nargout = 2)
     @test norm(Y(0, 1) - u0[1]) < 1e-3 # TODO: This weems loose.
     # The following fails if ode45 does not ensure the trajectory staying the
     # domain of the chebfun2v.
@@ -29,11 +29,11 @@ using Chebfun: linspace, _sa_meshgrid as meshgrid
         T = [0, 1]                  # phase plane and time interval
         initvals = [0.1 0.05; -0.1 -0.05; -0.1 -0.05; -0.1 0; 0.1 0]
         for k in 1:size(initvals, 1)
-            ignored, y = ode45(G, T, initvals[k, :])
+            ignored, y = ode45(G, T, initvals[k, :]; nargout = 2)
         end
         initvals = [0.1 0.1; -0.1 -0.1]
         for k in 1:size(initvals, 1)
-            ignored, y = ode45(G, 2 * T / 3, initvals[k, :])
+            ignored, y = ode45(G, 2 * T / 3, initvals[k, :]; nargout = 2)
         end
     catch
         pass = false
