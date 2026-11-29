@@ -1,0 +1,98 @@
+# Port of tests/chebtech/test_happinessCheck.m
+using Chebfun, Test, LinearAlgebra
+using Chebfun: make, techPref, chebpts, coeffs2vals, happinessCheck, classicCheck,
+    plateauCheck, normest
+
+@testset "chebtech/happinessCheck" begin
+    inputPref = techPref(ChebTech2)
+    for (n, testclass) in enumerate((ChebTech1, ChebTech2))
+        pref = copy(inputPref)
+
+        # Set the tolerance:
+        tol = 10 * pref.chebfuneps
+
+        # Test on a scalar-valued function:
+        x = chebpts(testclass, 33)
+        f = x -> sin(x)
+        g = make(testclass, f.(x))
+        values = coeffs2vals(testclass, g.coeffs)
+        ishappy, tail = happinessCheck(g, f, values, nothing, pref)
+        @test tail == 14
+        @test ishappy
+
+        # Test on an array-valued function:
+        f = x -> [sin(x), cos(x), exp(x)]
+        g = make(testclass, [sin.(x) cos.(x) exp.(x)])
+        values = coeffs2vals(testclass, g.coeffs)
+        ishappy, tail = happinessCheck(g, f, values, nothing, pref)
+        @test abs(tail - 15) < 2
+        @test ishappy
+
+        k = 32
+        m = k / 2
+        x = chebpts(testclass, k + 1)
+        f = x -> cos((2 * k + m) * acos(x))
+
+        # This should be happy, as aliasing fools the happiness test:
+        pref.sampleTest = false
+        g = make(testclass, f.(x))
+        values = coeffs2vals(testclass, g.coeffs)
+        ishappy, tail = happinessCheck(g, f, values, nothing, pref)
+        if n == 1
+            @test ishappy && tail == 15
+        else
+            @test ishappy && tail == 17
+        end
+
+        # This should be unhappy, as sampletest fixes things:
+        pref.sampleTest = true
+        g = make(testclass, f.(x))
+        values = coeffs2vals(testclass, g.coeffs)
+        ishappy, tail = happinessCheck(g, f, values, nothing, pref)
+        @test !ishappy && tail == 33
+
+        # g1 has a few coefficients that are small but not enough to satisfy
+        # strictCheck, while g2 has just enough.  g1 will still pass with
+        # classicCheck.
+        pref.chebfuneps = 2.0^(-52)
+        pref.happinessCheck = "strict"
+        f = x -> sin(10 * (x - 0.1))
+
+        g1 = make(testclass, f.(chebpts(testclass, 39)))
+        values1 = coeffs2vals(testclass, g1.coeffs)
+        ishappy1 = happinessCheck(g1, f, values1, nothing, pref)[1]
+
+        g2 = make(testclass, f.(chebpts(testclass, 41)))
+        values2 = coeffs2vals(testclass, g2.coeffs)
+        ishappy2 = happinessCheck(g2, f, values2, nothing, pref)[1]
+
+        pref.happinessCheck = "classic"
+        ishappy3 = happinessCheck(g1, f, values1, nothing, pref)[1]
+
+        @test !ishappy1 && ishappy2 && ishappy3
+
+        # Test strictCheck with an array-valued input:
+        pref.chebfuneps = 2.0^(-52)
+        pref.happinessCheck = "strict"
+        f = x -> [sin(10 * (x - 0.1)), exp(x)]
+        F = x -> [sin.(10 .* (x .- 0.1)) exp.(x)]
+
+        g1 = make(testclass, F(chebpts(testclass, 39)))
+        values1 = coeffs2vals(testclass, g1.coeffs)
+        ishappy1 = happinessCheck(g1, f, values1, nothing, pref)[1]
+
+        g2 = make(testclass, F(chebpts(testclass, 41)))
+        values2 = coeffs2vals(testclass, g2.coeffs)
+        ishappy2 = happinessCheck(g2, f, values2, nothing, pref)[1]
+
+        @test !ishappy1 && ishappy2
+
+        # Test plateauCheck with an array-valued input:
+        p = copy(pref)
+        p.happinessCheck = classicCheck
+        f1 = make(testclass, x -> [sin(x), cos(x)], nothing, p)
+        p.happinessCheck = plateauCheck
+        f2 = make(testclass, x -> [sin(x), cos(x)], nothing, p)
+        @test normest(f1 - f2) < 10 * eps()
+    end
+end

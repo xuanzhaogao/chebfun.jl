@@ -1,10 +1,28 @@
-# Basic arithmetic & calculus for @chebtech (ported from @chebtech/*.m).
+# Arithmetic of @chebtech: plus, minus, uplus, uminus, times, rdivide,
+# ldivide, mtimes, mrdivide, mldivide, power (ported from @chebtech/*.m),
+# and the Julia operators with MATLAB meaning (+, -, * = mtimes, / = mrdivide,
+# \ = mldivide; dotted operators go through src/compat/broadcast.jl).
 
-"""Port of @chebtech/plus.m."""
+const _NumOrArr = Union{Number,AbstractArray{<:Number}}
+
+# MATLAB `any(A(:))` ignoring NaNs (MATLAB's any ignores NaN entries).
+_anynz(A) = any(x -> x != 0 && !isnan(x), A)
+
+# A numeric row argument (MATLAB 1 x m row vector).
+_asrow(g::Number) = g
+_asrow(g::AbstractVector) = rowmat(g)
+_asrow(g::AbstractMatrix) = g
+
+# ------------------------------------------------------------------- plus ----
+"""
+    plus(f, g)
+
+Port of @chebtech/plus.m: `f + g` for chebtech objects and/or numbers (a 1 x m
+row of numbers is added column-wise).  If the result is zero to machine
+precision a zero chebtech is returned.  Empty arguments give an empty result.
+"""
 function plus(f::ChebTech, g::ChebTech)
     (isempty(f) || isempty(g)) && return typeof(f)()
-    f = copy(f)
-    g = copy(g)
     nf = size(f.coeffs, 1)
     ng = size(g.coeffs, 1)
     if nf > ng
@@ -12,39 +30,41 @@ function plus(f::ChebTech, g::ChebTech)
     elseif nf < ng
         f = prolong(f, ng)
     end
+    f = copy(f)
     tol = eps() .* mmax(vscale(f), vscale(g))
     f.coeffs = f.coeffs .+ g.coeffs
     absCoeffs = abs.(f.coeffs)
     isz = absCoeffs .< 0.2 .* tol
     if all(isz)
-        happy = f.ishappy && g.ishappy
+        # Result is identically zero.
+        ishappy = f.ishappy && g.ishappy
         z = zeros(1, size(f.coeffs, 2))
-        f = make(typeof(f), z, MStruct(vscale = z))
-        f.ishappy = happy
+        data = MStruct(vscale = z)
+        f = make(typeof(f), z, data)
+        f.ishappy = ishappy
     else
         f.ishappy = f.ishappy && g.ishappy
     end
     return f
 end
-function plus(f::ChebTech, g::Union{Number,AbstractVecOrMat{<:Number}})
-    isempty(f) && return typeof(f)()
+function plus(f::ChebTech, g::_NumOrArr)
+    (isempty(f) || isempty(g)) && return typeof(f)()
     f = copy(f)
-    g = g isa Number ? g : rowmat(g)
+    g = _asrow(g)
     c = f.coeffs
     if size(g, 2) > 1 && size(c, 2) == 1
         c = repeat(c, 1, size(g, 2))
     end
-    T = promote_type(eltype(c), eltype(g))
+    T = promote_type(eltype(c), eltype(g), Float64)
     c = Matrix{T}(c)
     c[1, :] = c[1:1, :] .+ g
     f.coeffs = c
     return f
 end
-plus(g::Union{Number,AbstractVecOrMat{<:Number}}, f::ChebTech) = plus(f, g)
-+(f::ChebTech, g::ChebTech) = plus(f, g)
-+(f::ChebTech, g::Number) = plus(f, g)
-+(g::Number, f::ChebTech) = plus(f, g)
-+(f::ChebTech) = f
+plus(g::_NumOrArr, f::ChebTech) = plus(f, g)
+
+"""Port of @chebtech/uplus.m."""
+uplus(f::ChebTech) = f
 
 """Port of @chebtech/uminus.m."""
 function uminus(f::ChebTech)
@@ -52,41 +72,51 @@ function uminus(f::ChebTech)
     f.coeffs = -f.coeffs
     return f
 end
--(f::ChebTech) = uminus(f)
 
-"""Port of @chebtech/minus.m."""
+"""Port of @chebtech/minus.m: `plus(f, uminus(g))`."""
 minus(f::ChebTech, g::ChebTech) = plus(f, uminus(g))
-minus(f::ChebTech, g) = plus(f, -g)
-minus(g, f::ChebTech) = plus(uminus(f), g)
--(f::ChebTech, g::ChebTech) = minus(f, g)
--(f::ChebTech, g::Number) = minus(f, g)
--(g::Number, f::ChebTech) = minus(g, f)
+minus(f::ChebTech, g::_NumOrArr) = plus(f, -g)
+minus(g::_NumOrArr, f::ChebTech) = plus(g, uminus(f))
 
-"""Port of @chebtech/times.m."""
-function times(f::ChebTech, g::Union{Number,AbstractVecOrMat{<:Number}})
-    isempty(f) && return typeof(f)()
++(f::ChebTech, g::ChebTech) = plus(f, g)
++(f::ChebTech, g::_NumOrArr) = plus(f, g)
++(g::_NumOrArr, f::ChebTech) = plus(g, f)
++(f::ChebTech) = uplus(f)
+-(f::ChebTech) = uminus(f)
+-(f::ChebTech, g::ChebTech) = minus(f, g)
+-(f::ChebTech, g::_NumOrArr) = minus(f, g)
+-(g::_NumOrArr, f::ChebTech) = minus(g, f)
+
+# ------------------------------------------------------------------ times ----
+"""
+    times(f, g)
+
+Port of @chebtech/times.m: pointwise product `f .* g` of chebtech objects
+(computed in coefficient space by a DCT-based convolution, with a positivity
+correction for `f .* f` and `conj(f) .* f`), or of a chebtech and numbers.
+"""
+function times(f::ChebTech, g::_NumOrArr, varargin...)
+    (isempty(f) || isempty(g)) && return typeof(f)()
     f = copy(f)
-    if g isa Number
+    g = _asrow(g)
+    if size(g, 2) > 1
         f.coeffs = f.coeffs .* g
     else
-        g = rowmat(g)
-        if size(g, 2) > 1
-            f.coeffs = f.coeffs .* g
-        else
-            f.coeffs = f.coeffs .* g[1]
-        end
+        f.coeffs = f.coeffs .* (g isa Number ? g : g[1])
     end
-    if !any(x -> x != 0, f.coeffs)
+    if !_anynz(f.coeffs)
         f.coeffs = 0 .* f.coeffs[1:1, :]
     end
     return f
 end
-times(g::Union{Number,AbstractVecOrMat{<:Number}}, f::ChebTech) = times(f, g)
-function times(f::ChebTech, g::ChebTech)
+times(g::_NumOrArr, f::ChebTech, varargin...) = times(f, g, varargin...)
+function times(f::ChebTech, g::ChebTech, varargin...)
     (isempty(f) || isempty(g)) && return typeof(f)()
     if size(f.coeffs, 1) == 1
+        # If F is constant, just multiply the coeffs of G by F:
         return times(g, f.coeffs)
     elseif size(g.coeffs, 1) == 1
+        # If G is constant, just multiply the coeffs of F by G:
         return times(f, g.coeffs)
     end
     f = copy(f)
@@ -95,23 +125,22 @@ function times(f::ChebTech, g::ChebTech)
     f.ishappy = f.ishappy && g.ishappy
     f = simplify(f)
     if pos
+        # Here we know that the product of F and G should be positive. However,
+        # SIMPLIFY may have destroyed this property, so we enforce it.
         values = abs.(coeffs2vals(typeof(f), f.coeffs))
+        f = copy(f)
         f.coeffs = vals2coeffs(typeof(f), values)
     end
     return f
 end
-*(f::ChebTech, g::ChebTech) = times(f, g)
-*(f::ChebTech, g::Number) = times(f, g)
-*(g::Number, f::ChebTech) = times(f, g)
-/(f::ChebTech, g::Number) = times(f, 1 / g)
 
 function _coeff_times_main(f::AbstractMatrix, g::AbstractMatrix)
     fn, fm = size(f)
     gn, gm = size(g)
     N = fn + gn - 1
     T = promote_type(eltype(f), eltype(g))
-    F = zeros(T, N, fm); F[1:fn, :] = f
-    G = zeros(T, N, gm); G[1:gn, :] = g
+    F = zeros(eltype(f), N, fm); F[1:fn, :] = f
+    G = zeros(eltype(g), N, gm); G[1:gn, :] = g
     if fm != gm
         if fm == 1
             F = repeat(F, 1, gm)
@@ -136,199 +165,210 @@ function _coeff_times_main(f::AbstractMatrix, g::AbstractMatrix)
     return coeffs, pos
 end
 
+# Multiplication of Chebyshev series in coefficient space via the FFT.
 function _coeff_times(fc::AbstractMatrix, gc::AbstractMatrix)
     mn = size(fc, 1)
-    t = [2 .* fc[1:1, :]; fc[2:end, :]]
-    x = [2 .* gc[1:1, :]; gc[2:end, :]]
-    xprime = fft(complex(float([x; x[end:-1:2, :]])), 1)
-    aprime = fft(complex(float([t; t[end:-1:2, :]])), 1)
-    Tfg = ifft(aprime .* xprime, 1)
-    hc = 0.25 .* [Tfg[1:1, :]; Tfg[2:end, :] .+ Tfg[end:-1:2, :]]
-    hc = hc[1:mn, :]
-    if isreal(fc) && isreal(gc)
-        hc = real.(hc)
-    end
-    return hc
+    t = [2 .* fc[1:1, :]; fc[2:end, :]]                    # Toeplitz vector.
+    x = [2 .* gc[1:1, :]; gc[2:end, :]]                    # Embed in Circulant.
+    xprime = _fftcols([x; x[end:-1:2, :]])        # FFT for Circulant mult.
+    aprime = _fftcols([t; t[end:-1:2, :]])
+    Tfg = _mifftcols(aprime .* xprime)                         # Diag in function space.
+    hc = 0.25 .* [Tfg[1:1, :]; Tfg[2:end, :] .+ Tfg[end:-1:2, :]]  # Extract out result.
+    return hc[1:mn, :]                                     # Take the first half.
 end
 
-"""Port of @chebtech/sum.m (definite integral over [-1,1]; 1 x m row)."""
-function sum(f::ChebTech, dim::Integer = 1)
-    if dim == 2
-        f = copy(f)
-        f.coeffs = sum(f.coeffs; dims = 2)
-        return f
-    end
-    n = size(f.coeffs, 1)
-    isempty(f) && return Float64[]
-    n == 1 && return 2 .* f.coeffs
-    c = copy(f.coeffs)
-    c[2:2:end, :] .= 0
-    w = [2.0 0.0 transpose(2.0 ./ (1 .- (2:n-1) .^ 2))]
-    return w * c
-end
+# ---------------------------------------------------------------- rdivide ----
+"""
+    rdivide(f, c, pref)
 
-"""Port of @chebtech/diff.m."""
-function diff(f::ChebTech, k::Integer = 1, dim::Integer = 1)
-    isempty(f) && return f
-    k == 0 && return f
-    if dim == 1
-        c = f.coeffs
-        n = size(c, 1)
-        if k >= n
-            return make(typeof(f), zeros(1, size(f, 2)))
-        end
-        for _ in 1:k
-            c = _computeDerCoeffs(c)
-            n -= 1
-        end
-        f = copy(f)
-        f.coeffs = c
-        return f
+Port of @chebtech/rdivide.m: `f ./ c`.  Division by a number or a 1 x m row
+divides the coefficients (division by zero gives NaN); `f ./ g` and
+`c ./ g` for chebtech `g` are computed by `compose`.
+"""
+function rdivide(f::ChebTech, c::_NumOrArr, pref = nothing)
+    if !_isdouble(c)
+        cheb_error("CHEBFUN:CHEBTECH:rdivide:chebtechRdivideUnknown",
+                   "rdivide does not know how to divide a CHEBTECH and a $(_classname(c)).")
+    end
+    nr = c isa Number ? 1 : size(c, 1)
+    nc = c isa Number ? 1 : (c isa AbstractVector ? 1 : size(c, 2))
+    if nr > 1 || (length(c) > 1 && size(f.coeffs, 2) != nc)
+        cheb_error("CHEBFUN:CHEBTECH:rdivide:size", "Matrix dimensions must agree.")
+    end
+    if !_anynz(c)
+        # Division by zero gives NaN.
+        return make(typeof(f), fill(NaN, 1, size(f, 2)))
+    end
+    f = copy(f)
+    if length(c) == 1
+        f.coeffs = f.coeffs ./ (c isa Number ? c : c[1])
     else
-        if k >= size(f, 2)
-            return typeof(f)()
+        crow = rowmat(c)
+        cc = f.coeffs ./ crow
+        cc[:, vec(crow .== 0)] .= NaN
+        f.coeffs = cc
+    end
+    return f
+end
+function rdivide(f::ChebTech, c::ChebTech, pref = nothing)
+    pref = pref === nothing ? techPref(f) : pref
+    return compose(f, /, c, nothing, pref)
+end
+function rdivide(f::_NumOrArr, c::ChebTech, pref = nothing)
+    pref = pref === nothing ? techPref(c) : pref
+    fr = _asrow(f)
+    op = VecOp(x -> fr ./ x)
+    return compose(c, op, nothing, nothing, pref)
+end
+function rdivide(f::ChebTech, c, pref = nothing)
+    cheb_error("CHEBFUN:CHEBTECH:rdivide:chebtechRdivideUnknown",
+               "rdivide does not know how to divide a CHEBTECH and a $(_classname(c)).")
+end
+
+"""Port of @chebtech/ldivide.m: `f .\\ c = c ./ f`."""
+ldivide(f::ChebTech, c, varargin...) = rdivide(c, f, varargin...)
+ldivide(f::_NumOrArr, c::ChebTech, varargin...) = rdivide(c, f, varargin...)
+
+# ----------------------------------------------------------------- mtimes ----
+"""
+    mtimes(f, c)
+
+Port of @chebtech/mtimes.m: `f * c` for a chebtech `f` and a number or an
+m x k matrix `c` (array-valued linear combination).  Two chebtech objects
+cannot be multiplied with `*` (use `.*`).
+"""
+function mtimes(f::ChebTech, c::Union{Number,AbstractArray})
+    if isempty(f) || (c isa Union{AbstractArray,ChebTech} && isempty(c))
+        return typeof(f)()
+    elseif c isa ChebTech
+        cheb_error("CHEBFUN:CHEBTECH:mtimes:chebtechMtimesChebtech",
+                   "Use .* to multiply CHEBTECH objects.")
+    elseif c isa _NumOrArr && _isdouble(c)
+        nr = c isa Number ? 1 : size(c, 1)
+        if size(f.coeffs, 2) != nr && length(c) > 1
+            cheb_error("CHEBFUN:CHEBTECH:mtimes:size2", "Inner matrix dimensions must agree.")
         end
         f = copy(f)
-        f.coeffs = Base.diff(f.coeffs; dims = 2)  # k-th difference below
-        for _ in 2:k
-            f.coeffs = Base.diff(f.coeffs; dims = 2)
+        f.coeffs = c isa Number ? f.coeffs .* c : f.coeffs * (c isa AbstractVector ? reshape(c, :, 1) : c)
+        if all(vec(vscale(f)) .== 0)
+            f.coeffs = zeros(1, size(f.coeffs, 2))
         end
         return f
     end
+    cheb_error("CHEBFUN:CHEBTECH:mtimes:chebtechMtimesUnknown",
+               "mtimes does not know how to multiply a CHEBTECH and a $(_classname(c)).")
 end
-
-function _computeDerCoeffs(c::AbstractMatrix)
-    n, m = size(c)
-    cout = zeros(eltype(c), n - 1, m)
-    w = repeat(2 .* (1:n-1), 1, m)
-    v = w .* c[2:end, :]
-    cout[n-1:-2:1, :] = cumsum(v[n-1:-2:1, :]; dims = 1)
-    cout[n-2:-2:1, :] = cumsum(v[n-2:-2:1, :]; dims = 1)
-    cout[1, :] .= 0.5 .* cout[1, :]
-    return cout
+function mtimes(c::Union{Number,AbstractArray}, f::ChebTech)
+    if (c isa AbstractArray && isempty(c)) || isempty(f)
+        return typeof(f)()
+    end
+    if length(c) > 1
+        cheb_error("CHEBFUN:CHEBTECH:mtimes:size", "Inner matrix dimensions must agree.")
+    end
+    return mtimes(f, c)
 end
+mtimes(f::ChebTech, g::ChebTech) =
+    (isempty(f) || isempty(g)) ? typeof(f)() :
+    cheb_error("CHEBFUN:CHEBTECH:mtimes:chebtechMtimesChebtech", "Use .* to multiply CHEBTECH objects.")
 
-"""Port of @chebtech/cumsum.m (indefinite integral with f(-1) = 0)."""
-function cumsum(f::ChebTech, dim::Integer = 1)
-    isempty(f) && return f
-    f = copy(f)
-    if dim != 1
-        f.coeffs = cumsum(f.coeffs; dims = 2)
-        return f
-    end
-    c = f.coeffs
-    n, m = size(c)
-    c = [c; zeros(eltype(c), 2, m)]
-    b = zeros(eltype(c), n + 1, m)
-    b[3:n+1, :] = (c[2:n, :] .- c[4:n+2, :]) ./ repeat(2 .* (2:n), 1, m)
-    b[2, :] = c[1, :] .- c[3, :] ./ 2
-    v = ones(1, n)
-    v[2:2:end] .= -1
-    b[1, :] = v * b[2:end, :]
-    f.coeffs = b
-    f = simplify(f)
-    lv = lval(f)
-    c2 = copy(f.coeffs)
-    c2[1, :] = c2[1:1, :] .- lv
-    f.coeffs = c2
-    return f
-end
+*(f::ChebTech, c::Number) = mtimes(f, c)
+*(c::Number, f::ChebTech) = mtimes(c, f)
+*(f::ChebTech, c::AbstractArray) = mtimes(f, c)
+*(c::AbstractArray, f::ChebTech) = mtimes(c, f)
+*(f::ChebTech, g::ChebTech) = mtimes(f, g)
 
-"""Port of @chebtech/simplify.m."""
-function simplify(f::ChebTech, tol = nothing)
-    isempty(f) && return f
-    f.ishappy || return f
-    nold = length(f)
-    N = max(17, Int(mround(nold * 1.25 + 5)))
-    f = prolong(f, N)
-    coeffs = f.coeffs
-    n, m = size(coeffs)
-    coeffs = vals2coeffs(ChebTech2, coeffs2vals(ChebTech2, coeffs))
-    if tol === nothing
-        tol = techPref(ChebTech2).chebfuneps
-    end
-    tol = rowmat(tol)
-    if size(tol, 2) != m
-        tol = maximum(tol) .* ones(1, m)
-    end
-    cutoff = 1
-    for k in 1:m
-        cutoff = max(cutoff, standardChop(coeffs[:, k], tol[k]))
-    end
-    cutoff = min(cutoff, nold)
-    f = copy(f)
-    f.coeffs = f.coeffs[1:cutoff, :]
-    return f
-end
-
+# --------------------------------------------------------------- mrdivide ----
 """
-    compose(f, op, g=nothing, data=MStruct(), pref=nothing)
+    mrdivide(A, B)
 
-Port of @chebtech/compose.m: construct `op(f)` (or `op(f, g)`); if `op` is a
-ChebTech, construct `op ∘ f`.
+Port of @chebtech/mrdivide.m: `A / B` where one argument is a chebtech and
+the other a number or matrix (least-squares via `qr` for matrices).
 """
-function compose(f::ChebTech, op, g = nothing, data = MStruct(), pref = nothing)
-    pref = pref === nothing ? techPref(f) : techPref(typeof(f), pref)
-    nfuns = g === nothing ? 1 : 2
-    pref.minSamples = max(pref.minSamples, length(f))
-    pref.chebfuneps = max(eps(), pref.chebfuneps)
-    pref.sampleTest = false
-    if nfuns == 2
-        pref.minSamples = max(pref.minSamples, length(g))
-    elseif op isa ChebTech
-        if size(op, 2) > 1 && size(f, 2) > 1
-            cheb_error("CHEBFUN:CHEBTECH:compose:arrval",
-                       "Cannot compose two array-valued CHEBTECH objects.")
-        end
-        pref.minSamples = max(pref.minSamples, length(op))
-    end
-    if pref.refinementFunction isa AbstractString
-        if nfuns == 1
-            newop = VecOp(x -> _applycompose(op, feval_mat(f, x)))
+mrdivide(A::ChebTech, B) = _chebtech_mrdivide(A, B)
+mrdivide(A, B::ChebTech) = _chebtech_mrdivide(A, B)
+mrdivide(A::ChebTech, B::ChebTech) = _chebtech_mrdivide(A, B)
+function _chebtech_mrdivide(A, B)
+    sizeB2 = B isa Number ? 1 : (B isa AbstractVector ? 1 : size(B, 2))
+    sizeA2 = A isa Number ? 1 : (A isa AbstractVector ? 1 : size(A, 2))
+    if sizeB2 != sizeA2 && !(_isdouble(B) && B isa Number)
+        cheb_error("CHEBFUN:CHEBTECH:mrdivide:size", "Matrix dimensions must agree.")
+    elseif A isa ChebTech && B isa _NumOrArr && _isdouble(B)
+        if !_anynz(B)
+            return make(typeof(A), fill(NaN, 1, size(A, 2)))
+        elseif length(B) == 1
+            X = copy(A)
+            X.coeffs = A.coeffs ./ (B isa Number ? B : B[1])
+            return X
         else
-            newop = VecOp(x -> _applycompose(op, feval_mat(f, x), feval_mat(g, x)))
+            Q, R = qr(A, 0; nargout = 2)
+            return mtimes(Q, R / (B isa AbstractVector ? rowmat(B) : B))
         end
-    else
-        newop = op
+    elseif A isa _NumOrArr && _isdouble(A) && B isa ChebTech
+        Q, R = qr(B, 0; nargout = 2)
+        Am = A isa Number ? fill(A, 1, 1) : (A isa AbstractVector ? rowmat(A) : A)
+        return mtimes(Q, transpose(Am / R))
+    elseif A isa ChebTech && B isa ChebTech
+        cheb_error("CHEBFUN:CHEBTECH:mrdivide:chebtechDivChebtech", "Use ./ to divide by a CHEBTECH.")
     end
-    return make(typeof(f), newop, data, pref)
+    cheb_error("CHEBFUN:CHEBTECH:mrdivide:badArg",
+               "$(_classname(A))/$(_classname(B)) is not well-defined.")
 end
-_applycompose(op, V) = applyelem(op, V)
-_applycompose(op::ChebTech, V) = _feval_shape(op, V)
-_applycompose(op, V, W) = applyelem(op, V, W)
-function _feval_shape(op::ChebTech, V::AbstractMatrix)
-    if size(V, 2) == 1
-        return feval_mat(op, vec(V))
-    end
-    return reshape(feval(op, vec(V)), size(V))
-end
+/(f::ChebTech, c::Number) = mrdivide(f, c)
+/(c::Number, f::ChebTech) = mrdivide(c, f)
+/(f::ChebTech, c::AbstractArray) = mrdivide(f, c)
+/(c::AbstractArray, f::ChebTech) = mrdivide(c, f)
+/(f::ChebTech, g::ChebTech) = mrdivide(f, g)
 
-"""Evaluate at a vector of points, always returning a length(x) x m Matrix."""
-function feval_mat(f, x::AbstractVector)
-    y = feval(f, x)
-    return y isa AbstractVector ? reshape(y, :, 1) : y
-end
+# --------------------------------------------------------------- mldivide ----
+"""
+    mldivide(A, B)
 
-Base.isreal(f::ChebTech) = isreal(f.coeffs)
-function Base.real(f::ChebTech)
-    f = copy(f)
-    f.coeffs = real.(f.coeffs)
-    if all(iszero, f.coeffs)
-        f.coeffs = zeros(1, size(f.coeffs, 2))
+Port of @chebtech/mldivide.m: least-squares solution `X` of `A*X = B` for
+chebtech objects `A` (array-valued) and `B` of the same class.
+"""
+mldivide(A::ChebTech, B) = _chebtech_mldivide(A, B)
+mldivide(A, B::ChebTech) = _chebtech_mldivide(A, B)
+mldivide(A::ChebTech, B::ChebTech) = _chebtech_mldivide(A, B)
+function _chebtech_mldivide(A, B)
+    if !(A isa ChebTech) || !(B isa ChebTech) || typeof(A) != typeof(B)
+        cheb_error("CHEBFUN:CHEBTECH:mldivide:chebtechMldivideUnknown",
+                   "Arguments to CHEBTECH mldivide must both be CHEBTECH objects" *
+                   "of the same type.")
     end
-    return f
+    Q, R = qr(A, 0; nargout = 2)
+    return R \ innerProduct(Q, B)
 end
-function Base.imag(f::ChebTech)
-    f = copy(f)
-    f.coeffs = imag.(f.coeffs)
-    if all(iszero, f.coeffs)
-        f.coeffs = zeros(1, size(f.coeffs, 2))
+\(f::ChebTech, g::ChebTech) = mldivide(f, g)
+\(f::ChebTech, g::_NumOrArr) = mldivide(f, g)
+\(g::_NumOrArr, f::ChebTech) = mldivide(g, f)
+
+# ------------------------------------------------------------------ power ----
+"""
+    power(f, b)
+
+Port of @chebtech/power.m: `f .^ b` computed by `compose` (with
+extrapolation for complex `f`).  Either argument may be a number.
+"""
+function power(f::ChebTech, b::ChebTech)
+    pref = techPref(f)
+    if !isreal(f)
+        pref.extrapolate = true
     end
-    return f
+    return compose(f, mpower, b, nothing, pref)
 end
-function Base.conj(f::ChebTech)
-    f = copy(f)
-    f.coeffs = conj.(f.coeffs)
-    return f
+function power(f::ChebTech, b::_NumOrArr)
+    pref = techPref(f)
+    if !isreal(f)
+        pref.extrapolate = true
+    end
+    br = _asrow(b)
+    return compose(f, VecOp(V -> mpower(V, br)), nothing, nothing, pref)
 end
-Base.iszero(f::ChebTech) = all(iszero, f.coeffs)
+function power(f::_NumOrArr, b::ChebTech)
+    pref = techPref(b)
+    if !isreal(f)
+        pref.extrapolate = true
+    end
+    fr = _asrow(f)
+    return compose(b, VecOp(V -> mpower(fr, V)), nothing, nothing, pref)
+end
