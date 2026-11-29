@@ -1,0 +1,18 @@
+# Files of the chebfun2 component (@separableApprox, @chebfun2, @chebfun2v,
+# @adchebfun2 and the chebfun2-related top-level functions).
+include("constructor.jl")
+include("separableApprox.jl")
+include("arith.jl")
+include("calculus.jl")
+include("chebfun2.jl")
+
+export SeparableApprox, ChebFun2, ChebFun2v, AdChebFun2
+export chebfun2, chebpts2, chebfun2eps, cdr, fevalm, domainarea, pivots, sampleTest,
+    singleSignTest, normalizeRowsAndCols, normalizePivots, uplus, ctranspose, mesh
+export mldivide, mrdivide, minus
+export sum2, integral2, integral, quad2d, dblquad, cumsum2, gradient, grad, laplacian, lap,
+    biharmonic, biharm, mean2, std2, trace, surfacearea
+export chebcoeffs2, coeffs2, chebpolyval2, chebfun2_coeffs2vals, chebfun2_vals2coeffs,
+    chebfun2_paduaVals2coeffs, chebfun2_outerProduct, chebfun2_chebpts2, diffx, diffy,
+    discriminant, jacobian, eig, poldec, fred, volt, pol2cart, sph2cart, sphere, ellipsoid,
+    potential, sumdisk, isPeriodicTech
