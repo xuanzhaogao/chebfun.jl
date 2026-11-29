@@ -264,6 +264,12 @@ Julia:
     (acceptable; note it in the test if a tolerance must be loosened).
 25. Run Julia with `OPENBLAS_NUM_THREADS=1`: the node is shared and threaded
     BLAS is much slower there (a 365x365 `eigen` took 26 s threaded).
+26. Complex infinities: `-im*Inf` is `NaN - Inf*im` in Julia (0*Inf); write
+    `complex(0.0, -Inf)`.  Complex division by zero also differs from MATLAB
+    (`(1+im)/0` gives NaNs in Julia).  The `m*` helpers (`macos`, `masin`,
+    `matanh`, `mlog2`, ...) reproduce MATLAB's branch sides for real inputs
+    outside the real domain (`acos(2) = +1.317i`); never call `acos(complex(x))`
+    directly for that.
 
 ## 6. Multiple outputs (nargout)
 

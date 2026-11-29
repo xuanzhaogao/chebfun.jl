@@ -177,40 +177,41 @@ end
 munique(x::AbstractMatrix) = munique(vec(x))
 
 # ------------------------------------------------------- complex-on-demand ----
-"""MATLAB `sqrt`: negative reals give complex results."""
-msqrt(x::Real) = x < 0 ? sqrt(complex(float(x))) : sqrt(float(x))
-msqrt(x::Complex) = sqrt(x)
-msqrt(x::AbstractArray{<:Real}) = any(<(0), x) ? sqrt.(complex.(float.(x))) : sqrt.(float.(x))
-msqrt(x::AbstractArray) = sqrt.(x)
-
-mlog(x::Real) = x < 0 ? log(complex(float(x))) : log(float(x))
-mlog(x::Complex) = log(x)
-mlog(x::AbstractArray{<:Real}) = any(<(0), x) ? log.(complex.(float.(x))) : log.(float.(x))
-mlog(x::AbstractArray) = log.(x)
-mlog2(x) = mlog(x) ./ log(2)
-mlog2(x::Real) = x < 0 ? log2(complex(float(x))) : log2(float(x))
-mlog2(x::AbstractArray{<:Real}) = any(<(0), x) ? log2.(complex.(float.(x))) : log2.(float.(x))
-mlog10(x::Real) = x < 0 ? log10(complex(float(x))) : log10(float(x))
-mlog10(x::Complex) = log10(x)
-mlog10(x::AbstractArray{<:Real}) = any(<(0), x) ? log10.(complex.(float.(x))) : log10.(float.(x))
-mlog10(x::AbstractArray) = log10.(x)
-mlog1p(x::Real) = x < -1 ? log1p(complex(float(x))) : log1p(float(x))
-mlog1p(x::Complex) = log1p(x)
-mlog1p(x::AbstractArray{<:Real}) = any(<(-1), x) ? log1p.(complex.(float.(x))) : log1p.(float.(x))
-mlog1p(x::AbstractArray) = log1p.(x)
-
-for (mf, f, lo, hi) in ((:masin, :asin, -1, 1), (:macos, :acos, -1, 1), (:matanh, :atanh, -1, 1))
+# MATLAB evaluates these elementwise: in-domain real entries get the real
+# result (exactly the real function's value), out-of-domain entries the
+# complex one, on MATLAB's side of the branch cut:
+#   acos(2) = +1.317i, acos(-2) = pi - 1.317i, asin(2) = pi/2 - 1.317i,
+#   atanh(-2) = -0.549 - pi/2 i  (checked against MATLAB R2025a).
+# log2/log10 of a negative real: real part log2(|x|), imaginary pi/log(2).
+_mbr_acos(v) = acos(complex(v, v > 1 ? -0.0 : 0.0))
+_mbr_asin(v) = asin(complex(v, v > 1 ? -0.0 : 0.0))
+_mbr_atanh(v) = atanh(complex(v, v < -1 ? -0.0 : 0.0))
+_mbr_log2(v) = complex(log2(-v), pi / log(2))
+_mbr_log10(v) = complex(log10(-v), pi / log(10))
+for (mf, f, cf, indom) in (
+        (:msqrt, :sqrt, :(v -> sqrt(complex(v))), :(v -> !(v < 0))),
+        (:mlog, :log, :(v -> log(complex(v))), :(v -> !(v < 0))),
+        (:mlog2, :log2, :_mbr_log2, :(v -> !(v < 0))),
+        (:mlog10, :log10, :_mbr_log10, :(v -> !(v < 0))),
+        (:mlog1p, :log1p, :(v -> log1p(complex(v))), :(v -> !(v < -1))),
+        (:masin, :asin, :_mbr_asin, :(v -> !(v < -1 || v > 1))),
+        (:macos, :acos, :_mbr_acos, :(v -> !(v < -1 || v > 1))),
+        (:matanh, :atanh, :_mbr_atanh, :(v -> !(v < -1 || v > 1))),
+        (:macosh, :acosh, :(v -> acosh(complex(v))), :(v -> !(v < 1))))
     @eval begin
-        $mf(x::Real) = ($lo <= x <= $hi) ? $f(float(x)) : $f(complex(float(x)))
+        function $mf(x::Real)
+            v = float(x)
+            return $indom(v) ? $f(v) : $cf(v)
+        end
         $mf(x::Complex) = $f(x)
-        $mf(x::AbstractArray{<:Real}) = all(v -> ($lo <= v <= $hi) || isnan(v), x) ? $f.(float.(x)) : $f.(complex.(float.(x)))
+        function $mf(x::AbstractArray{<:Real})
+            xf = float.(x)
+            all($indom, xf) && return $f.(xf)
+            return map(v -> $indom(v) ? complex($f(v)) : $cf(v), xf)
+        end
         $mf(x::AbstractArray) = $f.(x)
     end
 end
-macosh(x::Real) = x >= 1 ? acosh(float(x)) : acosh(complex(float(x)))
-macosh(x::Complex) = acosh(x)
-macosh(x::AbstractArray{<:Real}) = all(v -> v >= 1 || isnan(v), x) ? acosh.(float.(x)) : acosh.(complex.(float.(x)))
-macosh(x::AbstractArray) = acosh.(x)
 masec(x) = macos(1 ./ x)
 macsc(x) = masin(1 ./ x)
 masech(x) = macosh(1 ./ x)
