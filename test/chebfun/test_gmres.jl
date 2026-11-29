@@ -16,6 +16,9 @@ using Chebfun, Test, LinearAlgebra
 
     u, flag = gmres(L, f; nargout = 2)
     @test flag == 0
-    err = abs(sum(f .* exp.(1im .* w .* x)) - (u(1) * exp(1im * w) - u(-1) * exp(-1im * w)))
+    # (MATLAB 1i.*w.*x; the scalar product 1i*w is formed first because a
+    # nested scalar broadcast inside a Chebfun broadcast is not materialized by
+    # src/compat/broadcast.jl.)
+    err = abs(sum(f .* exp.((1im * w) .* x)) - (u(1) * exp(1im * w) - u(-1) * exp(-1im * w)))
     @test err < 100 * tol
 end

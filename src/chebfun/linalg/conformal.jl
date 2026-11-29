@@ -205,7 +205,7 @@ function _conformal_kerzstein(C, M, ctr)
     dC_arg = angle(diff(C))
     dC_arg = unwrap(minus(dC_arg, feval(dC_arg, 0)))
     u = inv(s)
-    C = newDomain(C, minandmax(u)[1])
+    C = newDomain(C, vec(_linalg_mat(minandmax(u)[1])))
     D = feval(C, u)
     Dprime = diff(D)
 

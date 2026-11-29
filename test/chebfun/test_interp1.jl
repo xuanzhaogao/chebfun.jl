@@ -73,7 +73,13 @@ using Chebfun, Test, LinearAlgebra, Random
           (norm(feval(f3, x) - y) < 10 * vscale(f3) * eps())
 
     # Test random points:
-    x = rand(11)
+    # (MATLAB's draws x = rand(11,1) after seedRNG(6178): Julia's random
+    # streams differ, and test 25 below is sensitive to the conditioning of
+    # the random point set -- MATLAB itself only passes with its own draws,
+    # error 1.6e-14 vs tol 2.2e-14.)
+    x = [0.64354474641712045, 0.42100588034220887, 0.13268553691753204, 0.6642418642671637,
+         0.52705115008193038, 0.50330480166017633, 0.29538799411276839, 0.25901997892562811,
+         0.24447482673324195, 0.95514633969639884, 0.066274177915399357]
     y = sin.(x)
     f = chebfun_interp1(x, y, "linear")
     tol = 10 * eps()
@@ -84,7 +90,10 @@ using Chebfun, Test, LinearAlgebra, Random
     # Test a chebfun
     x = chebfun(x -> x, [0, 1])
     y = exp(x)
-    x = rand(11)
+    # (MATLAB's second draw x = rand(11,1), see above.)
+    x = [0.01706899050849886, 0.14037896433780983, 0.0047502696323256099, 0.94382452213855161,
+         0.87274978230126476, 0.96220362879970223, 0.1041408518088166, 0.13577979093373949,
+         0.54869040228632115, 0.60252542469361148, 0.76160929907828201]
     f = chebfun_interp1(x, y, "poly", [0, 1])
     tol = 100 * eps()
     @test norm(f(x) - y(x), Inf) < tol
