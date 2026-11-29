@@ -85,7 +85,7 @@ function compose(f::ChebFun2, op, varargin...)
         # If f is periodic in x or y, then OP(f) should inherit that:
         funtype = _chebfun2_funtype([isPeriodicTech(f.rows), isPeriodicTech(f.cols)])
         # Call constructor:
-        return chebfun2(VecOp((x, y) -> applyelem(op, feval(f, x, y))), f.domain,
+        return chebfun2(VecOp((x, y) -> _sa_applyop(op, feval(f, x, y))), f.domain,
                         _chebfun2_funtypeargs(funtype)...)
     elseif length(varargin) == 1
         # OP has two input variables.
@@ -95,6 +95,13 @@ function compose(f::ChebFun2, op, varargin...)
         cheb_error("CHEBFUN:CHEBFUN2:COMPOSE:OP", "NARGIN(OP) not correct.")
     end
 end
+
+# Apply a (scalar) function elementwise to numbers or arrays (MATLAB op(V)).
+_sa_applyop(op, A::Number) = op isa VecOp ? _sa_scalar(op.f([A])) : op(A)
+_sa_applyop(op, A::AbstractArray) = applyelem(op, A)
+_sa_applyop(op, A::Number, B::Number) = op isa VecOp ? _sa_scalar(op.f([A], [B])) : op(A, B)
+_sa_applyop(op, A, B) = op isa VecOp ? op.f(A, B) : op.(A, B)
+_sa_scalar(v) = v isa AbstractArray ? v[1] : v
 
 # compose(f, op, g) with f a number (MATLAB compose(double, op, chebfun2)).
 compose(f::Number, op, g::ChebFun2) = _chebfun2_compose2(f, op, g)
@@ -136,7 +143,7 @@ function _chebfun2_compose2(f, op, g)
     # Call constructor:
     ff = f
     gg = g
-    return chebfun2(VecOp((x, y) -> applyelem(op, feval(ff, x, y), feval(gg, x, y))),
+    return chebfun2(VecOp((x, y) -> _sa_applyop(op, feval(ff, x, y), feval(gg, x, y))),
                     f.domain, _chebfun2_funtypeargs(funtype)...)
 end
 
@@ -261,7 +268,7 @@ end
 Subtraction of two SEPARABLEAPPROX objects (port of
 @separableApprox/minus.m): f + (-g).
 """
-minus(f::SeparableApprox, g) = plus(f, uminus(g))
+minus(f::SeparableApprox, g) = plus(f, g isa Number ? -g : uminus(g))
 minus(f, g::SeparableApprox) = plus(f, uminus(g))
 minus(f::SeparableApprox, g::SeparableApprox) = plus(f, uminus(g))
 

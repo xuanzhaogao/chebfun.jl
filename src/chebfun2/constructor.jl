@@ -65,7 +65,7 @@ function _chebfun2_constructor(g::ChebFun2, op, varargin...)
     tprefy = techPref(techy, prefy)
     minSample = [Int(tprefx.minSamples), Int(tprefy.minSamples)]
     maxSample = [tprefx.maxLength, tprefy.maxLength]
-    sampleTest = prefx.cheb2Prefs.sampleTest | prefy.cheb2Prefs.sampleTest
+    doSampleTest = prefx.cheb2Prefs.sampleTest | prefy.cheb2Prefs.sampleTest
     maxRank = [prefx.cheb2Prefs.maxRank, prefy.cheb2Prefs.maxRank]
     pseudoLevel = min(prefx.cheb2Prefs.chebfun2eps, prefy.cheb2Prefs.chebfun2eps)
 
@@ -255,7 +255,7 @@ function _chebfun2_constructor(g::ChebFun2, op, varargin...)
         g.domain = dom
 
         # Sample Test:
-        if sampleTest
+        if doSampleTest
             # wrap the op with evaluate in case the 'vectorize' flag is on:
             sampleOP = VecOp((x, y) -> _chebfun2_evaluate(op, x, y, vectorize))
 

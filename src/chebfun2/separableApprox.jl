@@ -243,15 +243,15 @@ function _sa_fevalnum(f, cols, D, rows, x, y)
             # This allows someone to do:
             # [xx,yy] = meshgrid(linspace(-1,1));
             # f(xx,yy)
-            x = x[1, :]
-            y = y[:, 1]
+            x = x[1:1, :]
+            y = y[:, 1:1]
         elseif maximum(abs.(y .- y[1:1, :])) <= 10 * eps() &&
                maximum(abs.(x .- x[:, 1:1])) <= 10 * eps()
             # This allows someone to do:
             # [yy,xx] = meshgrid(linspace(-1,1));
             # f(xx,yy)
-            x = x[:, 1]
-            y = y[1, :]
+            x = x[:, 1:1]
+            y = y[1:1, :]
             takeTranspose = true
         else
             # Evaluate at matrices, but they're not from meshgrid:

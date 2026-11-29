@@ -5,8 +5,14 @@ include("separableApprox.jl")
 include("arith.jl")
 include("calculus.jl")
 include("chebfun2.jl")
+include("chebfun2v.jl")
+include("contourc.jl")
+include("chebfun2v_methods.jl")
+include("chebfun2v_roots.jl")
+include("adchebfun2.jl")
 
 export SeparableApprox, ChebFun2, ChebFun2v, AdChebFun2
+export chebfun2v
 export chebfun2, chebpts2, chebfun2eps, cdr, fevalm, domainarea, pivots, sampleTest,
     singleSignTest, normalizeRowsAndCols, normalizePivots, uplus, ctranspose, mesh
 export mldivide, mrdivide, minus
