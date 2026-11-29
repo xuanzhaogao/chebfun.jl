@@ -99,6 +99,13 @@ using Chebfun: make, techPref, vscale, feval, feval_mat, evalop, prolong, coeffs
         g = make(testclass, g_op, nothing, pref)
         @test all(test_mult_function_by_function(f, f_op, g, g_op, x, false))
 
+        # (Extra check, not in the MATLAB test: as in MATLAB, the product of
+        # real chebtechs has real coefficients.)
+        h = make(testclass, x -> exp(x) - 1) .* make(testclass, x -> 1 / (1 + x^2))
+        @test isreal(h) && eltype(h.coeffs) <: Real
+        h = make(testclass, x -> [sin(x), x^2]) .* make(testclass, x -> [cos(x), exp(x)])
+        @test isreal(h) && eltype(h.coeffs) <: Real
+
         # Check operation for array-valued chebtech objects.
 
         f = make(testclass, x -> [sin(x), cos(x), exp(x)], nothing, pref)

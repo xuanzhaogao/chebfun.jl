@@ -34,10 +34,14 @@ _classname(x) = x isa Bool ? "logical" : x isa UInt8 ? "uint8" : x isa UInt16 ? 
 # result as the transform of each column alone.  FFTW's batched plans (used
 # by Julia's fft(A, 1)) do not, so the columns of array-valued chebtechs would
 # differ at rounding level from scalar ones (changing chopping decisions).
-# These helpers transform each column separately and, like MATLAB, use a
-# real-to-complex transform for real input (fft) and a complex-to-real
-# transform for conjugate-symmetric input (ifft), dividing by N afterwards
-# (for several sizes this reproduces MATLAB's results bitwise).
+# These helpers transform each column separately.  As in MATLAB, the forward
+# transform of real input is a real-to-complex transform, so its output is
+# exactly conjugate symmetric (this makes e.g. products of real chebtechs
+# real).  The inverse divides by N (as MATLAB does; Julia's ifft multiplies by
+# 1/N) and gives real values for conjugate-symmetric input.  (MATLAB uses a
+# c2r transform there; FFTW's c2r reproduces MATLAB bitwise for some lengths
+# but not for the power-of-2 lengths that dominate chebtech2, where the c2c
+# transform gives MATLAB's chopping decisions, so c2c is used.)
 
 # MATLAB fft of one column.
 function _fftvec(x::AbstractVector)
@@ -64,10 +68,8 @@ function _ifftvec(x::AbstractVector)
     N = length(x)
     N == 0 && return ComplexF64[]
     xc = ComplexF64.(x)
-    if _isconjsym(xc)
-        return complex.(brfft(xc[1:div(N, 2)+1], N) ./ N)
-    end
-    return bfft(xc) ./ N
+    y = bfft(xc) ./ N
+    return _isconjsym(xc) ? complex.(real.(y)) : y
 end
 
 function _fftcols(A::AbstractVecOrMat; inverse::Bool = false)
