@@ -6,8 +6,7 @@ using Chebfun, Test, LinearAlgebra
 
     # A simple example:
     f = chebfun(x -> sin(50 * x))
-    # needs arith: power, sqrt
-    @test_broken begin
+    @test begin
         l = arcLength(f)
         # The exact result is obtained using method 'integral' of Matlab:
         lExact = 63.549358387599270
@@ -16,8 +15,7 @@ using Chebfun, Test, LinearAlgebra
         err < tol
     end
 
-    # needs struct: isPeriodicTech; arith: power, sqrt
-    @test_broken begin
+    @test begin
         dom = [-0.5, 0.7]
         lPart = arcLength(restrict(f, dom))
         lPartExact = 38.339961332457015
@@ -27,8 +25,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # A piecewise smooth CHEBFUN:
-    # needs arith: power, sqrt
-    @test_broken begin
+    @test begin
         f = chebfun(Any[x -> sin(x), x -> cos(2 * x)], [-1, 1, 2])
         l = arcLength(f)
         lExact = 4.044985856867475
@@ -37,8 +34,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # A complex-valued CHEBFUN - A unit circle in the complex plane:
-    # needs arith: abs
-    @test_broken begin
+    @test begin
         f = chebfun(x -> exp(2 * pi * im * x), [0, 1])
         l = arcLength(f)
         lExact = 2 * pi
@@ -47,8 +43,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Array-valued CHEBFUN:
-    # needs arith: power, sqrt; struct: scalar vscale
-    @test_broken begin
+    @test begin
         f = chebfun(x -> [sin(x), cos(2 * x)])
         l = arcLength(f, [-0.6, 0.9])
         lExact = [2.019977962648605 2.482606372493216]
@@ -57,8 +52,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Test on finite SINGFUN:
-    # needs arith: power, sqrt
-    @test_broken begin
+    @test begin
         f = chebfun(x -> sin(2 * x) * ((x + 1)^0.5), "exps", [0.5, 0], "splitting", "on")
         l = arcLength(f)
         lExact = 3.452674964506957

@@ -21,8 +21,7 @@ using Chebfun, Test, LinearAlgebra
     alp = 0.3
     bet = 1.2
     x, w, v = radaupts(n, alp, bet; nargout = 3)
-    # needs arith: power of chebfuns giving singular chebfuns ((1-x)^alp), times
-    @test_broken begin
+    @test begin
         xc = chebfun(x -> x)
         err = zeros(2 * n - 1 - 1 + 1)
         for k in 0:2 * n - 1 - 1

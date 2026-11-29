@@ -13,8 +13,7 @@ using Chebfun: linspace, numel
     x = chebfun(x -> x, dom)
     q = sqrt(2) / 2
     for n in [1, 4]
-        # needs arith: power; struct: quasimatrix
-        @test_broken begin
+        @test begin
             U = diff(x .^ n, q)
             tru = gamma(n + 1) / gamma(n + 1 - q) *
                   chebfun(x -> x^(n - q), dom, "exps", [n - q, 0])
@@ -28,15 +27,13 @@ using Chebfun: linspace, numel
     trueC = chebfun(x -> erf(sqrt(x)) * exp(x) + 1 / sqrt(pi * x), dom, "exps", [-0.5, 0])
     trueRL = chebfun(x -> erf(sqrt(x)) * exp(x), dom, "exps", [0.5, 0])
     # RL
-    # needs struct: quasimatrix
-    @test_broken begin
+    @test begin
         U = diff(u, 0.5, "Caputo")
         err = norm(trueRL(xx) - U(xx), Inf)
         err < 10 * eps() * vscale(U) * hscale(U)
     end
     # Caputo
-    # needs struct: quasimatrix
-    @test_broken begin
+    @test begin
         U = diff(u, 0.5, "RL")
         err = norm(trueC(xx) - U(xx), Inf)
         err < 1e2 * eps() * vscale(U) * hscale(U)
@@ -53,8 +50,7 @@ using Chebfun: linspace, numel
     end
 
     ## Differentiate twice:
-    # needs struct: quasimatrix
-    @test_broken begin
+    @test begin
         F = diff(f)
         G = fracDiff(fracDiff(f, 0.3), 0.7)
         err = norm(feval(F, xx) - feval(G, xx), Inf)
@@ -62,8 +58,7 @@ using Chebfun: linspace, numel
     end
 
     ## Test quasimatrix support
-    # needs struct: cheb2quasi, quasimatrix; linalg: vander
-    @test_broken begin
+    @test begin
         x = chebfun(x -> x, [0, 1])
         V = cheb2quasi(vander(x, 5))
         F = diff(V, 0.5)

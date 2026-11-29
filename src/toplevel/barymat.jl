@@ -114,14 +114,16 @@ function baryWeights(x::AbstractVecOrMat)
         for i in 1:n
             V[i, i] = 1
         end
-        VV = exp.(vec(sum(log.(abs.(V)); dims = 1)))
+        # (MATLAB: exp(sum(log(abs(V)))) with MATLAB's exp/log (openlibm:
+        # mexp/mlog) and MATLAB's column-sum order (_msumcols).)
+        VV = mexp(vec(_msumcols(mlog(abs.(V)))))
         w = 1 ./ (vec(prod(sign.(V); dims = 1)) .* VV)
     else            # For large n use a loop.
         w = ones(eltype(float(x)), n)
         for j in 1:n
             v = C .* (x[j] .- x)
             v[j] = 1
-            vv = exp(sum(log.(abs.(v))))
+            vv = mexp(_msum(mlog(abs.(v))))
             w[j] = 1 / (prod(sign.(v)) * vv)
         end
     end

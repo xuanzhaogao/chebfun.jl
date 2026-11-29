@@ -50,9 +50,15 @@ function _cumsumContinuousDim(f::ChebTech)
     # Compute b_(2) ... b_(n+1):
     b[3:n+1, :] = (c[2:n, :] .- c[4:n+2, :]) ./ repeat(2 .* (2:n), 1, m)
     b[2, :] = c[1, :] .- c[3, :] ./ 2             # Compute b_1
-    v = ones(1, n)
+    v = ones(n)
     v[2:2:end] .= -1
-    b[1, :] = v * b[2:end, :]                     # Compute b_0 (satisfies f(-1) = 0)
+    # Compute b_0 (satisfies f(-1) = 0): MATLAB's v*b(2:end,:).  (MATLAB's
+    # MKL kernel for this product could not be reproduced bitwise; a BLAS
+    # ddot per column agrees with it most often.)
+    for j in 1:m
+        bj = b[2:end, j]
+        b[1, j] = eltype(b) <: Complex ? complex(dot(v, real.(bj)), dot(v, imag.(bj))) : dot(v, bj)
+    end
     f = copy(f)
     f.coeffs = b
     # Simplify (as suggested in Chebfun ticket #128)

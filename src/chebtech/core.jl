@@ -84,6 +84,8 @@ function _mifftcols(A::AbstractMatrix)
     return real.(y)
 end
 
+# _msum / _msumcols (MATLAB's summation order) live in src/compat/matlab.jl.
+
 # ------------------------------------------------------------- techPref ------
 """
     techPref(ChebTech2)            -> default chebtech preferences (MStruct)
@@ -311,7 +313,7 @@ function _resamplingSize(values, pref)
         # (Approximately) powers of sqrt(2):
         pow = log2(size(values, 1) - 1)
         if pow == floor(pow) && pow > 5
-            n = Int(mround(2^(floor(pow) + 0.5))) + 1
+            n = Int(mround(mpower(2.0, floor(pow) + 0.5))) + 1
             n = n - mod(n, 2) + 1
         else
             n = 2^(Int(floor(pow)) + 1) + 1
@@ -481,7 +483,7 @@ function classicCheck(f::ChebTech, values = nothing, data = nothing, pref = noth
             t[ind] = ac[k, ind]
         end
         # Tbpb = log(1e3*epslevel)./(len - Tloc + 1):
-        bang = log.(1e3 .* (epslevel ./ ac))
+        bang = mlog(1e3 .* (epslevel ./ ac))
         buck = collect((n-1):-1:(Tloc-1))
         Tbpb = bang ./ buck
         sub = Tbpb[3:n-Tloc+1, :]
@@ -629,9 +631,9 @@ function _plateauCheckColumn(absCoeff::AbstractVector, epslevel)
     if cutoff !== nothing && cutoff < 0.95 * n
         ishappy = true
     else
-        thresh = max((2 / 3) * log(epslevel), log(1e-7))
-        logAbs = log.(absCoeff)
-        logAbs = mmax(logAbs, log(eps() / 1000))
+        thresh = max((2 / 3) * mlog(epslevel), mlog(1e-7))
+        logAbs = mlog(absCoeff)
+        logAbs = mmax(logAbs, mlog(eps() / 1000))
         winSize = 6
         winMax = logAbs
         for k in 1:winSize
@@ -734,9 +736,9 @@ function _linopV4CheckColumn(absCoeff::AbstractVector, epslevel)
     if idx !== nothing && cutoff < 0.95 * n
         ishappy = true
     else
-        thresh = max((2 / 3) * log(epslevel), log(1e-7))
-        logAbs = log.(absCoeff)
-        logAbs = mmax(logAbs, log(eps() / 1000))
+        thresh = max((2 / 3) * mlog(epslevel), mlog(1e-7))
+        logAbs = mlog(absCoeff)
+        logAbs = mmax(logAbs, mlog(eps() / 1000))
         winSize = 6
         winMax = logAbs
         for k in 1:winSize
@@ -828,7 +830,26 @@ function extrapolate(f::ChebTech, values)
         good = values[.!mask, :]
         for k in eachindex(xbad)
             w2 = w ./ (xbad[k] .- xgood)
-            newvals[k, :] = (transpose(w2) * good) ./ sum(w2)
+            # MATLAB: (w2.'*values(~mask,:)) / sum(w2).  Both sums are formed
+            # sequentially, in the same order: that is MATLAB's order for up
+            # to 43 good points (where MATLAB's numerator also agrees with it
+            # most often); for more points MATLAB's numerator is an MKL
+            # product whose order cannot be reproduced.  Summing numerator and
+            # denominator alike keeps constant data exact (as MATLAB does on
+            # small grids), and on a test battery gave extrapolation errors
+            # ~10x below MATLAB's own (this sum is cancellation-prone at an
+            # endpoint where the function vanishes).
+            den = zero(eltype(w2))
+            for i in eachindex(w2)
+                den += w2[i]
+            end
+            for j in axes(good, 2)
+                s = zero(eltype(newvals))
+                for i in eachindex(w2)
+                    s += w2[i] * good[i, j]
+                end
+                newvals[k, j] = s / den
+            end
         end
         values[mask, :] = newvals
     elseif vin isa AbstractVector
@@ -893,10 +914,10 @@ ishappy(f::ChebTech) = f.ishappy
 function lval(f::ChebTech)
     c = copy(f.coeffs)
     c[2:2:end, :] .= -c[2:2:end, :]
-    return sum(c; dims = 1)
+    return _msumcols(c)
 end
 """Port of @chebtech/rval.m: value at +1 (1 x m row)."""
-rval(f::ChebTech) = sum(f.coeffs; dims = 1)
+rval(f::ChebTech) = _msumcols(f.coeffs)
 
 """Port of @chebtech/points.m: the Chebyshev points of `f`'s type."""
 points(f::ChebTech) = chebpts(typeof(f), length(f))
@@ -1081,8 +1102,8 @@ function constructorTurbo(f::ChebTech, op, pref)
     else
         n = 2 * length(f)
     end
-    rhoCheb = exp(abs(log(eps())) / length(f))
-    rho = rhoCheb^(2 / 3)
+    rhoCheb = mexp(abs(mlog(eps())) / length(f))
+    rho = mpower(rhoCheb, 2 / 3)
     c = _chebCoeffsTurbo(op, rho, n)
     f = copy(f)
     if isreal(f)
@@ -1099,6 +1120,6 @@ function _chebCoeffsTurbo(op, rho, n)
     K = 4 * n
     z = exp.(2 * pi * im .* collect(0:K-1) ./ K)
     gz = evalop(op, (rho .* z .+ 1 ./ (rho .* z)) ./ 2)
-    c = (_fftcols(gz) ./ K) ./ (rho .^ collect(0:K-1))
+    c = (_fftcols(gz) ./ K) ./ mpower(rho, collect(0.0:K-1))
     return [c[1:1, :]; 2 .* c[2:n, :]]
 end

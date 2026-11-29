@@ -6,16 +6,14 @@ using Chebfun, Test, LinearAlgebra
     tol = 1e-8
 
     f = chebfun(x -> exp(x) * sin(10 * x))
-    # needs linalg: chebfun_interp1 (chebfun.interp1); arith: sign, times (quasimatrix .* chebfun)
-    @test_broken begin
+    @test begin
         n = 5
         p1best = polyfitL1(f, n)
         T = chebpoly(0:n)
         err = f - p1best
         norm(sum(T .* sign(err))) < tol
     end
-    # needs linalg: chebfun_interp1 (chebfun.interp1); arith: sign, times (quasimatrix .* chebfun)
-    @test_broken begin
+    @test begin
         n = 10
         p1best = polyfitL1(f, n)
         T = chebpoly(0:5)
@@ -24,8 +22,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # General intervals:
-    # needs linalg: chebfun_interp1 (chebfun.interp1); arith: sign, times (quasimatrix .* chebfun)
-    @test_broken begin
+    @test begin
         f = chebfun(x -> exp(x) * sin(10 * x), [-2, 2])
         n = 5
         p1best = polyfitL1(f, n)
@@ -35,8 +32,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Check optimality in the easy case:
-    # needs arith: abs, sign, times (quasimatrix .* chebfun); linalg: chebfun_interp1 (chebfun.interp1)
-    @test_broken begin
+    @test begin
         f = chebfun(x -> abs(x), "splitting", "on")
         n = 7
         p = polyfitL1(f, n)
@@ -46,8 +42,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # General interval, easy case:
-    # needs arith: abs, sign, times (quasimatrix .* chebfun); linalg: chebfun_interp1 (chebfun.interp1)
-    @test_broken begin
+    @test begin
         dom = [-2, 2]
         f = chebfun(x -> abs(x), dom, "splitting", "on")
         n = 7
@@ -58,8 +53,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Nonsymmetric general intervals:
-    # needs linalg: chebfun_interp1 (chebfun.interp1); arith: sign, times (quasimatrix .* chebfun)
-    @test_broken begin
+    @test begin
         f = chebfun(x -> sin(x - 0.1) * cos(3 * x), [-3, 2])
         n = 11
         T = chebpoly(0:n, [-3, 2])
@@ -69,8 +63,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Long domain:
-    # needs linalg: chebfun_interp1 (chebfun.interp1); arith: sign, times (quasimatrix .* chebfun)
-    @test_broken begin
+    @test begin
         dom = [0, 100]
         f = chebfun(x -> sin(x - 0.1) + cos(3 * x), dom)
         n = 11
@@ -81,8 +74,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Large degree n:
-    # needs linalg: chebfun_interp1 (chebfun.interp1); arith: sign, times (quasimatrix .* chebfun)
-    @test_broken begin
+    @test begin
         dom = [0, 100]
         f = chebfun(x -> sin(x - 0.1) + cos(3 * x), dom)
         n = 101

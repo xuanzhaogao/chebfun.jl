@@ -172,7 +172,7 @@ function diff(f::BndFun, k = 1, dim::Integer = 1)
     end
     isempty(f) && return f
     # Rescaling factor, (b - a)/2, to the kth power:
-    rescaleFactork = (0.5 * (f.domain[2] - f.domain[1]))^k
+    rescaleFactork = mpower(0.5 * (f.domain[2] - f.domain[1]), k)
     f = copy(f)
     if dim == 1
         f.onefun = diff(f.onefun, k, dim) / rescaleFactork
@@ -196,7 +196,7 @@ flipud(f::BndFun) = _cf_unary(f, o -> flipud(o))
 
 """Port of @bndfun/fracInt.m: fractional integral of order `mu`."""
 function fracInt(f::BndFun, mu)
-    scl = ((f.domain[2] - f.domain[1]) / 2)^mu
+    scl = mpower((f.domain[2] - f.domain[1]) / 2, mu)
     f = copy(f)
     if !(f.onefun isa SingFun)
         f.onefun = singfun(f.onefun)
@@ -362,9 +362,9 @@ function poly(f::BndFun)
         out = Matrix{promote_type(eltype(out), Float64)}(out)
         for j in 0:n-1
             k = j:n-1
-            binom = mround.(exp.(loggamma.(Float64.(k) .+ 1) .- loggamma.(Float64.(k) .- j .+ 1) .-
+            binom = mround.(mexp(loggamma.(Float64.(k) .+ 1) .- loggamma.(Float64.(k) .- j .+ 1) .-
                                  loggamma(j + 1.0)))
-            bba = repeat(transpose(binom .* beta .^ Float64.(k .- j) .* (alpha^Float64(j))), m, 1)
+            bba = repeat(transpose(binom .* mpower.(beta, Float64.(k .- j)) .* mpower(alpha, Float64(j))), m, 1)
             out[:, j+1] = sum(out[:, k.+1] .* bba; dims = 2)
         end
         out = out[:, end:-1:1]

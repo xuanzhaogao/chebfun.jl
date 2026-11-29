@@ -31,16 +31,14 @@ using Chebfun: linspace
     p = legpoly(900:1100, [-1, 1], 0, 1)
     xx = linspace(-1, 1, 10)
     P = legendre0(900, xx)
-    # needs struct: extractColumns, scalar vscale
-    @test_broken begin
+    @test begin
         err = norm(feval(p[:, 1], xx) - P, Inf)
         tol = 5e3 * eps() * vscale(p)
         err < tol
     end
 
     # Test 2 confirms orthogonality:
-    # needs struct: adjoint (MATLAB p'), scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         err = opnorm(p' * p - diagm(diag(p' * p)))
         tol = 5e1 * eps() * vscale(p)
         err < tol
@@ -48,8 +46,7 @@ using Chebfun: linspace
 
     # Test 3 confirms othonormality:
     p = legpoly(900:1100, [-1, 1], "normalize", 1)
-    # needs struct: adjoint (MATLAB p'), scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         err = opnorm(p' * p - I(201))
         tol = 5e3 * eps() * vscale(p)
         err < tol
@@ -62,16 +59,14 @@ using Chebfun: linspace
     p = legpoly(900:1100, [-1, 1], 0, 1)
     xx = linspace(-1, 1, 10)
     P = legendre0(900, xx)
-    # needs struct: extractColumns, scalar vscale
-    @test_broken begin
+    @test begin
         err = norm(feval(p[:, 1], xx) - P, Inf)
         tol = 5e3 * eps() * vscale(p)
         err < tol
     end
 
     # Test 5 confirms orthogonality:
-    # needs struct: adjoint (MATLAB p'), scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         err = opnorm(p' * p - diagm(diag(p' * p)))
         tol = 5e1 * eps() * vscale(p)
         err < tol
@@ -79,8 +74,7 @@ using Chebfun: linspace
 
     # Test 6 confirms othonormality:
     p = legpoly(900:1100, "normalize", 1)
-    # needs struct: adjoint (MATLAB p'), scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         err = opnorm(p' * p - I(201))
         tol = 5e3 * eps() * vscale(p)
         err < tol
@@ -90,8 +84,7 @@ using Chebfun: linspace
 
     # Test 7 confirms orthogonality:
     p = legpoly(900:1100, [0, 10000], "normalize", 1)
-    # needs struct: adjoint (MATLAB p'), scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         err = opnorm(p' * p - diagm(diag(p' * p)))
         tol = 1e5 * eps() * vscale(p)
         err < tol
@@ -99,8 +92,7 @@ using Chebfun: linspace
 
     # Test 8 confirms othonormality:
     p = legpoly(900:1100, [0, 10000], "normalize", 1)
-    # needs struct: adjoint (MATLAB p'), scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         err = opnorm(p' * p - I(201))
         tol = 1e5 * eps() * vscale(p)
         err < tol
@@ -109,8 +101,7 @@ using Chebfun: linspace
     ## Test method 2 on [-1 1]:
 
     # Test 9 confirms that p is a Legendre polynomial:
-    # needs struct: isPeriodicTech
-    @test_broken begin
+    @test begin
         p = legpoly(40, [-1, 0.2, 1])
         xx = linspace(-1, 1, 10)
         P = legendre0(40, xx)
@@ -119,16 +110,14 @@ using Chebfun: linspace
     end
 
     # Test 10 confirms orthogonality:
-    # needs struct: isPeriodicTech, adjoint, scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         p = legpoly(1:100, [-1, -0.2, 0.3, 1])
         err = opnorm(p' * p - diagm(diag(p' * p)))
         err < 10 * eps() * vscale(p)
     end
 
     # Test 11 confirms othonormality:
-    # needs struct: isPeriodicTech, adjoint, scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         p = legpoly(1:100, [-1, 0.145, 1], "normalize")
         err = opnorm(p' * p - I(100))
         tol = 100 * eps() * vscale(p)
@@ -147,8 +136,7 @@ using Chebfun: linspace
 
     # Test 13 confirms orthogonality:
     p = legpoly(1:100)
-    # needs struct: adjoint (MATLAB p'), scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         err = opnorm(p' * p - diagm(diag(p' * p)))
         tol = 10 * eps() * vscale(p)
         err < tol
@@ -156,8 +144,7 @@ using Chebfun: linspace
 
     # Test 14 confirms othonormality:
     p = legpoly(1:100, "normalize")
-    # needs struct: adjoint (MATLAB p'), scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         err = opnorm(p' * p - I(100))
         tol = 100 * eps() * vscale(p)
         err < tol
@@ -166,16 +153,14 @@ using Chebfun: linspace
     ## Test method 2 on [0 10000]:
 
     # Test 15 confirms orthogonality:
-    # needs struct: isPeriodicTech, adjoint, scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         p = legpoly(1:100, [0, 155, 3333, 10000])
         err = opnorm(p' * p - diagm(diag(p' * p)))
         err < 1e6 * eps() * vscale(p)
     end
 
     # Test 16 confirms othonormality:
-    # needs struct: isPeriodicTech, adjoint, scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         p = legpoly(1:100, [0, 3333, 10000], "normalize")
         err = opnorm(p' * p - I(100))
         tol = 1e4 * eps() * vscale(p)
@@ -185,8 +170,7 @@ using Chebfun: linspace
     ## Test method 3 on [-1 1]:
 
     # Test 17 confirms that p is a Legendre polynomial:
-    # needs struct: isPeriodicTech
-    @test_broken begin
+    @test begin
         p = legpoly(1500, [-1, -0.5, -0.3, 1])
         xx = linspace(-1, 1, 10)
         P = legendre0(1500, xx)
@@ -196,8 +180,7 @@ using Chebfun: linspace
     end
 
     # Test 18 confirms normaliztion:
-    # needs struct: isPeriodicTech, adjoint
-    @test_broken begin
+    @test begin
         p = legpoly(1500, [-1, 0, 1], "normalize")
         err = norm(p' * p - 1)
         err < 1e4 * eps() * vscale(p)
@@ -215,8 +198,7 @@ using Chebfun: linspace
 
     # Test 20 confirms normaliztion:
     p = legpoly(1500, "normalize")
-    # needs struct: adjoint (MATLAB p')
-    @test_broken begin
+    @test begin
         err = norm(p' * p - 1)
         tol = 1e4 * eps() * vscale(p)
         err < tol
@@ -227,14 +209,12 @@ using Chebfun: linspace
     xx = linspace(-1, 1, 10)
     P1 = legendre0(1000, xx)
     P2 = legendre0(1500, xx)
-    # needs struct: extractColumns, scalar vscale
-    @test_broken begin
+    @test begin
         err1 = norm(feval(p[:, 1], xx) - P1, Inf)
         tol = 1e4 * eps() * vscale(p)
         err1 < tol
     end
-    # needs struct: extractColumns, scalar vscale
-    @test_broken begin
+    @test begin
         err2 = norm(feval(p[:, 2], xx) - P2, Inf)
         tol = 1e4 * eps() * vscale(p)
         err2 < tol
@@ -242,8 +222,7 @@ using Chebfun: linspace
 
     # Test 23 confirms normaliztion for vectorized version of METHOD 3:
     p = legpoly([1000, 1500], "normalize")
-    # needs struct: adjoint (MATLAB p'), scalar vscale; arith: mtimes/conj
-    @test_broken begin
+    @test begin
         err = opnorm(p' * p - I(2))
         tol = 1e4 * eps() * vscale(p)
         err < tol
@@ -252,8 +231,7 @@ using Chebfun: linspace
     ## Test method 2 on [-1 1] with a row input N:
 
     # Test 24 confirms orthogonality:
-    # needs struct: isPeriodicTech, transpose, adjoint, scalar vscale; arith: mtimes
-    @test_broken begin
+    @test begin
         p = legpoly(reshape(collect(1:10), 10, 1), [-1, 0.2, 1])
         err = opnorm(p * p' - diagm(diag(p * p')))
         tol = 5 * eps() * vscale(p)
@@ -261,8 +239,7 @@ using Chebfun: linspace
     end
 
     # Test 25 confirms othonormality:
-    # needs struct: isPeriodicTech, transpose, adjoint, scalar vscale; arith: mtimes
-    @test_broken begin
+    @test begin
         p = legpoly(reshape(collect(1:10), 10, 1), [-1, 0.6, 1], "normalize")
         err = opnorm(p * p' - I(10))
         tol = 10 * eps() * vscale(p)

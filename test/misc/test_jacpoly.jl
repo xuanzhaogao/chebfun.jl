@@ -9,8 +9,7 @@ using Chebfun, Test, LinearAlgebra
 
     tol = 1e-14
 
-    # needs struct: isPeriodicTech
-    @test_broken begin
+    @test begin
         J = jacpoly(0:3, 0.1, -0.3)
         Jx = vec(feval(J, 0.1))
         v4 = [1.000000000000000
@@ -21,8 +20,7 @@ using Chebfun, Test, LinearAlgebra
         err1 < tol
     end
 
-    # needs struct: isPeriodicTech
-    @test_broken begin
+    @test begin
         J = jacpoly(0:3, 0.1, -0.3, [0, 3])
         Jx = vec(feval(J, 0.1))
         v4 = [1.000000000000000
@@ -33,8 +31,7 @@ using Chebfun, Test, LinearAlgebra
         err2 < tol
     end
 
-    # needs struct: isPeriodicTech
-    @test_broken begin
+    @test begin
         J = jacpoly([0, 2, 3], -0.25, -0.25)
         C = chebcoeffs(J)
         tru = [1 0.109375 0
