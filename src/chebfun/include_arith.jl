@@ -1,5 +1,9 @@
 # Files of the chebfun "arith" group (DESIGN.md, section 1b): pointwise
 # arithmetic and elementary functions of @chebfun.
+# SpecialFunctions exports a (deprecated) `airy(k, x)`; extend that function
+# instead of defining a new `airy` (which would clash for `using Chebfun,
+# SpecialFunctions`).  (Not imported in src/Chebfun.jl; see NOTES.)
+import SpecialFunctions: airy
 include("../compat/extra_chebfun_arith.jl")
 include("arith/common.jl")
 include("arith/plus.jl")

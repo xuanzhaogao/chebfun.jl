@@ -136,7 +136,7 @@ function _atan2_columnAtan(y::ChebFun, x::ChebFun, pref)
     # Remove duplicates:
     r = munique([ry; rx])
     nr = length(r) + 1
-    while nr != length(r)
+    while nr != length(r) && !isempty(r)
         nr = length(r)
         r = r[.!([diff(r) .< tol; false])]
     end
