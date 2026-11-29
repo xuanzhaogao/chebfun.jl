@@ -65,6 +65,12 @@ end
 # Column/row slices are ChebFun objects (a quasimatrix is converted to an
 # array-valued CHEBFUN).
 _sa_tochebfun(v::ChebFun) = v
+function _sa_tochebfun(v::Quasimatrix)
+    c = quasi2cheb(v)
+    c isa ChebFun && return c
+    cheb_error("CHEBFUN:SEPARABLEAPPROX:quasimatrix",
+               "The columns of the quasimatrix cannot be represented by one array-valued CHEBFUN.")
+end
 _sa_tochebfun(v) = convert(ChebFun, v)
 
 """

@@ -33,8 +33,8 @@ using Chebfun: linspace, _sa_meshgrid as meshgrid
     exact = chebfun(x -> sin(x) * (sin(x) + sin(1)) + 0.25 * (2 * x + sin(2 * x) + 2 + sin(2)))'
     @test norm(g - exact) < tol
     # Test fred construction with the deprecated style.
-    # (FRED(K, DOMAIN) is the @domain/fred.m operator constructor, not a
-    # CHEBFUN2 method: needs linop/chebop.)
+    # (FRED(K, DOMAIN) is the @domain/fred.m operator constructor.)
     K = (s, t) -> exp(-abs(s - t))
-    @test_broken (F = fred(K, domain([-1, 1])); all(F.domain .== [-1, 1]))
+    F = fred(K, domain([-1, 1]))
+    @test all(F.domain .== [-1, 1])
 end
