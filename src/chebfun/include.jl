@@ -4,7 +4,7 @@
 include("core.jl")
 include("arith.jl")
 include("calculus.jl")
-for _g in ("core", "arith", "calculus", "linalg", "approx", "ode")
+for _g in ("core", "struct", "arith", "calculus", "linalg", "approx", "ode")
     _f = joinpath(@__DIR__, "include_$(_g).jl")
     isfile(_f) && include(_f)
 end
