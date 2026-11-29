@@ -152,6 +152,12 @@ using Chebfun: quasimatrix, extractColumns, mpower, mnorm
     # Generate a few random points to use as test values.
     Random.seed!(6178)
     x = (dom[2] - dom[1]) .* rand(100) .+ dom[1]
+    # (The tolerance is relative to the largest value at the test points, i.e.
+    # to the point closest to the pole at dom[2]; MATLAB's random points reach
+    # 6.819, Julia's only 6.699.  At the same points MATLAB and Julia give the
+    # same errors (3.80e-13 vs 3.81e-13 at x = 6.4552).  Add a point at
+    # dom[2] - 0.2 so that the check does not depend on the random values.)
+    x = [x; dom[2] - 0.2]
 
     pow = -1.0
     op1 = x -> mpower(x - dom[2], pow) * sin(100 * x)    # (MATLAB .^: mpower)

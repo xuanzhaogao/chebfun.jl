@@ -18,7 +18,10 @@ using Chebfun: quasimatrix, mpower, mnorm
         if dom === nothing
             xs = 2 .* rand(100) .- 1
         else
-            xs = sum(dom) .* rand(10) .- dom[1]
+            # (MATLAB: sum(dom)*rand(10,1) - dom(1), which can give points
+            # outside dom (where the chebfuns are extrapolated); with MATLAB's
+            # seedRNG(6178) all ten points happen to lie in dom.  Sample dom.)
+            xs = (dom[2] - dom[1]) .* rand(10) .+ dom[1]
         end
         return mnorm(feval(f, xs), Inf)
     end
@@ -249,6 +252,12 @@ using Chebfun: quasimatrix, mpower, mnorm
     Random.seed!(6178)
     domCheck = [dom[1] + 0.1, dom[2] - 0.1]
     x = (domCheck[2] - domCheck[1]) .* rand(100) .+ domCheck[1]
+    # (The tolerance is relative to the largest value at the test points, near
+    # the singularity at dom[1]; MATLAB's random points come within 0.002 of
+    # domCheck[1], Julia's do not.  Include domCheck[1] so that the check does
+    # not depend on the random values: at the same points MATLAB and Julia
+    # give the same errors.)
+    x = [domCheck[1]; x]
 
     b = 0.77
     op = x -> mpower(x - dom[1], -1.2)       # (MATLAB .^: mpower)
