@@ -34,7 +34,7 @@ Components (directory, MATLAB sources):
 | deltafun   | @deltafun |
 | chebfun    | @chebfun, @domain, @chebfunpref (rest), @chebpref |
 | linop      | @linop, @chebmatrix, @opDiscretization, @chebcolloc, @chebcolloc1, @chebcolloc2, @ultraS, @trigcolloc, @trigspec, @valsDiscretization, @coeffsDiscretization, @blockFunction, @blockCoeff, @linBlock, @operatorBlock, @functionalBlock, @linopConstraint, @chebdouble |
-| chebop     | @chebop, @adchebfun, @treeVar, @cheboppref, @stringParser; @chebfun ode/pde methods |
+| chebop     | group *ad*: @adchebfun, @treeVar, @stringParser (src/chebop/ad/, types_ad.jl, include_ad.jl); group *chebop*: @chebop, @chebfun ode/pde methods (src/chebop/chebop/, types_chebop.jl, include_chebop.jl, src/chebfun/ode/, src/chebfun/include_ode.jl). @cheboppref is in linop. |
 | chebfun2   | @separableApprox, @chebfun2, @chebfun2v, @adchebfun2 |
 | chebfun3   | @chebfun3, @chebfun3v, @chebfun3t |
 | spherefun  | @spherefun, @spherefunv |
