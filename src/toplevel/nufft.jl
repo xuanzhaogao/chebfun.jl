@@ -51,10 +51,10 @@ function chebfun_nufft(c, x = nothing, omega = nothing, type = nothing; nargout:
 end
 
 # MATLAB fft(X) along the first non-singleton dimension.
-_mfftdef(A::AbstractVector) = fft(complex(float(A)))
-_mfftdef(A::AbstractMatrix) = size(A, 1) == 1 ? fft(complex(float(A)), 2) : fft(complex(float(A)), 1)
+_mfftdef(A::AbstractVector) = mfft(A)
+_mfftdef(A::AbstractMatrix) = mfft(A)
 _mifftdef(A::AbstractVector) = mifft(A)
-_mifftdef(A::AbstractMatrix) = size(A, 1) == 1 ? permutedims(mifft(permutedims(A))) : mifft(A)
+_mifftdef(A::AbstractMatrix) = mifft(A)
 
 function _nufft_type1(c, omega, tol)
     # Type-I NUFFT: f_j = sum_k c_k exp(-2 pi i j omega_k / N), j = 0..N-1.
@@ -70,7 +70,7 @@ function _nufft_type1(c, omega, tol)
         for j in eachindex(t)
             @views acc[t[j], :] .+= tmp1[j, :]
         end
-        tmp2 = conj.(mifft(acc))
+        tmp2 = conj.(mifft(acc, nothing, 1))
         return N .* vec(sum(v .* tmp2; dims = 2))
     end
     f = p(c)
@@ -83,7 +83,7 @@ function _nufft_type2(c, x, tol)
     u, v = _nufft_constructAK(x, collect(0.0:size(c, 1)-1), K)
     function p(c)
         cK = repeat(vec(c), 1, K)
-        tmp = fft(complex(cK .* v), 1)
+        tmp = mfft(cK .* v, nothing, 1)
         tmp = tmp[t, :]
         return vec(sum(u .* tmp; dims = 2))
     end
@@ -263,8 +263,8 @@ function _inufft_fastToeplitz(col, row, x)
 end
 
 function _inufft_fastCirculant(col, x)
-    d = fft(complex(col))                    # eigenvalues of A
-    return mifft(d .* fft(complex(x)))       # FFT diagonalizes A
+    d = mfft(col)                            # eigenvalues of A
+    return mifft(d .* mfft(x))               # FFT diagonalizes A
 end
 
 """

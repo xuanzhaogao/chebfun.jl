@@ -7,3 +7,4 @@ export chebfun, chebfunpref, chebfunpref_setDefaults, chebtech2, bndfun,
     feval, standardChop, bary, compose, domain, vscale, hscale
 export times, rdivide, ldivide, power, plus, minus, uminus, mtimes
 export cheb_error, cheb_warn, warning_off, warning_on, lastwarn
+export use_fftw_library, fftw_library

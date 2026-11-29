@@ -67,13 +67,13 @@ function _jac2jac_fractionalConversion(v, alpha, beta, gam)
     T_row = Lambda2([1; 1:N-1])
     T_row[1] = gamma(alpha - gam + 1) / (alpha - gam)
     Z = [T_row[1]; zeros(N - 1)]
-    a = fft(complex([Z; T_row[end:-1:2]]))
+    a = mfft([Z; T_row[end:-1:2]])
 
     # Fast Toeplitz-dot-Hankel:
     c_jac = D2 .* v
     for k in 1:numCols
         tmp1 = C .* c_jac[:, k]
-        f1 = fft(complex([tmp1; zeros(eltype(tmp1), N - 1, size(tmp1, 2))]), 1)   # fft(tmp1, 2*N-1)
+        f1 = mfft(tmp1, 2 * N - 1, 1)   # fft(tmp1, 2*N-1)
         tmp2 = f1 .* a
         b = _cheb2leg_ifft(tmp2, isrealdata)
         c_jac[:, k] = D1 .* vec(sum(b[1:N, :] .* C; dims = 2))
@@ -249,7 +249,7 @@ function _cheb2jac_ccjQuadwts(n, a, b)
     if a == b && a == 0     # Clenshaw-Curtis
         c = 2 ./ [1; 1 .- collect(2:2:(n-1)) .^ 2]       # Standard Chebyshev moments
         c = [c; c[fld(n, 2):-1:2]]                       # Mirror for DCT via FFT
-        w = real(ifft(c))                                # Interior weights
+        w = real(mifft(c))                               # Interior weights
         w = [w; zeros(n - length(w))]                    # (MATLAB grows w below.)
         w1 = w[1] / 2
         w[1] = w1
@@ -260,7 +260,7 @@ function _cheb2jac_ccjQuadwts(n, a, b)
         k = collect(1:fld(n - 1, 2))
         c = g0 .* [1; cumprod((k .- l .- 1) ./ (k .+ l))]   # Chebyshev moments
         c = [c; c[fld(n, 2):-1:2]]                       # Mirror for DCT via FFT
-        w = real(ifft(c))                                # Interior weights
+        w = real(mifft(c))                               # Interior weights
         w = [w; zeros(n - length(w))]                    # (MATLAB grows w below.)
         w1 = w[1] / 2
         w[1] = w1
@@ -276,7 +276,7 @@ function _cheb2jac_ccjQuadwts(n, a, b)
             end
         end
         c = 2^(a + b + 1) * gamma(a + 1) * gamma(b + 1) / gamma(a + b + 2) .* c   # Moments (with const)
-        v = real(ifft([c[1:n]; c[n-1:-1:2]]))            # Mirror for DCT via FFT
+        v = real(mifft([c[1:n]; c[n-1:-1:2]]))            # Mirror for DCT via FFT
         w = [v[1]; 2 .* v[2:n-1]; v[n]]                  # Rescale interior weights
     end
     x = chebpts(ChebTech2, n)                            # 2nd-kind Chebyshev points.

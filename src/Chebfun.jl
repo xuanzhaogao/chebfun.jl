@@ -41,6 +41,7 @@ import Statistics: mean, std, var, cov, median
 include("compat/errors.jl")
 include("compat/mstruct.jl")
 include("compat/matlab.jl")
+include("compat/fft.jl")
 include("types_core.jl")
 include("compat/ops.jl")
 include("compat/broadcast.jl")
@@ -54,7 +55,7 @@ const _COMPONENTS = [
     "toplevel",
     "odesolvers",
     "chebtech", "trigtech", "singfun", "classicfun", "deltafun",
-    "chebfun", "chebop", "chebfun2", "chebfun3", "spherefun", "diskfun",
+    "chebfun", "linop", "chebop", "chebfun2", "chebfun3", "spherefun", "diskfun",
     "ballfun", "spin", "chebop2", "cheb", "plotting",
 ]
 for _c in _COMPONENTS
@@ -70,5 +71,12 @@ for _c in _COMPONENTS
 end
 
 include("exports.jl")
+
+function __init__()
+    # Optional: route FFTs through another FFTW build (see src/compat/fft.jl),
+    # e.g. an FFTW 3.3.8 sse2/avx build for bitwise agreement with MATLAB.
+    lib = get(ENV, "CHEBFUN_FFTW_LIBRARY", "")
+    isempty(lib) || use_fftw_library(lib)
+end
 
 end # module
