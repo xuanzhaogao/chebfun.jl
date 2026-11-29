@@ -6,6 +6,7 @@ include("arith.jl")
 include("calculus.jl")
 include("solvers.jl")
 include("spherefunv.jl")
+include("spherefunv_methods.jl")
 
 export SphereFun, SphereFunv
 export spherefun, spherefunv, randnfunsphere
