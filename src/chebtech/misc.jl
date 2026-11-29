@@ -600,7 +600,7 @@ implied by the length of `u` (fields boundary, xlim, ylim, auxiliary).
 function plotregionData(u::ChebTech, userEps = eps(), numpts::Integer = 500)
     u = simplify(u)
     c = exp.(2 * pi * im .* linspace(0, 1, numpts))
-    rho = exp(abs(log(userEps)) / length(u))
+    rho = mexp(abs(mlog(userEps)) / length(u))
     data = MStruct()
     data.boundary = 0.5 .* (rho .* c .+ 1 ./ (rho .* c))
     a = rho + 1 / rho

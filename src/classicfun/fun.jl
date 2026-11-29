@@ -171,7 +171,7 @@ function _fun_detectedgeMain(op, dom, vscale, hscale, derHandle = x -> 0 .* x .+
         # Choose how many derivatives to test in this iteration:
         k = 1:numTestDers
         idx = findfirst((maxDer .> (5.5 .- collect(k)) .* maxDerPrev) .&
-                        (maxDer .> 10 .* vscale ./ hscale .^ Float64.(k)))
+                        (maxDer .> 10 .* vscale ./ mpower.(hscale, Float64.(k))))
 
         if idx === nothing
             # Derivatives are not growing; return edge = [].
@@ -312,12 +312,12 @@ function _fun_findMaxDer(op, dom, numTestDers, gridSize, derHandle)
         end
     end
 
-    if dx^numTestDers <= eps(0.0)
+    if mpower(dx, numTestDers) <= eps(0.0)
         # Avoid divisions by zero!
         maxDer = Inf .+ maxDer
     else
         # Get norm_inf of derivatives.
-        maxDer = maxDer ./ dx .^ collect(1:numTestDers)
+        maxDer = maxDer ./ mpower.(dx, collect(1.0:numTestDers))
     end
 
     return na, nb, maxDer
