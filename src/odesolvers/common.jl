@@ -143,18 +143,18 @@ function _ode_arguments(solver::String, odefun, tspan, y0, options, extras;
     end
     if explicit_mass && Mtype > 0
         if Mtype == 1
-            Mlu = lu(Matrix(Mfun))
+            Mlu = lu(Matrix(_ode_fullmat(Mfun)))
             f0 = Mlu \ f0
             fcn0 = fcn
             fcn = (t, y) -> Mlu \ fcn0(t, y)
         elseif Mtype == 2
-            f0 = Matrix(Mfun(t0)) \ f0
+            f0 = Matrix(_ode_fullmat(Mfun(t0))) \ f0
             fcn0 = fcn
-            fcn = (t, y) -> Matrix(Mfun(t)) \ fcn0(t, y)
+            fcn = (t, y) -> Matrix(_ode_fullmat(Mfun(t))) \ fcn0(t, y)
         else
-            f0 = Matrix(Mfun(t0, y0T)) \ f0
+            f0 = Matrix(_ode_fullmat(Mfun(t0, y0T))) \ f0
             fcn0 = fcn
-            fcn = (t, y) -> Matrix(Mfun(t, y)) \ fcn0(t, y)
+            fcn = (t, y) -> Matrix(_ode_fullmat(Mfun(t, y))) \ fcn0(t, y)
         end
     end
 
