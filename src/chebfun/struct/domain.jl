@@ -200,7 +200,7 @@ function poly(v::Union{Number,AbstractVecOrMat{<:Number}}, d::Domain)
         return hcat(f...)
     end
     d = Vector(d)
-    v = collect(vec([v;]))
+    v = float.(collect(vec([v;])))
     N = length(v)
     # Remove infs, and return NaN if NaN present:
     v = v[.!isinf.(v)]
