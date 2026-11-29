@@ -470,7 +470,7 @@ Maximum of a SEPARABLEAPPROX in one direction (port of
 is computed from samples on a 2049 x 2049 grid.  For the global maximum use
 `max2`.
 """
-function Base.max(f::SeparableApprox, g = nothing, dim = 1)
+function Base.max(f::SeparableApprox, g::Union{Nothing,AbstractArray,SeparableApprox} = nothing, dim = 1)
     # Empty check:
     isempty(f) && cheb_error("CHEBFUN:SEPARABLEAPPROX:max:input", "SEPARABLEAPPROX is empty")
     # Do not allow max(F, G):
@@ -511,7 +511,7 @@ Base.maximum(f::SeparableApprox) = max(f)
 Minimum of a SEPARABLEAPPROX in one direction: -max(-f, [], dim) (port of
 @separableApprox/min.m).  For the global minimum use `min2`.
 """
-function Base.min(f::SeparableApprox, g = nothing, dim = 1)
+function Base.min(f::SeparableApprox, g::Union{Nothing,AbstractArray,SeparableApprox} = nothing, dim = 1)
     # Empty check:
     isempty(f) && cheb_error("CHEBFUN:SEPARABLEAPPROX:min:input", "SEPARABLEAPPROX is empty")
     # Do not allow min(F, G).

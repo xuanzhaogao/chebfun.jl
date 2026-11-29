@@ -422,7 +422,7 @@ Fredholm integral operator with a CHEBFUN2 kernel (port of
 @chebfun2/fred.m): `(F*v)(x) = int(K(x,y)*v(y), y=c..d)`.  The result is a
 row CHEBFUN.
 """
-function fred(K::ChebFun2, v)
+function fred(K::ChebFun2, v::Union{ChebFun,Function})
     # Empty check:
     isempty(K) && return K
     # Get domain of f:
@@ -449,7 +449,7 @@ end
 Volterra integral operator with a CHEBFUN2 kernel (port of
 @chebfun2/volt.m): `f(x) = int(K(x,y) v(y), y=a..x)`.  Returns a row CHEBFUN.
 """
-function volt(K::ChebFun2, v)
+function volt(K::ChebFun2, v::Union{ChebFun,Function})
     # Get the low rank representation for f.
     cols, D, rows = cdr(K; nargout = 3)
     dom = K.domain

@@ -402,7 +402,7 @@ function mtimes(f::SeparableApprox, g)
     end
 end
 # ??? * SEPARABLEAPPROX: (g.' * f.').'
-mtimes(f, g::SeparableApprox) = transpose(mtimes(transpose(g), transpose(f)))
+mtimes(f::Union{_SANum,ChebFun}, g::SeparableApprox) = transpose(mtimes(transpose(g), transpose(f)))
 mtimes(f::SeparableApprox, g::SeparableApprox) =
     invoke(mtimes, Tuple{SeparableApprox,Any}, f, g)
 
@@ -450,8 +450,8 @@ function _sa_rdivide(f, g)
     end
 end
 rdivide(f::SeparableApprox, g::SeparableApprox) = _sa_rdivide(f, g)
-rdivide(f::SeparableApprox, g) = _sa_rdivide(f, g)
-rdivide(f, g::SeparableApprox) = _sa_rdivide(f, g)
+rdivide(f::SeparableApprox, g::Union{_SANum,Nothing}) = _sa_rdivide(f, g)
+rdivide(f::Union{_SANum,Nothing}, g::SeparableApprox) = _sa_rdivide(f, g)
 
 """
     ldivide(f, g)  /  f .\\ g
@@ -459,8 +459,8 @@ rdivide(f, g::SeparableApprox) = _sa_rdivide(f, g)
 Pointwise SEPARABLEAPPROX left array divide (port of
 @separableApprox/ldivide.m): `rdivide(g, f)`.
 """
-ldivide(f::SeparableApprox, g) = rdivide(g, f)
-ldivide(f, g::SeparableApprox) = rdivide(g, f)
+ldivide(f::SeparableApprox, g::Union{_SANum,Nothing}) = rdivide(g, f)
+ldivide(f::Union{_SANum,Nothing}, g::SeparableApprox) = rdivide(g, f)
 ldivide(f::SeparableApprox, g::SeparableApprox) = rdivide(g, f)
 
 """
@@ -469,7 +469,7 @@ ldivide(f::SeparableApprox, g::SeparableApprox) = rdivide(g, f)
 Right scalar divide for SEPARABLEAPPROX objects (port of
 @separableApprox/mrdivide.m).
 """
-function mrdivide(f::SeparableApprox, g)
+function mrdivide(f::SeparableApprox, g::Union{_SANum,SeparableApprox,ChebFun})
     if g isa Number
         f = copy(f)
         f.pivotValues = f.pivotValues .* g
@@ -479,7 +479,7 @@ function mrdivide(f::SeparableApprox, g)
                    "Not supported. Did you mean ./ ?")
     end
 end
-Base.:/(f::SeparableApprox, g) = mrdivide(f, g)
+Base.:/(f::SeparableApprox, g::Union{Number,ChebFun}) = mrdivide(f, g)
 Base.:/(f::SeparableApprox, g::SeparableApprox) = mrdivide(f, g)
 
 """
@@ -488,7 +488,7 @@ Base.:/(f::SeparableApprox, g::SeparableApprox) = mrdivide(f, g)
 Left divide for SEPARABLEAPPROX objects; only division by scalars is
 allowed (port of @separableApprox/mldivide.m).
 """
-function mldivide(f, g::SeparableApprox)
+function mldivide(f::Union{_SANum,Nothing}, g::SeparableApprox)
     # If either f or g are empty then return an empty SEPARABLEAPPROX object.
     if _sa_isemptyarg(f)
         return f
@@ -501,7 +501,7 @@ function mldivide(f, g::SeparableApprox)
     # Left divide:
     return ldivide(f, g)
 end
-function mldivide(f::SeparableApprox, g)
+function mldivide(f::SeparableApprox, g::Union{_SANum,Nothing,SeparableApprox})
     if isempty(f)
         return f
     elseif _sa_isemptyarg(g)
@@ -510,7 +510,7 @@ function mldivide(f::SeparableApprox, g)
     cheb_error("CHEBFUN:SEPARABLEAPPROX:mldivide:nonScalar", "Division must be by a scalar.")
 end
 Base.:\(f::Number, g::SeparableApprox) = mldivide(f, g)
-Base.:\(f::SeparableApprox, g) = mldivide(f, g)
+Base.:\(f::SeparableApprox, g::Union{Number,SeparableApprox}) = mldivide(f, g)
 
 # ----------------------------------------------------------------- power -----
 """

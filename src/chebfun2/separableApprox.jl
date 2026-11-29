@@ -160,6 +160,9 @@ function cdr(f::SeparableApprox; nargout::Int = 1)
     return cols, _sa_diagm(d), rows
 end
 
+# Numeric (MATLAB double) arguments.
+const _SANum = Union{Number,AbstractArray{<:Number}}
+
 # MATLAB A*B where A and B may be numeric arrays or CHEBFUN objects.
 _sa_mtimes(A::Union{Number,AbstractArray{<:Number}}, B::Union{Number,AbstractArray{<:Number}}) = A * B
 _sa_mtimes(A, B) = mtimes(A, B)
@@ -580,7 +583,7 @@ Test an evaluation of the input OP against a SEPARABLEAPPROX at Halton points
 of the domain (port of @separableApprox/sampleTest.m).  If FLAG is true, the
 op is evaluated point by point (unvectorized).
 """
-function sampleTest(f::SeparableApprox, @nospecialize(sampleOP), tol, flag = false)
+function sampleTest(f::SeparableApprox, @nospecialize(sampleOP::Union{Function,SeparableApprox}), tol, flag = false)
     domain = f.domain
     if !flag
         # Sample at lots of points if the op is vectorized.

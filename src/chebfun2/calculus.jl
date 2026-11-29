@@ -210,7 +210,7 @@ Base.cumprod(f::SeparableApprox, dim::Integer) = exp(cumsum(log(f), dim))
 Product integral: the chebfun `exp(sum(log(f), dim))` (port of
 @separableApprox/prod.m).
 """
-function Base.prod(f::SeparableApprox, dim = 1)
+function Base.prod(f::SeparableApprox, dim::Integer = 1)
     if length(dim) != 1
         cheb_error("CHEBFUN:SEPARABLEAPPROX:prod:dim", "DIM should be either 1 or 2.")
     end
@@ -396,7 +396,7 @@ end
 
 The CHEBFUN g(x) = f(x, x + c) (port of @separableApprox/diag.m).
 """
-function diag(f::SeparableApprox, c = 0)
+function diag(f::SeparableApprox, c::Number = 0)
     # Check for empty:
     isempty(f) && return ChebFun()
     if !(c isa Number)
