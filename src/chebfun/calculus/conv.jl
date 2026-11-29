@@ -341,6 +341,6 @@ function circconv(f::AbstractChebfun, g::AbstractChebfun)
         cheb_error("CHEBFUN:circconv:unbnddomain", "Domains of f and g must be finite.")
     end
 
-    # Call BNDFUN/CIRCCONV:
-    return chebfun(Fun[circconv(f.funs[1], g.funs[1])])
+    # Call BNDFUN/CIRCCONV (which returns a ONEFUN on [-1, 1]):
+    return chebfun(circconv(f.funs[1], g.funs[1]), f.domain)
 end

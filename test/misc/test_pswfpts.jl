@@ -9,8 +9,8 @@ using Chebfun: colvec
 
     # Check nodes are roots of P9:
     x, w = pswfpts(9, 4; nargout = 2)
-    # pass(1) = norm(x - sort(roots(P(:,end)))) < 1e-10;
-    # -- skipped: needs ROOTS of a chebfun (not ported in this component).
+    # needs core: subsref P[:, end]
+    @test_broken norm(x - sort(roots(P[:, end]))) < 1e-10
 
     # Check integrals of P(0:9):
     @test norm(colvec(sum(P)) .- colvec(transpose(w) * feval(P, x))) < 1e-10
