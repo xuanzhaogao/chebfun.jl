@@ -282,6 +282,17 @@ Julia:
     `inv(x)^2`, `x^3` is `x*x*x`).  Use `mpower(x, p)` for MATLAB `.^` in
     numerical code where the last bit can matter (sample points, exponents,
     adaptive tests); `x^2` is safe (always exact rounding of x*x).
+28. Elementary functions: MATLAB's real `exp, log, log1p, expm1, sinh,
+    cosh, tanh, asinh, acosh, atanh, asin, acos, atan, tan, sqrt` and `.^`
+    are bit-identical to openlibm (fdlibm); Julia's native ones differ in
+    the last bit for 10-25% of arguments.  In Chebfun's own numerical code
+    use the `m*` helpers (`mexp, mlog, mlog1p, mexpm1, msinh, mcosh, mtanh,
+    masinh, macosh, matanh, masin, macos, matan, mtan, msqrt, mpower`),
+    which use openlibm for real arguments (and MATLAB's complex results
+    outside the real domain).  In particular `exp(f::ChebFun)` etc. must
+    compose with `mexp`, so that sampled values (and hence lengths) equal
+    MATLAB's.  MATLAB's `sin, cos, log2, log10` match neither openlibm nor
+    correct rounding; Julia's are used.
 
 ## 6. Multiple outputs (nargout)
 
