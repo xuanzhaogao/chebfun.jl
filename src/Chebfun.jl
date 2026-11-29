@@ -51,7 +51,9 @@ include("pref/chebfunpref.jl")
 # included here, before any method files, so that signatures in any component
 # can refer to any type.
 const _COMPONENTS = [
-    "toplevel", "chebtech", "trigtech", "singfun", "classicfun", "deltafun",
+    "toplevel",
+    "odesolvers",
+    "chebtech", "trigtech", "singfun", "classicfun", "deltafun",
     "chebfun", "chebop", "chebfun2", "chebfun3", "spherefun", "diskfun",
     "ballfun", "spin", "chebop2", "cheb", "plotting",
 ]
