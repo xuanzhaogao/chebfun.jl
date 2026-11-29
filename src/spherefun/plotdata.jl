@@ -438,3 +438,29 @@ function plotcoeffs2Data(f::SphereFun)
     xx, yy = _sa_meshgrid(waven, wavem)
     return MStruct(x = xx, y = yy, z = X, zscale = "log")
 end
+
+"""
+    data = quiverData(fx::SphereFun, fy::SphereFun, fz::SphereFun)
+
+Data of QUIVER(FX, FY, FZ) for the tangent vector field with SPHEREFUN
+components (port of the data part of @spherefun/quiver.m): the arrows at
+the 2562 icosahedral nodes (`x`, `y`, `z`) with components `u`, `v`, `w`,
+the arrow scaling `scale` (2), the colour and the background sphere that
+MATLAB draws when the plot is not held (see `quiverData(::SphereFunv)`).
+"""
+function quiverData(fx::SphereFun, fy::SphereFun, fz::SphereFun)
+    # Generate a unit sphere (plotted slightly smaller than the unit sphere).
+    XX, YY, ZZ = _spherefunv_sphere(101)
+    clr = [255, 255, 204] ./ 255
+    scl = 0.99
+
+    # Plot the vectors at the icosahedral nodes:
+    x, _ = _spherefunv_getIcosNodes(4, 0)  # Gives 2562 nodes
+    fxv = feval(fx, x[:, 1], x[:, 2], x[:, 3])
+    fyv = feval(fy, x[:, 1], x[:, 2], x[:, 3])
+    fzv = feval(fz, x[:, 1], x[:, 2], x[:, 3])
+
+    return MStruct(x = x[:, 1], y = x[:, 2], z = x[:, 3], u = fxv, v = fyv, w = fzv, scale = 2,
+                   color = "k", sphereX = scl .* XX, sphereY = scl .* YY, sphereZ = scl .* ZZ,
+                   sphereColor = clr, lim = [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0])
+end
