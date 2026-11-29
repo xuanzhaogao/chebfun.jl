@@ -5,9 +5,10 @@
 # SINGFUN is the superior class with respect to SMOOTHFUNs (MATLAB
 # InferiorClasses), so the mixed SINGFUN/SMOOTHFUN/double methods live here.
 # They are defined for SmoothFun and, to avoid method ambiguities with
-# untyped methods of the techs, also explicitly for ChebTech and TrigTech.
+# untyped methods of the techs, also explicitly for the abstract and concrete
+# tech types (ChebTech, ChebTech1, ChebTech2, TrigTech).
 
-const _SF_OTHERS = (:SmoothFun, :ChebTech, :TrigTech, :Number)
+const _SF_OTHERS = (:SmoothFun, :ChebTech, :ChebTech1, :ChebTech2, :TrigTech, :Number)
 
 # ------------------------------------------------------------------ plus -----
 """
