@@ -5,8 +5,7 @@ using Chebfun, Test, LinearAlgebra
     pref = chebfunpref()
     tol = 1e11 * pref.cheb3Prefs.chebfun3eps
     f = chebfun3((x, y, z) -> cos(x * y * z))
-    # needs chebfun2: chebfun2 constructor from values and simplify
-    @test_broken begin
+    @test begin
         g = chebfun2((x, y) -> 1 + 0 * x)
         norm(max(f) - g) < tol && norm(max(f, []) - g) < tol &&
             norm(max(f, [], 2) - g) < tol && norm(max(f, [], 3) - g) < tol

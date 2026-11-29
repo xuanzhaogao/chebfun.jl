@@ -23,18 +23,17 @@ using Chebfun, Test, LinearAlgebra
     exact = chebfun(z -> ff(dom[1], dom[3], z), dom[5:6])
     @test norm(f1D - exact) < tol
 
-    # needs chebfun2: chebfun2 constructor and outer products
-    @test_broken begin
+    @test begin
         f2D = subsref(f, "{}", dom[1], dom[1], dom[3], dom[4], dom[5], dom[6])
         exact = chebfun2((y, z) -> ff(dom[1], y, z), dom[3:6])
         norm(f2D - exact) < tol
     end
-    @test_broken begin
+    @test begin
         f2D = subsref(f, "{}", dom[1], dom[2], dom[3], dom[3], dom[5], dom[6])
         exact = chebfun2((x, z) -> ff(x, dom[3], z), [dom[1:2]; dom[5:6]])
         norm(f2D - exact) < tol
     end
-    @test_broken begin
+    @test begin
         f2D = subsref(f, "{}", dom[1], dom[2], dom[3], dom[4], dom[5], dom[5])
         exact = chebfun2((x, y) -> ff(x, y, dom[5]), dom[1:4])
         norm(f2D - exact) < tol

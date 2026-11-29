@@ -5,8 +5,7 @@ using Chebfun, Test, LinearAlgebra
     pref = chebfunpref()
     tol = 1e4 * pref.cheb3Prefs.chebfun3eps
 
-    # needs chebfun2: chebfun2v constructor, normal, dot and sum2
-    @test_broken begin
+    @test begin
         # Surface parametrisation (unit disk in xy-plane)
         S = chebfun2v((r, phi) -> r * cos(phi), (r, phi) -> r * sin(phi), (r, phi) -> 0 * r,
                       [0, 1, 0, 2 * pi])
