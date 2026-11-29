@@ -22,9 +22,10 @@ end
 """
     Z = mnull(A)
 
-MATLAB `null(A)`: orthonormal basis of the null space of `A` from the SVD of
-`A'` (as in MATLAB's null.m: `[V, s] = svd(A', 'vector')`, tolerance
-`max(size(A)) * eps(max(s))`).
+MATLAB `null(A)` (documented behaviour): an orthonormal basis of the null
+space of `A`, from the singular value decomposition of `A`.  Singular values
+at or below `max(size(A)) * eps(norm(A))` are treated as zero.  (Implemented
+from the documentation; checked against MATLAB outputs.)
 """
 function mnull(A::AbstractMatrix)
     m, n = size(A)
@@ -32,18 +33,13 @@ function mnull(A::AbstractMatrix)
     if m == 0 || n == 0
         return Matrix{T}(I, n, n)
     end
-    F = svd(Matrix{T}(A'); full = true)
-    V = F.U
-    s = F.S
-    if isnan(s[1])
+    any(x -> !isfinite(x), A) &&
         cheb_error("MATLAB:null:matrixWithNaNInf", "Input to NULL must not contain NaN or Inf.")
-    end
+    F = svd(Matrix{T}(A); full = true)
+    s = F.S
     tol = max(m, n) * eps(maximum(s))
-    if !all(isfinite, s)
-        tol = floatmax(Float64)
-    end
     r = count(>(tol), s)
-    return V[:, r+1:n]
+    return F.V[:, r+1:n]
 end
 
 """
@@ -72,19 +68,16 @@ mconv(u::AbstractVector, v::Number) = mconv(u, [v])
 """
     a = mpolyder(u)
 
-MATLAB `polyder(u)` (one input): derivative of the polynomial with
-coefficients `u` (descending powers), leading zeros removed; `[0]` for a
-constant.
+MATLAB `polyder(u)` with one input (documented behaviour): coefficients
+(descending powers) of the derivative of the polynomial with coefficients
+`u`, without leading zeros; `[0]` for a constant polynomial.
 """
 function mpolyder(u::AbstractVector)
-    u = collect(u)
     nu = length(u)
     T = promote_type(eltype(u), Float64)
-    nu < 2 && return zeros(T, 1)
-    up = T.(u[1:nu-1] .* collect(nu-1:-1:1))
-    f = findfirst(!=(0), up)
-    f === nothing && return zeros(T, 1)
-    return up[f:end]
+    d = T[(nu - k) * u[k] for k in 1:nu-1]    # derivative, descending powers
+    k1 = findfirst(!=(0), d)
+    return k1 === nothing ? zeros(T, 1) : d[k1:end]
 end
 
 """
