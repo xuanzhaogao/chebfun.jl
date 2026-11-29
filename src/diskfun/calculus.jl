@@ -86,7 +86,8 @@ end
 Double integral of a DISKFUN over the disk, or over the polar region
 a <= theta <= b, c <= r <= d (port of @diskfun/integral2.m: calls quad2d).
 """
-integral2(f::DiskFun, varargin...) = quad2d(f, varargin...)
+integral2(f::DiskFun) = quad2d(f)
+integral2(f::DiskFun, a, b, c, d) = quad2d(f, a, b, c, d)
 
 """
     I = quad2d(f::DiskFun)
@@ -95,16 +96,12 @@ integral2(f::DiskFun, varargin...) = quad2d(f, varargin...)
 Complete definite integral of a DISKFUN over the disk, or over the polar
 rectangle a <= theta <= b, c <= r <= d (port of @diskfun/quad2d.m).
 """
-function quad2d(f::DiskFun, varargin...)
+quad2d(f::DiskFun) = isempty(f) ? 0.0 : sum2(f)
+function quad2d(f::DiskFun, a, b, c, d)
     if isempty(f)
         return 0.0
     end
     dom = f.domain
-
-    if isempty(varargin)
-        return sum2(f)
-    end
-    a, b, c, d = varargin[1], varargin[2], varargin[3], varargin[4]
     if (a < dom[1]) || (b > dom[2]) || (c < dom[3]) || (d > dom[4])
         cheb_error("CHEBFUN:DISKFUN:quad2d:domain",
                    "Can only integrate within the DISKFUN's domain")
@@ -193,12 +190,12 @@ Median of a DISKFUN along one variable (port of @diskfun/median.m): computed
 from F(theta, r) in polar coordinates on [-pi, pi] x [0, 1] (see
 SEPARABLEAPPROX median).
 """
-function median(f::DiskFun, varargin...)
+function median(f::DiskFun, dim::Integer = 1)
     if isempty(f)
         return Float64[]
     end
     f = cart2pol(f) # gives back polar f restricted to [-pi pi 0 1]
-    return median(f, varargin...)
+    return median(f, dim)
 end
 
 """
@@ -227,21 +224,21 @@ representing f along the line through the origin at angle c (default
 c = pi/4), i.e. F(r) = f(c, r) in polar coordinates.  |c| must be less than
 pi.
 """
-function diag(f::DiskFun, varargin...)
+function diag(f::DiskFun)
     if isempty(f)
         return ChebFun()
     end
-
-    if isempty(varargin)
-        return feval(f, pi / 4, :, "polar")
+    return feval(f, pi / 4, :, "polar")
+end
+function diag(f::DiskFun, c::Number)
+    if isempty(f)
+        return ChebFun()
+    end
+    if abs(c) >= pi
+        cheb_error("CHEBFUN:DISKFUN:diag:angleOutOfRange",
+                   "Diagonal parameter must be between -pi and pi.")
     else
-        c = varargin[1]
-        if abs(c) >= pi
-            cheb_error("CHEBFUN:DISKFUN:diag:angleOutOfRange",
-                       "Diagonal parameter must be between -pi and pi.")
-        else
-            return feval(f, varargin[1], :, "polar")
-        end
+        return feval(f, c, :, "polar")
     end
 end
 

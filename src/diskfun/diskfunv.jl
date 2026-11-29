@@ -482,6 +482,18 @@ horzcat(F::DiskFunv, varargin...) =
 Base.hcat(F::DiskFunv, varargin...) = horzcat(F, varargin...)
 
 """
+    isequal(F::DiskFunv, G::DiskFunv)
+
+Equality of two DISKFUNV objects (MATLAB's built-in ISEQUAL for objects:
+all properties equal, the components compared with DISKFUN isequal).
+"""
+function Base.isequal(F::DiskFunv, G::DiskFunv)
+    return F.isTransposed == G.isTransposed && F.nComponents == G.nComponents &&
+           F.domain == G.domain && length(F.components) == length(G.components) &&
+           all(isequal(F.components[j], G.components[j]) for j in eachindex(F.components))
+end
+
+"""
     isempty(F::DiskFunv)
 
 True for an empty DISKFUNV (port of @diskfunv/isempty.m).
