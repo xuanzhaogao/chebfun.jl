@@ -1,0 +1,21 @@
+using Chebfun, Test, LinearAlgebra, Random
+using Chebfun: linspace, _sa_meshgrid as meshgrid
+# Port of tests/chebfun2/test_contour3.m (plot data only: the graphics belong
+# to the plotting component).
+@testset "chebfun2/contour3" begin
+    f = chebfun2((x, y) -> cos(x * y))
+    x = collect(-1:0.1:1)
+    xx, yy = meshgrid(x)
+    pass = true
+    try
+        contourData(f)
+        contourData(f, 5)
+        contourData(f, [0.8, 0.8])
+        contourData(f, "numpts", 100)
+        contourData(f, "pivots", "r.-")
+        contourData(xx, yy, f)
+    catch ME
+        pass = false
+    end
+    @test pass
+end
