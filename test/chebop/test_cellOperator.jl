@@ -1,0 +1,25 @@
+# Port of tests/chebop/test_cellOperator.m
+using Chebfun, Test, LinearAlgebra
+
+@testset "chebop/cellOperator" begin
+    # Test a chebop whose OP is a function that returns a cell
+    # (MATLAB subfunction odefun; the cell becomes a Vector{Any}.)
+    odefun = (r, u) -> begin
+        op = Vector{Any}(undef, 2)
+        for n in 1:2
+            op[n] = diff(u[n], 2) + n * u[n]
+        end
+        op
+    end
+
+    N = chebop((r, u) -> odefun(r, u), [-1, 1])
+    N.lbc = u -> [u[1] - 1; u[2]]
+    N.rbc = u -> [u[1]; u[2] - 1]
+    # Need to specify the number of input variables, as otherwise, we won't know the
+    # number of variables involved:
+    N.numVars = 2
+    u = N \ 0
+    # Did we get the results expected?
+    @test norm(N(u)) < 1e-10 && norm(feval(N.lbc(u), -1)) < 1e-13 &&
+          norm(feval(N.rbc(u), 1)) < 1e-13
+end
