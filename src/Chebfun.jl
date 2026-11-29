@@ -73,6 +73,8 @@ end
 include("exports.jl")
 
 function __init__()
+    # FFTW plans hold raw pointers: never reuse ones cached during precompilation.
+    empty!(_PLANCACHE)
     # Optional: route FFTs through another FFTW build (see src/compat/fft.jl),
     # e.g. an FFTW 3.3.8 sse2/avx build for bitwise agreement with MATLAB.
     lib = get(ENV, "CHEBFUN_FFTW_LIBRARY", "")

@@ -871,6 +871,7 @@ end
 plus(A, B::AbstractChebMatrix) = plus(B, A)
 plus(A::AbstractChebMatrix, B::AbstractChebMatrix) = invoke(plus, Tuple{AbstractChebMatrix,Any}, A, B)
 _cm_plus(a::Number, b::Number) = a + b
+_cm_plus(a::_CMNumT2, b::_CMNumT2) = a .+ b   # (MATLAB + with implicit expansion)
 _cm_plus(a, b) = plus(a, b)
 
 """Port of chebmatrix/minus: `A + (-B)`."""

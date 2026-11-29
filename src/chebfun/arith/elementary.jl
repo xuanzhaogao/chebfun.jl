@@ -53,7 +53,7 @@ for (fn, op) in ((:sin, :sin), (:cos, :cos), (:tan, :mtan), (:sec, :sec), (:csc,
 end
 
 # erf, erfc, erfinv, erfcinv: real inputs only.
-for (fn, op) in ((:erf, :erf), (:erfc, :erfc), (:erfinv, :merfinv), (:erfcinv, :merfcinv))
+for (fn, op) in ((:erf, :merf), (:erfc, :erfc), (:erfinv, :merfinv), (:erfcinv, :merfcinv))
     @eval begin
         @doc $("""
             $(fn)(F, pref=chebfunpref())
