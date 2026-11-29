@@ -38,15 +38,21 @@ end
         n = 4
 
         ## Pass a non-trig chebfun and reproduce it:
-        f = chebfun(f)
-        p, errMax, status = trigremez(f, n; nargout = 3)
-        err = f - p
-        @test isPeriodicTech(p) & (length(p) == 2 * n + 1)
-        @test norm(abs.(err(status.xk)) .- errMax, Inf) < 100 * tol
-        @test norm(p - f, Inf) < 100 * tol
+        # (f - p with a non-trig f and a trig p needs arith's mixed-tech
+        # arithmetic.)
+        if HAS_ARITH
+            f = chebfun(f)
+            p, errMax, status = trigremez(f, n; nargout = 3)
+            err = f - p
+            @test isPeriodicTech(p) & (length(p) == 2 * n + 1)
+            @test norm(abs.(err(status.xk)) .- errMax, Inf) < 100 * tol
+            @test norm(p - f, Inf) < 100 * tol
+        else
+            @test_broken false   # needs arith: minus of chebtech and trigtech chebfuns
+        end
 
         ## check for a function with a kink:
-        if HAS_SPLIT
+        if HAS_SPLIT && HAS_ARITH
             a = 1
             b = 5
             s = a + 0.7 * (b - a)
@@ -59,7 +65,7 @@ end
             xk = status.xk
             @test norm(abs.(err(xk)) .- errMax, Inf) < 100 * tol
         else
-            @test_broken false   # needs core: splitting
+            @test_broken false   # needs core: splitting; arith: mixed-tech minus
         end
 
         ## test for the rational case

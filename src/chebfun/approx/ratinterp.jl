@@ -340,7 +340,7 @@ end
 function _ratinterp_computeNumeratorCoeffs(f, m, n, xi_type, Z, b, fEven, fOdd, N, N1)
     if _ratinterp_istype(xi_type)
         if xi_type[5] == '0'      # Roots of unity.
-            a = mfft(mifft(_approx_pad(b, N1)) .* f)   # fft(ifft(b, N1, 1) .* f)
+            a = mfft(mifft(b, N1, 1) .* f)
             a = a[1:(m+1)]
         elseif xi_type[5] == '1'  # 1st-kind Chebyshev points.
             b_pad = [b; zeros(N - n)]

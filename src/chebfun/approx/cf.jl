@@ -223,12 +223,12 @@ function _cf_rationalCF(f, a, m, n, M)
     ud = mpolyder(reverse(u))
     ud = reverse(ud)
 
-    ac = mfft(conj.(mfft(_approx_pad(ud, N)) ./ mfft(_approx_pad(u, N)))) ./ N
+    ac = mfft(conj.(mfft(ud, N) ./ mfft(u, N))) ./ N
     act = zeros(N)
     while (norm(1 .- act[end-n:end-1] ./ ac[end-n:end-1], Inf) > tolfft) && (N < maxnfft)
         act = ac
         N = 2 * N
-        ac = mfft(conj.(mfft(_approx_pad(ud, N)) ./ mfft(_approx_pad(u, N)))) ./ N
+        ac = mfft(conj.(mfft(ud, N) ./ mfft(u, N))) ./ N
     end
     ac = real.(ac)
 
@@ -258,7 +258,7 @@ function _cf_rationalCF(f, a, m, n, M)
     N = max(2^nextpow2(length(u)), 256)
 
     _cf_blaschke(N) = mfft(exp.(2 * pi * 1im * M .* collect(0:(N-1)) ./ N) .*
-                           conj.(mfft(_approx_pad(u, N)) ./ mfft(_approx_pad(v, N)))) ./ N
+                           conj.(mfft(u, N) ./ mfft(v, N))) ./ N
     ac = _cf_blaschke(N)
     act = zeros(N)
 
