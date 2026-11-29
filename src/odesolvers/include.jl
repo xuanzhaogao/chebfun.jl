@@ -7,7 +7,9 @@ include("ode113.jl")
 include("numjac.jl")
 include("ode15s.jl")
 include("ode23t.jl")
+include("bvp.jl")
 include("deval.jl")
 
 export odeset, odeget, bvpset, bvpget, deval, numjac
 export ode45, ode23, ode113, ode15s, ode23t
+export bvpinit, bvp4c, bvp5c
