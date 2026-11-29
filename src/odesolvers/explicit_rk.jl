@@ -78,7 +78,7 @@ function _rk_ntrp(m::_RKMethod, tt::Real, t::Real, y::AbstractVector, h::Real,
             w[j] += (h * m.BI[j, k]) * sk
         end
     end
-    yi = y + F * w
+    yi = y + _rk_comb!(similar(y, promote_type(eltype(F), Float64)), F, w, length(w))
     isempty(idxNN) || (yi[idxNN] = max.(real.(yi[idxNN]), 0))
     return yi
 end
@@ -99,6 +99,18 @@ function _rk_ntrp_deriv(m::_RKMethod, tt::Real, t::Real, h::Real, F::AbstractMat
 end
 
 # ------------------------------------------------------------------- driver --
+
+# out = F[:, 1:n] * c  (summed column by column, as a matrix-vector product)
+function _rk_comb!(out::AbstractVector, F::AbstractMatrix, c::AbstractVector, n::Int)
+    fill!(out, 0)
+    @inbounds for k in 1:n
+        ck = c[k]
+        for i in eachindex(out)
+            out[i] += F[i, k] * ck
+        end
+    end
+    return out
+end
 
 function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, nargout::Int)
     a = _ode_arguments(m.name, odefun, tspan, y0, options, extras)
@@ -162,6 +174,7 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
     f3d = Matrix{T}[]          # stages of each step (for deval)
     hstep = Float64[]           # step used for the stages
     ytmp = similar(y)
+    inc = similar(y)
     hA = zeros(nst)
     done = false
     ynew = y
@@ -186,10 +199,8 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
                 for k in 1:j-1
                     hA[k] = h * m.A[j, k]
                 end
-                ytmp .= y
-                for k in 1:j-1
-                    hA[k] == 0 || (ytmp .+= view(F, :, k) .* hA[k])
-                end
+                _rk_comb!(inc, F, hA, j - 1)
+                ytmp .= y .+ inc
                 F[:, j] = fcn(t + h * m.c[j], ytmp)
             end
             tnew = t + h
@@ -198,18 +209,17 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
             end
             hused = h
             h = tnew - t           # purify h
-            ynew = copy(y)
             for k in 1:nlast
-                m.b[k] == 0 || (ynew .+= view(F, :, k) .* (hused * m.b[k]))
+                hA[k] = hused * m.b[k]
             end
+            _rk_comb!(inc, F, hA, nlast)
+            ynew = y .+ inc
             if m.fsal
                 F[:, m.s] = fcn(tnew, ynew)
             end
             # error estimate
             fE = zeros(T, neq)
-            for k in 1:m.s
-                m.E[k] == 0 || (fE .+= view(F, :, k) .* m.E[k])
-            end
+            _rk_comb!(fE, F, m.E, m.s)
             NNreject = false
             if normcontrol
                 normynew = norm(ynew)
@@ -266,10 +276,11 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
             F[:, m.s+1] = fcn(tnew, ynew)
         end
         for j in (m.s + (m.fsal ? 1 : 2)):nst
-            ytmp .= y
             for k in 1:j-1
-                m.A[j, k] == 0 || (ytmp .+= view(F, :, k) .* (h * m.A[j, k]))
+                hA[k] = h * m.A[j, k]
             end
+            _rk_comb!(inc, F, hA, j - 1)
+            ytmp .= y .+ inc
             F[:, j] = fcn(t + h * m.c[j], ytmp)
         end
         nonNegative && (ynew[idxNN] = max.(real.(ynew[idxNN]), 0))
