@@ -393,3 +393,135 @@ function plotcoeffs2Data(f::SeparableApprox)
     xx, yy = _sa_meshgrid(1:size(X, 2), 1:size(X, 1))
     return MStruct(x = xx, y = yy, z = X)
 end
+
+"""
+    data = quiverData(f, g, ...)          (= quiverData([f; g], ...))
+    data = quiverData(f, g, S)            (S a scaling or a line spec)
+    data = quiverData(x, y, f, g, ...)    (x, y SEPARABLEAPPROX or matrices)
+    data = quiverData(..., "numpts", n)
+
+Data of QUIVER(F, G) for two SEPARABLEAPPROX objects (port of the data part
+of @separableApprox/quiver.m), forwarding to the CHEBFUN2V quiver data.
+"""
+function quiverData(f1::SeparableApprox, f2::SeparableApprox, varargin...)
+    # Number of points to plot
+    args = Any[varargin...]
+    argin = Any[]
+    numpts = 10
+    while !isempty(args)
+        if _sa_streq(args[1], "numpts")
+            numpts = args[2]
+            deleteat!(args, 1:2)
+        else
+            push!(argin, popfirst!(args))
+        end
+    end
+    nargin = 2 + length(argin)
+    if nargin == 2
+        # Calls QUIVER([x ; y]) in CHEBFUN2V
+        return quiverData(vertcat(f1, f2))
+    elseif nargin == 3                         # quiver(f,g,S)
+        # 3rd argument should be a stretching parameter, a CHEBFUN2V or linespec.
+        if argin[1] isa ChebFun2v              # quiver(x,y,F)
+            xx, yy = _sa_quiverLocations(f1, f2, numpts)
+            # Call CHEBFUN2V/QUIVER().
+            return quiverData(xx, yy, argin[1])
+        elseif !(argin[1] isa SeparableApprox) # quiver(x,y,S) or quiver(x,y,'linespec')
+            return quiverData(vertcat(f1, f2), argin...)
+        else
+            cheb_error("CHEBFUN:SEPARABLEAPPROX:quiver:input",
+                       "Stretching parameter should not be a SEPARABLEAPPROX object.")
+        end
+    else
+        # Generate new arrow locations.
+        xx, yy = _sa_quiverLocations(f1, f2, numpts)
+        f3 = argin[1]
+        f4 = argin[2]
+        if f3 isa SeparableApprox && f4 isa SeparableApprox  # quiver(x,y,f,g,...)
+            if any(f1.domain .!= f3.domain)
+                cheb_error("CHEBFUN:SEPARABLEAPPROX:quiver:domainCheck",
+                           "SEPARABLEAPPROX objects are not on the same domain.")
+            end
+            return quiverData(xx, yy, vertcat(f3, f4), argin[3:end]...)
+        else
+            return quiverData(xx, yy, argin[3:end]...)       # quiver(f,g,'linespec')
+        end
+    end
+end
+
+# quiver(x,y,f,g,...) with matrices x, y.
+quiverData(f1::AbstractArray, f2::AbstractArray, f3::SeparableApprox, f4::SeparableApprox,
+           varargin...) = quiverData(f1, f2, vertcat(f3, f4), varargin...)
+
+# Generate new arrow location if first two inputs are CHEBFUN2 objects.
+function _sa_quiverLocations(f1, f2, numpts)
+    # Domain Check:
+    if !domainCheck(f1, f2)
+        cheb_error("CHEBFUN:SEPARABLEAPPROX:quiver:new_data_locations:differentDomains",
+                   "SEPARABLEAPPROX objects are not on the same domain.")
+    end
+    # mesh 'em up for the quiver arrows.
+    dom = f1.domain
+    x = linspace(dom[1], dom[2], numpts)
+    y = linspace(dom[3], dom[4], numpts)
+    xx, yy = _sa_meshgrid(x, y)
+    # Evaluate at equally space points:
+    xx = feval(f1, xx, yy)
+    yy = feval(f2, xx, yy)
+    return xx, yy
+end
+
+"""
+    data = quiver3Data(Z, F, ...)          (Z a SEPARABLEAPPROX, F a CHEBFUN2V)
+    data = quiver3Data(X, Y, Z, F, ...)
+    data = quiver3Data(X, Y, Z, f, g, h)
+    data = quiver3Data(..., "numpts", n)
+
+Data of QUIVER3 with SEPARABLEAPPROX data locations (port of the data part
+of @separableApprox/quiver3.m), forwarding to the CHEBFUN2V quiver3 data.
+"""
+function quiver3Data(Z::SeparableApprox, F, varargin...)
+    numpts = 20
+    args = Any[varargin...]
+    argin = Any[]
+    while !isempty(args)
+        if _sa_streq(args[1], "numpts")
+            numpts = args[2]
+            deleteat!(args, 1:2)
+        else
+            push!(argin, popfirst!(args))
+        end
+    end
+    nargin = 2 + length(argin)
+    # Generate new arrow location (use SEPARABLEAPPROX to generate data locations).
+    newloc = function (f1)
+        dom = f1.domain
+        x = linspace(dom[1], dom[2], numpts)
+        y = linspace(dom[3], dom[4], numpts)
+        xx, yy = _sa_meshgrid(x, y)
+        return feval(f1, xx, yy)
+    end
+    if F isa ChebFun2v                      # quiver(Z,F,...)
+        zz = newloc(Z)
+        return quiver3Data(zz, F, argin...)
+    elseif nargin > 3
+        if argin[2] isa ChebFun2v           # quiver(X,Y,Z,F,...)
+            xx = newloc(Z)
+            yy = newloc(F)
+            zz = newloc(argin[1])
+            return quiver3Data(xx, yy, zz, argin[2], argin[3:end]...)
+        elseif F isa SeparableApprox && argin[1] isa SeparableApprox &&
+               argin[2] isa SeparableApprox && (nargin == 4 || !(argin[3] isa SeparableApprox))
+            FF = vertcat(vertcat(F, argin[1]), argin[2])
+            return quiver3Data(Z, FF)       # call quiver3(Z,F,...)
+        elseif nargin > 5 && F isa SeparableApprox && all(a -> a isa SeparableApprox, argin[1:4]) &&
+               (nargin == 6 || !(argin[5] isa SeparableApprox))
+            FF = vertcat(vertcat(argin[2], argin[3]), argin[4])
+            return quiver3Data(Z, F, argin[1], FF, argin[5:end]...)  # call quiver3(X,Y,Z,F,...)
+        else
+            cheb_error("CHEBFUN:SEPARABLEAPPROX:quiver3:inputs2", "Unrecognised input arguments.")
+        end
+    else
+        cheb_error("CHEBFUN:SEPARABLEAPPROX:quiver3:inputs3", "Unrecognised input arguments.")
+    end
+end
