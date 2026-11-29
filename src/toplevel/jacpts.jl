@@ -139,6 +139,8 @@ function _jacpts_rescale(x, w, interval, a, b)
 end
 
 function _jacpts_ratioOfGammaFunctions(m, delta)
+    m = float(m)
+    delta = float(delta)
     # Taylor series in expansion
     ds = 0.5 * delta^2 / (m - 1)
     s = ds
