@@ -68,9 +68,9 @@ function _leg2cheb_fast(c_leg, trans)
     T_row1[2:2:end] .= 0
     Z = zeros(N)
     if !trans
-        a = fft(complex([T_row1[1]; Z; T_row1[N:-1:2]]))
+        a = mfft([T_row1[1]; Z; T_row1[N:-1:2]])
     else
-        a = fft(complex([T_row1[1:N]; Z]))
+        a = mfft([T_row1[1:N]; Z])
         c_leg = 2 / pi .* c_leg
         c_leg[1, :] = c_leg[1, :] ./ 2
     end
@@ -78,7 +78,7 @@ function _leg2cheb_fast(c_leg, trans)
     c_cheb = zeros(promote_type(Float64, eltype(c_leg)), N, n)
     for k in 1:n
         tmp1 = C .* c_leg[:, k]
-        f1 = fft(complex([tmp1; zeros(eltype(tmp1), N, size(tmp1, 2))]), 1)   # fft(tmp1, 2*N)
+        f1 = mfft(tmp1, 2 * N, 1)   # fft(tmp1, 2*N)
         tmp2 = f1 .* a
         b = _cheb2leg_ifft(tmp2, isrealdata)
         c_cheb[:, k] = vec(sum(b[1:N, :] .* C; dims = 2))

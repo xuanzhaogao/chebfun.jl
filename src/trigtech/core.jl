@@ -87,17 +87,7 @@ output is exactly conjugate symmetric (as in MATLAB)."""
 function _tt_fft(X::AbstractMatrix)
     n, m = size(X)
     n == 0 && return complex(float(X))
-    if eltype(X) <: Real
-        h = div(n, 2) + 1
-        Y = rfft(Matrix{Float64}(X), 1)
-        F = Matrix{ComplexF64}(undef, n, m)
-        F[1:h, :] = Y
-        for k in (h+1):n
-            F[k, :] = conj.(Y[n-k+2, :])
-        end
-        return F
-    end
-    return fft(Matrix{ComplexF64}(X), 1)
+    return mfft(X, nothing, 1)
 end
 
 """MATLAB `ifft(X, [], 1)`: the output is real (complex-to-real transform)
@@ -106,11 +96,7 @@ unnormalised transform is divided by n."""
 function _tt_ifft(X::AbstractMatrix)
     n = size(X, 1)
     n == 0 && return complex(float(X))
-    if _tt_isconjsym(X)
-        h = div(n, 2) + 1
-        return brfft(Matrix{ComplexF64}(X[1:h, :]), n, 1) ./ n
-    end
-    return bfft(Matrix{ComplexF64}(X), 1) ./ n
+    return mifft(X, nothing, 1)
 end
 function _tt_isconjsym(X::AbstractMatrix)
     n = size(X, 1)

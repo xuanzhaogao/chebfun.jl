@@ -220,7 +220,7 @@ function trigcolloc_diffmat(N::Integer, m::Integer = 1)
             kv = [collect(0:div(N, 2)-1); 0; collect(-div(N, 2)+1:-1)]
         end
         column = (im .* kv) .^ m
-        D = real(ifft(column .* fft(complex(eye(N)), 1), 1))
+        D = real(mifft(column .* mfft(eye(N))))
     end
     return pi^m .* D
 end
