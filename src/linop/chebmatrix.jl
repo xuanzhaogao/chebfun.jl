@@ -571,15 +571,21 @@ function subsasgn(A::AbstractChebMatrix, typ::AbstractString, idx, B)
     A = copy(A)
     blocks = copy(A.blocks)
     if typ == "()" || typ == "{}"
+        dest = view(blocks, idx...)
         if B isa AbstractChebMatrix
             data = B.blocks
-            if length(data) == 1
-                blocks[idx...] = data[1]
-            else
-                blocks[idx...] = data
-            end
+        elseif typ == "{}" && B isa AbstractArray && !(B isa AbstractArray{<:Number})
+            data = B
         else
-            blocks[idx...] = B
+            data = Matrix{Any}(undef, 1, 1)
+            data[1] = B
+        end
+        if ndims(dest) == 0
+            blocks[idx...] = data[1]
+        elseif length(data) == 1
+            fill!(dest, data[1])
+        else
+            dest .= reshape(data, size(dest))
         end
         A.blocks = blocks
     else

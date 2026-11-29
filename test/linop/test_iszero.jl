@@ -2,7 +2,7 @@
 # Checks whether iszero information for linear chebops is being passed and
 # worked with properly.
 using Chebfun, Test, LinearAlgebra
-using Chebfun: eye
+using Chebfun: eye, mtrue
 
 @testset "linop/iszero" begin
     d = domain(0, 1)

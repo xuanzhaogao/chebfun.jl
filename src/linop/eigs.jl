@@ -316,21 +316,50 @@ function _eigs_getEigenvalues(discA, discB, k, sigma)
 
     # Compute eigenvalues.
     if maximum(size(PA)) <= 2000
-        F = eigen(Matrix(PA), Matrix(PB))
-        lam = complex.(F.values)
-        V = F.vectors
+        values, V = _eigs_eig(Matrix(PA), Matrix(PB))
+        lam = complex.(values)
         # Find the ones we're looking for.
         lam = _eigs_deflate(lam, size(C, 1))
         idx = _eigs_nearest(lam, sigma)
         idx = _eigs_filter(idx, Matrix(P) * V, k, discA)
         # Extract them:
         V = V[:, idx]
-        D = diagm(0 => narrowreal(F.values[idx]))
+        D = diagm(0 => narrowreal(values[idx]))
     else
         cheb_error("CHEBFUN:LINOP:eigs:tooLarge",
                    "Discretizations larger than 2000 (MATLAB's sparse EIGS branch) are not supported.")
     end
     return V, D, P
+end
+
+# MATLAB [V, D] = eig(A, B) for dense A, B (QZ, LAPACK xGGEV; eigenvalues in
+# LAPACK order, eigenvectors not normalized).  For real A and B, complex
+# eigenvalues are returned as exact conjugate pairs (as MATLAB does).
+function _eigs_eig(A::Matrix{Float64}, B::Matrix{Float64})
+    ar, ai, be, _, vr = LinearAlgebra.LAPACK.ggev!('N', 'V', copy(A), copy(B))
+    n = length(ar)
+    vals = Vector{ComplexF64}(undef, n)
+    V = Matrix{ComplexF64}(undef, n, n)
+    j = 1
+    while j <= n
+        if ai[j] == 0 || j == n
+            vals[j] = ar[j] / be[j]
+            V[:, j] = vr[:, j]
+            j += 1
+        else
+            lam = complex(ar[j], ai[j]) / be[j]
+            vals[j] = lam
+            vals[j+1] = conj(lam)
+            V[:, j] = complex.(vr[:, j], vr[:, j+1])
+            V[:, j+1] = conj.(V[:, j])
+            j += 2
+        end
+    end
+    return vals, V
+end
+function _eigs_eig(A::AbstractMatrix, B::AbstractMatrix)
+    F = eigen(ComplexF64.(A), ComplexF64.(B); sortby = nothing)
+    return F.values, F.vectors
 end
 
 # DEFLATE(LAM, M) forces that the M largest eigenvalues are deflated to INF.
@@ -724,7 +753,7 @@ function svds(A::LinOp, varargin...; nargout::Int = 1)
     end
 
     # Compute the adjoint:
-    Astar = linopAdjoint(A, bcType)
+    Astar = linopAdjoint(A, bcType)[1]
 
     # Construct the superoperator [0 A*; A 0]:
     m, n = size(A)
