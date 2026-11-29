@@ -17,7 +17,7 @@ end
 
 # Real part of an inverse FFT when MATLAB's ifft returns real output (the
 # data are conjugate symmetric because everything involved is real).
-_cheb2leg_ifft(x, isrealdata::Bool) = isrealdata ? real(ifft(x, 1)) : ifft(x, 1)
+_cheb2leg_ifft(x, isrealdata::Bool) = isrealdata ? real(mifft(x, nothing, 1)) : mifft(x, nothing, 1)
 
 """
     c_leg = cheb2leg(c_cheb)
@@ -89,11 +89,10 @@ function _cheb2leg_fast(c_cheb, normalize)
     c_leg = zeros(promote_type(Float64, eltype(c_cheb)), N, n)
     scl = (num .+ 1 / 2) ./ num
     Z = zeros(N)
-    a = fft(complex([Z; T_row2[end:-1:2]]))
+    a = mfft([Z; T_row2[end:-1:2]])
     for k in 1:n
         tmp1 = C .* (-c_cheb[2:end, k])
-        tmp1p = complex([tmp1; zeros(eltype(tmp1), N - 1, size(tmp1, 2))])   # fft(tmp1, 2*N-2)
-        f1 = fft(tmp1p, 1)
+        f1 = mfft(tmp1, 2 * N - 2, 1)                  # fft(tmp1, 2*N-2)
         tmp2 = f1 .* a
         b = _cheb2leg_ifft(tmp2, isrealdata)
         b = b[1:N-1, :]

@@ -430,32 +430,7 @@ num2str(x::Integer) = string(x)
 num2str(x::Real) = isinteger(x) ? string(Int(x)) : string(round(x, sigdigits = 5))
 num2str(x) = string(x)
 
-"""
-    mfft(x) / mifft(x)
-
-FFT along the first dimension, as MATLAB `fft(x)` / `ifft(x)` for column
-vectors and matrices.  `mifft` returns real output when the input is
-conjugate-symmetric along dim 1 (MATLAB's ifft does the same).
-"""
-mfft(x::AbstractVector) = fft(complex.(float.(x)))
-mfft(x::AbstractMatrix) = fft(complex.(float.(x)), 1)
-mifft(x::AbstractVector) = _maybereal(ifft(complex.(float.(x))), x)
-mifft(x::AbstractMatrix) = _maybereal(ifft(complex.(float.(x)), 1), x)
-function _maybereal(y, x)
-    # MATLAB: if each column of x is conjugate symmetric, the result is real.
-    n = size(x, 1)
-    issym = true
-    for j in axes(x, 2), k in 2:n
-        if x[k, j] != conj(x[n-k+2, j])
-            issym = false
-            break
-        end
-    end
-    if issym && all(v -> imag(v) == 0, view(x, 1:min(1, n), :))
-        return real.(y)
-    end
-    return y
-end
+# mfft / mifft: see src/compat/fft.jl
 
 """MATLAB `cross` for 3-vectors."""
 mcross(a, b) = [a[2]*b[3]-a[3]*b[2], a[3]*b[1]-a[1]*b[3], a[1]*b[2]-a[2]*b[1]]

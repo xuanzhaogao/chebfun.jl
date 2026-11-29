@@ -39,37 +39,28 @@ _classname(x) = x isa Bool ? "logical" : x isa UInt8 ? "uint8" : x isa UInt16 ? 
 # exactly conjugate symmetric (this makes e.g. products of real chebtechs
 # real).  The inverse divides by N (as MATLAB does; Julia's ifft multiplies by
 # 1/N) and gives real values for conjugate-symmetric input.  (MATLAB uses a
-# c2r transform there; FFTW's c2r reproduces MATLAB bitwise for some lengths
-# but not for the power-of-2 lengths that dominate chebtech2, where the c2c
-# transform gives MATLAB's chopping decisions, so c2c is used.)
+# c2r transform there, and so do we; with the FFTW build MATLAB uses, see
+# `use_fftw_library`, all transforms agree with MATLAB bit for bit.)
 
-# MATLAB fft of one column.
+# MATLAB fft / ifft of one column, through the MATLAB-semantics FFT layer
+# (src/compat/fft.jl): r2c for real data, c2r for conjugate-symmetric inverse
+# transforms, division by N afterwards.
 function _fftvec(x::AbstractVector)
     N = length(x)
     N == 0 && return ComplexF64[]
-    if all(v -> imag(v) == 0, x)
-        X = rfft(Float64.(real.(x)))
-        out = Vector{ComplexF64}(undef, N)
-        h = length(X)
-        out[1:h] = X
-        for k in h+1:N
-            out[k] = conj(out[N-k+2])
-        end
-        return out
-    end
-    return fft(ComplexF64.(x))
+    all(v -> imag(v) == 0, x) && return _mfft_col(Float64.(real.(x)))
+    return _mfft_col(ComplexF64.(x))
 end
 
 _isconjsym(x::AbstractVector) =
     imag(x[1]) == 0 && all(k -> x[k] == conj(x[length(x)-k+2]), 2:length(x))
 
-# MATLAB ifft of one column (real values when x is conjugate symmetric).
 function _ifftvec(x::AbstractVector)
     N = length(x)
     N == 0 && return ComplexF64[]
     xc = ComplexF64.(x)
-    y = bfft(xc) ./ N
-    return _isconjsym(xc) ? complex.(real.(y)) : y
+    _isconjsym(xc) && return complex.(_fft_c2r(xc, N) ./ N)
+    return _fft_c2c(xc, 1) ./ N
 end
 
 function _fftcols(A::AbstractVecOrMat; inverse::Bool = false)

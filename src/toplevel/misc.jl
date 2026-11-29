@@ -26,7 +26,7 @@ function padeapprox(f, m::Integer, n::Integer, tol = nothing, r = nothing, N = n
         end
         z = r .* exp.(2im * pi .* collect(0:N-1) ./ N)
         fz = map(f, z)
-        fc = fft(complex(fz)) ./ N
+        fc = mfft(fz) ./ N
         tc = 1e-15 * norm(fc)
         fc[abs.(fc).<tc] .= 0
         fv = norm(imag.(fc), Inf) < tc ? real.(fc) : fc
