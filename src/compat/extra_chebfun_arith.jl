@@ -7,6 +7,26 @@
 mgamma(x::Real) = (x < 0 && isinteger(x)) ? Inf : gamma(float(x))
 mgamma(x::Number) = gamma(x)
 
+"""
+MATLAB `erf`: for real arguments MATLAB's erf is bit-identical to openlibm's
+(checked on 4001 points in [-pi, pi]; SpecialFunctions' differs in the last
+bit for ~8% of them), so openlibm is used.  (MATLAB's erfc also equals
+openlibm's, as does SpecialFunctions.erfc; MATLAB's gamma, erfinv, erfcinv
+and erfcx match neither, so SpecialFunctions' are used for those.)
+"""
+merf(x::Float64) = ccall((:erf, Base.Math.libm), Float64, (Float64,), x)
+merf(x::Real) = merf(Float64(x))
+merf(x::Number) = erf(x)
+
+"""
+MATLAB `hypot`: for real arguments bit-identical to openlibm's hypot
+(checked on 4001 random pairs; Julia's hypot differs in the last bit for
+~13%).  (MATLAB's atan2 equals Julia's `atan(y, x)`.)
+"""
+mhypot(x::Float64, y::Float64) = ccall((:hypot, Base.Math.libm), Float64, (Float64, Float64), x, y)
+mhypot(x::Real, y::Real) = mhypot(Float64(x), Float64(y))
+mhypot(x::Number, y::Number) = hypot(x, y)
+
 """MATLAB `erfinv`: NaN outside [-1, 1]."""
 merfinv(x::Real) = abs(x) > 1 ? NaN : erfinv(float(x))
 """MATLAB `erfcinv`: NaN outside [0, 2]."""

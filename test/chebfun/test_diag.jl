@@ -9,15 +9,13 @@ using Chebfun, Test, LinearAlgebra
     x = chebfun(x -> x, [-1, 6])
     f = sin(x)
     g = cos(4 * x)
-    # needs chebop: operatorBlock (mult, mtimes with a chebfun)
-    @test_broken begin
+    @test begin
         D = diag(f)
         norm(D * g - f .* g) < tol
     end
 
     ## Breakpoints in g
-    # needs chebop: operatorBlock (mult, mtimes with a chebfun)
-    @test_broken begin
+    @test begin
         D = diag(f)
         x = chebfun(x -> x, [-1, 4, 6])
         g = cos(4 * x)
@@ -25,8 +23,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     ## Breakpoints in f and g
-    # needs chebop: operatorBlock (mult, mtimes with a chebfun)
-    @test_broken begin
+    @test begin
         D = diag(f)
         x = chebfun(x -> x, [-1, 4, 6])
         f = sin(x)
