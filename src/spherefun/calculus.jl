@@ -172,8 +172,8 @@ function _spherefun_onediff(f::SphereFun, dim)
 
     # Compute the derivatives of the columns and rows (the techs live on
     # [-1, 1], the functions on [-pi, pi]):
-    dCdth = mrdivide(diff(ctechs), pi)
-    dRdlam = mrdivide(diff(rtechs), pi)
+    dCdth = mrdivide(diff(ctechs), Float64(pi))
+    dRdlam = mrdivide(diff(rtechs), Float64(pi))
 
     if dim == 1 || dim == 2
         if dim == 1 # x

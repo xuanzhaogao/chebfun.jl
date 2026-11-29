@@ -412,11 +412,17 @@ function spherefun_sphf2cartf(@nospecialize(f), lam, th, coord = 0)
 end
 
 # MATLAB feval(f, x, y, z) for a function handle or SPHEREFUN.
-_spherefun_feval3(f::SphereFun, x, y, z) = feval(f, x, y, z)
-_spherefun_feval3(f::VecOp, x, y, z) = f.f(x, y, z)
-_spherefun_feval3(@nospecialize(f), x::Number, y::Number, z::Number) = f(x, y, z)
-function _spherefun_feval3(@nospecialize(f), x::AbstractArray, y::AbstractArray, z::AbstractArray)
-    return _sa_tonummat(map((a, b, c) -> f(a, b, c), x, y, z), size(x))
+function _spherefun_feval3(@nospecialize(f), x, y, z)
+    if f isa SphereFun
+        return feval(f, x, y, z)
+    elseif f isa VecOp
+        v = f.f(x, y, z)
+        return (x isa Number && v isa AbstractArray) ? first(v) : v
+    elseif x isa Number && y isa Number && z isa Number
+        return f(x, y, z)
+    else
+        return _sa_tonummat(map((a, b, c) -> f(a, b, c), x, y, z), size(x))
+    end
 end
 
 # ---------------------------------------------------------- BMC structure ----
@@ -811,3 +817,28 @@ quiver3Data(f::SphereFun, F, varargin...) =
 
 """Complex conjugate of a (real) SPHEREFUN: f itself (port of @spherefun/conj.m)."""
 Base.conj(f::SphereFun) = f
+
+# ----------------------------------------------------------------- vertcat ---
+"""
+    F = vertcat(f, g, h)  /  [f; g; h]
+
+Vertical concatenation of three SPHEREFUN objects: a SPHEREFUNV (port of
+@spherefun/vertcat.m).  `vertcat(f)` returns f.
+"""
+function vertcat(f1::SphereFun, rest::Union{SeparableApprox,ChebFun2v,Number}...)
+    varargin = (f1, rest...)
+    if length(varargin) == 1
+        return f1
+    elseif length(varargin) == 3
+        if all(F -> F isa SphereFun, varargin)
+            return spherefunv(varargin...)
+        else
+            cheb_error("SPHEREFUN:vertcat:tooManyComponents",
+                       "Only SPHEREFUN objects are valid to concatenate.")
+        end
+    else
+        cheb_error("SPHEREFUN:vertcat:tooManyInputs",
+                   "Can only vertically concatenate three SPHEREFUN objects.")
+    end
+end
+Base.vcat(f::SphereFun, rest::Union{SeparableApprox,ChebFun2v,Number}...) = vertcat(f, rest...)

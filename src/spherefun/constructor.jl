@@ -849,11 +849,12 @@ function _spherefun_adjustPivotLocations(pivLoc, pivArray)
     cnt = 1
     for j in 1:size(pivLoc, 1)
         if (pivArray[j, 1] != 0) && (pivArray[j, 2] != 0)
-            pivLocNew[cnt, :] = pivLoc[j, :]
-            pivLocNew[cnt+1, :] = pivLoc[j, :]
+            pivLocNew = _spherefun_setrow(pivLocNew, cnt, pivLoc[j, :])
+            pivLocNew = _spherefun_setrow(pivLocNew, cnt + 1, pivLoc[j, :])
             cnt = cnt + 2
         else
-            pivLocNew[cnt, :] = pivLoc[j, :]
+            # (MATLAB grows the matrix here for the zero function.)
+            pivLocNew = _spherefun_setrow(pivLocNew, cnt, pivLoc[j, :])
             cnt = cnt + 1
         end
     end
