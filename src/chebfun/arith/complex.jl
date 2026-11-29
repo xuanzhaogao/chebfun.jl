@@ -129,7 +129,7 @@ function _atan2_columnAtan(y::ChebFun, x::ChebFun, pref)
     # If y has a zero FUN, include the roots of x on that interval:
     rx = Float64[]
     for k in eachindex(y.funs)
-        if iszero(y.funs[k])
+        if mtrue(iszero(y.funs[k]))
             rx = [rx; vec(roots(x.funs[k]))]
         end
     end
