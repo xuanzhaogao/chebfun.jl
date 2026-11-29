@@ -78,6 +78,10 @@ MATLAB's.  (Some MATLAB `pass` vectors are checked as one
 
 ## Comparison with MATLAB (tools/compare/cases_linop.jl, tol 1e-13)
 
+Latest run: 21 of 27 cases within 1e-13 (fitBCs exact); the 6 others are
+the collocation linsolve/eigs rounding differences and the expm cases
+explained below.
+
 All discretization matrices (chebcolloc1/2 with breakpoints and systems,
 ultraS with multiplication operators, fred, volt, cumsum, trigcolloc,
 ultraS/trigspec multmat, convertmat), toCoeff, ultraS/trigcolloc/Fredholm
@@ -125,6 +129,12 @@ differences:
 * fitBCs: MATLAB's `B\b` for the rectangular B returns the *basic* QR
   solution; Julia's `\` returns the minimum-norm solution.
   `_linop_mldivide` implements MATLAB's behaviour (QR with column pivoting).
+* `functionalBlock_feval` accepts a vector of locations (as MATLAB: the
+  domain check is elementwise `|` followed by MATLAB's `if`, i.e. it errors
+  only if all locations are outside; applied to a CHEBFUN it gives the vector
+  of values; discretizations of such functionals error as in MATLAB).
+  `operatorBlock_mult(u)` of numeric `u` is MATLAB's `diag(u)` (a scalar
+  stays a scalar).
 * `functionalBlock_feval` converts the location to Float64 (Julia's `pi`
   would otherwise compare as the exact irrational: `pi > Float64(pi)`).
 * `linop/feval` 'oldschool': as MATLAB.  `linop/spy`, `chebmatrix/spy` and
