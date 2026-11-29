@@ -26,18 +26,15 @@ using Chebfun: linspace
 
     # Check a couple of mins and maxes
     T = chebpoly(27)
-    # needs arith: maximum (MATLAB max(f))
-    @test_broken abs(maximum(T) - 1) < tol
+    @test abs(maximum(T) - 1) < tol
 
     # Check a couple of mins and maxes
     T = chebpoly(44)
-    # needs arith: minimum (MATLAB min(f))
-    @test_broken abs(minimum(T) + 1) < tol
+    @test abs(minimum(T) + 1) < tol
 
     # And a little quasimatrix
     T = chebpoly(7:8)
-    # needs arith: mtimes(::ChebFun, ::Vector) (MATLAB T*[1; 1])
-    @test_broken begin
+    @test begin
         v = T * [1, 1]
         abs(v(-1)) < tol
     end

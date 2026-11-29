@@ -18,8 +18,7 @@ using Chebfun, Test, LinearAlgebra, Random
     @test norm(feval(df1, xr) - df1_exact.(xr), Inf) < 100 * vscale(df1) * eps()
 
     # Check behavior for row chebfuns.
-    # needs struct: transpose
-    @test_broken begin
+    @test begin
         f1t = transpose(f1)
         df1t = diff(f1t, 1, 2)
         norm(feval(df1t, xr) - permutedims(cos.(xr)), Inf) < 100 * vscale(df1t) * eps()
@@ -29,8 +28,7 @@ using Chebfun, Test, LinearAlgebra, Random
     f3 = chebfun(x -> [sin(x), cos(x), exp(x)], [-1, -0.5, 0.5, 1], pref)
     df3 = diff(f3)
     df3_exact = x -> [cos.(x) -sin.(x) exp.(x)]
-    # needs struct: scalar vscale(f) of an array-valued chebfun
-    @test_broken maximum(abs.(feval(df3, xr) - df3_exact(xr))) < 1e3 * vscale(df3) * eps()
+    @test maximum(abs.(feval(df3, xr) - df3_exact(xr))) < 1e3 * vscale(df3) * eps()
 
     ## Check N argument.
     d2f1 = diff(f1, 2)
@@ -39,17 +37,14 @@ using Chebfun, Test, LinearAlgebra, Random
 
     d2f3 = diff(f3, 2)
     d2f3_exact = x -> [-sin.(x) -cos.(x) exp.(x)]
-    # needs struct: scalar vscale
-    @test_broken maximum(abs.(feval(d2f3, xr) - d2f3_exact(xr))) < 1e5 * vscale(d2f3) * eps()
+    @test maximum(abs.(feval(d2f3, xr) - d2f3_exact(xr))) < 1e5 * vscale(d2f3) * eps()
 
     # Check dim argument.
     df3_col = diff(f3, 1, 2)
     df3_col_exact = x -> [(cos.(x) - sin.(x)) (exp.(x) - cos.(x))]
-    # needs struct: scalar vscale
-    @test_broken maximum(abs.(feval(df3_col, xr) - df3_col_exact(xr))) < 10 * vscale(df3_col) * eps()
+    @test maximum(abs.(feval(df3_col, xr) - df3_col_exact(xr))) < 10 * vscale(df3_col) * eps()
 
-    # needs struct: transpose, scalar vscale
-    @test_broken begin
+    @test begin
         df3t_row = diff(transpose(f3), 1, 1)
         maximum(abs.(feval(df3t_row, xr) - permutedims(df3_col_exact(xr)))) <
             10 * vscale(df3t_row) * eps()

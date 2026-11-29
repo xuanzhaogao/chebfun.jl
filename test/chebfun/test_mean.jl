@@ -32,17 +32,13 @@ end
     ## One argument:
     f = chebfun(sin, pref)
     @test abs(mean(f)) < eps()
-    # needs struct: transpose
-    @test_broken abs(mean(transpose(f))) < eps()
+    @test abs(mean(transpose(f))) < eps()
     f = chebfun(x -> [sin(x), x], pref)
     @test norm(mean(f), Inf) < eps()
-    # needs struct: transpose
-    @test_broken norm(mean(transpose(f)), Inf) < eps()
+    @test norm(mean(transpose(f)), Inf) < eps()
     f = chebfun(x -> [sin(x), x], [0, 6], pref)
-    # needs struct: scalar vscale
-    @test_broken norm(mean(f) - sum(f) / 6, Inf) < vscale(f) * eps()
-    # needs struct: transpose, scalar vscale
-    @test_broken norm(mean(transpose(f)) - transpose(sum(f)) / 6, Inf) < vscale(f) * eps()
+    @test norm(mean(f) - sum(f) / 6, Inf) < vscale(f) * eps()
+    @test norm(mean(transpose(f)) - transpose(sum(f)) / 6, Inf) < vscale(f) * eps()
 
     ## singular function: a finite case
     dom = [-2, 7]
@@ -89,20 +85,15 @@ end
     end
 
     x = chebfun(x -> x)
-    # needs struct: issing
-    @test_broken begin
+    @test begin
         f = mean([x 3 * x], 2)
         norm(f - 2 * x) < 1e2 * eps()
     end
-    # needs struct: issing
-    @test_broken begin
+    @test begin
         f = mean([x 3 * x], 1)
         norm(f - mean([x 3 * x])) == 0
     end
-    # needs struct: transpose
-    @test_broken norm(mean(x, 1) - mean(transpose(x), 2)) == 0
-    # needs struct: adjoint
-    @test_broken norm(mean(x') - 0) < 1e2 * eps()
-    # needs struct: adjoint
-    @test_broken norm(mean(x', 1) - x') == 0
+    @test norm(mean(x, 1) - mean(transpose(x), 2)) == 0
+    @test norm(mean(x') - 0) < 1e2 * eps()
+    @test norm(mean(x', 1) - x') == 0
 end

@@ -82,7 +82,7 @@ function roots(f::TrigTech, varargin...)
             rTemp = complex(-0.0, -1.0) / pi .* log.(complex.(rTemp))
             if pruneRoots
                 N = ceil(Int, length(fj.coeffs) / 2) - 1
-                a = 1 / N / pi * log(4 / (10 * eps()) + 1)
+                a = 1 / N / pi * mlog(4 / (10 * eps()) + 1)
                 rTemp = rTemp[abs.(imag.(rTemp)) .<= a]
             end
             r[j] = rTemp
@@ -473,7 +473,7 @@ function plotregionData(u::TrigTech, userEps = eps(), ignored = nothing)
     u = simplify(u)
     M = length(u)
     N = isodd(M) ? (M - 1) ÷ 2 : M ÷ 2 - 1
-    a = im * log(1 / userEps) / (pi * N)
+    a = im * mlog(1 / userEps) / (pi * N)
     return MStruct(boundary = [-1 + a; 1 + a; NaN; -1 - a; 1 - a],
                    xlim = [-1.1, 1.1],
                    ylim = [-1.1 * imag(a), 1.1 * imag(a)],
