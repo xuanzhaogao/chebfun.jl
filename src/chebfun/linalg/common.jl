@@ -19,6 +19,9 @@ _linalg_scalar(x) = x isa Number ? x : first(x)
 # MATLAB `isnumeric`.
 _linalg_isnumeric(x) = x isa Number || x isa AbstractArray{<:Number}
 
+# MATLAB `*` where either operand may be numeric or a CHEBFUN.
+_linalg_mtimes(a, b) = (_linalg_isnumeric(a) && _linalg_isnumeric(b)) ? a * b : mtimes(a, b)
+
 """
     _linalg_svd(R) -> (U, S, V)
 

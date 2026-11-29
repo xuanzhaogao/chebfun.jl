@@ -4,14 +4,14 @@
 const _F3M = "f = chebfun(@(x) [sin(x) cos(x) exp(x)], [-1 0 1]);"
 const _F3J = "f = chebfun(x -> [sin(x), cos(x), exp(x)], [-1, 0, 1]);"
 CASES = [
-    ("qr R piecewise", _F3M * " [Q, R] = qr(f); out = R;",
-                       _F3J * " Q, R = qr(f; nargout = 2); out = R"),
-    ("qr Q values", _F3M * " [Q, R] = qr(f); out = Q([-0.7; 0.2; 0.9]);",
+    ("qr R piecewise", _F3M * " [Q, RR] = qr(f); out = RR;",
+                       _F3J * " Q, RR = qr(f; nargout = 2); out = RR"),
+    ("qr Q values", _F3M * " [Q, RR] = qr(f); out = Q([-0.7; 0.2; 0.9]);",
                     _F3J * " Q, R = qr(f; nargout = 2); out = Q([-0.7, 0.2, 0.9])"),
-    ("qr R one fun", "f = chebfun(@(x) [1+0*x x x.^2 exp(x)], [0 2]); [Q, R] = qr(f); out = R;",
-                     "f = chebfun(x -> [1 + 0*x, x, x^2, exp(x)], [0, 2]); Q, R = qr(f; nargout = 2); out = R"),
-    ("qr single column", "f = chebfun(@(x) exp(x), [-1 0 1]); [Q, R] = qr(f); out = [R; Q(0.3)];",
-                         "f = chebfun(x -> exp(x), [-1, 0, 1]); Q, R = qr(f; nargout = 2); out = [R[1]; Q(0.3)]"),
+    ("qr R one fun", "f = chebfun(@(x) [1+0*x x x.^2 exp(x)], [0 2]); [Q, RR] = qr(f); out = RR;",
+                     "f = chebfun(x -> [1 + 0*x, x, x^2, exp(x)], [0, 2]); Q, RR = qr(f; nargout = 2); out = RR"),
+    ("qr single column", "f = chebfun(@(x) exp(x), [-1 0 1]); [Q, RR] = qr(f); out = [RR; Q(0.3)];",
+                         "f = chebfun(x -> exp(x), [-1, 0, 1]); Q, RR = qr(f; nargout = 2); out = [RR[1]; Q(0.3)]"),
     ("svd values", _F3M * " out = svd(f);", _F3J * " out = svdvals(f)"),
     ("svd U values", _F3M * " [U, S, V] = svd(f); out = abs(U([-0.5; 0.5]));",
                      _F3J * " U, S, V = svd(f); out = abs.(U([-0.5, 0.5]))"),

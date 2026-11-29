@@ -91,7 +91,7 @@ function _mrdivide_ls(B, A)
             # TODO:  Return identically Inf/NaN CHEBFUN instead?
             cheb_error("CHEBFUN:CHEBFUN:mrdivide:divisionByZero", "Division by zero.")
         end
-        X = mtimes(B, 1 / _linalg_scalar(A))
+        X = _linalg_mtimes(B, 1 / _linalg_scalar(A))
 
     elseif size(A, 2) != size(B, 2)
         cheb_error("CHEBFUN:CHEBFUN:mrdivide:dimensions", "Matrix dimensions must agree.")

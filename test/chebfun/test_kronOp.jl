@@ -3,8 +3,8 @@
 #
 # kron(f, g', "op") builds an OPERATORBLOCK and the discrete forms need
 # chebmatrix/matrix/cheboppref: all of this needs chebop (ported in a later
-# round), so tests 1-10 are @test_broken.  Tests 11-13 only check error
-# identifiers of kron (calculus group).
+# round), so tests 1-10 are @test_broken ("needs chebop").  Tests 11-13 only
+# check error identifiers of kron (calculus group).
 using Chebfun, Test, LinearAlgebra
 
 # The body of tests 1-10 (needs chebop); returns the vector of passes.
@@ -83,29 +83,26 @@ end
     ## Invalid calls to kron with op output:
     d = [0, 1]
     x = chebfun(x -> x, d)
-    fg = try
-        ([exp(x) tanh(x)], [exp(x) x ./ (1 + x .^ 2)])
-    catch
-        nothing
-    end
+    f = [exp(x) tanh(x)]
+    g = [exp(x) x ./ (1 + x .^ 2)]
 
-    # needs calculus: kron(f, g, 'op') error identifiers.
-    @test_broken fg !== nothing && try
-        kron(fg[1], fg[2], "invalid")
+    # (Error identifiers of kron, calculus group.)
+    @test try
+        kron(f, g, "invalid")
         false
     catch ME
         ME isa ChebfunError && ME.identifier == "CHEBFUN:CHEBFUN:kron:sizes"
     end
 
-    @test_broken fg !== nothing && try
-        kron(transpose(fg[1]), fg[2], "op")
+    @test try
+        kron(transpose(f), g, "op")
         false
     catch ME
         ME isa ChebfunError && ME.identifier == "CHEBFUN:CHEBFUN:kron:columnsAndRows"
     end
 
-    @test_broken fg !== nothing && try
-        kron(Chebfun.quasimatrix(fg[1]), fg[2]', "op")
+    @test try
+        kron(Chebfun.quasimatrix(f), g', "op")
         false
     catch ME
         ME isa ChebfunError && ME.identifier == "CHEBFUN:CHEBFUN:kron:quasimatrix"
