@@ -4,10 +4,6 @@ using Chebfun: restrict, normest, quasi2cheb, mpower
 using Statistics: mean
 
 @testset "chebfun/abs" begin
-
-    # MATLAB sin(+-Inf) = NaN (Julia's sin throws a DomainError); the
-    # constructor samples ops at +-Inf on unbounded domains.
-    sinInf(x) = isinf(x) ? NaN : sin(x)
     pref = chebfunpref()
 
     # Initialise random vectors:
@@ -199,7 +195,7 @@ using Statistics: mean
     # Generate a few random points to use as test values:
     x = (domCheck[2] - domCheck[1]) .* rand(100) .+ domCheck[1]
 
-    op = x -> 0.75 + sinInf(10 * x) / exp(x)
+    op = x -> 0.75 + sin(10 * x) / exp(x)
     opAbs = x -> abs(0.75 + sin(10 * x) / exp(x))
     f = chebfun(op, dom)
     g = abs(f)

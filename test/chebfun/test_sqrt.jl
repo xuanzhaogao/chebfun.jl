@@ -5,10 +5,6 @@ using Chebfun, Test, LinearAlgebra, Random, SpecialFunctions
 using Chebfun: msqrt, mnorm
 
 @testset "chebfun/sqrt" begin
-
-    # MATLAB sin(+-Inf) = NaN (Julia's sin throws a DomainError); the
-    # constructor samples ops at +-Inf on unbounded domains.
-    sinInf(x) = isinf(x) ? NaN : sin(x)
     pref = chebfunpref()
 
     # Define a domain:
@@ -150,7 +146,7 @@ using Chebfun: msqrt, mnorm
     @test norm(err, Inf) < 1e2 * eps() * vscale(g)              # pass(9)
 
     # Oscillatory function with varying sign and integer power:
-    op = x -> 0.1 + sinInf(10 * x) / exp(x)
+    op = x -> 0.1 + sin(10 * x) / exp(x)
     opg = x -> sqrt(0.1 + sin(10 * x) / exp(x))
     f = chebfun(op, dom, "splitting", "on")
     g = sqrt(f)

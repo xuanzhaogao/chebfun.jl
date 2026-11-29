@@ -34,10 +34,6 @@ using Chebfun: quasimatrix, mpower, mnorm
         0.048412349603407567, 0.075498594811115094, 0.29296988168763882, 0.97834539441685808,
         0.78452007369123178, 0.95951374373066556, 0.46869039280653335, 0.45689511708557251,
     ]
-
-    # MATLAB sin(+-Inf) = NaN (Julia's sin throws a DomainError); the
-    # constructor samples ops at +-Inf on unbounded domains.
-    sinInf(x) = isinf(x) ? NaN : sin(x)
     pref = chebfunpref()
 
     function normest_rand(f, dom = nothing)
@@ -382,7 +378,7 @@ using Chebfun: quasimatrix, mpower, mnorm
     @test norm(err, Inf) < 1e1 * eps() * vscale(g)              # pass(36)
 
     # Oscillatory function with varying sign and integer power:
-    op = x -> 0.1 + sinInf(10 * x) / exp(x)
+    op = x -> 0.1 + sin(10 * x) / exp(x)
     pow = 3
     opg = x -> (0.1 + sin(10 * x) / exp(x))^pow
     f = chebfun(op, dom, "splitting", "on")
