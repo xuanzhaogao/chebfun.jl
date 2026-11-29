@@ -160,12 +160,13 @@ end
     @test abs(snake(-1)) < 1e-14 && snake(1) ≈ 0.3
     @test_throws ChebfunError chebsnake()
     @test_throws ChebfunError chebsnake2()
-    # cylinder needs the chebfun2 component (not merged yet):
-    @test_broken try
-        cylinder(chebfun(x -> 2 + sin(x), [0, 1])) !== nothing
-    catch
-        false
-    end
+    # cylinder: the surface of revolution as a CHEBFUN2V.
+    r = chebfun(x -> 2 + sin(x), [0, 1])
+    F = cylinder(r)
+    @test F isa Chebfun.ChebFun2v
+    X, Y, Z = cylinder(r; nargout = 3)
+    @test X(0.5, 0.3) ≈ (2 + sin(0.5)) * sin(0.3) && Z(0.5, 0.3) ≈ 0.5
+    @test cylinder(r; nargout = 0) isa ChebAxes
 
     # ---- Recipes ----
     sr = _series(chebfun(sin, [-1, 0, 1]))

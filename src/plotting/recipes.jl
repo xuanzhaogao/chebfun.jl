@@ -70,8 +70,9 @@ function _plots_meshlines(X, Y, Z)
     return xs, ys, zs
 end
 
-_is3d(h::MStruct) = h.Type in ("surface", "contour") ||
-                    (isfield(h, :ZData) && !isempty(h.ZData))
+_is3d(h::MStruct) = h.Type in ("surface", "stem", "scatter", "isosurface") ||
+                    (h.Type == "contour" ? h.ZLocation == "data" :
+                     (isfield(h, :ZData) && !isempty(h.ZData)))
 
 # The Plots series of one graphics object: a vector of
 # (defaults, forced attributes, data args) triples.
@@ -178,8 +179,73 @@ function _plots_series(h::MStruct, ax::ChebAxes)
         end
         d[:linewidth] = 2 * h.LineWidth
         push!(out, (d, f, ([p[1], p[1] + p[3]], [p[2], p[2] + p[4]])))
+    elseif t == "quiver"
+        h.Visible == "off" && return out
+        x, y, z, u, v, w = _quiver_scaled(h)
+        d = Dict{Symbol,Any}(); f = Dict{Symbol,Any}()
+        if !(isfield(h, :_ColorIndex) && h._ColorIndex > 0)
+            d[:seriescolor] = _plots_color(h.Color)
+        end
+        d[:linewidth] = 2 * h.LineWidth
+        if isempty(z)
+            f[:seriestype] = :quiver
+            f[:quiver] = (u, v)
+            push!(out, (d, f, (x, y)))
+        else
+            # (3D arrows as NaN-separated segments)
+            xs = vec(permutedims(hcat(x, x .+ u, fill(NaN, length(x)))))
+            ys = vec(permutedims(hcat(y, y .+ v, fill(NaN, length(y)))))
+            zs = vec(permutedims(hcat(z, z .+ w, fill(NaN, length(z)))))
+            f[:seriestype] = :path3d
+            push!(out, (d, f, (xs, ys, zs)))
+        end
+    elseif t == "contour" && !(h.ZLocation == "zmin" && any(c -> c.Type == "surface", ax.children))
+        # (The contours of SURFC, drawn beneath the surface, are not drawn.)
+        h.Visible == "off" && return out
+        g = _plots_tensorgrid(h.XData, h.YData, h.ZData)
+        g === nothing && return out
+        x, y, rows, cols = g
+        d = Dict{Symbol,Any}(); f = Dict{Symbol,Any}()
+        f[:seriestype] = h.ZLocation == "data" ? :contour3d : :contour
+        isempty(h.LevelList) || (d[:levels] = h.LevelList)
+        isfield(h, :Fill) && h.Fill == "on" && (d[:fill] = true)
+        lc = _plots_color(h.LineColor)
+        lc === nothing || (d[:seriescolor] = lc)
+        cmap = _plots_cmap(ax.props.Colormap)
+        (lc === nothing && cmap !== nothing) && (d[:seriescolor] = cmap)
+        push!(out, (d, f, (x, y, _pmat(h.ZData)[rows, cols])))
+    elseif t == "rectangle"
+        h.Visible == "off" && return out
+        p = h.Position
+        d = Dict{Symbol,Any}(); f = Dict{Symbol,Any}(:seriestype => :path)
+        d[:seriescolor] = _plots_color(h.EdgeColor)
+        d[:linewidth] = 2 * h.LineWidth
+        push!(out, (d, f, ([p[1], p[1] + p[3], p[1] + p[3], p[1], p[1]],
+                           [p[2], p[2], p[2] + p[4], p[2] + p[4], p[2]])))
+    elseif t == "stem"
+        h.Visible == "off" && return out
+        x = vec(h.XData); y = vec(h.YData); z = vec(h.ZData)
+        base = ax.props.ZScale == "log" ? minimum(filter(>(0), z); init = 1.0) : h.BaseValue
+        xs = vec(permutedims(hcat(x, x, fill(NaN, length(x)))))
+        ys = vec(permutedims(hcat(y, y, fill(NaN, length(y)))))
+        zs = vec(permutedims(hcat(fill(base, length(z)), z, fill(NaN, length(z)))))
+        c = _plots_color(h.Color)
+        push!(out, (Dict{Symbol,Any}(:seriescolor => c), Dict{Symbol,Any}(:seriestype => :path3d),
+                     (xs, ys, zs)))
+        mc = _plots_color(h.MarkerFaceColor)
+        push!(out, (Dict{Symbol,Any}(:seriescolor => c, :markershape => :circle,
+                                     :markersize => h.MarkerSize / 1.5,
+                                     :markercolor => mc === nothing ? c : mc),
+                    Dict{Symbol,Any}(:seriestype => :scatter3d), (x, y, z)))
+    elseif t == "scatter"
+        h.Visible == "off" && return out
+        d = Dict{Symbol,Any}(:marker_z => h.CData, :markershape => :circle,
+                             :markersize => sqrt(h.SizeData) / 1.5)
+        cmap = _plots_cmap(ax.props.Colormap)
+        cmap === nothing || (d[:seriescolor] = cmap)
+        push!(out, (d, Dict{Symbol,Any}(:seriestype => :scatter3d), (h.XData, h.YData, h.ZData)))
     end
-    # ("text" objects become annotations; "contour" objects are not drawn.)
+    # ("text" objects become annotations; "isosurface" objects are not drawn.)
     return out
 end
 

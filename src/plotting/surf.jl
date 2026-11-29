@@ -299,8 +299,7 @@ end
 
 Port of @chebfun/cylinder.m: the surface of revolution of the CHEBFUN `r`
 about the z-axis, as a CHEBFUN2V (`nargout=1`), as three CHEBFUN2 objects
-(`nargout=3`) or plotted with SURF (`nargout=0`).  Requires the chebfun2
-component.
+(`nargout=3`) or plotted with SURF (`nargout=0`, returns the ChebAxes).
 """
 function cylinder(r::ChebFun; nargout::Int = 1)
     d = [r.domain[1], r.domain[end], 0, 2 * pi]   # surface of revolution domain
@@ -315,6 +314,6 @@ function cylinder(r::ChebFun; nargout::Int = 1)
         return F
     else
         # return as a parameterisation.
-        return F[1], F[2], F[3]
+        return F.components[1], F.components[2], F.components[3]
     end
 end

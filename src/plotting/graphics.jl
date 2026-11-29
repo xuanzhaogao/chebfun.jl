@@ -56,7 +56,7 @@ const _GPROPS = Dict(
                 "MarkerSize", "DisplayName", "Visible", "HandleVisibility", "Tag",
                 "UserData", "Parent"],
     "contour" => ["XData", "YData", "ZData", "LevelList", "LineStyle", "LineWidth",
-                  "LineColor", "ZLocation", "DisplayName", "Visible",
+                  "LineColor", "ZLocation", "Fill", "DisplayName", "Visible",
                   "HandleVisibility", "Tag", "Parent"],
     "text" => ["Position", "String", "FontSize", "FontName", "FontWeight",
                "HorizontalAlignment", "VerticalAlignment", "Rotation", "Color",
@@ -586,7 +586,7 @@ end
 # ------------------------------------------------- surfaces, patches, ... ---
 
 # MATLAB surf / mesh / surfc: `kind` is "surf" or "mesh".
-function _msurface!(ax::ChebAxes, kind::AbstractString, args...)
+function _msurface!(ax::ChebAxes, kind::AbstractString, args...; lowlevel::Bool = false)
     args = collect(Any, args)
     nnum = 0
     while nnum < length(args) && _isnumarg(args[nnum+1])
@@ -606,8 +606,8 @@ function _msurface!(ax::ChebAxes, kind::AbstractString, args...)
     else
         cheb_error("MATLAB:surf:InvalidInputs", "Invalid number of numeric inputs to $kind.")
     end
-    wasHold = ishold(ax)
-    _newplot!(ax)
+    wasHold = ishold(ax) || lowlevel
+    lowlevel || _newplot!(ax)
     h = _gobject("surface"; XData = _mreal(X), YData = _mreal(Y), ZData = _mreal(Z),
                  CData = _mreal(C),
                  FaceColor = kind == "mesh" ? [1.0, 1.0, 1.0] : "flat",
