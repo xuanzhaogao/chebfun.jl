@@ -206,11 +206,13 @@ function Base.adjoint(N::ChebOp, u = _chebop_zeroinit(N))
     end
 
     # Compute the adjoint operator and adjoint boundary conditions:
-    Lstar, op, bcOpL, bcOpR, bcOpM = linopAdjoint(L, getBCType(N); nargout = 5)
+    Lstar, op, bcOpL, bcOpR, bcOpM = linopAdjoint(L, getBCType(N))
 
     # Create CHEBOP of the adjoint:
     Nstar = chebop(Lstar.domain)
-    Nstar.op = op
+    # (MATLAB builds op = @(x, v1, ..., vm) with one argument per row of L;
+    # make sure the Julia function has that many arguments.)
+    Nstar.op = _chebop_withnargs(size(L, 1) + 1, op)
     Nstar.lbc = bcOpL
     Nstar.rbc = bcOpR
     Nstar.bc = bcOpM

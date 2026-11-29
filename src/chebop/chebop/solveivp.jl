@@ -54,7 +54,7 @@ function solveivp(N::ChebOp, rhs = 0, pref = cheboppref(), varargin...; nargout:
     local anonFun, varIndex, problemDom, coeffs, diffOrders
     try
         anonFun, varIndex, problemDom, coeffs, diffOrders =
-            treeVar_toFirstOrder(N.op, rhs, N.domain, nVars, cellArg; nargout = 5)
+            treeVar_toFirstOrder(N.op, rhs, N.domain, nVars, cellArg)
     catch ME
         if ME isa ChebfunError && occursin(r"CHEBFUN:TREEVAR:.+:notSupported", ME.identifier)
             # The problem could not be reformulated: use the global method.

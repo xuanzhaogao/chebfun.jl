@@ -158,7 +158,7 @@ function quiver(N::ChebOp, varargin...)
     yl = Float64.(axisLims[3:4])
 
     # Convert the ODE to a first order system:
-    firstOrderFun, _, _, _, diffOrd = treeVar_toFirstOrder(N.op, 0, N.domain; nargout = 5)
+    firstOrderFun, _, _, _, diffOrd = treeVar_toFirstOrder(N.op, 0, N.domain)
     diffOrd = vec(collect(diffOrd))
     # (MATLAB counts the ';' in the string of the first order system.)
     if sum(diffOrd) - 1 > 2
