@@ -282,7 +282,7 @@ function feval(L::LinOp, n, flag = "bc")
     if flag == "nobc"
         return A
     elseif flag == "bc"
-        return [B; PA]
+        return _mvcat(B, PA)
     else  # oldschool
         k = size(B, 1)         # number of rows to drop
         k2 = cld(k, 2)         # about half for top

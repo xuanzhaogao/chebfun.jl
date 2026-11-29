@@ -577,6 +577,8 @@ u(location)` for chebfuns on `domain`.  `direction` may be "left", "-" or -1
 (limit from the left) or "right", "+" or +1 (limit from the right).
 """
 function functionalBlock_feval(location, varargin...)
+    # (MATLAB numbers are doubles: e.g. Julia's pi must compare as a double.)
+    location = location isa Number ? float(location) : location
     domain = cheboppref().domain
     direction = 0
     if length(varargin) >= 1 && varargin[1] !== nothing
