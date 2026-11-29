@@ -1,5 +1,5 @@
 using Chebfun, Test, LinearAlgebra, Random
-using Chebfun: linspace, _sa_meshgrid as meshgrid
+using Chebfun: linspace, _sa_meshgrid as meshgrid, vals2coeffs
 # Port of tests/chebfun2/test_mixed_tech.m
 @testset "chebfun2/mixed_tech" begin
     pref = chebfunpref()

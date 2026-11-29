@@ -904,7 +904,11 @@ function _chebfun2_parseInputs(@nospecialize(op), @nospecialize(varargin...))
         transformX = isCoeffs[1] ? (c -> _sa_coeffs2vals(techx, c)) : identity
         transformY = isCoeffs[2] ? (c -> _sa_coeffs2vals(techy, c)) : identity
         op = op isa AbstractVector ? reshape(op, :, 1) : op
-        op = permutedims(transformX(permutedims(transformY(op))))
+        if op isa Number
+            op = transformX(transformY(op))
+        else
+            op = permutedims(_sa_asmat(transformX(permutedims(_sa_asmat(transformY(op))))))
+        end
     end
 
     return op, dom, prefx, prefy, isEqui, isTrig, fixedRank, vectorize

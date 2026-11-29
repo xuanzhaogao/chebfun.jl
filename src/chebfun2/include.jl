@@ -8,6 +8,8 @@ include("linalg.jl")
 include("compose_chebfun.jl")
 include("chebfun2.jl")
 include("plotdata.jl")
+include("roots.jl")
+include("poisson.jl")
 include("chebfun2v.jl")
 include("contourc.jl")
 include("chebfun2v_methods.jl")
@@ -27,3 +29,4 @@ export chebcoeffs2, coeffs2, chebpolyval2, chebfun2_coeffs2vals, chebfun2_vals2c
     potential, sumdisk, isPeriodicTech
 export rank, chol, flipdim, squeeze, max2, min2, minandmax2, minandmax2est, svdvals, median
 export surfData, surfaceData, contourData, plotData, waterfallData, pivotplotData, plotcoeffs2Data
+export chebfun2_poisson, randnfun2
