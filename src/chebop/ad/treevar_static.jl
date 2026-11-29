@@ -65,8 +65,12 @@ function _treeVar_expandTree(tree, maxOrder)
         # We don't need to worry about expanding the tree.
         return tree
     elseif tree.numArgs == 1
-        # If we have a unary operator, we expand the center node recursively.
-        return _treeVar_expandTree(tree.center, maxOrder)
+        # If we have a unary operator, MATLAB expands the center node
+        # recursively with the unqualified call `expandTree(tree.center,
+        # maxOrder)`, which fails since EXPANDTREE is a static method (and
+        # would drop the unary operator).  Reproduce MATLAB's error:
+        cheb_error("MATLAB:UndefinedFunction",
+                   "Undefined function 'expandTree' for input arguments of type 'struct'.")
     elseif tree.method in ("plus", "minus")
         # We're at a + or a -, so expand the syntax tree recursively:
         tree = copy(tree)

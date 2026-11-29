@@ -1281,6 +1281,50 @@ function Base.show(io::IO, A::ChebMatrix)
     end
 end
 
+"""Port of chebmatrix/disp."""
+disp(A::ChebMatrix) = (show(stdout, A); println())
+
+"""
+    pde15s(pdefun, tt, u0::ChebMatrix, varargin...)
+
+Port of chebmatrix/pde15s: the CHEBMATRIX initial condition is converted to
+an array-valued CHEBFUN and CHEBFUN/PDE15S is called.
+"""
+pde15s(pdefun, tt, u0::AbstractChebMatrix, varargin...; kw...) =
+    pde15s(pdefun, tt, chebfun(u0), varargin...; kw...)
+
+"""
+    pde23t(pdefun, tt, u0::ChebMatrix, varargin...)
+
+Port of chebmatrix/pde23t (see `pde15s`).
+"""
+pde23t(pdefun, tt, u0::AbstractChebMatrix, varargin...; kw...) =
+    pde23t(pdefun, tt, chebfun(u0), varargin...; kw...)
+
+"""
+    out = deflationFun(Nu, u, r, p, alp[, type])
+
+Port of chebmatrix/deflationFun: the deflated residual
+`Nu*(1/prod(norm(u - r_k)^p) + alp)` for the deflation of the solutions in
+the CHEBMATRIX `r` (`type` "L2" (default) or "H1").
+"""
+function deflationFun(Nu::AbstractChebMatrix, u, r, p, alp, type = "L2")
+    rBlocks = r.blocks
+    normFun = 1.0
+    if type == "L2"
+        for rCounter in 1:length(r)
+            normFun = normFun * norm(minus(u, rBlocks[rCounter]), "fro")^2
+        end
+    else
+        for rCounter in 1:length(r)
+            ur = minus(u, rBlocks[rCounter])
+            normFun = normFun * (norm(ur, "fro")^2 + norm(diff(ur), "fro")^2)
+        end
+    end
+    normFun = mpower(normFun, p / 2)
+    return mtimes(Nu, 1 / normFun + alp)
+end
+
 """Port of chebmatrix/spy: not supported in the Julia port (plotting)."""
 spy(A::AbstractChebMatrix, varargin...) =
     cheb_error("CHEBFUN:CHEBMATRIX:spy:notSupported", "SPY is not supported in the Julia port.")
