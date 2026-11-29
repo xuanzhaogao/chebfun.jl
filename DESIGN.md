@@ -223,9 +223,16 @@ Julia:
    `x(:)` -> `vec(x)`, `x.'` -> `transpose(x)` / `permutedims(x)`,
    `x'` -> `x'` (adjoint), `A(:, k)` returns a Vector in Julia (use `A[:, k:k]`
    to keep a matrix), `zeros(n, 1)` is a Matrix, `zeros(n)` a Vector.
-9. FFTs: MATLAB `fft(A)`/`ifft(A)` act along dim 1 for matrices: use
-   `fft(A, 1)`.  MATLAB's `ifft` returns *real* output when the input is
-   conjugate-symmetric; take `real(...)` in those places (or use `mifft`).
+9. FFTs: NEVER call FFTW.jl (`fft`, `ifft`, `rfft`, `bfft`, ...) directly.
+   Use `mfft(x[, n[, dim]])` and `mifft(x[, n[, dim]][, "symmetric"])`
+   (src/compat/fft.jl), which reproduce MATLAB exactly: real input -> r2c,
+   conjugate-symmetric inverse -> c2r with real output, division by n after
+   the transform, matrices one column at a time, default dim = first
+   non-singleton, `fft(x, n)` padding/truncation.  Do not wrap real data in
+   `complex(...)` before transforming (MATLAB does not; the c2c transform of
+   real data gives different bits).  With `use_fftw_library(path)` (or env
+   var CHEBFUN_FFTW_LIBRARY) pointing to an FFTW 3.3.8 sse2/avx build (what
+   MATLAB ships), FFTs agree with MATLAB bit for bit.
 10. MATLAB `A\b` = Julia `A\b` (square: LU; rectangular: least squares).
     `eig(A)` -> `eigvals(A)` / `eigen(A)`; ordering is LAPACK's in both.
 11. MATLAB `linspace` -> `linspace(a, b, n)` (provided, MATLAB rounding).
@@ -264,6 +271,28 @@ Julia:
     (acceptable; note it in the test if a tolerance must be loosened).
 25. Run Julia with `OPENBLAS_NUM_THREADS=1`: the node is shared and threaded
     BLAS is much slower there (a 365x365 `eigen` took 26 s threaded).
+26. Complex infinities: `-im*Inf` is `NaN - Inf*im` in Julia (0*Inf); write
+    `complex(0.0, -Inf)`.  Complex division by zero also differs from MATLAB
+    (`(1+im)/0` gives NaNs in Julia).  The `m*` helpers (`macos`, `masin`,
+    `matanh`, `mlog2`, ...) reproduce MATLAB's branch sides for real inputs
+    outside the real domain (`acos(2) = +1.317i`); never call `acos(complex(x))`
+    directly for that.
+27. Powers: MATLAB `x.^p` for real `x` equals libm `pow` bit for bit; Julia's
+    `^` does not, and literal integer powers are rewritten (`x^-2` is
+    `inv(x)^2`, `x^3` is `x*x*x`).  Use `mpower(x, p)` for MATLAB `.^` in
+    numerical code where the last bit can matter (sample points, exponents,
+    adaptive tests); `x^2` is safe (always exact rounding of x*x).
+28. Elementary functions: MATLAB's real `exp, log, log1p, expm1, sinh,
+    cosh, tanh, asinh, acosh, atanh, asin, acos, atan, tan, sqrt` and `.^`
+    are bit-identical to openlibm (fdlibm); Julia's native ones differ in
+    the last bit for 10-25% of arguments.  In Chebfun's own numerical code
+    use the `m*` helpers (`mexp, mlog, mlog1p, mexpm1, msinh, mcosh, mtanh,
+    masinh, macosh, matanh, masin, macos, matan, mtan, msqrt, mpower`),
+    which use openlibm for real arguments (and MATLAB's complex results
+    outside the real domain).  In particular `exp(f::ChebFun)` etc. must
+    compose with `mexp`, so that sampled values (and hence lengths) equal
+    MATLAB's.  MATLAB's `sin, cos, log2, log10` match neither openlibm nor
+    correct rounding; Julia's are used.
 
 ## 6. Multiple outputs (nargout)
 
@@ -357,6 +386,15 @@ matlab -batch "addpath('/mnt/home/xgao1/project/chebfun_jl/chebfun'); f = chebfu
 lengths, coefficients and intermediate values of your port.  The Julia port
 should give the same lengths and agree to rounding level (~1e-15 relative)
 with MATLAB.
+
+**MATLAB built-ins vs Chebfun code.**  Chebfun itself (`../chebfun`) is
+BSD-licensed: port it line by line.  MATLAB's own toolbox functions (ode45,
+bvp4c, pchip, gmres, ... under the MATLAB installation) are proprietary
+MathWorks code: do NOT copy or transliterate their source.  When Chebfun
+calls a MATLAB built-in that Julia lacks, implement it from the published
+algorithm (papers, documentation) and match MATLAB's behaviour by comparing
+outputs (Section 9).  Do not obtain code or tables by any route that a tool
+or permission check has blocked.
 
 ## 10. Julia
 

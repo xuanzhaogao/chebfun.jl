@@ -10,11 +10,13 @@ include("jacpts.jl")
 include("quadmisc.jl")
 include("lagpts.jl")
 include("hermpts.jl")
+include("ultrapts.jl")
 include("transforms.jl")
 include("cheb2leg.jl")
 include("leg2cheb.jl")
 include("jac2jac.jl")
 include("ultra2ultra.jl")
+include("pswf.jl")
 include("nufft.jl")
 include("coeffconv.jl")
 include("diffmat.jl")
@@ -24,7 +26,7 @@ include("misc.jl")
 export chebpts, chebpts3, trigpts, paduapts, chebkind, chebfuneps
 export besselroots, gammaratio
 export barymat, baryWeights
-export legpts, jacpts, lobpts, radaupts, lagpts, hermpts
+export legpts, jacpts, lobpts, radaupts, lagpts, hermpts, ultrapts, pswfpts, pswf
 export chebfun_dct, chebfun_idct, chebfun_dst, chebfun_idst, chebfun_ndct,
     chebfun_dlt, chebfun_idlt
 export chebfun_nufft, chebfun_inufft, chebfun_nufft2

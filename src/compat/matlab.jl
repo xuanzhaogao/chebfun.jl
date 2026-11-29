@@ -177,58 +177,93 @@ end
 munique(x::AbstractMatrix) = munique(vec(x))
 
 # ------------------------------------------------------- complex-on-demand ----
-"""MATLAB `sqrt`: negative reals give complex results."""
-msqrt(x::Real) = x < 0 ? sqrt(complex(float(x))) : sqrt(float(x))
-msqrt(x::Complex) = sqrt(x)
-msqrt(x::AbstractArray{<:Real}) = any(<(0), x) ? sqrt.(complex.(float.(x))) : sqrt.(float.(x))
-msqrt(x::AbstractArray) = sqrt.(x)
+# MATLAB evaluates these elementwise: in-domain real entries get the real
+# result (exactly the real function's value), out-of-domain entries the
+# complex one, on MATLAB's side of the branch cut:
+#   acos(2) = +1.317i, acos(-2) = pi - 1.317i, asin(2) = pi/2 - 1.317i,
+#   atanh(-2) = -0.549 - pi/2 i  (checked against MATLAB R2025a).
+# log2/log10 of a negative real: real part log2(|x|), imaginary pi/log(2).
+# MATLAB's real exp, log, log1p, expm1, sinh, cosh, tanh, asinh, acosh,
+# atanh, asin, acos, atan and tan are bit-identical to openlibm (fdlibm),
+# Julia's native versions are not (checked against MATLAB R2025a on 4001
+# points each).  MATLAB's sin, cos, log2 and log10 match neither (no exact
+# equivalent available; Julia's are used).
+for f in (:exp, :log, :log1p, :expm1, :sinh, :cosh, :tanh, :asinh, :acosh,
+          :atanh, :asin, :acos, :atan, :tan)
+    olf = Symbol(:_ol_, f)
+    @eval $olf(x::Float64) = ccall(($(QuoteNode(f)), Base.Math.libm), Float64, (Float64,), x)
+    @eval $olf(x::Real) = $f(x)
+end
 
-mlog(x::Real) = x < 0 ? log(complex(float(x))) : log(float(x))
-mlog(x::Complex) = log(x)
-mlog(x::AbstractArray{<:Real}) = any(<(0), x) ? log.(complex.(float.(x))) : log.(float.(x))
-mlog(x::AbstractArray) = log.(x)
-mlog2(x) = mlog(x) ./ log(2)
-mlog2(x::Real) = x < 0 ? log2(complex(float(x))) : log2(float(x))
-mlog2(x::AbstractArray{<:Real}) = any(<(0), x) ? log2.(complex.(float.(x))) : log2.(float.(x))
-mlog10(x::Real) = x < 0 ? log10(complex(float(x))) : log10(float(x))
-mlog10(x::Complex) = log10(x)
-mlog10(x::AbstractArray{<:Real}) = any(<(0), x) ? log10.(complex.(float.(x))) : log10.(float.(x))
-mlog10(x::AbstractArray) = log10.(x)
-mlog1p(x::Real) = x < -1 ? log1p(complex(float(x))) : log1p(float(x))
-mlog1p(x::Complex) = log1p(x)
-mlog1p(x::AbstractArray{<:Real}) = any(<(-1), x) ? log1p.(complex.(float.(x))) : log1p.(float.(x))
-mlog1p(x::AbstractArray) = log1p.(x)
-
-for (mf, f, lo, hi) in ((:masin, :asin, -1, 1), (:macos, :acos, -1, 1), (:matanh, :atanh, -1, 1))
+_mbr_acos(v) = acos(complex(v, v > 1 ? -0.0 : 0.0))
+_mbr_asin(v) = asin(complex(v, v > 1 ? -0.0 : 0.0))
+_mbr_atanh(v) = atanh(complex(v, v < -1 ? -0.0 : 0.0))
+_mbr_log2(v) = complex(log2(-v), pi / log(2))
+_mbr_log10(v) = complex(log10(-v), pi / log(10))
+# (MATLAB name, complex-argument function, real in-domain evaluator,
+#  out-of-domain complex evaluator, in-domain test)
+for (mf, f, rf, cf, indom) in (
+        (:msqrt, :sqrt, :sqrt, :(v -> sqrt(complex(v))), :(v -> !(v < 0))),
+        (:mlog, :log, :_ol_log, :(v -> log(complex(v))), :(v -> !(v < 0))),
+        (:mlog2, :log2, :log2, :_mbr_log2, :(v -> !(v < 0))),
+        (:mlog10, :log10, :log10, :_mbr_log10, :(v -> !(v < 0))),
+        (:mlog1p, :log1p, :_ol_log1p, :(v -> log1p(complex(v))), :(v -> !(v < -1))),
+        (:masin, :asin, :_ol_asin, :_mbr_asin, :(v -> !(v < -1 || v > 1))),
+        (:macos, :acos, :_ol_acos, :_mbr_acos, :(v -> !(v < -1 || v > 1))),
+        (:matanh, :atanh, :_ol_atanh, :_mbr_atanh, :(v -> !(v < -1 || v > 1))),
+        (:macosh, :acosh, :_ol_acosh, :(v -> acosh(complex(v))), :(v -> !(v < 1))))
     @eval begin
-        $mf(x::Real) = ($lo <= x <= $hi) ? $f(float(x)) : $f(complex(float(x)))
+        function $mf(x::Real)
+            v = float(x)
+            return $indom(v) ? $rf(v) : $cf(v)
+        end
         $mf(x::Complex) = $f(x)
-        $mf(x::AbstractArray{<:Real}) = all(v -> ($lo <= v <= $hi) || isnan(v), x) ? $f.(float.(x)) : $f.(complex.(float.(x)))
+        function $mf(x::AbstractArray{<:Real})
+            xf = float.(x)
+            all($indom, xf) && return $rf.(xf)
+            return map(v -> $indom(v) ? complex($rf(v)) : $cf(v), xf)
+        end
         $mf(x::AbstractArray) = $f.(x)
     end
 end
-macosh(x::Real) = x >= 1 ? acosh(float(x)) : acosh(complex(float(x)))
-macosh(x::Complex) = acosh(x)
-macosh(x::AbstractArray{<:Real}) = all(v -> v >= 1 || isnan(v), x) ? acosh.(float.(x)) : acosh.(complex.(float.(x)))
-macosh(x::AbstractArray) = acosh.(x)
+# Functions real on the whole real line: MATLAB-exact real evaluation.
+for (mf, f) in ((:mexp, :exp), (:mexpm1, :expm1), (:msinh, :sinh), (:mcosh, :cosh),
+                (:mtanh, :tanh), (:masinh, :asinh), (:matan, :atan), (:mtan, :tan))
+    olf = Symbol(:_ol_, f)
+    @eval begin
+        $mf(x::Real) = $olf(float(x))
+        $mf(x::Complex) = $f(x)
+        $mf(x::AbstractArray{<:Real}) = map(v -> $olf(float(v)), x)
+        $mf(x::AbstractArray) = $f.(x)
+    end
+end
 masec(x) = macos(1 ./ x)
 macsc(x) = masin(1 ./ x)
 masech(x) = macosh(1 ./ x)
 macoth(x) = matanh(1 ./ x)
 
-"""MATLAB `x.^p` (elementwise): negative real base with non-integer power -> complex."""
+"""
+    mpower(x, p)
+
+MATLAB `x.^p` (elementwise).  A negative real base with a non-integer power
+gives a complex result.  Real powers use libm `pow` (openlibm, fdlibm
+algorithm), which reproduces MATLAB's `.^` bit for bit (checked for p = -2,
+-1, 0.37, 2); Julia's own `^` (and literal powers like `x^-2`, computed as
+`inv(x)^2`) differ from MATLAB in the last bit.
+"""
+_libmpow(x::Float64, y::Float64) = ccall((:pow, Base.Math.libm), Float64, (Float64, Float64), x, y)
 function mpower(x::Real, p::Real)
-    if x < 0 && !isinteger(p)
-        return complex(float(x))^p
-    end
-    return float(x)^p
+    xf = Float64(x); pf = Float64(p)
+    (xf < 0 && !isinteger(pf)) && return complex(xf)^pf
+    return _libmpow(xf, pf)
 end
 mpower(x::Number, p::Number) = x^p
 function mpower(x::AbstractArray{<:Real}, p::Real)
-    if !isinteger(p) && any(<(0), x)
-        return complex.(float.(x)) .^ p
+    pf = Float64(p)
+    if !isinteger(pf) && any(<(0), x)
+        return [v < 0 ? complex(Float64(v))^pf : complex(_libmpow(Float64(v), pf)) for v in x]
     end
-    return float.(x) .^ p
+    return map(v -> _libmpow(Float64(v), pf), x)
 end
 mpower(x::AbstractArray, p::Number) = x .^ p
 mpower(x::AbstractArray, p::AbstractArray) = mpower.(x, p)
@@ -244,6 +279,14 @@ function linspace(a::Number, b::Number, n::Integer = 100)
     n = max(n, 1)
     n == 1 && return [float(b)]
     n1 = n - 1
+    if a == -b && n > 2
+        # MATLAB's symmetric branch: y = (-n1:2:n1).*(b/n1), exact 0 in the middle.
+        y = [k * (b / n1) for k in (-n1):2:n1]
+        y[1] = a
+        y[end] = b
+        iseven(n1) && (y[div(n1, 2)+1] = zero(eltype(y)))
+        return y
+    end
     y = [a + k * (b - a) / n1 for k in 0:n1]
     y[1] = a
     y[end] = b
@@ -412,32 +455,7 @@ num2str(x::Integer) = string(x)
 num2str(x::Real) = isinteger(x) ? string(Int(x)) : string(round(x, sigdigits = 5))
 num2str(x) = string(x)
 
-"""
-    mfft(x) / mifft(x)
-
-FFT along the first dimension, as MATLAB `fft(x)` / `ifft(x)` for column
-vectors and matrices.  `mifft` returns real output when the input is
-conjugate-symmetric along dim 1 (MATLAB's ifft does the same).
-"""
-mfft(x::AbstractVector) = fft(complex.(float.(x)))
-mfft(x::AbstractMatrix) = fft(complex.(float.(x)), 1)
-mifft(x::AbstractVector) = _maybereal(ifft(complex.(float.(x))), x)
-mifft(x::AbstractMatrix) = _maybereal(ifft(complex.(float.(x)), 1), x)
-function _maybereal(y, x)
-    # MATLAB: if each column of x is conjugate symmetric, the result is real.
-    n = size(x, 1)
-    issym = true
-    for j in axes(x, 2), k in 2:n
-        if x[k, j] != conj(x[n-k+2, j])
-            issym = false
-            break
-        end
-    end
-    if issym && all(v -> imag(v) == 0, view(x, 1:min(1, n), :))
-        return real.(y)
-    end
-    return y
-end
+# mfft / mifft: see src/compat/fft.jl
 
 """MATLAB `cross` for 3-vectors."""
 mcross(a, b) = [a[2]*b[3]-a[3]*b[2], a[3]*b[1]-a[1]*b[3], a[1]*b[2]-a[2]*b[1]]
@@ -473,8 +491,10 @@ mcumsum(A::AbstractVector) = cumsum(A)
 mcumsum(A::AbstractMatrix) = size(A, 1) == 1 ? cumsum(A; dims = 2) : cumsum(A; dims = 1)
 mcumsum(A::AbstractArray, dim::Integer) = cumsum(A; dims = dim)
 """MATLAB `any(A)` / `all(A)` (default dimension)."""
-many(A::AbstractVector) = any(x -> x != 0, A)
-many(A::AbstractMatrix) = size(A, 1) == 1 ? any(x -> x != 0, A) : mapslices(c -> any(x -> x != 0, c), A; dims = 1)
+# MATLAB `any` ignores NaN entries (any(NaN) == false).
+_mnz(x) = x != 0 && !isnan(x)
+many(A::AbstractVector) = any(_mnz, A)
+many(A::AbstractMatrix) = size(A, 1) == 1 ? any(_mnz, A) : mapslices(c -> any(_mnz, c), A; dims = 1)
 mall(A::AbstractVector) = all(x -> x != 0, A)
 mall(A::AbstractMatrix) = size(A, 1) == 1 ? all(x -> x != 0, A) : mapslices(c -> all(x -> x != 0, c), A; dims = 1)
 """MATLAB `if A` truth value: nonempty and all entries nonzero."""

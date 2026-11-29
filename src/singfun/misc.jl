@@ -120,7 +120,7 @@ end
     isdecay(f::SingFun)
 
 Port of @singfun/isdecay.m: whether `f` decays at the left/right endpoint
-(a 2-vector of Bools).
+(a 2 x 1 Bool matrix, as the SMOOTHFUN method).
 """
 function isdecay(f::SingFun)
     out = Bool[v != 0 for v in isdecay(f.smoothPart)]
