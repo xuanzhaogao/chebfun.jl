@@ -260,7 +260,7 @@ end
 
 function _jacpts_asy1(n, a, b, nbdy)
     # Approximate roots via asymptotic formula.
-    K = (2 .* (n:-1:1) .+ a .- 0.5) .* pi ./ (2 * n + a + b + 1)
+    K = (2 .* collect(n:-1:1) .+ a .- 0.5) .* pi ./ (2 * n + a + b + 1)
     tt = K .+ 1 / (2 * n + a + b + 1)^2 .* ((0.25 - a^2) .* cot.(0.5 .* K) .- (0.25 - b^2) .* tan.(0.5 .* K))
 
     # First half (x > 0):
@@ -315,14 +315,14 @@ function _jacpts_asy1(n, a, b, nbdy)
 end
 
 function _jacpts_PHI(n, a, b, M)
-    j = 0:M-2
+    j = collect(0:M-2)
     vec_ = (0.5 + a .+ j) .* (0.5 - a .+ j) ./ (j .+ 1) ./ (2 * n + a + b .+ j .+ 2)
     P1 = [1.0; cumprod(vec_)]
     P1[3:4:end] .= -P1[3:4:end]
     P1[4:4:end] .= -P1[4:4:end]
     P2 = eye(M)
     for l in 0:M-1
-        jj = 0:(M-l-2)
+        jj = collect(0:(M-l-2))
         vv = (0.5 + b .+ jj) .* (0.5 - b .+ jj) ./ (jj .+ 1) ./ (2 * n + a + b .+ jj .+ l .+ 2)
         P2[l+1 .+ (1:length(jj)), l+1] = cumprod(vv)
     end
@@ -438,7 +438,8 @@ function _jacpts_feval_asy1(n, a, b, t, idx, flag)
     # Use relation for derivative:
     ders = (n .* (a - b .- (2 * n + a + b) .* cos.(t)) .* vals .+ 2 * (n + a) * (n + b) .* S2) ./
            (2 * n + a + b) ./ sin.(t)
-    denom = 1 ./ real.(sin.(t ./ 2) .^ (a + 0.5) .* cos.(t ./ 2) .^ (b + 0.5))
+    # (MATLAB's .^ gives complex results for negative bases; take the real part.)
+    denom = 1 ./ real.(mpower.(sin.(t ./ 2), a + 0.5) .* mpower.(cos.(t ./ 2), b + 0.5))
     vals = vals .* denom
     ders = ders .* denom
     return vals, ders
@@ -451,7 +452,7 @@ function _jacpts_asy2(n, a, b, npts)
     # Use asymptotic formula for the remaining roots:
     if npts > smallK
         mu = 4 * float(a)^2
-        a8 = 8 .* ((length(jk)+1:npts) .+ 0.5 * a .- 0.25) .* pi
+        a8 = 8 .* (collect(length(jk)+1:npts) .+ 0.5 * a .- 0.25) .* pi
         jk2 = 0.125 .* a8 .- (mu - 1) ./ a8 .- 4 * (mu - 1) * (7 * mu - 31) / 3 ./ a8 .^ 3 .-
               32 * (mu - 1) * (83 * mu .^ 2 - 982 * mu + 3779) / 15 ./ a8 .^ 5 .-
               64 * (mu - 1) * (6949 * mu^3 - 153855 * mu^2 + 1585743 * mu - 6277237) / 105 ./ a8 .^ 7

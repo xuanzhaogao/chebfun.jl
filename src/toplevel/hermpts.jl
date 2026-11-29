@@ -66,7 +66,7 @@ function hermpts(n::Real, varargin...; nargout::Int = 1)
         v = [1.0]
     elseif (n < 21 && method == "default") || method == "GW"
         # GW, see [1]
-        beta = sqrt.(0.5 .* (1:n-1))              # 3-term recurrence coeffs
+        beta = sqrt.(0.5 .* collect(1:n-1))              # 3-term recurrence coeffs
         T = diagm(1 => beta, -1 => beta)          # Jacobi matrix
         D, V = eigen(Symmetric(T))                # Eigenvalue decomposition
         indx = msortperm(D)
@@ -455,17 +455,17 @@ function _hermpts_HermiteInitialGuesses(n)
     # These initial guess are good near x = sqrt(n+1/2);
     if mod(n, 2) == 1
         m = div(n - 1, 2)
-        bess = (1:m) .* pi
+        bess = collect(1:m) .* pi
         a = 0.5
     else
         m = div(n, 2)
-        bess = ((0:m-1) .+ 0.5) .* pi
+        bess = (collect(0:m-1) .+ 0.5) .* pi
         a = -0.5
     end
     nu = 4 * m + 2 * a + 2
     T = t -> t .^ (2 / 3) .* (1 .+ 5 / 48 .* t .^ (-2) .- 5 / 36 .* t .^ (-4) .+ (77125 / 82944) .* t .^ (-6) .-
                                 108056875 / 6967296 .* t .^ (-8) .+ 162375596875 / 334430208 .* t .^ (-10))
-    airyrts = -T(3 / 8 * pi .* (4 .* (1:m) .- 1))
+    airyrts = -T(3 / 8 * pi .* (4 .* collect(1:m) .- 1))
     airyrts_exact = [-2.338107410459762,           # Exact Airy roots.
         -4.087949444130970,
         -5.520559828095555,
@@ -494,7 +494,7 @@ function _hermpts_HermiteInitialGuesses(n)
     # x_init_bess =  bess/sqrt(nu).*sqrt((1+ (bess.^2+2*(a^2-1))/3/nu^2) );
     Tnk0 = fill(pi / 2, m)
     nu = (4 * m + 2 * a + 2)
-    rhs = (4 * m .- 4 .* (1:m) .+ 3) ./ nu .* pi
+    rhs = (4 * m .- 4 .* collect(1:m) .+ 3) ./ nu .* pi
 
     for k in 1:7
         val = Tnk0 .- sin.(Tnk0) .- rhs
