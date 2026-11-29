@@ -96,6 +96,6 @@ mutable struct AdChebFun2
     AdChebFun2() = new(ChebFun2(), Matrix{Any}(undef, 0, 0), nothing)
 end
 
-for T in (:ChebFun2, :ChebFun2v, :AdChebFun2)
+for T in (:ChebFun2, :AdChebFun2)
     @eval Base.copy(f::$T) = shallowcopy(f)
 end
