@@ -24,7 +24,7 @@ import RecipesBase
     ax = waterfall(Q, [0, 0.3, 0.6])
     h1, h2 = ax.output[1]
     @test h1.FaceColor == [1.0, 1.0, 1.0] && h1.FaceAlpha == 0.75 && h1.EdgeColor == "none"
-    @test size(h1.ZData) == (3, length(Chebfun.plotData(Q).yLine))
+    @test size(h1.ZData) == (3, size(Chebfun.plotData(Q).yLine, 1))
     @test h1.YData[:, 1] == [0, 0.3, 0.6]
     @test size(h2.ZData) == (12, size(h1.ZData, 2))
     ax = waterfall(Q, "LineWidth", 2, "FaceAlpha", 0.5, "FaceColor", "r")
