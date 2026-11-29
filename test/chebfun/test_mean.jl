@@ -46,8 +46,7 @@ end
 
     ## singular function: a finite case
     dom = [-2, 7]
-    # needs core: splitting
-    @test_broken begin
+    @test begin
         op = x -> sin(100 * x) / ((x - dom[1])^0.5 * msqrt(x - dom[2]))
         f = chebfun(op, dom, "exps", [-0.5, -0.5], "splitting", "on")
         m = mean(f)
@@ -56,8 +55,7 @@ end
     end
 
     ## singular function: an infinite case
-    # needs core: splitting
-    @test_broken begin
+    @test begin
         op = x -> sin(100 * x) / ((x - dom[1])^1.5 * (dom[2] - x)^0.5)
         f = chebfun(op, dom, "exps", [-1.5, -0.5], "splitting", "on")
         m = mean(f)
@@ -65,8 +63,7 @@ end
     end
 
     ## singular function: a NaN case
-    # needs core: splitting
-    @test_broken begin
+    @test begin
         op = x -> sin(98 * x) / ((x - dom[1])^1.5 * (dom[2] - x)^1.5)
         f = chebfun(op, dom, "exps", [-1.5, -1.5], "splitting", "on")
         m = mean(f)
@@ -82,8 +79,7 @@ end
     @test isnan(M)
 
     # Function defined on [0 Inf]:
-    # needs core: splitting
-    @test_broken begin
+    @test begin
         dom = [0, Inf]
         # (MATLAB sin(Inf) = NaN; Julia throws a DomainError.)
         op = x -> 0.75 + (isfinite(x) ? sin(10 * x) : NaN) / exp(x)

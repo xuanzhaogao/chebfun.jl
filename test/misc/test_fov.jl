@@ -26,8 +26,7 @@ using Chebfun, Test, LinearAlgebra
         err < tol
     end
 
-    # needs core: splitting constructor (fov sets pref.splitting = true)
-    @test_broken begin
+    @test begin
         C = diagm([-1, 1, 1im])
         F = fov(C)
         err = abs(mean(F) - 0.25im)
@@ -35,8 +34,7 @@ using Chebfun, Test, LinearAlgebra
         err < tol
     end
 
-    # needs core: splitting constructor (fov sets pref.splitting = true)
-    @test_broken begin
+    @test begin
         C = diagm([-1, 1, 1im])
         tol = 10 * vscale(fov(C)) * eps()
         A = [0 1 0; 0 0 0; 0 0 1]
@@ -45,8 +43,7 @@ using Chebfun, Test, LinearAlgebra
         err < tol
     end
 
-    # needs core: splitting constructor (fov sets pref.splitting = true)
-    @test_broken begin
+    @test begin
         C = diagm([-1, 1, 1im])
         tol = 10 * vscale(fov(C)) * eps()
         A = [0 1 0; 0 0 0; 0 0 1]

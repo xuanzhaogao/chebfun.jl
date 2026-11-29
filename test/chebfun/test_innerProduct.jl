@@ -91,8 +91,7 @@ using Chebfun: msqrt, mpower
     end
 
     # Test inner products between chebfuns based on mixed techs.  (See #1784.)
-    # needs core: chebfun(f::ChebFun, dom, "tech", T), get
-    @test_broken begin
+    @test begin
         f = chebfun(x -> sin(pi * x))
         g = chebfun(x -> sin(pi * x), "trig")
         err = abs(innerProduct(f, g) - 1)

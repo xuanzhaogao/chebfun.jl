@@ -150,8 +150,7 @@ using Chebfun: numel
     dom = [-2, 7]
     pow = -0.5
     op = x -> (x - dom[1])^pow * sin(100 * x)
-    # needs core: splitting
-    @test_broken begin
+    @test begin
         f = chebfun(op, dom, "exps", [pow, 0], "splitting", "on")
         I = sum(f)
         I_exact = 0.17330750941063138
@@ -169,8 +168,7 @@ using Chebfun: numel
     # The exact solution is obtained using Matlab symbolic toolbox:
     IExact = 1.364971769155161
     err = abs(I - IExact)
-    # needs core: get(::ChebFun, "vscale")
-    @test_broken err < 1e7 * eps() * get(f, "vscale")
+    @test err < 1e7 * eps() * get(f, "vscale")
 
     # Functions on [0 inf]:
     dom = [0, Inf]
@@ -179,12 +177,10 @@ using Chebfun: numel
     I1 = sum(f)
     IExact = 1
     err1 = abs(I1 - IExact)
-    # needs core: get(::ChebFun, "vscale")
-    @test_broken err1 < 2e5 * eps() * get(f, "vscale")
+    @test err1 < 2e5 * eps() * get(f, "vscale")
 
     x = chebfun(x -> x, dom)
-    # needs arith: exp(f::ChebFun) on an unbounded domain (x .* exp(-x)); core: get
-    @test_broken begin
+    @test begin
         g = x .* exp(-x)
         warning_off("CHEBFUN:UNBNDFUN:sum:slowDecay")
         I2 = sum(g)
@@ -203,8 +199,7 @@ using Chebfun: numel
     warning_on("CHEBFUN:UNBNDFUN:sum:slowDecay")
     IExact = 7.0898154036220641
     err = abs(I - IExact)
-    # needs core: get(::ChebFun, "vscale")
-    @test_broken err < 1e9 * eps() * get(f, "vscale")
+    @test err < 1e9 * eps() * get(f, "vscale")
 
     # #496
     k = 3
@@ -214,8 +209,7 @@ using Chebfun: numel
     # The following exact result is obtained using Matlab symbolic toolbox:
     I_exact = 0.385602012136694
     err = abs(I - I_exact)
-    # needs core: get(::ChebFun, "vscale")
-    @test_broken err < 2e1 * eps() * get(f, "vscale")
+    @test err < 2e1 * eps() * get(f, "vscale")
 
     # #920: sum of array-valued chebfun defined on unbounded domain:
     # (same function which decays fast enough to be integrable):

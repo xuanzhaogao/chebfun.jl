@@ -130,8 +130,7 @@ using Chebfun: msqrt
     # Generate a few random points to use as test values:
     x = (domCheck[2] - domCheck[1]) .* rand(100) .+ domCheck[1]
     gval = feval(g, x)
-    # needs core: splitting
-    @test_broken begin
+    @test begin
         f_check = chebfun(op, domCheck, "splitting", "on")
         g_check = cumsum(f_check)
         vals_check = feval(g_check, x)
@@ -154,8 +153,7 @@ using Chebfun: msqrt
     opg = x -> sqrt(pi) * erf(x) / 2 + sqrt(pi) / 2
     gExact = opg.(x)
     errg = norm(gVals - gExact, Inf)
-    # needs core: get(::ChebFun, "vscale")
-    @test_broken errg < 5e4 * eps() * get(g, "vscale")
+    @test errg < 5e4 * eps() * get(g, "vscale")
 
     ## Function on [a inf]:
     dom = [1, Inf]
@@ -167,8 +165,7 @@ using Chebfun: msqrt
     f = chebfun(op, dom, "exps", [0, 1])
     g = cumsum(f)
     gVals = feval(g, x)
-    # needs core: get(::ChebFun, "lval"), get(::ChebFun, "vscale")
-    @test_broken begin
+    @test begin
         opg = x -> 5 * x^2 / 2 - 5 / 2 + get(g, "lval")
         gExact = opg.(x)
         err = norm(gVals - gExact, Inf)
@@ -192,8 +189,7 @@ using Chebfun: msqrt
     opg2 = x -> -cos(3 * x) / 3 + cos(-3) / 3 + exp(dom[2])
     err1 = g1Vals - opg1.(x1)
     err2 = g2Vals - opg2.(x2)
-    # needs core: get(::ChebFun, "vscale")
-    @test_broken norm([err1; err2], Inf) < 1e6 * eps() * get(g, "vscale")
+    @test norm([err1; err2], Inf) < 1e6 * eps() * get(g, "vscale")
 
     ## Check delta functions:
     x = chebfun(x -> x)
@@ -235,8 +231,7 @@ using Chebfun: msqrt
 
     # trigfun without zero mean - should be converted to chebfun
     f = chebfun(x -> 1 + cos(x + sqrt(3)) + sin(x - sqrt(2.1)), [-pi, pi], "trig", pref)
-    # needs core: chebfun(f::ChebFun) (conversion of a trig chebfun to chebtech)
-    @test_broken begin
+    @test begin
         If = cumsum(f)
         If_exact = x -> x + sin(x + sqrt(3)) - cos(x - sqrt(2.1)) -
                         (-pi + sin(-pi + sqrt(3)) - cos(-pi - sqrt(2.1)))
@@ -254,8 +249,7 @@ using Chebfun: msqrt
 
     # Even length with non-zero mean
     f = chebfun(ones(32), [-pi, pi], "trig")
-    # needs core: chebfun(f::ChebFun) (conversion of a trig chebfun to chebtech)
-    @test_broken begin
+    @test begin
         If = cumsum(f)
         If_exact = x -> x + pi
         maximum(abs.(feval(If, xr) - If_exact.(xr))) < 10 * vscale(If) * eps() &&

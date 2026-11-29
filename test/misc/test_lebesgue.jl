@@ -51,8 +51,7 @@ using Chebfun: linspace
 
     # This test only applies to chebtechs. See #740.
     if pref.tech <: ChebTech
-        # needs core: simplify(::ChebFun)
-        @test_broken begin
+        @test begin
             f = lebesgue(linspace(-1, 1, 40))
             length(f) < 1560
         end

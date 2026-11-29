@@ -104,8 +104,7 @@ using Chebfun, Test, LinearAlgebra
 
     # Test on finite SINGFUN:
     # 2-norm:
-    # needs core: splitting
-    @test_broken begin
+    @test begin
         f = chebfun(x -> sin(100 * x) * ((x + 1)^0.6), "exps", [0.6, 0], "splitting", "on")
         p2 = norm(f, 2)
         p2_exact = 1.02434346249849423

@@ -19,8 +19,7 @@ using Chebfun: linspace, numel, mmaximum
 
     ## No roots should be returned:
     # (MATLAB cells of numbers, {-1, 2}, are Tuples in Julia.)
-    # needs core: cell input of numbers (Tuple)
-    @test_broken begin
+    @test begin
         Fs = chebfun((-1, 2), [-2, 0, 1])
         Fh = chebfun((-1, 0, 1), [-2, -1, 0, 2])
         rs = roots(Fs, "nojump")
@@ -29,8 +28,7 @@ using Chebfun: linspace, numel, mmaximum
     end
 
     # 0 should be returned as a root in each case:
-    # needs core: cell input of numbers (Tuple)
-    @test_broken begin
+    @test begin
         Fs = chebfun((-1, 2), [-2, 0, 1])
         Fh = chebfun((-1, 0, 1), [-2, -1, 0, 2])
         rs = roots(Fs)
@@ -97,8 +95,7 @@ using Chebfun: linspace, numel, mmaximum
     dom = [-2, 7]
     pow = -0.5
     op = x -> (x - dom[1])^pow * cos(30 * x)
-    # needs core: splitting
-    @test_broken begin
+    @test begin
         f = chebfun(op, dom, "exps", [pow, 0], "splitting", "on")
         r = roots(f)
         r_exact = (collect(-19:66) .+ 1 / 2) .* pi ./ 30
@@ -165,8 +162,7 @@ using Chebfun: linspace, numel, mmaximum
 
     # Check that we don't miss roots for unresolved functions.  (See GitHub
     # issue #1146.)
-    # needs core: splitting
-    @test_broken begin
+    @test begin
         warning_off("CHEBFUN:CHEBFUN:constructor:funNotResolved")
         p = chebfunpref(pref)
         p.splitting = true

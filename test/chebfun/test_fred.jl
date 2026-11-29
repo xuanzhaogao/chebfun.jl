@@ -6,8 +6,7 @@ using Chebfun, Test, LinearAlgebra
     K = (u, v) -> exp(-(u - v)^2)     # A simple kernel.
     f = chebfun(sin, pref)            # A simple chebfun.
 
-    # needs core: chebfun options resampling/splitting
-    @test_broken begin
+    @test begin
         F = fred(K, f)                # Call fred().
         # Test against some V4 results:
         abs(F(0.5) - 0.293968048825243) < 1e1 * vscale(F) * eps() &&
@@ -15,8 +14,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Test 3rd input argument. (Simply make sure we don't crash!)
-    # needs core: chebfun options resampling/splitting
-    @test_broken begin
+    @test begin
         F2 = fred(K, f, 1)
         true
     end

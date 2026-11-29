@@ -73,8 +73,7 @@ using Chebfun, Test, LinearAlgebra, Random
 
     pow = -0.5
     op = x -> (x - dom[1])^pow * sin(200 * x)
-    # needs core: splitting
-    @test_broken begin
+    @test begin
         f = chebfun(op, dom, "exps", [pow, 0], "splitting", "on")
         df = diff(f)
         vals_df = feval(df, x)
@@ -90,8 +89,7 @@ using Chebfun, Test, LinearAlgebra, Random
     x = (domCheck[2] - domCheck[1]) .* rand(100) .+ domCheck[1]
 
     op = x -> (1 - exp(-x^2)) / x
-    # needs core: splitting; get(::ChebFun, "vscale")
-    @test_broken begin
+    @test begin
         f = chebfun(op, dom, "splitting", "on")
         g = diff(f)
         op_g = x -> 2 * exp(-x^2) + (exp(-x^2) - 1) / x^2
