@@ -572,6 +572,7 @@ method diskfun.pol2cartf): `f(r .* cos(th), r .* sin(th))`.
 diskfun_pol2cartf(f, th::Number, r::Number) = _sa_evalscalar(f, r * cos(th), r * sin(th))
 diskfun_pol2cartf(f, th, r) = _sa_evalarrays(f, r .* cos.(th), r .* sin.(th))
 diskfun_pol2cartf(f::DiskFun, th, r) = feval(f, r .* cos.(th), r .* sin.(th))
+diskfun_pol2cartf(f::DiskFun, th::Number, r::Number) = feval(f, r * cos(th), r * sin(th))
 
 # ---------------------------------------------------------------- cart2pol ---
 """
