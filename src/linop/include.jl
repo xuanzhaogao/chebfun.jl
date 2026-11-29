@@ -13,6 +13,11 @@ include("linop.jl")
 include("opdiscretization.jl")
 include("valsdiscretization.jl")
 include("coeffsdiscretization.jl")
+include("eigs.jl")
+include("linopadjoint.jl")
+include("chebdouble.jl")
+
+export eigs, expm, svds, linopAdjoint, polyeigs, wronskian, chebdouble, double
 
 export LinBlock, OperatorBlock, FunctionalBlock, BlockFunction, BlockCoeff,
     AbstractChebMatrix, ChebMatrix, LinOp, LinopConstraint, OpDiscretization,

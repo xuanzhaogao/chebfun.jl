@@ -18,7 +18,7 @@ _mgamma_t(x::Real) = (x <= 0 && isinteger(x)) ? Inf : gamma(x)
         @test isnan(r(NaN))                   # check that r(NaN) = NaN
         # real infinite evaluation should return nan.  Broken in toplevel
         # revaltrig: Julia's cot/csc(Inf) throw a DomainError (MATLAB: NaN).
-        @test_broken isnan(r(Inf))
+        @test isnan(r(Inf))
         @test all(.!isinf.(r([1im; -1im] * Inf)))   # imaginary infinite evaluation should return a finite number
         m1 = length(zj)
         r, _, _, _, zj = aaatrig(F, Z, form, "mmax", m1 - 1; nargout = 5)
