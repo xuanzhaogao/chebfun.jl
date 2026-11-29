@@ -23,7 +23,11 @@ Base.BroadcastStyle(::Type{T}) where {T<:Union{OneFun,Fun,ChebFun,Quasimatrix}} 
 Base.BroadcastStyle(s::ChebStyle, ::Broadcast.BroadcastStyle) = s
 Base.broadcastable(f::Union{OneFun,Fun,ChebFun,Quasimatrix}) = f
 
-Base.broadcasted(::ChebStyle, op, args...) = chebbroadcast(op, args...)
+# Nested broadcasts of plain arrays (e.g. `1im .* w .* f` with w a Vector)
+# arrive as lazy Broadcasted objects: materialize them first.
+_cb_materialize(x::Broadcast.Broadcasted) = Broadcast.materialize(x)
+_cb_materialize(x) = x
+Base.broadcasted(::ChebStyle, op, args...) = chebbroadcast(op, map(_cb_materialize, args)...)
 
 # Binary arithmetic.
 chebbroadcast(::typeof(*), a, b) = times(a, b)
