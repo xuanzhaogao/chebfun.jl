@@ -184,6 +184,7 @@ end
 """Port of @bndfun/feval.m: evaluate `f` at the points `x`."""
 function feval(f::BndFun, x, args...)
     # Map the input:
+    x = _cf_arr(x)
     z = f.mapping.Inv(x)
     # Evaluate the onefun:
     return feval(f.onefun, z)
@@ -254,9 +255,9 @@ function mrdivide(A::BndFun, B::_CFNum)
     elseif _cf_isdouble(B)    # BNDFUN / double
         X = copy(A)
         if length(B) == 1
-            X.onefun = X.onefun / B               # mrdivide of the onefun
+            X.onefun = X.onefun / _cf_float(B)    # mrdivide of the onefun
         else
-            X.onefun = A.onefun / B
+            X.onefun = A.onefun / _cf_float(B)
         end
         return X
     end
@@ -268,7 +269,7 @@ function mrdivide(A::_CFNum, B::BndFun)
         cheb_error("CHEBFUN:BNDFUN:mrdivide:size", "Matrix dimensions must agree.")
     elseif _cf_isdouble(A)    # double / BNDFUN
         X = copy(B)
-        X.onefun = A / B.onefun
+        X.onefun = _cf_float(A) / B.onefun
         return X / (0.5 * (B.domain[2] - B.domain[1]))
     end
     cheb_error("CHEBFUN:BNDFUN:mrdivide:badArg",
@@ -551,7 +552,7 @@ function conv(f::BndFun, g::BndFun)
     f_leg = vec(cheb2leg(f_cheb))                 # Legendre coefficients of f
 
     # Restrict g:
-    doms = c .+ (b - a) .* (0:numPatches)
+    doms = c .+ (b - a) .* collect(0:numPatches)
     g_restricted = restrict(g, doms)
     if !(g_restricted isa AbstractVector)
         g_restricted = [g_restricted]

@@ -318,13 +318,13 @@ function plus(f::ClassicFun, g::_CFNum)
     if isempty(f) || isempty(g)
         return _cf_emptyfun(f)
     end
-    return _cf_setonefun(f, plus(f.onefun, g))           # CLASSICFUN + double
+    return _cf_setonefun(f, plus(f.onefun, _cf_float(g)))           # CLASSICFUN + double
 end
 function plus(f::_CFNum, g::ClassicFun)
     if isempty(f) || isempty(g)
         return _cf_emptyfun(g)
     end
-    return _cf_setonefun(g, plus(g.onefun, f))           # double + CLASSICFUN
+    return _cf_setonefun(g, plus(g.onefun, _cf_float(f)))           # double + CLASSICFUN
 end
 
 """Port of @classicfun/uminus.m."""
@@ -353,13 +353,13 @@ function times(f::ClassicFun, g::_CFNum, args...)
     if isempty(f) || isempty(g)
         return _cf_emptyfun(f)
     end
-    return _cf_setonefun(f, times(f.onefun, g, args...))
+    return _cf_setonefun(f, times(f.onefun, _cf_float(g), args...))
 end
 function times(f::_CFNum, g::ClassicFun, args...)
     if isempty(f) || isempty(g)
         return _cf_emptyfun(g)
     end
-    return _cf_setonefun(g, times(f, g.onefun, args...))
+    return _cf_setonefun(g, times(_cf_float(f), g.onefun, args...))
 end
 
 """
@@ -372,7 +372,7 @@ function mtimes(f::ClassicFun, c::_CFNum)
     if isempty(f) || isempty(c)       # CLASSICFUN * [] = []
         return _cf_emptyfun(f)
     elseif _cf_isdouble(c)               # CLASSICFUN * double
-        return _cf_setonefun(f, f.onefun * c)
+        return _cf_setonefun(f, f.onefun * _cf_float(c))
     end
     cheb_error("CHEBFUN:CLASSICFUN:mtimes:classicfunMtimesUnknown",
                "mtimes does not know how to multiply a CLASSICFUN and a $(_cf_mclass(c)).")
@@ -385,7 +385,7 @@ function mtimes(f::_CFNum, c::ClassicFun)
     if length(f) > 1
         cheb_error("CHEBFUN:CLASSICFUN:mtimes:size", "Inner matrix dimensions must agree.")
     end
-    return _cf_setonefun(c, c.onefun * f)
+    return _cf_setonefun(c, c.onefun * _cf_float(f))
 end
 function mtimes(f::ClassicFun, c::ClassicFun)
     if isempty(f) || isempty(c)
@@ -409,7 +409,7 @@ function power(f::ClassicFun, b::_CFNum)
     if (any(abs.(lv) .< tol) || any(abs.(rv) .< tol)) && !(f.onefun isa SingFun)
         f.onefun = singfun(f.onefun)      # Cast f.onefun to a SINGFUN.
     end
-    f.onefun = power(f.onefun, b)
+    f.onefun = power(f.onefun, _cf_float(b))
     return f
 end
 
@@ -430,14 +430,14 @@ function rdivide(f::ClassicFun, g::_CFNum, args...)
     if isempty(f) || isempty(g)
         return _cf_emptyfun(f)
     end
-    return _cf_setonefun(f, rdivide(f.onefun, g, args...))          # CLASSICFUN ./ DOUBLE
+    return _cf_setonefun(f, rdivide(f.onefun, _cf_float(g), args...))          # CLASSICFUN ./ DOUBLE
 end
 function rdivide(f::_CFNum, g::ClassicFun, args...)
     if isempty(f) || isempty(g)
         return _cf_emptyfun(g)
     end
     g = extractBoundaryRoots(g)
-    return _cf_setonefun(g, rdivide(f, g.onefun, args...))          # DOUBLE ./ CLASSICFUN
+    return _cf_setonefun(g, rdivide(_cf_float(f), g.onefun, args...))          # DOUBLE ./ CLASSICFUN
 end
 
 # Julia operators with MATLAB meaning.

@@ -30,6 +30,15 @@ _cf_mclass(x::Number) = lowercase(string(typeof(x)))
 _cf_mclass(x::AbstractArray) = lowercase(string(eltype(x)))
 _cf_mclass(x) = lowercase(string(nameof(typeof(x))))
 
+# MATLAB numbers are doubles: convert numeric arguments (Julia Ints, Int
+# arrays, ranges) to floating point before passing them on.
+_cf_float(x::Number) = float(x)
+_cf_float(x::AbstractArray{<:Number}) = float.(collect(x))
+
+# Ranges are collected (lazy float ranges differ from MATLAB in the last bit).
+_cf_arr(x::AbstractRange) = collect(x)
+_cf_arr(x) = x
+
 # First output of a function that may return a tuple of outputs.
 _cf_first(x::Tuple) = x[1]
 _cf_first(x) = x
@@ -161,7 +170,7 @@ function _fun_detectedgeMain(op, dom, vscale, hscale, derHandle = x -> 0 .* x .+
         new_a, new_b, maxDer = _fun_findMaxDer(op, ends, numTestDers, gridSize234, derHandle)
         # Choose how many derivatives to test in this iteration:
         k = 1:numTestDers
-        idx = findfirst((maxDer .> (5.5 .- k) .* maxDerPrev) .&
+        idx = findfirst((maxDer .> (5.5 .- collect(k)) .* maxDerPrev) .&
                         (maxDer .> 10 .* vscale ./ hscale .^ Float64.(k)))
 
         if idx === nothing
@@ -285,7 +294,7 @@ function _fun_findMaxDer(op, dom, numTestDers, gridSize, derHandle)
 
     # Generate FD grid points and values
     dx = (b - a) / (gridSize - 1)
-    x = [a .+ (0:gridSize-2) .* dx; b]
+    x = [a .+ collect(0:gridSize-2) .* dx; b]
     y = _cf_evalcol(op, x)
 
     # Main loop (through derivatives), undivided differences:
@@ -308,7 +317,7 @@ function _fun_findMaxDer(op, dom, numTestDers, gridSize, derHandle)
         maxDer = Inf .+ maxDer
     else
         # Get norm_inf of derivatives.
-        maxDer = maxDer ./ dx .^ (1:numTestDers)
+        maxDer = maxDer ./ dx .^ collect(1:numTestDers)
     end
 
     return na, nb, maxDer

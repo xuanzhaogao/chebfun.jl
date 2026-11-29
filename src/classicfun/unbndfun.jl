@@ -215,6 +215,7 @@ end
 
 """Port of @unbndfun/feval.m: evaluate `f` at `x` (including +-Inf)."""
 function feval(f::UnbndFun, x, args...)
+    x = _cf_arr(x)
     if x isa Number
         z = isinf(x) ? float(sign(x)) : f.mapping.Inv(x)
     else
@@ -271,9 +272,9 @@ function mrdivide(A::UnbndFun, B::_CFNum)
     elseif _cf_isdouble(B)    # UNBNDFUN / double
         X = copy(A)
         if length(B) == 1
-            X.onefun = X.onefun / B               # mrdivide of the onefun
+            X.onefun = X.onefun / _cf_float(B)    # mrdivide of the onefun
         else
-            X.onefun = A.onefun / B
+            X.onefun = A.onefun / _cf_float(B)
         end
         return X
     end
