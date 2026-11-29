@@ -1,5 +1,6 @@
 # Port of tests/diskfun/test_biharm.m
 using Chebfun, Test, LinearAlgebra, SpecialFunctions
+using Chebfun: mpower
 using Chebfun: _sa_meshgrid as meshgrid
 @testset "diskfun/biharm" begin
     tol = 1e7 * chebfunpref().cheb2Prefs.chebfun2eps
@@ -27,7 +28,7 @@ using Chebfun: _sa_meshgrid as meshgrid
                 jzero = jzero[m]
                 f = diskfun_harmonic(ell, m)
                 lap2 = biharm(f)
-                @test SampleError((jzero)^4 * f, lap2) < 2 * (jzero)^4 * tol
+                @test SampleError(mpower(jzero, 4) * f, lap2) < 2 * mpower(jzero, 4) * tol
             end
         end
     else

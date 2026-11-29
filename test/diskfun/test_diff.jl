@@ -1,5 +1,6 @@
 # Port of tests/diskfun/test_diff.m
 using Chebfun, Test, LinearAlgebra
+using Chebfun: mpower
 using Chebfun: _sa_meshgrid as meshgrid
 @testset "diskfun/diff" begin
     tol = 2e2 * chebfunpref().cheb2Prefs.chebfun2eps
@@ -22,7 +23,7 @@ using Chebfun: _sa_meshgrid as meshgrid
     redefine_function_handle = f -> ((th, r) -> diskfun_pol2cartf(f, th, r))
     if isdefined(Chebfun, :ultraS_multmat)
         # Simple tests:
-        f = diskfun((th, r) -> r^3 * (sin(th) + cos(th)), "polar")
+        f = diskfun((th, r) -> mpower(r, 3) * (sin(th) + cos(th)), "polar")
         fx = diff(f, 1)
         exact = (th, r) -> r^2 * (2 * (cos(th))^2 + 2 * sin(th) * cos(th) + 1)
         @test SampleError(exact, fx) < tol

@@ -1,5 +1,6 @@
 # Port of tests/diskfun/test_curl.m
 using Chebfun, Test, LinearAlgebra
+using Chebfun: mpower
 @testset "diskfun/curl" begin
     tol = 1e2 * chebfunpref().cheb2Prefs.chebfun2eps
     if isdefined(Chebfun, :ultraS_multmat)
@@ -11,7 +12,7 @@ using Chebfun, Test, LinearAlgebra
         f = diskfun((x, y) -> 0 * x)
         @test norm(curl(f)) < tol
         # Example 1
-        u = curl(diskfun((x, y) -> (x^2 - y^3)))
+        u = curl(diskfun((x, y) -> (x^2 - mpower(y, 3))))
         # Exact curl
         f = diskfun((x, y) -> -3 * y^2)
         g = diskfun((x, y) -> -2 * x)

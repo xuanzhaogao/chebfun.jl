@@ -1,5 +1,6 @@
 # Port of tests/diskfun/test_grad.m
 using Chebfun, Test, LinearAlgebra
+using Chebfun: mpower
 @testset "diskfun/grad" begin
     tol = 1e2 * chebfunpref().cheb2Prefs.chebfun2eps
     # Check gradient of an empty diskfun is an empty diskfunv.
@@ -11,9 +12,9 @@ using Chebfun, Test, LinearAlgebra
         f = diskfun((x, y) -> 0 * x)
         @test norm(grad(f)) < tol
         # Example 1
-        u = grad(diskfun((x, y) -> x^4 * (y - y^2)))
-        f = diskfun((x, y) -> 4 * x^3 * (y - y^2))
-        g = diskfun((x, y) -> x^4 * (1 - 2 * y))
+        u = grad(diskfun((x, y) -> mpower(x, 4) * (y - y^2)))
+        f = diskfun((x, y) -> 4 * mpower(x, 3) * (y - y^2))
+        g = diskfun((x, y) -> mpower(x, 4) * (1 - 2 * y))
         exact = diskfunv(f, g)
         @test norm(u - exact) < tol
         # Example 2

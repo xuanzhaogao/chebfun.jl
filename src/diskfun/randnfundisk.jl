@@ -16,7 +16,12 @@ function randnfundisk(lambda = 1)
     else
         fsquare = randnfun2(lambda, 1.25 .* [-1, 1, -1, 1], "trig")  # much faster
     end
+    return _randnfundisk_sample(fsquare)
+end
 
+# The second part of randnfundisk.m: sample the random CHEBFUN2 on [-1.25,
+# 1.25]^2 on a polar grid and construct the DISKFUN.
+function _randnfundisk_sample(fsquare)
     # Sample fsquare over a polar tensor product grid that is dense enough to
     # resolve fsquare to machine precision.
     m, n = length(fsquare; nargout = 2)

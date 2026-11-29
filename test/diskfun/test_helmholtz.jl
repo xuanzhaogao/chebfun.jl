@@ -2,6 +2,7 @@
 # (MATLAB passes bc = @(t,r) ..., a function handle called with one
 # argument; here the boundary data are functions of theta.)
 using Chebfun, Test, LinearAlgebra
+using Chebfun: mpower
 @testset "diskfun/helmholtz" begin
     tol = 2e3 * chebfunpref().cheb2Prefs.chebfun2eps
     if isdefined(Chebfun, :ultraS_multmat)
@@ -25,7 +26,7 @@ using Chebfun, Test, LinearAlgebra
         end
         # input coeffs
         K = sqrt(2)
-        utru = diskfun((t, r) -> cos(r^5 * sin(5 * t)) - (r)^2, "polar")
+        utru = diskfun((t, r) -> cos(mpower(r, 5) * sin(5 * t)) - (r)^2, "polar")
         bc = utru(:, 1)
         rhs = lap(utru) + K^2 * utru
         rhs = coeffs2(rhs)

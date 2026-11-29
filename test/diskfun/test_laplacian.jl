@@ -1,5 +1,6 @@
 # Port of tests/diskfun/test_laplacian.m
 using Chebfun, Test, LinearAlgebra, SpecialFunctions
+using Chebfun: mpower
 using Chebfun: _sa_meshgrid as meshgrid
 @testset "diskfun/laplacian" begin
     tol = 4 * 1e4 * chebfunpref().cheb2Prefs.chebfun2eps
@@ -31,10 +32,10 @@ using Chebfun: _sa_meshgrid as meshgrid
             end
         end
         # exponential
-        g = (x, y) -> exp(-3 * x) * y^4
+        g = (x, y) -> exp(-3 * x) * mpower(y, 4)
         f = diskfun(g)
         lapf = laplacian(f)
-        exact = (x, y) -> (-3)^2 * exp(-3 * x) * y^4 + 12 * y^2 * exp(-3 * x)
+        exact = (x, y) -> (-3)^2 * exp(-3 * x) * mpower(y, 4) + 12 * y^2 * exp(-3 * x)
         @test SampleError(diskfun(exact), lapf) < 4e1 * tol
         # check that lap gives the same result
         lapf = lap(f)

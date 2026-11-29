@@ -1,5 +1,6 @@
 # Port of tests/diskfun/test_coeffs2.m
 using Chebfun, Test, LinearAlgebra
+using Chebfun: mpower
 @testset "diskfun/coeffs2" begin
     tol = 1000 * chebfunpref().cheb2Prefs.chebfun2eps
     f = diskfun((t, r) -> r^2, "polar")
@@ -11,7 +12,7 @@ using Chebfun, Test, LinearAlgebra
     f = diskfun((t, r) -> r^2 + r * (4 * cos(t) + 2 * sin(t)), "polar")
     c = 1 / 2 .* [0 1 0; 4+2im 0 4-2im; 0 1 0]
     @test opnorm(coeffs2(f) - c) < tol
-    f = diskfun((t, r) -> r^3 * cos(3 * t) + r^2 * (sin(t))^2, "polar")
+    f = diskfun((t, r) -> mpower(r, 3) * cos(3 * t) + r^2 * (sin(t))^2, "polar")
     c = (1 / 8) .* [0 -1 0 2 0 -1 0; 3 0 0 0 0 0 3; 0 -1 0 2 0 -1 0; 1 0 0 0 0 0 1]
     @test opnorm(coeffs2(f) - c) < tol
     # Construction from zeros matrix should maintain a zeros coefficient

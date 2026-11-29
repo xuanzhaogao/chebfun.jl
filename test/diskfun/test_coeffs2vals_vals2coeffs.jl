@@ -1,5 +1,6 @@
 # Port of tests/diskfun/test_coeffs2vals_vals2coeffs.m
 using Chebfun, Test, LinearAlgebra, Random
+using Chebfun: mpower
 using Chebfun: _sa_meshgrid as meshgrid
 @testset "diskfun/coeffs2vals_vals2coeffs" begin
     pref = chebfunpref()
@@ -11,7 +12,7 @@ using Chebfun: _sa_meshgrid as meshgrid
     cfs = diskfun_vals2coeffs(diskfun_coeffs2vals(exact))
     @test norm(vec(exact) - vec(cfs), Inf) < tol
     # test2: sample doubled grid and see if we get coeffs back:
-    f = diskfun((x, y) -> exp(-2 * x^3 - (y - 0.4)^3))
+    f = diskfun((x, y) -> exp(-2 * mpower(x, 3) - mpower(y - 0.4, 3)))
     c, d, r = cdr(f; nargout = 3)
     g = c * d * transpose(r)
     r = chebpts(51)

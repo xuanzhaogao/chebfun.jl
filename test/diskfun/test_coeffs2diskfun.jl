@@ -1,5 +1,6 @@
 # Port of tests/diskfun/test_coeffs2diskfun.m
 using Chebfun, Test, LinearAlgebra
+using Chebfun: mpower
 @testset "diskfun/coeffs2diskfun" begin
     tol = 10 * chebfunpref().cheb2Prefs.chebfun2eps
     f = diskfun_coeffs2diskfun(0)
@@ -18,7 +19,7 @@ using Chebfun, Test, LinearAlgebra
     f = diskfun((t, r) -> r * sin(t), "polar")
     c = 1im / 2 .* [0 0 0; 1 0 -1]
     @test norm(f - diskfun_coeffs2diskfun(c)) < tol
-    f = diskfun((t, r) -> r^3 * cos(3 * t) + r^2 * (sin(t))^2, "polar")
+    f = diskfun((t, r) -> mpower(r, 3) * cos(3 * t) + r^2 * (sin(t))^2, "polar")
     c = (1 / 8) .* [0 -1 0 2 0 -1 0; 3 0 0 0 0 0 3; 0 -1 0 2 0 -1 0; 1 0 0 0 0 0 1]
     @test norm(f - diskfun_coeffs2diskfun(c)) < tol
 end
