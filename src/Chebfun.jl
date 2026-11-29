@@ -34,7 +34,7 @@ import Base: +, -, *, /, \, ^, ==, <, >, <=, >=, &, |, !, xor,
 import LinearAlgebra: norm, dot, cross, qr, svd, svdvals, eigen, eigvals, lu, rank,
     cond, det, tr, nullspace, pinv, normalize, opnorm, diag
 import SpecialFunctions: gamma, erf, erfc, erfcx, erfinv, erfcinv, besselj, bessely,
-    besseli, besselk, besselh, airyai, airybi, beta, loggamma, ellipk, ellipe
+    besseli, besselk, besselh, airy, airyai, airybi, beta, loggamma, ellipk, ellipe
 import Statistics: mean, std, var, cov, median
 
 # ----------------------------------------------------------- infrastructure --
