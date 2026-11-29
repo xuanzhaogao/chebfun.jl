@@ -3,5 +3,6 @@
 # ratinterp, trigratinterp.
 include("../compat/extra_chebfun_approx.jl")
 include("approx/aaa.jl")
+include("approx/aaatrig.jl")
 
-export aaa
+export aaa, aaatrig
