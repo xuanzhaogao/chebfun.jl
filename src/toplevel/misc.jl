@@ -264,7 +264,7 @@ function abstractQR(A::AbstractMatrix, E::AbstractMatrix, myInnerProduct, myNorm
         end
         # Normalize:
         nv = sqrt(myInnerProduct(v, v))
-        if nv < tol * scl
+        if real(nv) < tol * scl   # MATLAB < compares real parts
             v = E[:, k]
         else
             v = v ./ nv
