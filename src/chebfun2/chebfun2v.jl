@@ -123,7 +123,7 @@ end
 Vertical concatenation of SEPARABLEAPPROX objects: returns a CHEBFUN2V
 (port of @separableApprox/vertcat.m).  `vertcat(f)` returns f.
 """
-function vertcat(f1::SeparableApprox, rest::Union{SeparableApprox,ChebFun2v}...)
+function vertcat(f1::SeparableApprox, rest::Union{SeparableApprox,ChebFun2v,Number}...)
     varargin = (f1, rest...)
     nargin = length(varargin)
     if nargin == 1
@@ -150,7 +150,7 @@ function vertcat(f1::SeparableApprox, rest::Union{SeparableApprox,ChebFun2v}...)
     cheb_error("CHEBFUN:SEPARABLEAPPROX:vertcat:tooManyInputs",
                "Cannot vertically concatenate more than three SEPARABLEAPPROX objects.")
 end
-Base.vcat(f::SeparableApprox, rest::Union{SeparableApprox,ChebFun2v}...) = vertcat(f, rest...)
+Base.vcat(f::SeparableApprox, rest::Union{SeparableApprox,ChebFun2v,Number}...) = vertcat(f, rest...)
 
 """
     isempty(F::ChebFun2v)
