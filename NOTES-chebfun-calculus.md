@@ -64,8 +64,8 @@ No failures and no errors in any file.
 | chebfun/legcoeffs | 1 | 5 |
 | chebfun/jaccoeffs | 1 | 2 |
 | chebfun/ultracoeffs | 2 | 2 |
-| chebfun/norm | 12 | 22 |
-| chebfun/innerProduct | 1 | 8 |
+| chebfun/norm | 14 | 20 |
+| chebfun/innerProduct | 4 | 5 |
 | chebfun/mean | 9 | 9 |
 | chebfun/var | 0 | 3 |
 | chebfun/cov | 3 | 7 |
@@ -100,7 +100,7 @@ No failures and no errors in any file.
 | misc/lobpts | 8 | 1 |
 | misc/radaupts | 8 | 1 |
 | misc/pswfpts | 7 | 1 |
-| **total** | **230** | **265** |
+| **total** | **235** | **260** |
 
 Every broken check is a `@test_broken` with a comment `# needs <group>:
 <what>` directly above it.  After the core merge the comments were refreshed by
@@ -222,7 +222,10 @@ This used two 2-line patches of other components' bugs (section 4, items 1-2).
   (`isPeriodicTech(f.funs[1])`) so that cumsum works before the struct merge;
   no methods of struct are defined here.
 * `innerProduct`: same-breakpoint inputs skip `overlap` (identical to MATLAB,
-  where overlap returns immediately in that case).
+  where overlap returns immediately in that case); on unbounded domains
+  `cheb2quasi` is only called for array-valued inputs (it is the identity for
+  a single column), so `norm`/`innerProduct` of scalar chebfuns on `[0, Inf]`
+  work before the struct merge (core needs this).
 * `prod`/`std` use elementwise `exp.`/`sqrt.` (Julia `exp(matrix)` is the
   matrix exponential).
 * MATLAB cells of numbers (`chebfun({-1, 2}, dom)`) must be Tuples in Julia

@@ -140,8 +140,7 @@ using Chebfun, Test, LinearAlgebra
     ## Test for functions defined on unbounded domain:
     dom = [1, Inf]
     # 2-norm and fro-norm:
-    # needs struct: cheb2quasi
-    @test_broken begin
+    @test begin
         op = x -> (1 - exp(-x)) / x
         f = chebfun(op, dom)
         p = norm(f)
@@ -197,8 +196,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     ## #578
-    # needs struct: cheb2quasi
-    @test_broken begin
+    @test begin
         # (MATLAB cos(Inf) = NaN; Julia throws a DomainError.)
         f = chebfun(x -> (isfinite(x) ? cos(x) : NaN) / (1e5 + (x - 30)^6), [0, Inf])
         warning_off("CHEBFUN:UNBNDFUN:sum:slowdecay")

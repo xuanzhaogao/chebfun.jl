@@ -159,9 +159,11 @@ function _innerProduct_main(f, g)
     end
 
     # Unbounded domains go through quasimatrices:
+    # (cheb2quasi is the identity for a single-column CHEBFUN, so it is only
+    # called for array-valued inputs.)
     if any(isinf, domain(f)) || any(isinf, domain(g))
-        f = cheb2quasi(f)
-        g = cheb2quasi(g)
+        f = (f isa ChebFun && numColumns(f) == 1) ? f : cheb2quasi(f)
+        g = (g isa ChebFun && numColumns(g) == 1) ? g : cheb2quasi(g)
     end
 
     numColsF = numColumns(f)

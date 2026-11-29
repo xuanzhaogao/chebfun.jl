@@ -26,8 +26,7 @@ using Chebfun: msqrt, mpower
 
     ## Functions on [-inf inf]:
     dom = [-Inf, Inf]
-    # needs struct: cheb2quasi
-    @test_broken begin
+    @test begin
         opf = x -> 2 - exp(-x^2)
         opg = x -> exp(-x^2)
         f = chebfun(opf, dom)
@@ -40,8 +39,7 @@ using Chebfun: msqrt, mpower
 
     ## Functions on [a inf]:
     dom = [1, Inf]
-    # needs struct: cheb2quasi
-    @test_broken begin
+    @test begin
         opf = x -> x
         opg = x -> exp(-x)
         f = chebfun(opf, dom, "exps", [0, 1])
@@ -56,8 +54,7 @@ using Chebfun: msqrt, mpower
 
     ## Functions on [-inf b]:
     dom = [-Inf, -3 * pi]
-    # needs struct: cheb2quasi
-    @test_broken begin
+    @test begin
         opf = x -> 1 / x
         opg = x -> 2 / x
         f = chebfun(opf, dom)
