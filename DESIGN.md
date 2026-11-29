@@ -33,7 +33,8 @@ Components (directory, MATLAB sources):
 | classicfun | @fun, @onefun, @smoothfun, @classicfun, @bndfun, @unbndfun, @mapping |
 | deltafun   | @deltafun |
 | chebfun    | @chebfun, @domain, @chebfunpref (rest), @chebpref |
-| chebop     | @chebop, @linop, @chebmatrix, @opDiscretization, @chebcolloc*, @ultraS, @trigcolloc, @trigspec, @valsDiscretization, @coeffsDiscretization, @blockFunction, @blockCoeff, @linBlock, @operatorBlock, @functionalBlock, @linopConstraint, @adchebfun, @treeVar, @cheboppref, @chebdouble |
+| linop      | @linop, @chebmatrix, @opDiscretization, @chebcolloc, @chebcolloc1, @chebcolloc2, @ultraS, @trigcolloc, @trigspec, @valsDiscretization, @coeffsDiscretization, @blockFunction, @blockCoeff, @linBlock, @operatorBlock, @functionalBlock, @linopConstraint, @chebdouble |
+| chebop     | @chebop, @adchebfun, @treeVar, @cheboppref, @stringParser; @chebfun ode/pde methods |
 | chebfun2   | @separableApprox, @chebfun2, @chebfun2v, @adchebfun2 |
 | chebfun3   | @chebfun3, @chebfun3v, @chebfun3t |
 | spherefun  | @spherefun, @spherefunv |
