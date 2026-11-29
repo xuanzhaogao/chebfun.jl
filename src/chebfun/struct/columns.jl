@@ -32,7 +32,7 @@ function extractColumns(F::AbstractChebfun, colIdx)
     # (MATLAB compares numel(colIdx) with numel(numCols), i.e., with 1.)
     if length(idx) == 1 && all(idx .== (1:numCols))
         return F
-    elseif maximum(idx) > numCols
+    elseif !isempty(idx) && maximum(idx) > numCols   # (MATLAB: max([]) > n is empty, i.e. false)
         cheb_error("CHEBFUN:CHEBFUN:extractColumns:dimensions",
                    "Index exceeds CHEBFUN dimensions.")
     end
@@ -113,7 +113,7 @@ function assignColumns(f::AbstractChebfun, colIdx, g)
     end
 
     # Check dimensions of f:
-    if maximum(colIdx) > numColsF
+    if !isempty(colIdx) && maximum(colIdx) > numColsF
         if isempty(f)
             dom = _quasimatrix_col(g, 1).domain
         else
