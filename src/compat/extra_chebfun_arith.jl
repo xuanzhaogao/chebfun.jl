@@ -206,9 +206,3 @@ function mellipke(m, tol = eps())
     return isscal ? (k[1], e[1]) : (k, e)
 end
 
-# Fix for src/compat/broadcast.jl (reported to the integrator): in
-# `f .^ 2` Julia lowers to broadcasted(literal_pow, ^, f, Val(2)) and
-# `broadcastable` wraps `^` and `Val(2)` in RefValues, so the method
-# chebbroadcast(::typeof(literal_pow), ::typeof(^), a, ::Val{p}) never matches.
-chebbroadcast(::typeof(Base.literal_pow), ::Base.RefValue{typeof(^)}, a,
-              ::Base.RefValue{Val{p}}) where {p} = power(a, p)
