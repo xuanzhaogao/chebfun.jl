@@ -5,6 +5,7 @@ using Chebfun, Test, LinearAlgebra, Random, SpecialFunctions
 using Chebfun: minandmax, linspace, mmax, mgamma
 
 @testset "chebfun/minandmax" begin
+    # (A MATLAB cell array of constants {c1, c2, ...} is a tuple (c1, c2, ...).)
     pref = chebfunpref()
 
     # Check empty case.
@@ -36,7 +37,7 @@ using Chebfun: minandmax, linspace, mmax, mgamma
           all(err2 .<= 10 * vscale(f) * eps())                  # pass(4)
 
     # Check operation for pointValues.
-    f = chebfun(Any[-1, 1, 2], [-1, 0, 1, 2])
+    f = chebfun((-1, 1, 2), [-1, 0, 1, 2])
     y, _ = minandmax(f)
     @test vec(y) == [-1; 2]                                     # pass(5)
 

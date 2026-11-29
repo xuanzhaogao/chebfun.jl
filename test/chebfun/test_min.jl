@@ -7,6 +7,7 @@ using Chebfun, Test, LinearAlgebra, Random, SpecialFunctions
 using Chebfun: cheb2quasi, linspace, mnorm
 
 @testset "chebfun/min" begin
+    # (A MATLAB cell array of constants {c1, c2, ...} is a tuple (c1, c2, ...).)
     pref = chebfunpref()
 
     # MATLAB try/catch checking ME.identifier.
@@ -56,7 +57,7 @@ using Chebfun: cheb2quasi, linspace, mnorm
           all(abs.(feval(f, x) .- y_exact) .<= 10 * vscale(f) * eps())   # pass(4)
 
     # Check operation for pointValues.
-    f = chebfun(Any[-1, 1, 2], [-1, 0, 1, 2])
+    f = chebfun((-1, 1, 2), [-1, 0, 1, 2])
     y, _ = findmin(f)
     @test y == -1                                               # pass(5)
 

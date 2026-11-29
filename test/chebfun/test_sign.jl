@@ -3,6 +3,7 @@ using Chebfun, Test, LinearAlgebra, Random, SpecialFunctions
 using Chebfun: restrict, normest
 
 @testset "chebfun/sign" begin
+    # (A MATLAB cell array of constants {c1, c2, ...} is a tuple (c1, c2, ...).)
     pref = chebfunpref()
 
     # Initialise random vector:
@@ -26,7 +27,7 @@ using Chebfun: restrict, normest
     # Test also on longer intervals:
     f = chebfun(x -> x, [-1, 100], pref)
     f1 = sign(f)
-    h = chebfun(Any[-1, 1], [-1, 0, 100])
+    h = chebfun((-1, 1), [-1, 0, 100])
     @test normest(h - f1) < tol                                 # pass(1,3)
 
     # Test functions with breakpoints:
@@ -37,7 +38,7 @@ using Chebfun: restrict, normest
 
     # Real, imaginary and complex CHEBFUN objects:
     dom = collect(-3.0:3.0)
-    f = chebfun(Any[-1, 1, -1, 1, -1, 1], dom)
+    f = chebfun((-1, 1, -1, 1, -1, 1), dom)
 
     ## Real CHEBFUN
     gHandle1 = x -> sin(pi * x)

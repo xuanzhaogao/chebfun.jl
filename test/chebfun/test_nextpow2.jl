@@ -5,6 +5,7 @@ using Chebfun, Test, LinearAlgebra, Random, SpecialFunctions
 using Chebfun: nextpow2
 
 @testset "chebfun/nextpow2" begin
+    # (A MATLAB cell array of constants {c1, c2, ...} is a tuple (c1, c2, ...).)
     pref = chebfunpref()
 
     # MATLAB's vectorised evaluation of a pointwise op at the points xs: a
@@ -23,9 +24,9 @@ using Chebfun: nextpow2
     x = 2 .* rand(100) .- 1
 
     # Test for scalar-valued chebfuns.
-    f = chebfun(Any[1, 3, 4, 7, 9], [-1, -0.5, 0, 0.25, 0.75, 1], pref)
+    f = chebfun((1, 3, 4, 7, 9), [-1, -0.5, 0, 0.25, 0.75, 1], pref)
     g = nextpow2(f)
-    g_exact = chebfun(Any[0, 2, 2, 3, 4], [-1, -0.5, 0, 0.25, 0.75, 1], pref)
+    g_exact = chebfun((0, 2, 2, 3, 4), [-1, -0.5, 0, 0.25, 0.75, 1], pref)
     @test norm(feval(g, x) - feval(g_exact, x), Inf) < vscale(f) * eps()   # pass(1)
 
     f = chebfun(x -> 4 + 3 * sin(x), [-1, 0, 1], pref)
