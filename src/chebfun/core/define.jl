@@ -92,6 +92,10 @@ function _defineInterval_columnsDefineInterval(f::ChebFun, subInt, g::ChebFun)
             f.domain = [fLeft.domain[1:end-1]; g.domain; fRight.domain[2:end]]
             pvL = fLeft.pointValues
             pvR = fRight.pointValues
+            # (MATLAB concatenates the [] of an empty restriction happily.)
+            nc = size(g.pointValues, 2)
+            isempty(pvL) && (pvL = zeros(eltype(g.pointValues), 0, nc))
+            isempty(pvR) && (pvR = zeros(eltype(g.pointValues), 0, nc))
             f.pointValues = [pvL[1:end-1, :]; g.pointValues; pvR[2:end, :]]
         end
     else                                                # Remove
