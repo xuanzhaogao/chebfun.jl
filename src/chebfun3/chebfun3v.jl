@@ -932,12 +932,12 @@ end
 
 # ------------------------------------------------------- plotting data ------
 """
-    xx, yy, zz, vals1, vals2, vals3 = quiver3(F::ChebFun3v)
+    xx, yy, zz, vals1, vals2, vals3 = quiver3Data(F::ChebFun3v)
 
 Data part of @chebfun3v/quiver3.m: the 7 x 7 x 7 grid and the values of the
 three components on it (no graphics).
 """
-function quiver3(F::ChebFun3v, varargin...)
+function quiver3Data(F::ChebFun3v, varargin...)
     numpts = 7
     isempty(F) && return nothing
     nF = F.nComponents

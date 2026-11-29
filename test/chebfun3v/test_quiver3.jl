@@ -7,7 +7,7 @@ using Chebfun, Test, LinearAlgebra
     # returns the plotting data only, so that part is skipped.)
     F = chebfun3v((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
     pass = try
-        xx, yy, zz, v1, v2, v3 = quiver3(F)
+        xx, yy, zz, v1, v2, v3 = quiver3Data(F)
         size(xx) == (7, 7, 7) && size(v1) == (7, 7, 7)
     catch
         false

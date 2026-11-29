@@ -417,12 +417,12 @@ function norm(f::ChebFun3t, p = "fro")
 end
 
 """
-    absCoeffs, x, y, z = plotcoeffs(f::ChebFun3t)
+    absCoeffs, x, y, z = plotcoeffsData(f::ChebFun3t)
 
 Data part of @chebfun3t/plotcoeffs.m: the indices and magnitudes of the
 coefficients (zeros replaced as in MATLAB) (no graphics).
 """
-function plotcoeffs(f::ChebFun3t, varargin...)
+function plotcoeffsData(f::ChebFun3t, varargin...)
     isempty(f) && return nothing
     absCoeffs = abs.(_c3as3(f.coeffs))
     vscl = f.vscale
