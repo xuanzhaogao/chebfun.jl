@@ -4,8 +4,7 @@ using Chebfun, Test, LinearAlgebra
 @testset "chebfun3/integral2" begin
     pref = chebfunpref()
     tol = 1e7 * pref.cheb3Prefs.chebfun3eps
-    # needs chebfun2: chebfun2v constructor, diff, sum2 (surface integral)
-    @test_broken begin
+    @test begin
         S = chebfun2v((u, v) -> u * cos(v), (u, v) -> u * sin(v), (u, v) -> v, [0, 4, 0, 2pi])
         f = chebfun3((x, y, z) -> sqrt(1 + x^2 + y^2), [-4, 4, -4, 4, 0, 2pi])
         I = integral2(f, S)

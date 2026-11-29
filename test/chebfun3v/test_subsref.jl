@@ -31,8 +31,7 @@ using Chebfun, Test, LinearAlgebra
     @test norm(H - G) < tol
 
     # Composition of a CHEBFUN3V (2 components) with three CHEBFUN2.
-    # needs chebfun2: chebfun2 / chebfun2v constructors, feval and norm
-    @test_broken begin
+    @test begin
         f1 = chebfun2((x, y) -> x)
         f2 = chebfun2((x, y) -> y)
         f3 = chebfun2((x, y) -> x + y)
@@ -43,8 +42,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Composition of a CHEBFUN3V (3 components) with three CHEBFUN2.
-    # needs chebfun2: chebfun2 / chebfun2v constructors, feval and norm
-    @test_broken begin
+    @test begin
         f1 = chebfun2((x, y) -> x)
         f2 = chebfun2((x, y) -> y)
         f3 = chebfun2((x, y) -> x + y)
@@ -56,8 +54,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Composition of a CHEBFUN3V with a CHEBFUN2V.
-    # needs chebfun2: chebfun2v constructor, compose with a chebfun3 and norm
-    @test_broken begin
+    @test begin
         G = chebfun3v((x, y, z) -> 2 * x, (x, y, z) -> y - x, (x, y, z) -> z,
                       [-1, 1, -1, 1, -2, 2])
         F = chebfun2v((x, y) -> x, (x, y) -> y, (x, y) -> x + y)

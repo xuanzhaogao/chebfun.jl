@@ -21,18 +21,17 @@ using Chebfun, Test, LinearAlgebra
     g = chebfun(x -> sin(x), [-pi, pi])
     @test norm(f - g) < tol
 
-    # needs chebfun2: chebfun2 constructor and outer products
-    @test_broken begin
+    @test begin
         f = squeeze(chebfun3((x, y, z) -> cos(y * z)))
         g = chebfun2((x, y) -> cos(x * y))
         norm(f - g) < tol
     end
-    @test_broken begin
+    @test begin
         f = squeeze(chebfun3((x, y, z) -> cos(x * z)))
         g = chebfun2((x, y) -> cos(x * y))
         norm(f - g) < tol
     end
-    @test_broken begin
+    @test begin
         f = squeeze(chebfun3((x, y, z) -> cos(x * y)))
         g = chebfun2((x, y) -> cos(x * y))
         norm(f - g) < tol
