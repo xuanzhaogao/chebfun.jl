@@ -364,11 +364,6 @@ function power(f::ChebTech, b::_NumOrArr)
     br = _asrow(b)
     return compose(f, VecOp(V -> mpower(V, br)), nothing, nothing, pref)
 end
-# Julia 1.13 lowers `f .^ 2` to broadcasted(literal_pow, Ref(^), f, Ref(Val(2))),
-# which the generic method in src/compat/broadcast.jl does not match.
-chebbroadcast(::typeof(Base.literal_pow), ::Base.RefValue{typeof(^)}, f::ChebTech,
-              ::Base.RefValue{Val{p}}) where {p} = power(f, p)
-
 function power(f::_NumOrArr, b::ChebTech)
     pref = techPref(b)
     if !isreal(f)

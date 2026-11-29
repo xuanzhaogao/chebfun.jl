@@ -342,7 +342,9 @@ function _qr_householder(f::ChebTech, flag, nargout)
     x = chebpts(T, newN)
     w = quadwts(T, newN)
     # Define the inner product as an anonymous function:
-    ip = (f, g) -> transpose(w) * (conj.(f) .* g)
+    # (MATLAB narrows conj(f).*g to real when its imaginary parts vanish, as
+    # they do for f == g, so that e.g. sqrt(ip(v, v)) is real.)
+    ip = (f, g) -> transpose(w) * narrowreal(conj.(f) .* g)
     # Generate a discrete E (Legendre-Chebyshev-Vandermonde matrix) directly:
     E = ones(size(A))
     E[:, 2] = x
