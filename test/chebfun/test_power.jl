@@ -92,12 +92,12 @@ using Chebfun: quasimatrix, mpower, mnorm
 
     x = chebfun(x -> x, [0.1, 2])
     g = x .^ x
-    h = chebfun(x -> x^x, [0.1, 2])
+    h = chebfun(x -> mpower(x, x), [0.1, 2])      # (MATLAB x.^x: mpower)
     @test normest_rand(g - h, [0.1, 2]) < 10 * eps() * vscale(h)   # pass(19)
 
     x = chebfun(x -> [x, exp(im * x)], [0.1, 2])
     g = x .^ x
-    h = chebfun(x -> [x^x, exp(im * x)^exp(im * x)], [0.1, 2])
+    h = chebfun(x -> [mpower(x, x), mpower(exp(im * x), exp(im * x))], [0.1, 2])
     @test normest_rand(g - h, [0.1, 2]) < 10 * eps() * vscale(h)   # pass(20)
 
     xq = quasimatrix(x)
@@ -251,8 +251,8 @@ using Chebfun: quasimatrix, mpower, mnorm
     x = (domCheck[2] - domCheck[1]) .* rand(100) .+ domCheck[1]
 
     b = 0.77
-    op = x -> (x - dom[1])^-1.2
-    opExact = x -> (x - dom[1])^(-1.2 * b)
+    op = x -> mpower(x - dom[1], -1.2)       # (MATLAB .^: mpower)
+    opExact = x -> mpower(x - dom[1], -1.2 * b)
 
     f = chebfun(op, dom, "splitting", "on", "exps", [-1.2, 0])
     g = f .^ b
@@ -264,7 +264,7 @@ using Chebfun: quasimatrix, mpower, mnorm
 
     ## General power - A smooth function with varying sign and positive power:
     b = 0.77
-    op = x -> sin(20 * x) * (x - dom[1])^-1.2
+    op = x -> sin(20 * x) * mpower(x - dom[1], -1.2)
     opExact = xs -> mpower(sin.(20 .* xs), b) .* (xs .- dom[1]) .^ (-1.2 * b)
 
     f = chebfun(op, dom, "splitting", "on", "exps", [-1.2, 0])
@@ -278,7 +278,7 @@ using Chebfun: quasimatrix, mpower, mnorm
 
     ## General power - A smooth function with varying sign and positive power:
     b = 0.69
-    op = x -> (sin(20 * x) + im * cos(3 * x)) * (x - dom[1])^-1.2 * (dom[2] - x)^-0.49
+    op = x -> (sin(20 * x) + im * cos(3 * x)) * mpower(x - dom[1], -1.2) * mpower(dom[2] - x, -0.49)
     opExact = x -> ((sin(20 * x) + im * cos(3 * x))^b) * ((x - dom[1])^(-1.2 * b)) *
                    ((dom[2] - x)^(-0.49 * b))
 

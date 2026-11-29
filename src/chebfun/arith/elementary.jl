@@ -6,7 +6,9 @@
 # MATLAB; the optional trailing argument is a preference (`sin(f, pref)`).
 # Where MATLAB returns complex values for real arguments outside the domain
 # of the real function (acos(2), log(-1), ...), the op is the MATLAB-semantics
-# helper (`macos`, `mlog`, ...).
+# helper (`macos`, `mlog`, ...); functions which MATLAB evaluates exactly as
+# openlibm use the MATLAB-exact helpers (`mexp`, `mtanh`, ...; DESIGN
+# pitfall 28), so that sampled values and lengths equal MATLAB's.
 
 # MATLAB degree-valued inverse functions with complex results outside the
 # real domain.
@@ -14,19 +16,31 @@ _elementary_masind(x) = masin(x) * (180 / pi)
 _elementary_macosd(x) = macos(x) * (180 / pi)
 _elementary_masecd(x) = masec(x) * (180 / pi)
 _elementary_macscd(x) = macsc(x) * (180 / pi)
+_elementary_matand(x) = matan(x) * (180 / pi)
+_elementary_macotd(x) = matan(1 / x) * (180 / pi)
+# MATLAB's reciprocal functions (cot.m: 1./tan(x), ...) and acot = atan(1./x),
+# acsch = asinh(1./x), with MATLAB-exact (openlibm) tan/tanh/sinh/cosh/atan.
+_elementary_mcot(x) = 1 / mtan(x)
+_elementary_msech(x) = 1 / mcosh(x)
+_elementary_mcsch(x) = 1 / msinh(x)
+_elementary_mcoth(x) = 1 / mtanh(x)
+_elementary_macot(x) = matan(1 / x)
+_elementary_macsch(x) = masinh(1 / x)
 
-for (fn, op) in ((:sin, :sin), (:cos, :cos), (:tan, :tan), (:sec, :sec), (:csc, :csc),
-                 (:cot, :cot), (:sinh, :sinh), (:cosh, :cosh), (:tanh, :tanh),
-                 (:sech, :sech), (:csch, :csch), (:coth, :coth),
-                 (:asin, :masin), (:acos, :macos), (:atan, :atan), (:asec, :masec),
-                 (:acsc, :macsc), (:acot, :acot), (:asinh, :asinh), (:acosh, :macosh),
-                 (:atanh, :matanh), (:asech, :masech), (:acsch, :acsch), (:acoth, :macoth),
+for (fn, op) in ((:sin, :sin), (:cos, :cos), (:tan, :mtan), (:sec, :sec), (:csc, :csc),
+                 (:cot, :_elementary_mcot), (:sinh, :msinh), (:cosh, :mcosh), (:tanh, :mtanh),
+                 (:sech, :_elementary_msech), (:csch, :_elementary_mcsch),
+                 (:coth, :_elementary_mcoth),
+                 (:asin, :masin), (:acos, :macos), (:atan, :matan), (:asec, :masec),
+                 (:acsc, :macsc), (:acot, :_elementary_macot), (:asinh, :masinh),
+                 (:acosh, :macosh), (:atanh, :matanh), (:asech, :masech),
+                 (:acsch, :_elementary_macsch), (:acoth, :macoth),
                  (:sind, :sind), (:cosd, :cosd), (:tand, :tand), (:secd, :secd),
                  (:cscd, :cscd), (:cotd, :cotd), (:asind, :_elementary_masind),
-                 (:acosd, :_elementary_macosd), (:atand, :atand),
+                 (:acosd, :_elementary_macosd), (:atand, :_elementary_matand),
                  (:asecd, :_elementary_masecd), (:acscd, :_elementary_macscd),
-                 (:acotd, :acotd), (:exp, :exp), (:expm1, :expm1), (:erfcx, :erfcx),
-                 (:gamma, :mgamma))
+                 (:acotd, :_elementary_macotd), (:exp, :mexp), (:expm1, :mexpm1),
+                 (:erfcx, :erfcx), (:gamma, :mgamma))
     @eval begin
         @doc $("""
             $(fn)(F, pref=chebfunpref())

@@ -154,13 +154,13 @@ using Chebfun: quasimatrix, extractColumns, mpower, mnorm
     x = (dom[2] - dom[1]) .* rand(100) .+ dom[1]
 
     pow = -1.0
-    op1 = x -> (x - dom[2])^pow * sin(100 * x)
-    op2 = x -> (x - dom[2])^pow * cos(300 * x)
+    op1 = x -> mpower(x - dom[2], pow) * sin(100 * x)    # (MATLAB .^: mpower)
+    op2 = x -> mpower(x - dom[2], pow) * cos(300 * x)
     f = chebfun(op1, dom, "exps", [0, pow], "splitting", "on")
     g = chebfun(op2, dom, "exps", [0, pow], "splitting", "on")
     h = f + g
     vals_h = feval(h, x)
-    op = x -> (x - dom[2])^pow * (sin(100 * x) + cos(300 * x))
+    op = x -> mpower(x - dom[2], pow) * (sin(100 * x) + cos(300 * x))
     h_exact = op.(x)
     @test norm(vals_h - h_exact, Inf) < 1e3 * eps() * norm(h_exact, Inf)   # pass(28)
 

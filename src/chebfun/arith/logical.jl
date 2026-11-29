@@ -144,10 +144,14 @@ function ne(f::_LogicalArg, g::_LogicalArg)
         end
     end
     h.funs = funs
-    # (MATLAB double(logical(pointValues(~isnan)))); NaN values are kept.)
+    # MATLAB: h.pointValues = double(logical(h.pointValues(~isnan(...)))),
+    # which drops the NaN entries (leaving a shorter vector).  Here NaN
+    # entries (f - g undefined, e.g. Inf - Inf) are set to 0 instead, keeping
+    # one value per breakpoint.
     pv = copy(h.pointValues)
     ind = .!isnan.(pv)
     pv[ind] = Float64.(pv[ind] .!= 0)
+    pv[.!ind] .= 0
     h.pointValues = pv
     return merge(h)
 end
@@ -262,7 +266,8 @@ end
 function _any_anyDim1(f::ChebFun)
     # (MATLAB any([]) is false.)
     isempty(f) && return fill(false, 1, 1)
-    a = reshape([any(x -> x != 0, view(f.pointValues, :, j)) for j in axes(f.pointValues, 2)], 1, :)
+    # (MATLAB any ignores NaNs.)
+    a = reshape([any(x -> x != 0 && !isnan(x), view(f.pointValues, :, j)) for j in axes(f.pointValues, 2)], 1, :)
     k = 1
     while !all(a) && k <= length(f.funs)
         a = a .| _logical_boolrow(any(f.funs[k]))
@@ -278,7 +283,7 @@ function _any_anyDim2(f::ChebFun)
     # Add breaks at the roots of f:
     a = copy(addBreaksAtRoots(f))
     a.funs = [any(ak, 2) for ak in a.funs]
-    a.pointValues = Float64.(reshape([any(x -> x != 0, view(a.pointValues, i, :))
+    a.pointValues = Float64.(reshape([any(x -> x != 0 && !isnan(x), view(a.pointValues, i, :))
                                       for i in axes(a.pointValues, 1)], :, 1))
     return merge(a)
 end
