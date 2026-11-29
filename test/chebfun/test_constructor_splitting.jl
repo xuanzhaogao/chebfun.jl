@@ -1,6 +1,6 @@
 # Port of tests/chebfun/test_constructor_splitting.m
 using Chebfun, Test, LinearAlgebra, Random
-using Chebfun: vscale, linspace, evalop, mnorm
+using Chebfun: vscale, linspace, evalop, mnorm, msqrt
 
 @testset "chebfun/constructor_splitting" begin
     # Grab some preferences:
@@ -9,20 +9,24 @@ using Chebfun: vscale, linspace, evalop, mnorm
     seedRNG(6178)
     tol = 1e9
 
+    # (The constructor samples slightly outside the domain, e.g. at
+    # 1 + eps for SQRT(1-X), as MATLAB does; MATLAB's sqrt then returns a
+    # complex number.  msqrt has the MATLAB semantics.)
+
     # Test SQRT(X) on [0 1]:
-    F1 = sqrt
+    F1 = msqrt
     f1 = chebfun(F1, [0, 1], pref, "splitting", "on", "blowup", "off")
     xx1 = linspace(f1.domain[1] + eps(), f1.domain[end] - eps(), 100)
     @test norm(feval(f1, xx1) .- F1.(xx1), Inf) < tol * maximum(eps() .* vscale(f1))
 
     # Test SQRT(1-X) on [0 1]:
-    F2 = x -> sqrt(1 - x)
+    F2 = x -> msqrt(1 - x)
     f2 = chebfun(F2, [0, 1], pref, "splitting", "on", "blowup", "off")
     xx2 = linspace(f2.domain[1] + eps(), f2.domain[end] - eps(), 100)
     @test norm(feval(f2, xx2) .- F2.(xx2), Inf) < tol * maximum(eps() .* vscale(f2))
 
     # Test SQRT(1-X^2) on [-1 1]:
-    F3 = x -> sqrt(1 - x^2)
+    F3 = x -> msqrt(1 - x^2)
     f3 = chebfun(F3, [-1, 1], pref, "splitting", "on", "blowup", "off")
     xx3 = linspace(f3.domain[1] + eps(), f3.domain[end] - eps(), 100)
     @test norm(feval(f3, xx3) .- F3.(xx3), Inf) < tol * maximum(eps() .* vscale(f3))
@@ -75,7 +79,10 @@ using Chebfun: vscale, linspace, evalop, mnorm
     # Generate a few random points to use as test values:
     x = diff(domCheck)[1] .* rand(100) .+ domCheck[1]
 
-    op = x -> 0.75 + sin(10 * x) / exp(x)
+    # (The op is sampled at x = Inf, where MATLAB's sin returns NaN; Julia's
+    # sin throws a DomainError.  msin has the MATLAB semantics.)
+    msin(x) = isinf(x) ? NaN : sin(x)
+    op = x -> 0.75 + msin(10 * x) / exp(x)
     f = chebfun(op, dom, "splitting", "on")
     x = sort(x)
     fVals = feval(f, x)
@@ -104,7 +111,7 @@ using Chebfun: vscale, linspace, evalop, mnorm
 
     ## Test for splitting on + unbndfun:
 
-    op = x -> (sin(100 * x) / exp(x^2) + 1) * (x^2)
+    op = x -> (msin(100 * x) / exp(x^2) + 1) * (x^2)
     dom = [-Inf, Inf]
     dom_test = [-200, 200]
     x = diff(dom_test)[1] .* rand(100) .+ dom_test[1]
