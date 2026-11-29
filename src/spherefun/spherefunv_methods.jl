@@ -333,6 +333,8 @@ plus(F::SphereFunv, G::SphereFun) = invoke(plus, Tuple{SphereFunv,Any}, F, G)
 plus(F::SphereFunv, G::SeparableApprox) = invoke(plus, Tuple{SphereFunv,Any}, F, G)
 plus(F::_SphvNum, G::SphereFunv) = plus(G, F)
 plus(F::SphereFun, G::SphereFunv) = plus(G, F)
+# (Resolves the ambiguity with the CHEBMATRIX methods; an error.)
+plus(F::SphereFunv, G::AbstractChebMatrix) = invoke(plus, Tuple{SphereFunv,Any}, F, G)
 
 """
     minus(F, G)  /  F - G
@@ -344,6 +346,7 @@ minus(f::SphereFunv, g::SphereFun) = plus(f, uminus(g))
 minus(f::SphereFunv, g::SeparableApprox) = plus(f, uminus(g))
 minus(f::_SphvNum, g::SphereFunv) = plus(f, uminus(g))
 minus(f::SphereFun, g::SphereFunv) = plus(f, uminus(g))
+minus(f::SphereFunv, g::AbstractChebMatrix) = plus(f, uminus(g))
 
 +(F::SphereFunv, G::_SphvArg) = plus(F, G)
 +(F::Union{Number,AbstractArray{<:Number},SphereFun}, G::SphereFunv) = plus(F, G)
@@ -483,6 +486,7 @@ as SEPARABLEAPPROX * CHEBFUN2V; MATLAB throws there).
 mtimes(F::SphereFunv, G) = _spherefunv_mtimes(F, G)
 mtimes(F::SphereFunv, G::SeparableApprox) = _spherefunv_mtimes(F, G)
 mtimes(F::_SphvNum, G::SphereFunv) = _spherefunv_mtimes(F, G)
+mtimes(F::SphereFunv, G::AbstractChebMatrix) = _spherefunv_mtimes(F, G)
 function mtimes(f::SphereFun, G::SphereFunv)
     # (The SEPARABLEAPPROX * CHEBFUN2V branch of @separableApprox/mtimes.m.)
     if isempty(f) || isempty(G)
