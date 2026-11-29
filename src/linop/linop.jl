@@ -425,7 +425,7 @@ function fitBCs(L::LinOp, prefs)
     end
 
     # Solve for the discrete values of the initial guess:
-    u0disc = B \ (-b)
+    u0disc = _linop_mldivide(Matrix(B), -b)
 
     # Chop u0disc into pieces.
     u0disc = _fitBCs_mypartition(disc, u0disc, polyDegree)
@@ -457,6 +457,30 @@ function _fitBCs_mypartition(disc, values, dimAdjust = nothing)
     m = ones(Int, length(isFun))
     m[isFun] = sum(disc.dimension) .+ dimAdjust[isFun] .* disc.numIntervals
     return _linop_mat2cell(values, m)
+end
+
+# MATLAB A\b for a dense matrix: square systems as Julia's `\`; for a
+# rectangular A the basic least-squares solution of MATLAB (QR with column
+# pivoting, at most rank(A) nonzero entries; Julia's `\` returns the
+# minimum-norm solution instead).
+function _linop_mldivide(A::AbstractMatrix, b)
+    m, n = size(A)
+    m == n && return A \ b
+    F = qr(A, ColumnNorm())
+    R = F.R
+    k = min(m, n)
+    tol = isempty(R) ? 0.0 : max(m, n) * eps(abs(R[1, 1]))
+    r = count(i -> abs(R[i, i]) > tol, 1:k)
+    if r < k
+        cheb_warn("MATLAB:rankDeficientMatrix",
+                  "Rank deficient, rank = $(r), tol = $(tol).")
+    end
+    qtb = F.Q' * (b isa AbstractVector ? reshape(b, :, 1) : b)
+    y = zeros(promote_type(eltype(R), eltype(qtb)), n, size(qtb, 2))
+    y[1:r, :] = UpperTriangular(R[1:r, 1:r]) \ qtb[1:r, :]
+    x = similar(y)
+    x[F.p, :] = y
+    return b isa AbstractVector ? vec(x) : x
 end
 
 # MATLAB rank of a matrix (0 for an all-zero 1x1 placeholder).

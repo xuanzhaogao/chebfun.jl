@@ -18,6 +18,7 @@ include("linopadjoint.jl")
 include("chebdouble.jl")
 
 export eigs, expm, svds, linopAdjoint, polyeigs, wronskian, chebdouble, double
+export pde15s, pde23t, deflationFun
 
 export LinBlock, OperatorBlock, FunctionalBlock, BlockFunction, BlockCoeff,
     AbstractChebMatrix, ChebMatrix, LinOp, LinopConstraint, OpDiscretization,
