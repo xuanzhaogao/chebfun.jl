@@ -61,6 +61,49 @@ Method overwriting is an error during precompilation: never define the same
 method (same name and signature) twice in the package.  Before adding a
 helper, `grep -rn "function name\|^name(" src/` to check it does not exist.
 
+## 1b. Round 2: the @chebfun groups
+
+The @chebfun class (299 files) is ported by groups.  Each group owns the Julia
+files for its MATLAB files, in `src/chebfun/<group>/` (included from
+`src/chebfun/include_<group>.jl`; the vertical-slice files `src/chebfun/core.jl`,
+`arith.jl`, `calculus.jl` belong to the groups core, arith and calculus, which may
+rewrite or empty them).  Tests: for each owned MATLAB file `X.m` with a test
+`tests/chebfun/test_X.m`, port it to `test/chebfun/test_X.jl`, plus the extra
+tests listed.  Chebfun-dependent top-level functions go in the group's directory too.
+A method for a MATLAB file you do not own: do not write it; call it (it will exist
+after the merge) and list it in your notes.  Private helpers: prefix `_<file>_`.
+
+**core** — @chebfun: chebfun, constructor, define, defineInterval, definePoint, feval, subsref, subsasgn, end, get, horzcat, vertcat, cat, merge, overlap, restrict, join, newDomain, tweakDomain, domain, domainCheck, addBreaks, addBreaksAtRoots, getRootsForBreaks, getValuesAtBreakpoints, thresholdBreakpointValues, resetPointValues, tolUnion, tolUnique, whichInterval, update, changeTech, sample, simplify, truncate.
+Extra chebfun tests: constructor_basic constructor_basic_periodic constructor_equi constructor_inputs constructor_inputs_periodic constructor_singfun constructor_splitting constructor_turbo constructor_unbndfun doubleLength nodots vectorCheck trigcasting.
+Top-level: splitting sing blowup resampling trigdouble chebfunroot; the rest of @chebfunpref and @chebpref; tests: tests/chebpref/test_chebfunpref, tests/misc/test_{blowup,splitting}.
+
+**struct** — @chebfun: dimCheck, numColumns, length, size, isempty, ishappy, hscale, vscale, isequal, isfinite, isinf, isnan, isreal, issing, iszero, isdelta, isQuasi, isPeriodicTech, transpose, ctranspose, extractColumns, assignColumns, mat2cell, num2cell, cheb2cell, cell2quasi, cheb2quasi, quasi2cheb, repmat, permute, display, disp, dispData, fliplr, flipud, jump, removeDeltas, dirac, logical, deriv, why, chebtune, measure.
+Extra chebfun tests: deltaOps points.
+Top-level: quasimatrix chebvar isSubset explain; @domain; tests: tests/domain/*, tests/misc/test_{isSubset,chebvar}.
+
+**arith** — @chebfun: abs, acos, acosd, acosh, acot, acotd, acoth, acsc, acscd, acsch, asec, asecd, asech, asin, asind, asinh, atan, atand, atanh, atan2, atan2d, cos, cosd, cosh, cot, cotd, coth, csc, cscd, csch, sec, secd, sech, sin, sind, sinh, tan, tand, tanh, sinc, exp, expm1, log, log10, log1p, log2, reallog, realpow, realsqrt, sqrt, power, mpower, pow2, nextpow2, plus, minus, uminus, uplus, times, mtimes, rdivide, ldivide, compose, sign, ceil, floor, fix, round, mod, rem, angle, real, imag, conj, complex, hypot, besselh, besseli, besselj, besselk, bessely, airy, erf, erfc, erfcinv, erfcx, erfinv, gamma, ellipj, ellipke, heaviside, nchoosek, max, min, minandmax, cummax, cummin, and, or, not, xor, eq, ne, lt, le, gt, ge, any, all, unwrap.
+Extra chebfun tests: besselyk compose_binary compose_chebfuns compose_unary erfX splitting_abs trig.
+
+**calculus** — @chebfun: sum, cumsum, cumprod, prod, diff, integral, quad, roots, norm, normest, mean, std, var, cov, innerProduct, conv, circconv, arcLength, area, fracDiff, fracInt, fred, volt, chebcoeffs, chebpoly, legcoeffs, jaccoeffs, trigcoeffs, dct, dst, idct, idst, dlt, idlt, ndct, nufft, inufft, nufft2 (these ten static transforms are already ported as `chebfun_dct` etc. in src/toplevel; only verify), poly, polyval, polyfit, polyfitL1, range, residue, find, kron, diag, fzero, normal.
+Extra chebfun tests: arclength fracCalc ultracoeffs.
+Top-level: chebpoly legpoly jacpoly hermpoly lagpoly ultrapoly trigpoly lebesgue fov gridsample; tests: tests/misc/test_{chebpoly,legpoly,jacpoly,hermpoly,lagpoly,ultrapoly,lebesgue,fov}.
+
+**linalg** — @chebfun: qr, svd, null, orth, pinv, rank, cond, lu, inv, mldivide, mrdivide, subspace, gmres, expm, eigs, interp1, spline, pchip, lagrange, vander.
+Extra chebfun tests: chebfun_lu kronOp.
+Top-level: randnfun gpr smoothie conformal conformal2; tests: tests/misc/test_{randnfun,gpr,smoothie,conformal,conformal2}.
+
+**approx** — @chebfun: remez, cf, chebpade, trigpade, trigremez.
+Extra chebfun tests: aaa aaatrig trigratinterp.
+Top-level: aaa aaatrig minimax ratinterp trigratinterp; tests: tests/misc/test_{minimax,ratinterp}.
+
+**ode** — @chebfun: bvp4c, bvp5c, ode113, ode15s, ode45, ode78, ode89, odesol, constructODEsol, pde15s, pde23t, pdeSolve, deflationFun, quantumstates.
+Extra chebfun tests: ivp.
+Top-level: pdeset (with the chebop round: quantumstates, pde15s); tests: tests/misc/test_{pde15s,quantumstates}.
+
+**plotting** — @chebfun: plot, plot3, plotData, plotcoeffs, arrowplot, chebellipseplot, comet, comet3, cylinder, fill, loglog, mesh, movie, parsePlotStyle, plotregion, semilogx, semilogy, spy, surf, surface, surfc, waterfall, sound.
+Extra chebfun tests: plot_xylim.
+Top-level: chebpolyplot phaseplot chebsnake cheblogo scribble ...; tests: tests/misc/test_scribble.
+
 ## 2. Naming
 
 * MATLAB class `foo` -> Julia type in CamelCase with compound words
