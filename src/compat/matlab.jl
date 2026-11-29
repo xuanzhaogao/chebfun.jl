@@ -217,19 +217,28 @@ macsc(x) = masin(1 ./ x)
 masech(x) = macosh(1 ./ x)
 macoth(x) = matanh(1 ./ x)
 
-"""MATLAB `x.^p` (elementwise): negative real base with non-integer power -> complex."""
+"""
+    mpower(x, p)
+
+MATLAB `x.^p` (elementwise).  A negative real base with a non-integer power
+gives a complex result.  Real powers use libm `pow` (openlibm, fdlibm
+algorithm), which reproduces MATLAB's `.^` bit for bit (checked for p = -2,
+-1, 0.37, 2); Julia's own `^` (and literal powers like `x^-2`, computed as
+`inv(x)^2`) differ from MATLAB in the last bit.
+"""
+_libmpow(x::Float64, y::Float64) = ccall((:pow, Base.Math.libm), Float64, (Float64, Float64), x, y)
 function mpower(x::Real, p::Real)
-    if x < 0 && !isinteger(p)
-        return complex(float(x))^p
-    end
-    return float(x)^p
+    xf = Float64(x); pf = Float64(p)
+    (xf < 0 && !isinteger(pf)) && return complex(xf)^pf
+    return _libmpow(xf, pf)
 end
 mpower(x::Number, p::Number) = x^p
 function mpower(x::AbstractArray{<:Real}, p::Real)
-    if !isinteger(p) && any(<(0), x)
-        return complex.(float.(x)) .^ p
+    pf = Float64(p)
+    if !isinteger(pf) && any(<(0), x)
+        return [v < 0 ? complex(Float64(v))^pf : complex(_libmpow(Float64(v), pf)) for v in x]
     end
-    return float.(x) .^ p
+    return map(v -> _libmpow(Float64(v), pf), x)
 end
 mpower(x::AbstractArray, p::Number) = x .^ p
 mpower(x::AbstractArray, p::AbstractArray) = mpower.(x, p)
@@ -245,6 +254,14 @@ function linspace(a::Number, b::Number, n::Integer = 100)
     n = max(n, 1)
     n == 1 && return [float(b)]
     n1 = n - 1
+    if a == -b && n > 2
+        # MATLAB's symmetric branch: y = (-n1:2:n1).*(b/n1), exact 0 in the middle.
+        y = [k * (b / n1) for k in (-n1):2:n1]
+        y[1] = a
+        y[end] = b
+        iseven(n1) && (y[div(n1, 2)+1] = zero(eltype(y)))
+        return y
+    end
     y = [a + k * (b - a) / n1 for k in 0:n1]
     y[1] = a
     y[end] = b
@@ -474,8 +491,10 @@ mcumsum(A::AbstractVector) = cumsum(A)
 mcumsum(A::AbstractMatrix) = size(A, 1) == 1 ? cumsum(A; dims = 2) : cumsum(A; dims = 1)
 mcumsum(A::AbstractArray, dim::Integer) = cumsum(A; dims = dim)
 """MATLAB `any(A)` / `all(A)` (default dimension)."""
-many(A::AbstractVector) = any(x -> x != 0, A)
-many(A::AbstractMatrix) = size(A, 1) == 1 ? any(x -> x != 0, A) : mapslices(c -> any(x -> x != 0, c), A; dims = 1)
+# MATLAB `any` ignores NaN entries (any(NaN) == false).
+_mnz(x) = x != 0 && !isnan(x)
+many(A::AbstractVector) = any(_mnz, A)
+many(A::AbstractMatrix) = size(A, 1) == 1 ? any(_mnz, A) : mapslices(c -> any(_mnz, c), A; dims = 1)
 mall(A::AbstractVector) = all(x -> x != 0, A)
 mall(A::AbstractMatrix) = size(A, 1) == 1 ? all(x -> x != 0, A) : mapslices(c -> all(x -> x != 0, c), A; dims = 1)
 """MATLAB `if A` truth value: nonempty and all entries nonzero."""
