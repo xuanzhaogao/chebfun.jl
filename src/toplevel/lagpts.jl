@@ -144,8 +144,8 @@ end
 
 ########################## Golub-Welsch ##########################
 function _lagpts_gw(n, alpha)
-    alph = 2 .* (1:n) .- 1 .+ alpha                        # 3-term recurrence coeffs
-    beta = sqrt.((1:n-1) .* (alpha .+ (1:n-1)))
+    alph = 2 .* collect(1:n) .- 1 .+ alpha                        # 3-term recurrence coeffs
+    beta = sqrt.(collect(1:n-1) .* (alpha .+ collect(1:n-1)))
     T = diagm(1 => beta, 0 => alph, -1 => beta)            # Jacobi matrix
     D, V = eigen(Symmetric(T))                             # eigenvalue decomposition
     indx = msortperm(D)
