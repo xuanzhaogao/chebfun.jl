@@ -1,6 +1,5 @@
 # Source files of the chebop/ad group: @adchebfun, @treeVar, @stringParser.
 # (Types in types_ad.jl.)
-include("../compat/extra_chebop_ad.jl")
 include("ad/adchebfun.jl")
 include("ad/adchebfun_testing.jl")
 include("ad/treevar.jl")
