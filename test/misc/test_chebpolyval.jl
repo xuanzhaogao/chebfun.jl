@@ -24,6 +24,8 @@ using Chebfun, Test, LinearAlgebra, Random
     for k in 0:9
         fx2 .+= cos.(k .* acos.(xv)) .* transpose(cf[k+1, :])
     end
+    # feval of a 2-column chebfun at a 3x3 matrix returns [Tc1(x) Tc2(x)] (3x6).
+    fx2 = hcat([reshape(fx2[:, j], size(x)) for j in 1:2]...)
 
     # Error:
     err = Chebfun.mnorm(fx1 - fx2, Inf)
