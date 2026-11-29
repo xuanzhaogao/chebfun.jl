@@ -87,14 +87,21 @@ cannot run in this worktree alone.  I ran them in a scratch integration tree
 (this branch merged with main incl. core, plus the current uncommitted files
 of the struct, calculus and linalg worktrees):
 
-RESULTS_PLACEHOLDER
+Last full run (integration tree = this branch + main with core + the then
+current struct/calculus files): **678 pass, 3 fail, 0 errors** over the 49
+files; the 3 failures were then fixed and the three files re-run (power, plus,
+rdivide: 103/103 pass):
+* power pass(31), plus pass(28): random-point dependent checks (see below);
+  now use MATLAB's seedRNG(6178) points.
+* rdivide pass(24): MATLAB's check is overwritten in MATLAB (and false there).
+Core's tests that exercise arith (nodots, trigcasting, changeTech, truncate):
+45/45 pass in the same tree.  A run against current main (core + struct +
+calculus + linalg merged) was started but had not finished when this report
+was written.
 
 Test changes w.r.t. MATLAB (all commented in the files):
 * MATLAB cells of constants `{-1, 1}` are tuples `(-1, 1)` (core's
   constructor treats `Any[-1, 1]` as numeric data).
-* Ops sampled at +-Inf on unbounded domains use `sinInf(x) = isinf(x) ? NaN :
-  sin(x)` (MATLAB sin(Inf) = NaN; Julia throws DomainError).  **Integrator:**
-  it may be better to make `evalop` map a DomainError of a user op to NaN.
 * MATLAB `.^` in constructor ops is `mpower` where the last bit matters.
 * power pass(19-21): the MATLAB helper `normest(f, dom)` samples
   `sum(dom)*rand - dom(1)`, i.e. partly outside dom (huge extrapolation);
@@ -141,6 +148,13 @@ Test changes w.r.t. MATLAB (all commented in the files):
   chebtech uses it.  Values agree to rounding level.
 * The chebtech `times` of two real chebtechs returned complex coefficients
   (non-exact conjugate symmetry of the complex FFT); fixed on main.
+* trigtech compose: with circle = chebfun(x -> exp(pi*im*x), "trig"),
+  `compose((1.2*circle).funs[1].onefun, tanh)` has length 275 vs MATLAB 271
+  (the direct constructor gives 271 in both).  This is why
+  `length(abs(diff(C)))` for test_conformal's C = tanh(1.2*circle)/2 differs
+  (abs itself adds the same 2 coefficients as MATLAB: C 275 -> 277 vs MATLAB
+  271 -> 273; for the other two curves of test_conformal abs(diff(C)) has
+  MATLAB's lengths 57 and 601).
 
 ## Deviations from MATLAB
 
@@ -160,4 +174,13 @@ Test changes w.r.t. MATLAB (all commented in the files):
 ## MATLAB comparison
 
 tools/compare/cases_arith.jl (74 cases: lengths, breakpoints, pointValues
-and values of all families).  In the integration tree: COMPARE_PLACEHOLDER
+and values of all families).  In the integration tree: 62/74 cases agree to 1e-13 (with the harness
+fix below).  The 12 others differ only in lengths by a few coefficients (or
+in the values that depend on them): power3, acos, log neg, floor, fix,
+hypot, bessely, besselk, besselh, airy, ellipj, minandmax arr (a tie between
+two equal maxima).  The inputs themselves already differ in length (FFTW
+build differences, see src/compat/fft.jl), e.g. chebfun(sin(3x)) 24 vs 20.
+
+**Harness bug (tools/compare/run.jl, integrator):** the MATLAB side stores
+`real(out(:)')` / `imag(out(:)')`; `'` conjugates, so every complex case
+compares against the conjugate.  Use `out(:).'`.
