@@ -369,6 +369,15 @@ lengths, coefficients and intermediate values of your port.  The Julia port
 should give the same lengths and agree to rounding level (~1e-15 relative)
 with MATLAB.
 
+**MATLAB built-ins vs Chebfun code.**  Chebfun itself (`../chebfun`) is
+BSD-licensed: port it line by line.  MATLAB's own toolbox functions (ode45,
+bvp4c, pchip, gmres, ... under the MATLAB installation) are proprietary
+MathWorks code: do NOT copy or transliterate their source.  When Chebfun
+calls a MATLAB built-in that Julia lacks, implement it from the published
+algorithm (papers, documentation) and match MATLAB's behaviour by comparing
+outputs (Section 9).  Do not obtain code or tables by any route that a tool
+or permission check has blocked.
+
 ## 10. Julia
 
 Use the juliaup-managed `julia` (1.13) on PATH; never `module load julia`.
