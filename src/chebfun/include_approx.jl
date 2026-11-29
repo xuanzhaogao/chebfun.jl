@@ -5,5 +5,6 @@ include("../compat/extra_chebfun_approx.jl")
 include("approx/aaa.jl")
 include("approx/aaatrig.jl")
 include("approx/ratinterp.jl")
+include("approx/trigratinterp.jl")
 
-export aaa, aaatrig, ratinterp
+export aaa, aaatrig, ratinterp, trigratinterp
