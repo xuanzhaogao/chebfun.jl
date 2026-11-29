@@ -84,36 +84,7 @@ function _mifftcols(A::AbstractMatrix)
     return real.(y)
 end
 
-# ------------------------------------------------- MATLAB summation order ---
-# MATLAB R2025a's sum of a column of length n adds sequentially for n <= 43,
-# and for 44 <= n (up to at least 65537; larger sums are multithreaded) uses
-# four interleaved accumulators (element i goes to accumulator mod(i-1,4)+1)
-# that are added in order at the end, ((a1+a2)+a3)+a4.  (Determined by
-# bitwise comparison with MATLAB on random data for n = 1:80 and up to
-# 65537.)  Julia's sum is pairwise, which differs in the last bits.
-function _msum(x::AbstractVector{T}) where {T<:Number}
-    n = length(x)
-    z = zero(float(T))
-    if n <= 43
-        s = z
-        @inbounds for i in 1:n
-            s += x[i]
-        end
-        return s
-    end
-    a1 = z; a2 = z; a3 = z; a4 = z
-    i = 1
-    @inbounds while i + 3 <= n
-        a1 += x[i]; a2 += x[i+1]; a3 += x[i+2]; a4 += x[i+3]
-        i += 4
-    end
-    @inbounds i <= n && (a1 += x[i]; i += 1)
-    @inbounds i <= n && (a2 += x[i]; i += 1)
-    @inbounds i <= n && (a3 += x[i]; i += 1)
-    return ((a1 + a2) + a3) + a4
-end
-"""MATLAB `sum(A, 1)` (column sums, 1 x m) with MATLAB's summation order."""
-_msumcols(A::AbstractMatrix) = reshape([_msum(view(A, :, j)) for j in axes(A, 2)], 1, :)
+# _msum / _msumcols (MATLAB's summation order) live in src/compat/matlab.jl.
 
 # ------------------------------------------------------------- techPref ------
 """

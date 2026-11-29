@@ -294,6 +294,12 @@ Julia:
     compose with `mexp`, so that sampled values (and hence lengths) equal
     MATLAB's.  MATLAB's `sin, cos, log2, log10` match neither openlibm nor
     correct rounding; Julia's are used.
+29. Summation order: MATLAB's `sum` of a column adds sequentially for
+    n <= 43 and with four interleaved accumulators for larger n; Julia's
+    `sum` is pairwise.  Use `msum` (and `mmean`), which reproduce MATLAB's
+    order, for sums in numerical code.  Matrix and dot products go to BLAS
+    (MKL in MATLAB, OpenBLAS here) and cannot be matched bit for bit; the
+    same holds for LAPACK (eig, qr, svd) results.
 
 ## 6. Multiple outputs (nargout)
 
