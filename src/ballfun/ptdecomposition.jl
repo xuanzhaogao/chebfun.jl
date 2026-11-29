@@ -176,7 +176,7 @@ function _ballfun_PTequation(f::BallFun)
     DF1 = im .* spdiagm(0 => Float64.(collect(-(p ÷ 2):(p ÷ 2))[1:p]))
     DF2 = trigspec_diffmat(p, 2)
     Mcossin = trigspec_multmat(p, [0.25im; 0; 0; 0; -0.25im])
-    I = sparse(1.0I, p, p)
+    Ip = sparse(1.0I, p, p)
     DF2lam = trigspec_diffmat(n, 2)
 
     # Laplacian in theta
@@ -194,7 +194,7 @@ function _ballfun_PTequation(f::BallFun)
 
     for k in ListFourierMode
         ff = Array{ComplexF64}(F[:, :, k])
-        Lthlam = Lth + DF2lam[k, k] * I
+        Lthlam = Lth + DF2lam[k, k] * Ip
         if k == n ÷ 2 + 1
             # Impose the mean zero condition
             Lthlam = copy(Lthlam)

@@ -8,9 +8,11 @@ include("helmholtz.jl")
 include("misc.jl")
 include("ballfunv.jl")
 include("ptdecomposition.jl")
+include("plotdata.jl")
 
 export BallFun, BallFunv, ballfun, ballfunv
 export coeffs3, fevalm, sum2, sum3, integral, mean2, mean3, gradient, grad, laplacian, lap,
     helmholtz, poisson, rotate, ballfun_solharm, projectOntoBMCIII, scan, diskfun, spherefun
 export curl, divergence, cross, dot, ballfunv_PT2ballfunv, PTdecomposition,
     HelmholtzDecomposition
+export plotData, surfData, sliceData, plotcoeffsData, quiverData, quiver3Data

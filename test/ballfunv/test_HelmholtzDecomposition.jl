@@ -1,0 +1,44 @@
+# Port of tests/ballfunv/test_HelmholtzDecomposition.m
+using Chebfun, Test, LinearAlgebra
+@testset "ballfunv/HelmholtzDecomposition" begin
+    pref = chebfunpref()
+    tol = 1e6 * pref.techPrefs.chebfuneps
+
+    ## Two-component form
+    # Example 1 :
+    vx = ballfun((x, y, z) -> cos(x * y))
+    vy = ballfun((x, y, z) -> sin(x * z))
+    vz = ballfun((x, y, z) -> cos(y * z))
+    v = ballfunv(vx, vy, vz)
+    f, Ppsi, Tpsi = HelmholtzDecomposition(v)
+    w = grad(f) + ballfunv_PT2ballfunv(Ppsi, Tpsi)
+    @test norm(v - w) < tol
+
+    # Example 2 :
+    f = ballfun((x, y, z) -> cos(y * z))
+    P = ballfun((x, y, z) -> cos(x * y))
+    T = ballfun((x, y, z) -> sin(x * z))
+    v = grad(f) + ballfunv_PT2ballfunv(P, T)
+    f, Ppsi, Tpsi = HelmholtzDecomposition(v)
+    w = grad(f) + ballfunv_PT2ballfunv(Ppsi, Tpsi)
+    @test norm(v - w) < tol
+
+    ## Three-component form
+    # Example 3 :
+    vx = ballfun((x, y, z) -> cos(x * y))
+    vy = ballfun((x, y, z) -> sin(x * z))
+    vz = ballfun((x, y, z) -> cos(y * z))
+    v = ballfunv(vx, vy, vz)
+    f, Ppsi, Tpsi, phi = HelmholtzDecomposition(v; nargout = 4)
+    w = grad(f) + curl(ballfunv_PT2ballfunv(Ppsi, Tpsi)) + grad(phi)
+    @test norm(v - w) < tol
+
+    # Example 4 :
+    f = ballfun((x, y, z) -> cos(y * z))
+    P = ballfun((x, y, z) -> cos(x * y))
+    T = ballfun((x, y, z) -> sin(x * z))
+    v = grad(f) + ballfunv_PT2ballfunv(P, T)
+    f, Ppsi, Tpsi, phi = HelmholtzDecomposition(v; nargout = 4)
+    w = grad(f) + curl(ballfunv_PT2ballfunv(Ppsi, Tpsi)) + grad(phi)
+    @test norm(v - w) < tol
+end

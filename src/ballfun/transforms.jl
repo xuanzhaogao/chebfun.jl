@@ -11,9 +11,26 @@ function _ballfun_fftdim(X::AbstractArray, n, dim::Int, inverse::Bool)
     Y = dim == 1 ? X : permutedims(X, perm)
     s = size(Y)
     M = reshape(Y, s[1], s[2] * s[3])
-    R = inverse ? mifft(M, n, 1) : mfft(M, n, 1)
+    R = inverse ? _ballfun_mifftcols(M, n) : mfft(M, n, 1)
     Y = reshape(R, size(R, 1), s[2], s[3])
     return dim == 1 ? Y : permutedims(Y, invperm(perm))
+end
+
+# MATLAB ifft(M, n, 1) of a matrix, column by column (same results as
+# `mifft(M, n, 1)`: the c2r transform is used iff all columns are conjugate
+# symmetric), assembled without the quadratic cost of concatenating columns.
+function _ballfun_mifftcols(M::AbstractMatrix, n)
+    M = (n === nothing) ? M : (n <= size(M, 1) ? M[1:n, :] :
+                                [M; zeros(eltype(M), n - size(M, 1), size(M, 2))])
+    N = size(M, 1)
+    nc = size(M, 2)
+    sym = all(j -> _fft_isconjsym(view(M, :, j)), 1:nc)
+    flag = sym ? "symmetric" : "nonsymmetric"
+    R = Matrix{sym ? Float64 : ComplexF64}(undef, N, nc)
+    for j in 1:nc
+        R[:, j] = mifft(M[:, j], nothing, 1, flag)
+    end
+    return R
 end
 
 # Even/odd scaling (private function EVEN_ODD_FIX of coeffs2vals/vals2coeffs):

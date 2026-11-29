@@ -60,7 +60,7 @@ function helmholtz(f::BallFun, K, BC, m, varargin...)
     Mr2 = ultraS_multmat(m, [0.5; 0; 0.5], 2)
     DC1 = ultraS_diffmat(m, 1)
     Msin2 = trigspec_multmat(p, [-0.25; 0; 0.5; 0; -0.25])
-    I = sparse(1.0I, p, p)
+    Ip = sparse(1.0I, p, p)
     S02 = ultraS_convertmat(m, 0, 1)
     DF2 = trigspec_diffmat(p, 2)
     Mcossin = trigspec_multmat(p, [0.25im; 0; 0; 0; -0.25im])
@@ -145,7 +145,7 @@ function helmholtz(f::BallFun, K, BC, m, varargin...)
             CFS[:, :, k] = transpose(Xfourier[rows, :])
         else
             # Operator in theta for this mode
-            A = Lth - (k - shift)^2 * I
+            A = Lth - (k - shift)^2 * Ip
             ff = Mr2 * S02 * F[:, :, k] * transpose(Msin2)
             if abs(K) > 1
                 A = A / K^2
