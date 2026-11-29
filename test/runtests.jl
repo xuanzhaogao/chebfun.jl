@@ -2,7 +2,7 @@
 using Test
 
 const TEST_COMPONENTS = [
-    "misc", "cheb", "chebtech", "chebtech1", "chebtech2", "trigtech", "singfun",
+    "misc", "odesolvers", "cheb", "chebtech", "chebtech1", "chebtech2", "trigtech", "singfun",
     "classicfun", "bndfun", "unbndfun", "fun", "deltafun", "domain", "chebpref",
     "chebfun", "linop", "chebmatrix", "chebop", "adchebfun", "treeVar",
     "functionalBlock", "operatorBlock", "trigspec", "chebfun2", "chebfun2v",

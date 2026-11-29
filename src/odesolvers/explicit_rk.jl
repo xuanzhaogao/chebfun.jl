@@ -1,5 +1,12 @@
 # Explicit Runge-Kutta solvers: ode45 (Dormand-Prince 5(4)), ode23
-# (Bogacki-Shampine 3(2)), ode78 (Verner 7(6)/8(7)), ode89 (Verner 9(8)).
+# (Bogacki-Shampine 3(2)).  The driver also supports non-FSAL pairs with extra
+# stages for the continuous extension (`nextra`, `BI`), as needed for MATLAB's
+# ode78/ode89 (Verner's 8(7) and 9(8) pairs); those are not provided yet
+# because the coefficient tables could not be obtained in this port.
+#
+# MATLAB facts used (black-box measurements): ode78/ode89 use pow = 1/8, 1/9
+# in the initial step formula, Refine = 8, and cost 12/15 f-evaluations per
+# failed step and 17/21 per successful step.
 #
 # Step-size control follows Shampine & Reichelt, "The MATLAB ODE Suite",
 # SIAM J. Sci. Comput. 18 (1997): local extrapolation, error per step
@@ -304,12 +311,9 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
         end
         push!(f3d, Fstep)
         push!(hstep, hstp)
-        if out.mode == :steps && stop && out.refine > 1
-            # refined output of a truncated step
-            outstop = _ode_output_step!(out, ntrp, t, tnew, ynew, stop)
-        else
-            outstop = _ode_output_step!(out, ntrp, t, tnew, ynew, stop)
-        end
+        # (for a step truncated by a terminal event, the refined output points
+        # lie in [t, te] and use the interpolant of the full step)
+        outstop = _ode_output_step!(out, ntrp, t, tnew, ynew, stop)
         outstop && (done = true)
         done && break
 
