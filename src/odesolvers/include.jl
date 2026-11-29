@@ -4,7 +4,10 @@ include("odeset.jl")
 include("common.jl")
 include("explicit_rk.jl")
 include("ode113.jl")
+include("numjac.jl")
+include("ode15s.jl")
+include("ode23t.jl")
 include("deval.jl")
 
-export odeset, odeget, bvpset, bvpget, deval
-export ode45, ode23, ode113
+export odeset, odeget, bvpset, bvpget, deval, numjac
+export ode45, ode23, ode113, ode15s, ode23t
