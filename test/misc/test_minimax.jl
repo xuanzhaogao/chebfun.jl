@@ -13,7 +13,8 @@ end
     # arith: abs, power, rdivide, minus with breakpoints.
     HAS_BASE = _hasm_mm(:chebcoeffs, ChebFun, Int) && _hasm_mm(LinearAlgebra.norm, ChebFun, Float64) &&
                _hasm_mm(:roots, ChebFun, String) && _hasm_mm(:simplify, ChebFun) &&
-               isdefined(Chebfun, :chebfun_constructorSplit)
+               isdefined(Chebfun, :chebfun_constructorSplit) &&
+               _hasm_mm(:minandmax, ChebFun)   # (norm(f, Inf) uses arith's minandmax)
     HAS_ARITH = _hasm_mm(abs, ChebFun) && _hasm_mm(:rdivide, ChebFun, ChebFun) &&
                 _hasm_mm(:power, ChebFun, Int)
     if !HAS_BASE

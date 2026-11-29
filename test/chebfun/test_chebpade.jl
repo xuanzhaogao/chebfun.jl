@@ -13,7 +13,8 @@ end
     # needs calculus: chebcoeffs(::ChebFun, n), norm; arith: rdivide;
     # struct: issing.
     HAS_DEPS = _hasm_cp(:chebcoeffs, ChebFun, Int) && _hasm_cp(:issing, ChebFun) &&
-               _hasm_cp(:rdivide, ChebFun, ChebFun) && _hasm_cp(LinearAlgebra.norm, ChebFun, Float64)
+               _hasm_cp(:rdivide, ChebFun, ChebFun) && _hasm_cp(LinearAlgebra.norm, ChebFun, Float64) &&
+               _hasm_cp(:minandmax, ChebFun)   # (norm(f, Inf) uses arith's minandmax)
     if !HAS_DEPS
         @test_broken false   # needs calculus: chebcoeffs, norm; arith: rdivide; struct: issing
     else

@@ -18,7 +18,7 @@ end
     HAS_RESIDUE = _hasm(:residue, ChebFun, ChebFun)
     HAS_ARITH = _hasm(:power, ChebFun, Int) && _hasm(:rdivide, ChebFun, ChebFun)
     HAS_NORM = _hasm(LinearAlgebra.norm, ChebFun, Float64)
-    HAS_ABS = _hasm(abs, ChebFun)
+    HAS_ABS = _hasm(abs, ChebFun) && _hasm(:minandmax, ChebFun)
 
     # Create the input function.
     f = x -> (x^4 - 3) / ((x + 0.2) * (x - 2.2))

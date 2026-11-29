@@ -49,7 +49,8 @@ end
     # real, imag, minus; struct: isPeriodicTech, length.
     HAS_DEPS = _hasm_tp(:trigcoeffs, ChebFun) && _hasm_tp(:isPeriodicTech, ChebFun) &&
                _hasm_tp(:simplify, ChebFun) && _hasm_tp(:rdivide, ChebFun, ChebFun) &&
-               _hasm_tp(LinearAlgebra.norm, ChebFun, Float64) && _hasm_tp(imag, ChebFun)
+               _hasm_tp(LinearAlgebra.norm, ChebFun, Float64) && _hasm_tp(imag, ChebFun) &&
+               _hasm_tp(:minandmax, ChebFun)   # (norm(f, Inf) uses arith's minandmax)
     if !HAS_DEPS
         @test_broken false   # needs calculus: trigcoeffs, norm; core: simplify; arith: rdivide, imag
     else

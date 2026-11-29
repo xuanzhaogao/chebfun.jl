@@ -19,7 +19,8 @@ end
     # struct: issing, isdelta, isPeriodicTech; arith: rdivide, abs.
     HAS_DEPS = _hasm_tr(LinearAlgebra.norm, ChebFun) && _hasm_tr(:roots, ChebFun, String) &&
                _hasm_tr(:newDomain, ChebFun, Vector{Float64}) && _hasm_tr(:issing, ChebFun) &&
-               _hasm_tr(:isdelta, ChebFun) && _hasm_tr(:isPeriodicTech, ChebFun)
+               _hasm_tr(:isdelta, ChebFun) && _hasm_tr(:isPeriodicTech, ChebFun) &&
+               _hasm_tr(:minandmax, ChebFun)   # (norm(f, Inf) uses arith's minandmax)
     HAS_SPLIT = isdefined(Chebfun, :chebfun_constructorSplit)
     HAS_ARITH = _hasm_tr(:rdivide, ChebFun, ChebFun) && _hasm_tr(abs, ChebFun)
 
