@@ -5,6 +5,7 @@ include("spherefun.jl")
 include("arith.jl")
 include("calculus.jl")
 include("solvers.jl")
+include("plotdata.jl")
 include("spherefunv.jl")
 include("spherefunv_methods.jl")
 
@@ -14,3 +15,4 @@ export spherefun_poisson, spherefun_helmholtz, spherefun_coeffs2spherefun,
     spherefun_coeffs2vals, spherefun_vals2coeffs, spherefun_sphf2cartf, spherefun_sphharm
 export iscolat, projectOntoBMCI, extractPole, partition, combine, BMCsvd, gaussfilt,
     rotate, fastSphereEval
+export contour3Data
