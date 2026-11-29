@@ -188,31 +188,35 @@ function _linopAdjoint_adjointBCs(L, bcType)
     end
 
     # Compute the boundary conditions as a matrix acting on the end values:
-    fU = zeros(max(nbcs, 1), 0)
+    fU = nothing
     endValsL = zeros(0, 0)
     endValsR = zeros(0, 0)
     E = eye(nin)
-    for ii in 1:nin
-        U = chebpoly(collect(0:2*dor[ii]-1), dom)
-        bRows = Any[]
-        for jj in 1:nin
-            push!(bRows, mtimes(E[jj, ii], U))
+    # (MATLAB: warning('off', 'all') around this loop.)
+    with_warnings_off("all") do
+        for ii in 1:nin
+            U = chebpoly(collect(0:2*dor[ii]-1), dom)
+            bRows = Any[]
+            for jj in 1:nin
+                push!(bRows, mtimes(E[jj, ii], U))
+            end
+            bCol = _linop_vcat(bRows...)
+            if nbcs == 0
+                newCols = 0 .* _asmat(feval(bCol, dom[1]))
+            else
+                newCols = _asmat(mtimes(funs, bCol))
+            end
+            fU = fU === nothing ? newCols : [fU newCols]
+            Ul = rowmat(feval(U, dom[1]))
+            Ur = rowmat(feval(U, dom[2]))
+            for jj in 1:dor[ii]-1
+                U = diff(U)
+                Ul = [Ul; rowmat(feval(U, dom[1]))]
+                Ur = [Ur; rowmat(feval(U, dom[2]))]
+            end
+            endValsL = _blkdiag(endValsL, Ul)
+            endValsR = _blkdiag(endValsR, Ur)
         end
-        bCol = _linop_vcat(bRows...)
-        if nbcs == 0
-            fU = [fU 0 .* rowmat(feval(bCol, dom[1]))]
-        else
-            fU = [fU _asmat(mtimes(funs, bCol))]
-        end
-        Ul = rowmat(feval(U, dom[1]))
-        Ur = rowmat(feval(U, dom[2]))
-        for jj in 1:dor[ii]-1
-            U = diff(U)
-            Ul = [Ul; rowmat(feval(U, dom[1]))]
-            Ur = [Ur; rowmat(feval(U, dom[2]))]
-        end
-        endValsL = _blkdiag(endValsL, Ul)
-        endValsR = _blkdiag(endValsR, Ur)
     end
     endVals = [endValsL; endValsR]
     B = permutedims(permutedims(endVals) \ permutedims(fU))
