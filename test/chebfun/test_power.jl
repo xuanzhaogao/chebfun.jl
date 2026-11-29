@@ -6,6 +6,10 @@ using Chebfun, Test, LinearAlgebra, Random, SpecialFunctions
 using Chebfun: quasimatrix, mpower, mnorm
 
 @testset "chebfun/power" begin
+
+    # MATLAB sin(+-Inf) = NaN (Julia's sin throws a DomainError); the
+    # constructor samples ops at +-Inf on unbounded domains.
+    sinInf(x) = isinf(x) ? NaN : sin(x)
     pref = chebfunpref()
 
     function normest_rand(f, dom = nothing)
@@ -341,7 +345,7 @@ using Chebfun: quasimatrix, mpower, mnorm
     @test norm(err, Inf) < 1e1 * eps() * vscale(g)              # pass(36)
 
     # Oscillatory function with varying sign and integer power:
-    op = x -> 0.1 + sin(10 * x) / exp(x)
+    op = x -> 0.1 + sinInf(10 * x) / exp(x)
     pow = 3
     opg = x -> (0.1 + sin(10 * x) / exp(x))^pow
     f = chebfun(op, dom, "splitting", "on")

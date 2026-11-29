@@ -120,7 +120,7 @@ function _rdivide_columnRdivide(f, g, pref)
 
     # Check for zero FUNs:
     for k in eachindex(g.funs)
-        if iszero(g.funs[k])
+        if mtrue(iszero(g.funs[k]))
             cheb_error("CHEBFUN:CHEBFUN:rdivide:columnRdivide:divisionByZeroChebfun",
                        "Division by CHEBFUN with identically zero FUN.")
         end

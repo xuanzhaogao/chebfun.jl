@@ -260,6 +260,8 @@ function any(f::ChebFun, dim::Integer = 1)
 end
 
 function _any_anyDim1(f::ChebFun)
+    # (MATLAB any([]) is false.)
+    isempty(f) && return fill(false, 1, 1)
     a = reshape([any(x -> x != 0, view(f.pointValues, :, j)) for j in axes(f.pointValues, 2)], 1, :)
     k = 1
     while !all(a) && k <= length(f.funs)
