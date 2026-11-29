@@ -119,7 +119,7 @@ function _chebfun_dst(u::AbstractMatrix, type::Integer)
     T = float(eltype(u))
     if type == 1
         Z = zeros(T, 1, m)
-        y = fft(complex([Z; u; Z; -u[end:-1:1, :]]), 1)
+        y = mfft([Z; u; Z; -u[end:-1:1, :]], nothing, 1)
         y = -im .* (y[2n+2:-1:n+3, :] ./ 2)
         if isreal(u)
             y = real(y)
@@ -248,7 +248,7 @@ function chebfun_ndct(x, coeffs::AbstractVecOrMat, th = nothing)
     for l in 1:m
         Cl = c[:, l] .* V
         tmp1 = ifftshift(Cl, 1)
-        tmp2 = fft(complex(tmp1), 1)
+        tmp2 = mfft(tmp1, nothing, 1)
         vals[:, l] = vec(sum(U .* tmp2[t, :]; dims = 2))
     end
 
