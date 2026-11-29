@@ -545,7 +545,7 @@ function classicCheck(f::TrigTech, values = nothing, data = nothing, pref = noth
             ind = vec(ac[k:k, :] .>= t)
             t[1, ind] = ac[k, ind]
         end
-        bang = log.(1e3 .* (epslevel ./ ac))
+        bang = mlog(1e3 .* (epslevel ./ ac))
         buck = nc .- (1:Tloc)
         Tbpb = bang ./ buck
         sub = Tbpb[3:Tloc, :]
@@ -784,7 +784,7 @@ function diffmat(::Type{TrigTech}, n::Integer, p::Integer = 1)
         waveNumber = im .* [collect(0.0:n1); n3; collect(-n1:-1.0)]
         e1 = zeros(n)
         e1[1] = 1.0
-        col = pi^p .* real.(vec(_tt_ifft(reshape(waveNumber .^ p, :, 1) .* _tt_fft(reshape(e1, :, 1)))))
+        col = mpower(Float64(pi), p) .* real.(vec(_tt_ifft(reshape(waveNumber .^ p, :, 1) .* _tt_fft(reshape(e1, :, 1)))))
         if rem(p, 2) != 0
             col = [0.0; col[2:n]]
             row = -col

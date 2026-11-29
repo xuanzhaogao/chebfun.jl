@@ -36,7 +36,7 @@ function chebcoeffs(f::SingFun, N = nothing, kind = nothing)
             out = zeros(promote_type(eltype(get(f, :coeffs)), Float64), N)
             T = typeof(f.smoothPart)
             for k in 0:(N-1)
-                Tk = make(T, x -> cos(k * acos(x)))
+                Tk = make(T, x -> cos(k * macos(x)))
                 g = singfun_smoothFun2SingFun(times(f, Tk))
                 g.exponents = g.exponents .- [0.5, 0.5]
                 out[k+1] = sum(g)
