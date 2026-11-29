@@ -83,7 +83,8 @@ function plus(f::SphereFun, g)
         end
     end
 end
-plus(f, g::SphereFun) = plus(g, f)                  # ??? + SPHEREFUN
+plus(f::Union{Number,Nothing,AbstractArray{<:Number}}, g::SphereFun) = plus(g, f)  # ??? + SPHEREFUN
+plus(f::SphereFun, g::AbstractChebMatrix) = invoke(plus, Tuple{SphereFun,Any}, f, g)
 plus(f::SphereFun, g::SphereFun) = invoke(plus, Tuple{SphereFun,Any}, f, g)
 plus(f::SphereFun, g::SeparableApprox) = invoke(plus, Tuple{SphereFun,Any}, f, g)
 plus(f::SeparableApprox, g::SphereFun) = invoke(plus, Tuple{SeparableApprox,Any}, f, g)
