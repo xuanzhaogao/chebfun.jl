@@ -14,6 +14,7 @@ include("core/cat.jl")
 include("core/define.jl")
 include("core/misc.jl")
 include("core/toplevel.jl")
+include("core/trigdouble.jl")
 
 export ChebPref, chebfun_parseInputs, chebfun_constructor, chebfun_getValuesAtBreakpoints,
     chebfun_tolUnion, chebfun_tolUnique, chebfun_whichInterval, chebfun_update,
@@ -23,4 +24,4 @@ export subsref, subsasgn, horzcat, vertcat, define, defineInterval, definePoint,
     restrict, overlap, newDomain, tweakDomain, domainCheck, addBreaks, addBreaksAtRoots,
     getRootsForBreaks, thresholdBreakpointValues, resetPointValues, changeTech, sample,
     simplify
-export splitting, blowup, resampling, sing, chebfunroot
+export splitting, blowup, resampling, sing, chebfunroot, trigdouble, TrigDouble
