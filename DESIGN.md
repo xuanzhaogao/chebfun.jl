@@ -270,6 +270,11 @@ Julia:
     `matanh`, `mlog2`, ...) reproduce MATLAB's branch sides for real inputs
     outside the real domain (`acos(2) = +1.317i`); never call `acos(complex(x))`
     directly for that.
+27. Powers: MATLAB `x.^p` for real `x` equals libm `pow` bit for bit; Julia's
+    `^` does not, and literal integer powers are rewritten (`x^-2` is
+    `inv(x)^2`, `x^3` is `x*x*x`).  Use `mpower(x, p)` for MATLAB `.^` in
+    numerical code where the last bit can matter (sample points, exponents,
+    adaptive tests); `x^2` is safe (always exact rounding of x*x).
 
 ## 6. Multiple outputs (nargout)
 
@@ -363,6 +368,15 @@ matlab -batch "addpath('/mnt/home/xgao1/project/chebfun_jl/chebfun'); f = chebfu
 lengths, coefficients and intermediate values of your port.  The Julia port
 should give the same lengths and agree to rounding level (~1e-15 relative)
 with MATLAB.
+
+**MATLAB built-ins vs Chebfun code.**  Chebfun itself (`../chebfun`) is
+BSD-licensed: port it line by line.  MATLAB's own toolbox functions (ode45,
+bvp4c, pchip, gmres, ... under the MATLAB installation) are proprietary
+MathWorks code: do NOT copy or transliterate their source.  When Chebfun
+calls a MATLAB built-in that Julia lacks, implement it from the published
+algorithm (papers, documentation) and match MATLAB's behaviour by comparing
+outputs (Section 9).  Do not obtain code or tables by any route that a tool
+or permission check has blocked.
 
 ## 10. Julia
 

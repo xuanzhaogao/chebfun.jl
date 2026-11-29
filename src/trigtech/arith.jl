@@ -204,7 +204,7 @@ function mtimes(f::TrigTech, c)
     cheb_error("CHEBFUN:TRIGTECH:mtimes:trigtechMtimesUnknown",
                "mtimes does not know how to multiply a TRIGTECH and a $(_tt_mclass(c)).")
 end
-function mtimes(c, f::TrigTech)
+function mtimes(c::_TTNum, f::TrigTech)
     (_tt_isemptyarg(c) || isempty(f)) && return TrigTech()
     if c isa AbstractArray && length(c) > 1
         cheb_error("CHEBFUN:TRIGTECH:mtimes:size", "Inner matrix dimensions must agree.")
