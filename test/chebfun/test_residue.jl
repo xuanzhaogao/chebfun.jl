@@ -8,20 +8,17 @@ using Chebfun, Test, LinearAlgebra
     g = chebfun(x -> x^5, pref)
     tol = 100 * eps()
     pexact = [10im, 1.1, -1im, 1im]
-    # needs struct: isfinite(::ChebFun)
-    @test_broken begin
+    @test begin
         r, p, k = residue(g, f)
         norm(sort(real(p)) - sort(real(pexact))) +
             norm(sort(imag(p)) - sort(imag(pexact))) < 10 * tol
     end
-    # needs struct: isfinite(::ChebFun), scalar vscale
-    @test_broken begin
+    @test begin
         r, p, k = residue(g, f)
         G, F = residue(r, p, k)
         normest(g .* F - G .* f) ./ vscale(g .* F) < 10 * tol * vscale(k)
     end
-    # needs struct: isfinite(::ChebFun)
-    @test_broken begin
+    @test begin
         r, p, k = residue(g, f)
         normest(k - chebfun(x -> x + 10im + 1.1)) < 10 * tol
     end

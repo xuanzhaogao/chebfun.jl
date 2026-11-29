@@ -20,14 +20,12 @@ end
 
     # Scalar row and column input.
     f = chebfun(x -> x, [-1, 0, 1])
-    # needs arith: minandmax
-    @test_broken begin
+    @test begin
         err = abs(range(f) - 2)
         tol = 10 * vscale(f) * eps()
         err < tol
     end
-    # needs struct: transpose; arith: minandmax
-    @test_broken begin
+    @test begin
         ft = transpose(f)
         err = abs(range(ft) - 2)
         tol = 10 * vscale(ft) * eps()
@@ -36,28 +34,24 @@ end
 
     # Array-valued column and column quasimatrix inputs.
     fa = chebfun(x -> [x, x^2], [0, 1, 2])
-    # needs arith: minandmax; struct: scalar vscale
-    @test_broken begin
+    @test begin
         err = norm(range(fa) - [2 4], Inf)
         tol = 10 * vscale(fa) * eps()
         err < tol
     end
-    # needs struct: cheb2quasi; arith: minandmax
-    @test_broken begin
+    @test begin
         fq = cheb2quasi(fa)
         err = norm(range(fq) - [2 4], Inf)
         tol = 10 * vscale(fq) * eps()
         err < tol
     end
-    # needs arith: minandmax(f, [], 2); struct: extractColumns
-    @test_broken begin
+    @test begin
         ra = range(fa, 2)
         err = norm(feval(ra, x) - t_range_r_exact(x), Inf)
         tol = 10 * vscale(ra) * eps()
         err < tol
     end
-    # needs struct: cheb2quasi; arith: minandmax
-    @test_broken begin
+    @test begin
         fq = cheb2quasi(fa)
         rq = range(fq, 2)
         err = norm(feval(rq, x) - t_range_r_exact(x), Inf)
@@ -66,22 +60,19 @@ end
     end
 
     # Array-valued row and row quasimatrix inputs.
-    # needs struct: transpose; arith: minandmax
-    @test_broken begin
+    @test begin
         fat = transpose(fa)
         err = norm(range(fat, 2) - [2, 4], Inf)
         tol = 10 * vscale(fa) * eps()
         err < tol
     end
-    # needs struct: cheb2quasi, transpose; arith: minandmax
-    @test_broken begin
+    @test begin
         fqt = transpose(cheb2quasi(fa))
         err = norm(range(fqt, 2) - [2, 4], Inf)
         tol = 10 * vscale(cheb2quasi(fa)) * eps()
         err < tol
     end
-    # needs struct: transpose; arith: minandmax
-    @test_broken begin
+    @test begin
         fat = transpose(fa)
         rat = range(fat, 1)
         err = norm(feval(rat, x) - permutedims(t_range_r_exact(x)), Inf)
@@ -90,6 +81,5 @@ end
     end
 
     # Dimension >= 3 input.
-    # needs struct: iszero(::ChebFun)
-    @test_broken iszero(range(f, 3))
+    @test iszero(range(f, 3))
 end

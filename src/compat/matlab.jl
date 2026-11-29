@@ -475,8 +475,48 @@ function _mreduce(f, A::AbstractMatrix, dim)
     return f(A; dims = dim)
 end
 """MATLAB `sum(A)` / `sum(A, dim)`."""
-msum(A::AbstractVector) = sum(A)
-msum(A::AbstractMatrix) = size(A, 1) == 1 ? sum(A) : sum(A; dims = 1)
+# ------------------------------------------------- MATLAB summation order ---
+# MATLAB R2025a's sum of a column of length n adds sequentially for n <= 43,
+# and for 44 <= n (up to at least 65537; larger sums are multithreaded) uses
+# four interleaved accumulators (element i goes to accumulator mod(i-1,4)+1)
+# that are added in order at the end, ((a1+a2)+a3)+a4.  (Determined by
+# bitwise comparison with MATLAB on random data for n = 1:80 and up to
+# 65537.)  Julia's sum is pairwise, which differs in the last bits.
+function _msum(x::AbstractVector{T}) where {T<:Number}
+    n = length(x)
+    z = zero(float(T))
+    if n <= 43
+        s = z
+        @inbounds for i in 1:n
+            s += x[i]
+        end
+        return s
+    end
+    a1 = z; a2 = z; a3 = z; a4 = z
+    i = 1
+    @inbounds while i + 3 <= n
+        a1 += x[i]; a2 += x[i+1]; a3 += x[i+2]; a4 += x[i+3]
+        i += 4
+    end
+    @inbounds i <= n && (a1 += x[i]; i += 1)
+    @inbounds i <= n && (a2 += x[i]; i += 1)
+    @inbounds i <= n && (a3 += x[i]; i += 1)
+    return ((a1 + a2) + a3) + a4
+end
+"""MATLAB `sum(A, 1)` (column sums, 1 x m) with MATLAB's summation order."""
+_msumcols(A::AbstractMatrix) = reshape([_msum(view(A, :, j)) for j in axes(A, 2)], 1, :)
+# MATLAB sum along dim 2: running sum over the columns (left to right).
+function _msumrows(A::AbstractMatrix)
+    out = zeros(float(eltype(A)), size(A, 1), 1)
+    for j in axes(A, 2)
+        @views out[:, 1] .+= A[:, j]
+    end
+    return out
+end
+msum(A::AbstractVector) = _msum(A)
+msum(A::AbstractMatrix) = size(A, 1) == 1 ? _msum(vec(A)) : _msumcols(A)
+msum(A::AbstractMatrix, dim::Integer) = dim == 1 ? _msumcols(A) : dim == 2 ? _msumrows(A) : float.(A)
+msum(A::AbstractVector, dim::Integer) = dim == 1 ? _msum(A) : float.(reshape(A, :, 1))
 msum(A::AbstractArray, dim::Integer) = sum(A; dims = dim)
 msum(a::Number) = a
 """MATLAB `prod(A)`."""
@@ -484,8 +524,8 @@ mprod(A::AbstractVector) = prod(A)
 mprod(A::AbstractMatrix) = size(A, 1) == 1 ? prod(A) : prod(A; dims = 1)
 mprod(A::AbstractArray, dim::Integer) = prod(A; dims = dim)
 """MATLAB `mean(A)`."""
-mmean(A::AbstractVector) = sum(A) / length(A)
-mmean(A::AbstractMatrix) = size(A, 1) == 1 ? sum(A) / length(A) : sum(A; dims = 1) ./ size(A, 1)
+mmean(A::AbstractVector) = _msum(A) / length(A)
+mmean(A::AbstractMatrix) = size(A, 1) == 1 ? _msum(vec(A)) / length(A) : _msumcols(A) ./ size(A, 1)
 """MATLAB `cumsum(A)` (along dim 1 unless A is a row)."""
 mcumsum(A::AbstractVector) = cumsum(A)
 mcumsum(A::AbstractMatrix) = size(A, 1) == 1 ? cumsum(A; dims = 2) : cumsum(A; dims = 1)

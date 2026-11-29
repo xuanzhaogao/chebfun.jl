@@ -8,8 +8,7 @@ using Chebfun, Test, LinearAlgebra
 @testset "misc/fov" begin
     pref = chebfunpref()
 
-    # needs arith: real, maximum
-    @test_broken begin
+    @test begin
         A = [1 2; 3 2im]
         F = fov(A)
         err = abs(maximum(real(F)) - 3.049509756796393)
@@ -17,8 +16,7 @@ using Chebfun, Test, LinearAlgebra
         err < tol
     end
 
-    # needs arith: abs
-    @test_broken begin
+    @test begin
         B = 7
         F = fov(B)
         err = norm(abs(F - 7))

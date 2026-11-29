@@ -19,8 +19,7 @@ using Chebfun: numel
     @test abs(sum(f) - (exp(1) - 1)) < 10 * vscale(f) * eps()
 
     # Check operation for row chebfuns.
-    # needs struct: transpose
-    @test_broken begin
+    @test begin
         ft = transpose(f)
         abs(sum(ft) - (exp(1) - 1)) < 10 * vscale(ft) * eps()
     end
@@ -49,36 +48,31 @@ using Chebfun: numel
 
     ## ARRAY-VALUED
     f = chebfun(x -> [sin(x), cos(x), exp(x)], [-1, -0.5, 0, 0.5, 1])
-    # needs struct: scalar vscale(f) of an array-valued chebfun
-    @test_broken norm(sum(f) - [0 2*sin(1) (exp(1) - exp(-1))], Inf) < 10 * vscale(f) * eps()
+    @test norm(sum(f) - [0 2*sin(1) (exp(1) - exp(-1))], Inf) < 10 * vscale(f) * eps()
 
-    # needs struct: transpose
-    @test_broken begin
+    @test begin
         ft = transpose(f)
         norm(sum(ft) - [0, 2 * sin(1), (exp(1) - exp(-1))], Inf) < 10 * vscale(ft) * eps()
     end
 
-    # needs struct: scalar vscale
-    @test_broken norm(sum(f, [-1, 1]) - [0 2*sin(1) (exp(1) - exp(-1))], Inf) < 10 * vscale(f) * eps()
+    @test norm(sum(f, [-1, 1]) - [0 2*sin(1) (exp(1) - exp(-1))], Inf) < 10 * vscale(f) * eps()
 
-    # needs struct: scalar vscale
-    @test_broken norm(sum(f, [-1, 0]) - [(cos(-1) - 1) sin(1) (1 - exp(-1))], Inf) <
+    @test norm(sum(f, [-1, 0]) - [(cos(-1) - 1) sin(1) (1 - exp(-1))], Inf) <
                  10 * vscale(f) * eps()
 
-    # needs struct: extractColumns; arith: compose(f::ChebFun, g::ChebFun)
-    @test_broken begin
+    @test begin
         F1 = sum(f, a, 1)
         F1_exact = x -> [cos(x^2 - 1) - cos(1), sin(1) - sin(x^2 - 1), exp(1) - exp(x^2 - 1)]
         err = feval(F1, xr) - permutedims(reduce(hcat, F1_exact.(xr)))
         norm(vec(err), Inf) < 10 * vscale(F1) * eps()
     end
-    @test_broken begin
+    @test begin
         F2 = sum(f, -1, b)
         F2_exact = x -> [cos(-1) - cos(-x^2 + 1), sin(-x^2 + 1) - sin(-1), exp(-x^2 + 1) - exp(-1)]
         err = feval(F2, xr) - permutedims(reduce(hcat, F2_exact.(xr)))
         norm(vec(err), Inf) < 10 * vscale(F2) * eps()
     end
-    @test_broken begin
+    @test begin
         F3 = sum(f, a, b)
         F3_exact = x -> [-cos(-x^2 + 1) + cos(x^2 - 1), sin(-x^2 + 1) - sin(x^2 - 1),
                          exp(-x^2 + 1) - exp(x^2 - 1)]
@@ -91,8 +85,7 @@ using Chebfun: numel
     g_exact = x -> sin(x) + cos(x) + exp(x)
     @test norm(feval(g, xr) - g_exact.(xr), Inf) < 10 * vscale(g) * eps()
 
-    # needs struct: transpose
-    @test_broken begin
+    @test begin
         ft = transpose(f)
         g = sum(ft, 1)
         g_exact = x -> sin(x) + cos(x) + exp(x)
@@ -107,8 +100,7 @@ using Chebfun: numel
     end
     @test err isa ChebfunError && err.identifier == "CHEBFUN:CHEBFUN:sum:sumSubDom:ab"
 
-    # needs struct: extractColumns
-    @test_broken begin
+    @test begin
         err = try
             sum(f, -2, b); nothing
         catch ME
@@ -117,7 +109,7 @@ using Chebfun: numel
         err isa ChebfunError && err.identifier == "CHEBFUN:CHEBFUN:sum:sumSubDom:a"
     end
 
-    @test_broken begin
+    @test begin
         err = try
             sum(f, a, 2); nothing
         catch ME
@@ -127,21 +119,20 @@ using Chebfun: numel
     end
 
     ## QUASIMATRICES:
-    # needs struct: quasimatrix
-    @test_broken begin
+    @test begin
         f = quasimatrix(x -> [sin(x), cos(x), exp(x)], [-1, -0.5, 0, 0.5, 1])
         norm(sum(f) - [0 2*sin(1) (exp(1) - exp(-1))], Inf) < 10 * vscale(f) * eps()
     end
-    @test_broken begin
+    @test begin
         f = quasimatrix(x -> [sin(x), cos(x), exp(x)], [-1, -0.5, 0, 0.5, 1])
         ft = transpose(f)
         norm(sum(ft) - [0, 2 * sin(1), (exp(1) - exp(-1))], Inf) < 10 * vscale(ft) * eps()
     end
-    @test_broken begin
+    @test begin
         f = quasimatrix(x -> [sin(x), cos(x), exp(x)], [-1, -0.5, 0, 0.5, 1])
         norm(sum(f, [-1, 1]) - [0 2*sin(1) (exp(1) - exp(-1))], Inf) < 10 * vscale(f) * eps()
     end
-    @test_broken begin
+    @test begin
         f = quasimatrix(x -> [sin(x), cos(x), exp(x)], [-1, -0.5, 0, 0.5, 1])
         norm(sum(f, [-1, 0]) - [(cos(-1) - 1) sin(1) (1 - exp(-1))], Inf) < 10 * vscale(f) * eps()
     end
@@ -217,23 +208,20 @@ using Chebfun: numel
     I = sum(f)
     # The following exact value is obtained by Mathematica.
     I_exact = 0.886226925452758 * ones(1, 2)
-    # needs struct: scalar vscale
-    @test_broken norm(I - I_exact, Inf) < 1e1 * eps() * get(f, "vscale")
+    @test norm(I - I_exact, Inf) < 1e1 * eps() * get(f, "vscale")
 
     # #920: (different functions but both decay fast so that integrable)
     f = chebfun(x -> [exp(-x^2), 1 / (x^3)], [1, Inf])
     I = sum(f)
     I_exact = [0.139402792640331 0.5]
-    # needs struct: scalar vscale
-    @test_broken norm(I - I_exact, Inf) < 1e6 * eps() * get(f, "vscale")
+    @test norm(I - I_exact, Inf) < 1e6 * eps() * get(f, "vscale")
 
     # #920: (two different functions one of which is integrable and the
     # other one is not):
     f = chebfun(x -> [exp(-x^2), 0 * x + 1], [1, Inf])
     I = sum(f)
     I_exact = 0.139402792640331
-    # needs struct: scalar vscale
-    @test_broken abs(I[1] - I_exact) < 1e1 * eps() * get(f, "vscale") && isinf(I[2])
+    @test abs(I[1] - I_exact) < 1e1 * eps() * get(f, "vscale") && isinf(I[2])
 
     ## Complex limits are not supported
     f = chebfun(sin)

@@ -34,7 +34,7 @@ Components (directory, MATLAB sources):
 | deltafun   | @deltafun |
 | chebfun    | @chebfun, @domain, @chebfunpref (rest), @chebpref |
 | linop      | @linop, @chebmatrix, @opDiscretization, @chebcolloc, @chebcolloc1, @chebcolloc2, @ultraS, @trigcolloc, @trigspec, @valsDiscretization, @coeffsDiscretization, @blockFunction, @blockCoeff, @linBlock, @operatorBlock, @functionalBlock, @linopConstraint, @chebdouble |
-| chebop     | @chebop, @adchebfun, @treeVar, @cheboppref, @stringParser; @chebfun ode/pde methods |
+| chebop     | group *ad*: @adchebfun, @treeVar, @stringParser (src/chebop/ad/, types_ad.jl, include_ad.jl); group *chebop*: @chebop, @chebfun ode/pde methods (src/chebop/chebop/, types_chebop.jl, include_chebop.jl, src/chebfun/ode/, src/chebfun/include_ode.jl). @cheboppref is in linop. |
 | chebfun2   | @separableApprox, @chebfun2, @chebfun2v, @adchebfun2 |
 | chebfun3   | @chebfun3, @chebfun3v, @chebfun3t |
 | spherefun  | @spherefun, @spherefunv |
@@ -294,6 +294,12 @@ Julia:
     compose with `mexp`, so that sampled values (and hence lengths) equal
     MATLAB's.  MATLAB's `sin, cos, log2, log10` match neither openlibm nor
     correct rounding; Julia's are used.
+29. Summation order: MATLAB's `sum` of a column adds sequentially for
+    n <= 43 and with four interleaved accumulators for larger n; Julia's
+    `sum` is pairwise.  Use `msum` (and `mmean`), which reproduce MATLAB's
+    order, for sums in numerical code.  Matrix and dot products go to BLAS
+    (MKL in MATLAB, OpenBLAS here) and cannot be matched bit for bit; the
+    same holds for LAPACK (eig, qr, svd) results.
 
 ## 6. Multiple outputs (nargout)
 

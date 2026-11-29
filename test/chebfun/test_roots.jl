@@ -47,8 +47,7 @@ using Chebfun: linspace, numel, mmaximum
     @test all(size(r) .== (5, 4)) && mmaximum(abs.(vec(exact) - vec(r))) < 10 * eps()
 
     # Test a quasimatrix:
-    # needs struct: quasimatrix
-    @test_broken begin
+    @test begin
         f = quasimatrix(x -> [sin(2 * pi * x), sign(x), x^2 - 0.5, 1 + 0 * x], [-1, 0, 1],
                         "extrapolate", "on")
         r = roots(f)
@@ -84,8 +83,7 @@ using Chebfun: linspace, numel, mmaximum
           mmaximum(abs.(vec(exact) - vec(r))) < 1e2 * eps()
 
     # Test roots of a complex quasimatrix:
-    # needs struct: quasimatrix
-    @test_broken begin
+    @test begin
         f = quasimatrix(x -> [im * x, x, sin(2 * pi * x)])
         r = roots(f)
         size(r) == (5, 3) && mmaximum(abs.(vec(exact) - vec(r))) < 1e2 * eps()

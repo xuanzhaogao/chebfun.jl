@@ -3,7 +3,7 @@
 
 # MATLAB beta(z, w) = exp(betaln(z, w)) with betaln = gammaln(z) + gammaln(w)
 # - gammaln(z + w) (toolbox/matlab/specfun/beta.m, betaln.m).
-_sf_mbeta(z, w) = exp(loggamma(z) + loggamma(w) - loggamma(z + w))
+_sf_mbeta(z, w) = mexp(loggamma(z) + loggamma(w) - loggamma(z + w))
 
 """
 Modified Jacobi moments  M_r = int_{-1}^1 (1+x)^a (1-x)^b T_r(x) dx,

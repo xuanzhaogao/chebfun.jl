@@ -37,7 +37,9 @@ function revaltrig(zz, zj::AbstractVector, fj::AbstractVector, wj::AbstractVecto
     form = String(form)
     zv = zz isa Number ? [zz] : vec(zz)
     cst = form == "even" ? cot : csc
-    CC = cst.((zv .- transpose(zj)) ./ 2)            # Cauchy matrix
+    # (MATLAB's cot/csc return NaN at real +-Inf; Julia's throw DomainError.)
+    cstm(t) = (t isa Real && isinf(t)) ? NaN : cst(t)
+    CC = cstm.((zv .- transpose(zj)) ./ 2)           # Cauchy matrix
     r = (CC * (wj .* fj)) ./ (CC * wj)               # vector of values
     T = promote_type(eltype(r), eltype(fj), eltype(wj), ComplexF64)
     r = Vector{T}(r)

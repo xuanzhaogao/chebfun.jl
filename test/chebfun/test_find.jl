@@ -8,28 +8,24 @@ using Chebfun, Test, LinearAlgebra
     @test isempty(find(chebfun()))
 
     # Check a few simple examples:
-    # needs arith: eq
-    @test_broken begin
+    @test begin
         f = chebfun(sin, [0, 2 * pi], pref)
         x = find(f .== 1 / 2) / pi
         norm(x - [1 / 6, 5 / 6], Inf) < 10 * vscale(f) * eps()
     end
 
     f = chebfun(exp, [-1, -0.5, 0, 0.5, 1], pref)
-    # needs arith: eq
-    @test_broken begin
+    @test begin
         x = find(f .== 1)
         (length(x) == 1) && (abs(x[1]) < 10 * vscale(f) * eps())
     end
-    # needs arith: le
-    @test_broken begin
+    @test begin
         x = find(f .<= 0)
         isempty(x)
     end
 
     f = chebfun(x -> [sin(x), exp(x)], [-pi, pi], pref)
-    # needs struct: logical, extractColumns; arith: not, minus(::ChebFun, ::Number) for array-valued
-    @test_broken begin
+    @test begin
         x, col = find(.!logical(f - 0.5); nargout = 2)  # (f .== 0.5 won't work for array-valued f.)
         fx = feval(f, x)
         err = [fx[1, col[1]], fx[2, col[2]], fx[3, col[3]]]
@@ -37,8 +33,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # Check behavior for row chebfuns.
-    # needs struct: logical, transpose, extractColumns; arith: not
-    @test_broken begin
+    @test begin
         x, col = find(.!logical(f - 0.5); nargout = 2)
         row, y = find(.!logical(transpose(f) - 0.5); nargout = 2)
         isequal(row, col) && isequal(x, y)

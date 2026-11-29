@@ -13,28 +13,24 @@ using Chebfun, Test, LinearAlgebra
     @test abs(norm(f) - normf_2) < 10 * vscale(f) * eps()
     @test abs(norm(f, 2) - normf_2) < 10 * vscale(f) * eps()
     @test abs(norm(f, "fro") - normf_2) < 10 * vscale(f) * eps()
-    # needs arith: abs
-    @test_broken begin
+    @test begin
         abs(norm(f, 1) - exp(1)) < 10 * vscale(f) * eps()
     end
 
-    # needs arith: conj, findmax
-    @test_broken begin
+    @test begin
         maxVal, maxLoc = norm(f, Inf; nargout = 2)
         abs(maxVal - exp(1)) < 10 * vscale(f) * eps() &&
             abs(feval(f, maxLoc) - exp(1)) < 10 * vscale(f) * eps()
     end
 
-    # needs arith: conj, findmin
-    @test_broken begin
+    @test begin
         minVal, minLoc = norm(f, -Inf; nargout = 2)
         abs(minVal - 1) < 10 * vscale(f) * eps() &&
             abs(abs(feval(f, minLoc)) - 1) < 10 * vscale(f) * eps()
     end
 
     g = chebfun(x -> 1 / (1 + (x - 0.1)^2), [-1, -0.5, 0, 0.5, 1])
-    # needs arith: minandmax
-    @test_broken begin
+    @test begin
         maxVal, maxLoc = norm(g, Inf; nargout = 2)
         abs(maxVal - 1) < 10 * vscale(g) * eps() &&
             abs(feval(g, maxLoc) - 1) < 10 * vscale(g) * eps()
@@ -42,14 +38,12 @@ using Chebfun, Test, LinearAlgebra
 
     # Check norms for array-valued chebfuns.
     f = chebfun(x -> [sin(x), cos(x), exp(x)], [-1, -0.5, 0, 0.5, 1], pref)
-    # needs struct: mat2cell; arith: abs
-    @test_broken begin
+    @test begin
         normVal, col = norm(f, 1; nargout = 2)
         (col == 3) && abs(normVal - (exp(1) - exp(-1))) < 10 * vscale(f) * eps()
     end
 
-    # needs arith: mtimes(::ChebFun, ::Matrix/Vector), ::Matrix)
-    @test_broken begin
+    @test begin
         U = chebfun(x -> [(1 + 0 * x), exp(2 * pi * im * x), exp(2 * pi * im * 2 * x)], [0, 1], pref)
         S = diagm([pi, exp(1), 1])
         V = [1/sqrt(2) -1/sqrt(2) 0; 1/sqrt(2) 1/sqrt(2) 0; 0 0 1]
@@ -57,19 +51,15 @@ using Chebfun, Test, LinearAlgebra
         abs(norm(h, 2) - pi) < 10 * vscale(h) * eps()
     end
 
-    # needs arith: conj; struct: scalar vscale
-    @test_broken abs(norm(f) - 2.372100421113536830) < 10 * vscale(f) * eps()
-    # needs arith: conj; struct: scalar vscale
-    @test_broken abs(norm(f, "fro") - 2.372100421113536830) < 10 * vscale(f) * eps()
+    @test abs(norm(f) - 2.372100421113536830) < 10 * vscale(f) * eps()
+    @test abs(norm(f, "fro") - 2.372100421113536830) < 10 * vscale(f) * eps()
 
-    # needs arith: abs, findmax
-    @test_broken begin
+    @test begin
         normVal, loc = norm(f, Inf; nargout = 2)
         (loc == 1) && abs(normVal - (exp(1) + sin(1) + cos(1))) < 10 * vscale(f) * eps()
     end
 
-    # needs arith: abs, findmin
-    @test_broken begin
+    @test begin
         normVal, loc = norm(f, -Inf; nargout = 2)
         (loc == -1) && abs(normVal - (exp(-1) + sin(1) + cos(1))) < 10 * vscale(f) * eps()
     end
@@ -93,8 +83,7 @@ using Chebfun, Test, LinearAlgebra
 
     ## Tests for singular functions:
     # p-norm (p = 3) - Tests on power:
-    # needs arith: abs
-    @test_broken begin
+    @test begin
         f = chebfun(x -> sin(50 * x), "splitting", "on")
         p = norm(f, 3)
         p_exact = 0.9484869030456855  # This is obtained using Mathematica.
@@ -111,16 +100,14 @@ using Chebfun, Test, LinearAlgebra
         norm(p2 - p2_exact, Inf) < 1e1 * vscale(f) * eps()
     end
     # 1-norm:
-    # needs arith: abs
-    @test_broken begin
+    @test begin
         f = chebfun(x -> sin(100 * x) * ((x + 1)^0.6), "exps", [0.6, 0], "splitting", "on")
         p1 = norm(f, 1)
         p1_exact = 1.20927413792339491
         norm(p1 - p1_exact, Inf) < 1e7 * vscale(f) * eps()
     end
     # Inf-norm:
-    # needs arith: minandmax
-    @test_broken begin
+    @test begin
         f = chebfun(x -> sin(x) * ((1 - x)^0.6), "exps", [0, 0.6], "splitting", "on")
         normF, normLoc = norm(f, Inf; nargout = 2)
         p_exact = [1.275431511911148, -1]
@@ -128,8 +115,7 @@ using Chebfun, Test, LinearAlgebra
         norm(err, Inf) < 1e1 * vscale(f) * eps()
     end
     # -Inf-norm:
-    # needs arith: conj
-    @test_broken begin
+    @test begin
         f = chebfun(x -> (sin(x + 1.1)) * ((x + 1)^0.8), "exps", [0.8, 0], "splitting", "on")
         normF, normLoc = norm(f, -Inf; nargout = 2)
         p_exact = [0, -1]
@@ -148,8 +134,7 @@ using Chebfun, Test, LinearAlgebra
         abs(p - pExact) < 1e7 * eps() * vscale(f)
     end
     # 1-norm:
-    # needs arith: abs
-    @test_broken begin
+    @test begin
         op = x -> (1 - exp(-x)) / (x^2)
         f = chebfun(op, dom)
         p = norm(f, 1)
@@ -159,15 +144,13 @@ using Chebfun, Test, LinearAlgebra
     # P-norm (here P = 3):
     op = x -> (1 - exp(-x)) / x
     f = chebfun(op, dom)
-    # needs arith: abs, power
-    @test_broken begin
+    @test begin
         p = norm(f, 3)
         pExact = 0.631964633132246
         abs(p - pExact) < 1e6 * eps() * vscale(f)
     end
     # Inf-norm:
-    # needs arith: minandmax
-    @test_broken begin
+    @test begin
         normF, normLoc = norm(f, Inf; nargout = 2)
         p_exact = [op(1), 1]
         err = [normF, normLoc] - p_exact
@@ -184,8 +167,7 @@ using Chebfun, Test, LinearAlgebra
     ## Array-valued function defined on unbounded domain:
     dom = [-Inf, -1]
     # 1-norm:
-    # needs struct: isPeriodicTech, mat2cell; arith: abs
-    @test_broken begin
+    @test begin
         op = x -> [exp(x), x * exp(x), (1 - exp(x)) / (x^2)]
         f = chebfun(op, dom)
         p = norm(restrict(f, [-1000, -1]), 1)
@@ -207,8 +189,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     # #920: sum of array-valued chebfun defined on unbounded domain:
-    # needs arith: conj
-    @test_broken begin
+    @test begin
         f = chebfun(x -> exp.(-[x, x] .^ 2), [0, Inf])
         I = norm(f)
         I_exact = 1.119515134920248

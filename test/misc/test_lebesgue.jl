@@ -11,38 +11,32 @@ using Chebfun: linspace
     tol = pref.chebfuneps
 
     # Test polynomial interpolation.
-    # needs arith: minandmax (norm(L, Inf))
-    @test_broken begin
+    @test begin
         L, C = lebesgue(chebpts(3); nargout = 2)
         abs(C - 5 / 4) < 10 * tol
     end
 
-    # needs arith: minandmax (norm(L, Inf))
-    @test_broken begin
+    @test begin
         L, C = lebesgue(legpts(3), [-1, 1]; nargout = 2)
         abs(C - 7 / 3) < 11 * tol
     end
 
-    # needs arith: minandmax (norm(L, Inf))
-    @test_broken begin
+    @test begin
         L, C = lebesgue(linspace(5, 9, 3), 5, 9; nargout = 2)
         abs(C - 5 / 4) < 10 * tol
     end
 
-    # needs arith: minandmax (norm(L, Inf))
-    @test_broken begin
+    @test begin
         L = lebesgue([1, 2], [0, 7])
         abs(norm(L, Inf) - 11) < 100 * tol
     end
 
-    # needs arith: minandmax (norm(L, Inf)), maximum
-    @test_broken begin
+    @test begin
         L, C = lebesgue([-1, 0, 1], [-1, 2]; nargout = 2)
         norm([7, 7] - [C, maximum(L)], Inf) < 100 * tol
     end
 
-    # needs arith: minandmax, minimum
-    @test_broken begin
+    @test begin
         s = linspace(0.25, 1, 17)
         s = [-s; s]
         L, C = lebesgue(s; nargout = 2)
@@ -60,22 +54,19 @@ using Chebfun: linspace
     end
 
     # Test trigonometric interpolation.
-    # needs arith: minandmax (norm(L, Inf))
-    @test_broken begin
+    @test begin
         L, C = lebesgue(trigpts(3), "trig"; nargout = 2)
         abs(C - 5 / 3) < 10 * tol
     end
 
-    # needs arith: minandmax (norm(L, Inf))
-    @test_broken begin
+    @test begin
         xk = linspace(-pi, pi, 4)
         xk = xk[1:end-1]
         L, C = lebesgue(xk, [-pi, pi], "trig"; nargout = 2)
         abs(C - 5 / 3) < 10 * tol
     end
 
-    # needs arith: minandmax (norm(L, Inf))
-    @test_broken begin
+    @test begin
         L, C = lebesgue(linspace(-pi, pi, 4), -pi, pi, "trig"; nargout = 2)
         abs(C - 5 / 3) < 10 * tol
     end

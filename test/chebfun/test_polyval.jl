@@ -8,8 +8,7 @@ using Chebfun, Test, LinearAlgebra, Random
     ## Test scalar problem:
     c = rand(3)
     x = chebfun(x -> x, [0, pi], pref)
-    # needs struct: repmat; arith: power, times, plus
-    @test_broken begin
+    @test begin
         f = polyval(c, x)
         err = norm(c[1] * x .^ 2 + c[2] * x + c[3] - f, Inf)
         tol = vscale(f) * eps()
@@ -18,8 +17,7 @@ using Chebfun, Test, LinearAlgebra, Random
 
     ## Test quasimatrix:
     x1 = x
-    # needs struct: repmat; arith: power, times, plus
-    @test_broken begin
+    @test begin
         x2 = x .^ 2
         xx = [x1 x2]
         f2 = polyval(c, xx)
@@ -34,8 +32,7 @@ using Chebfun, Test, LinearAlgebra, Random
     seedRNG(667)
     c2 = rand(3)
     cc = [c c2]
-    # needs struct: repmat; arith: power, times, plus
-    @test_broken begin
+    @test begin
         g1 = c[1] * x1 .^ 2 + c[2] * x1 + c[3]
         f3 = polyval(cc, x)
         g4 = c2[1] * x .^ 2 + c2[2] * x + c2[3]

@@ -6,8 +6,7 @@ using Chebfun, Test, LinearAlgebra, Random
     tol = 1e2 * eps()
 
     ##
-    # needs struct: isPeriodicTech; arith: mtimes(::ChebFun, ::Vector)
-    @test_broken begin
+    @test begin
         n = 10
         lam = 0.1
         C = ultrapoly(0:n, lam)
@@ -17,8 +16,7 @@ using Chebfun, Test, LinearAlgebra, Random
     end
 
     ##
-    # needs arith: mtimes(::ChebFun, ::Vector)
-    @test_broken begin
+    @test begin
         n = 10
         L = legpoly(0:n)
         c = rand(n + 1)
