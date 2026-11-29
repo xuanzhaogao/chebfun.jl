@@ -944,6 +944,20 @@ function get(f::SphereFunv, propName)
 end
 
 """
+    isequal(F::SphereFunv, G::SphereFunv)
+
+True if F and G have the same orientation and equal components (there is no
+@spherefunv/isequal.m: this is MATLAB's built-in ISEQUAL of objects, which
+compares the properties, i.e. `isequal` of each SPHEREFUN component and of
+`isTransposed`).
+"""
+function Base.isequal(F::SphereFunv, G::SphereFunv)
+    F.isTransposed == G.isTransposed || return false
+    length(F.components) == length(G.components) || return false
+    return all(isequal(F.components[j], G.components[j]) for j in eachindex(F.components))
+end
+
+"""
     size(F::SphereFunv)          -> (K, M, N)
     size(F::SphereFunv, dim)
 
@@ -1075,9 +1089,10 @@ function _spherefunv_vertcat(F, G)
     else
         op = Any[F, G.components...]
     end
-    # (As in MATLAB the domain becomes an extra argument of the constructor,
-    # so that this always errors: a SPHEREFUNV has exactly three components.)
-    return spherefunv(op, dom)
+    # (As in MATLAB the domain, a row vector, becomes an extra argument of the
+    # constructor, so that this always errors: a SPHEREFUNV has exactly
+    # three components.)
+    return spherefunv(op, reshape(collect(dom), 1, :))
 end
 
 """

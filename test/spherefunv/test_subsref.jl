@@ -12,21 +12,14 @@ using Chebfun, Test, LinearAlgebra, Random
     exact = G.pivotValues
     @test norm(exact - F(1).pivotValues) < tol
 
-    # needs chebfun3: chebfun3, chebfun3v and their composition with a
-    # SPHEREFUNV, g(F) (the checks switch on when chebfun3 is merged).
-    if !(isdefined(Chebfun, :chebfun3) && isdefined(Chebfun, :chebfun3v))
-        @test_broken false
-        @test_broken false
-    else
-        F = spherefunv((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
-        g = chebfun3((x, y, z) -> x + y + z)
-        h_true = spherefun((x, y, z) -> x + y + z)
-        h = g(F)
-        @test norm(h - h_true) < tol
+    F = spherefunv((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
+    g = chebfun3((x, y, z) -> x + y + z)
+    h_true = spherefun((x, y, z) -> x + y + z)
+    h = g(F)
+    @test norm(h - h_true) < tol
 
-        G = chebfun3v((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
-        H_true = spherefunv((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
-        H = G(F)
-        @test norm(H - H_true) < tol
-    end
+    G = chebfun3v((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
+    H_true = spherefunv((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
+    H = G(F)
+    @test norm(H - H_true) < tol
 end
