@@ -20,6 +20,13 @@ function _approx_evalF(F, Z)
     end
 end
 
+# MATLAB fft(x, N) / ifft(x, N) zero padding (or truncation) of a vector to
+# length N (use as mfft(_approx_pad(x, N))).
+function _approx_pad(x::AbstractVector, N::Integer)
+    length(x) >= N && return x[1:N]
+    return [x; zeros(eltype(x), N - length(x))]
+end
+
 # Float version of a numeric array (pitfall 24).
 _approx_float(x::AbstractArray{<:Real}) = Array{Float64}(x)
 _approx_float(x::AbstractArray{<:Complex}) = Array{ComplexF64}(x)

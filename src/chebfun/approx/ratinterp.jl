@@ -246,8 +246,8 @@ end
 function _ratinterp_assembleMatrices(f, n, xi, xi_type, N1)
     if _ratinterp_istype(xi_type)
         if xi_type[5] == '0'          # Roots of unity.
-            row = conj.(fft(complex.(conj.(f)))) ./ N1
-            col = fft(complex.(f)) ./ N1
+            row = conj.(mfft(conj.(f))) ./ N1
+            col = mfft(f) ./ N1
             col[1] = row[1]
             Z = toeplitz(col, row[1:(n+1)])
         elseif xi_type[5] == '1'      # 1st-kind Chebyshev points.
@@ -340,7 +340,7 @@ end
 function _ratinterp_computeNumeratorCoeffs(f, m, n, xi_type, Z, b, fEven, fOdd, N, N1)
     if _ratinterp_istype(xi_type)
         if xi_type[5] == '0'      # Roots of unity.
-            a = fft(ifft([complex.(b); zeros(N1 - length(b))]) .* f)
+            a = mfft(mifft(_approx_pad(b, N1)) .* f)   # fft(ifft(b, N1, 1) .* f)
             a = a[1:(m+1)]
         elseif xi_type[5] == '1'  # 1st-kind Chebyshev points.
             b_pad = [b; zeros(N - n)]

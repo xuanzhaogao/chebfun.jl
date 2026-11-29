@@ -7,5 +7,6 @@ include("approx/aaatrig.jl")
 include("approx/ratinterp.jl")
 include("approx/trigratinterp.jl")
 include("approx/chebpade.jl")
+include("approx/cf.jl")
 
-export aaa, aaatrig, ratinterp, trigratinterp, chebpade
+export aaa, aaatrig, ratinterp, trigratinterp, chebpade, cf
