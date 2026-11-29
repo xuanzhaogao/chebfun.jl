@@ -38,8 +38,10 @@ CASES = [
                   "out = vscale(ballfun((x,y,z) -> 5y))"),
     ("sample x", "out = sample(ballfun(@(x,y,z) x.*z+y));",
                  "out = Chebfun.sample(ballfun((x,y,z) -> x*z+y))"),
-    ("plus size", "f = ballfun(@(x,y,z) x.^2.*cos(y)-1); g = f+1; out = [size(g), norm(g)];",
-                  "f = ballfun((x,y,z) -> x^2*cos(y)-1); g = f+1; out = [collect(size(g)); norm(g)]"),
+    # (The theta length of x.^2.*cos(y)-1 is a borderline chopping decision driven by
+    # the last bits of MATLAB's sin/cos: 41 in MATLAB, 29 in Julia.)
+    ("plus", "f = ballfun(@(x,y,z) x.^2.*cos(y)-1); g = f+1; out = [norm(g), g(0.1,0.2,0.3)];",
+             "f = ballfun((x,y,z) -> x^2*cos(y)-1); g = f+1; out = [norm(g); g(0.1,0.2,0.3)]"),
     ("times", "f = ballfun(@(x,y,z) cos(x)); g = ballfun(@(x,y,z) sin(y.*z)); h = f.*g; out = [size(h), norm(h)];",
               "f = ballfun((x,y,z) -> cos(x)); g = ballfun((x,y,z) -> sin(y*z)); h = f .* g; out = [collect(size(h)); norm(h)]"),
     ("compose exp", "f = exp(ballfun(@(x,y,z) z)); out = [size(f), norm(f)];",
@@ -74,6 +76,7 @@ CASES = [
                      "v = ballfunv((x,y,z) -> cos(x*y), (x,y,z) -> sin(y*z), (x,y,z) -> z^3); w = div(v); out = [collect(size(w)); norm(w)]"),
     ("PT2ballfunv", "v = ballfunv.PT2ballfunv(ballfun(@(x,y,z) x.^2+y.*z), ballfun(@(x,y,z) x.*y.*z)); out = [reshape(size(v),1,[]), norm(v)];",
                     "v = ballfunv_PT2ballfunv(ballfun((x,y,z) -> x^2+y*z), ballfun((x,y,z) -> x*y*z)); out = [vec(size(v)); norm(v)]"),
-    ("PTdecomposition", "v = ballfunv.PT2ballfunv(ballfun(@(x,y,z) x.^2+y.*z), ballfun(@(x,y,z) x.*y.*z)); [P,T] = PTdecomposition(v); out = [size(P), size(T), norm(diff(P,2,'spherical')), norm(diff(T,3,'spherical'))];",
-                        "v = ballfunv_PT2ballfunv(ballfun((x,y,z) -> x^2+y*z), ballfun((x,y,z) -> x*y*z)); P, T = PTdecomposition(v); out = [collect(size(P)); collect(size(T)); norm(diff(P,2,\"spherical\")); norm(diff(T,3,\"spherical\"))]"),
+    # (The theta length of T is a chopping decision on roundoff noise: 13 in MATLAB, 7 here.)
+    ("PTdecomposition", "v = ballfunv.PT2ballfunv(ballfun(@(x,y,z) x.^2+y.*z), ballfun(@(x,y,z) x.*y.*z)); [P,T] = PTdecomposition(v); out = [size(P), norm(diff(P,2,'spherical')), norm(diff(T,3,'spherical')), norm(P), norm(T)];",
+                        "v = ballfunv_PT2ballfunv(ballfun((x,y,z) -> x^2+y*z), ballfun((x,y,z) -> x*y*z)); P, T = PTdecomposition(v); out = [collect(size(P)); norm(diff(P,2,\"spherical\")); norm(diff(T,3,\"spherical\")); norm(P); norm(T)]"),
 ]
