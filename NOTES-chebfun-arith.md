@@ -171,6 +171,32 @@ Test changes w.r.t. MATLAB (all commented in the files):
 * ellipj's `fudge` sets m slightly above 1 to 0, as MATLAB's chebfun/ellipj.m
   does (looks like a MATLAB bug; kept).
 
+## Length parity of compose (follow-up: exp(x) on [-pi, pi])
+
+`x = chebfun("x", [-pi, pi]); length(exp(x))` was 21 in Julia vs 32 in
+MATLAB.  Traced step by step against MATLAB: the compose path (chebfun ->
+bndfun -> chebtech compose, refinement 'nested', happinessCheck/standardCheck
+with tol = chebfuneps*max(hscale, vscale/vscaleF)) is the same; MATLAB is
+happy at n = 33 with cutoff 32, Julia at n = 33 with cutoff 21.  The only
+difference is the sampled values: the 33 values of x obtained by
+`coeffs2vals(prolong(x, 33))` (an FFT) differ from MATLAB's in 14 entries
+(<= 4.4e-16); `mexp` of MATLAB's values is bit-identical to MATLAB's exp, and
+`standardChop` of MATLAB's coefficients gives MATLAB's 32.  With
+`Chebfun.use_fftw_library(".../matlab-R2025a/bin/glnxa64/libmwfftw3.so.3")`
+(MATLAB's FFTW), Julia gives exactly MATLAB's lengths: exp(x) 32,
+chebfun(sin(3x)) 20, and for exp, expm1, sinh, cosh, tanh, sin, cos, atan,
+log(x+11), sqrt(x+11), power(x+11, 0.5), x.^3, abs(x-0.3), exp(sin(x)),
+asinh, erf on [-1,1], [-pi,pi], [0,10], [-3,2] (with and without splitting)
+all 128 lengths equal MATLAB's (after the erf fix below).  So the remaining
+length differences are the FFTW build (src/compat/fft.jl), not arith.
+
+Fixes made while tracing: `erf(f)` now composes with `merf` (openlibm erf,
+bit-identical to MATLAB's for real x; SpecialFunctions.erf differs for ~8% of
+arguments; this was the one mismatch of the table: erf on [-pi,pi] 56 vs 46),
+and `hypot(f, g)` with `mhypot` (openlibm hypot = MATLAB's; Julia's differs
+for ~13%).  MATLAB's erfc and atan2 equal Julia's; MATLAB's gamma, erfinv,
+erfcinv and erfcx match neither Julia nor openlibm (kept SpecialFunctions').
+
 ## MATLAB comparison
 
 tools/compare/cases_arith.jl (74 cases: lengths, breakpoints, pointValues
