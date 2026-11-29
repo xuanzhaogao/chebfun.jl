@@ -10,5 +10,7 @@ include("approx/chebpade.jl")
 include("approx/cf.jl")
 include("approx/trigpade.jl")
 include("approx/trigremez.jl")
+include("approx/minimax.jl")
+include("approx/remez.jl")
 
-export aaa, aaatrig, ratinterp, trigratinterp, chebpade, cf, trigpade, trigremez
+export aaa, aaatrig, ratinterp, trigratinterp, chebpade, cf, trigpade, trigremez, minimax, remez
