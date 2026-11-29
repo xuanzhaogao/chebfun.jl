@@ -350,8 +350,10 @@ end
 plus(G::Union{Number,AbstractArray{<:Number}}, F::ChebFun3v) = plus(F, G)
 plus(f::ChebFun3, G::ChebFun3v) = plus(G, f)
 """Port of @chebfun3v/minus.m."""
-minus(F::ChebFun3v, G) = plus(F, uminus(G))
-minus(F::Union{Number,ChebFun3}, G::ChebFun3v) = plus(F, uminus(G))
+minus(F::ChebFun3v, G) = plus(F, _c3v_uminus(G))
+minus(F::Union{Number,AbstractArray{<:Number},ChebFun3}, G::ChebFun3v) = plus(F, uminus(G))
+_c3v_uminus(G::Union{Number,AbstractArray{<:Number}}) = -G
+_c3v_uminus(G) = uminus(G)
 
 """
     times(F, G)    (F .* G)
@@ -402,12 +404,14 @@ function _c3v_mtimes(F, G)
     end
     if F isa ChebFun3v && !(G isa ChebFun3v)
         if F.isTransposed
-            return transpose(mtimes(_c3transposeArg(G), transpose(F)))
+            # F = mtimes(G.', F.').'
+            return _c3transposeArg(mtimes(_c3transposeArg(G), transpose(F)))
         end
     end
     if G isa ChebFun3v && !(F isa ChebFun3v)
         if G.isTransposed
-            return transpose(mtimes(transpose(G), _c3transposeArg(F)))
+            # F = mtimes(G.', F.').'
+            return _c3transposeArg(mtimes(transpose(G), _c3transposeArg(F)))
         end
     end
     if F isa Union{Number,AbstractArray{<:Number}}        # doubles * CHEBFUN3V
@@ -446,8 +450,10 @@ function _c3v_mtimes(F, G)
     end
     cheb_error("CHEBFUN:CHEBFUN3V:mtimes:inputs", "CHEBFUN3V can only mtimes to CHEBFUN3V or double")
 end
-# MATLAB `.'` of a double or a chebfun3 (a 1x1 object: unchanged).
+# MATLAB `.'` of a double, a chebfun3v, or a chebfun3 (a 1x1 object:
+# unchanged).
 _c3transposeArg(a::AbstractArray) = permutedims(a)
+_c3transposeArg(a::ChebFun3v) = transpose(a)
 _c3transposeArg(a) = a
 
 """
@@ -574,11 +580,11 @@ function _c3v_power(F, G)
     cheb_error("CHEBFUN:CHEBFUN3V:power:size", "CHEBFUN3V dimension mismatch.")
 end
 
-Base.:+(F::ChebFun3v, G::Union{ChebFun3v,ChebFun3,Number}) = plus(F, G)
-Base.:+(F::Union{ChebFun3,Number}, G::ChebFun3v) = plus(F, G)
+Base.:+(F::ChebFun3v, G::Union{ChebFun3v,ChebFun3,Number,AbstractArray{<:Number}}) = plus(F, G)
+Base.:+(F::Union{ChebFun3,Number,AbstractArray{<:Number}}, G::ChebFun3v) = plus(F, G)
 Base.:+(F::ChebFun3v) = F
-Base.:-(F::ChebFun3v, G::Union{ChebFun3v,ChebFun3,Number}) = minus(F, G)
-Base.:-(F::Union{ChebFun3,Number}, G::ChebFun3v) = minus(F, G)
+Base.:-(F::ChebFun3v, G::Union{ChebFun3v,ChebFun3,Number,AbstractArray{<:Number}}) = minus(F, G)
+Base.:-(F::Union{ChebFun3,Number,AbstractArray{<:Number}}, G::ChebFun3v) = minus(F, G)
 Base.:-(F::ChebFun3v) = uminus(F)
 Base.:*(F::ChebFun3v, G::Union{ChebFun3v,ChebFun3,Number,AbstractArray{<:Number}}) = mtimes(F, G)
 Base.:*(F::Union{Number,AbstractArray{<:Number}}, G::ChebFun3v) = mtimes(F, G)
