@@ -37,7 +37,7 @@ println(script, "addpath('$CHEBFUN_MATLAB'); R = struct(); warning('off','all');
 for (k, (name, mcode, _)) in enumerate(cases)
     println(script, "try")
     println(script, "  out = []; ", mcode, ";")
-    println(script, "  out = double(out); R.c$k = struct('re', real(out(:)'), 'im', imag(out(:)'), 'sz', size(out), 'err', '');")
+    println(script, "  out = double(out); R.c$k = struct('re', real(out(:).'), 'im', imag(out(:).'), 'sz', size(out), 'err', '');")
     println(script, "catch ME")
     println(script, "  R.c$k = struct('re', [], 'im', [], 'sz', [0 0], 'err', ME.message);")
     println(script, "end")

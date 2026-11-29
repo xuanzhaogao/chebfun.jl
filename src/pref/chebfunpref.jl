@@ -298,8 +298,13 @@ function Base.getproperty(t::TechPrefsProxy, k::Symbol)
     isfield(full, k) && return getproperty(full, k)
     throw(ChebfunError("MATLAB:nonExistentField", "Reference to non-existent field '$k'."))
 end
+# MATLAB accepts 0/1 for logical preferences ('extrapolate', 1); `if pref.x`
+# needs a Bool in Julia.
+const _BOOL_PREFS = (:extrapolate, :sampleTest, :useTurbo, :splitting, :blowup,
+                     :enableDeltaFunctions, :enableFunqui)
+_prefbool(k::Symbol, v) = (k in _BOOL_PREFS && v isa Real && !(v isa Bool)) ? (v != 0) : v
 Base.setproperty!(t::TechPrefsProxy, k::Symbol, v) =
-    (setproperty!(_prefList(getfield(t, :pref)).techPrefs, k, v); t)
+    (setproperty!(_prefList(getfield(t, :pref)).techPrefs, k, _prefbool(k, v)); t)
 MStruct(t::TechPrefsProxy) = _proxyfull(t)
 isfield(t::TechPrefsProxy, k::Symbol) = isfield(_proxyfull(t), k)
 isfield(t::TechPrefsProxy, k::AbstractString) = isfield(_proxyfull(t), Symbol(k))
@@ -322,9 +327,9 @@ function Base.setproperty!(p::ChebfunPref, k::Symbol, v)
     if k === :prefList
         setfield!(p, :prefList, v)
     elseif isfield(pl, k)
-        setproperty!(pl, k, k === :tech ? _pref_techtype(v) : v)
+        setproperty!(pl, k, k === :tech ? _pref_techtype(v) : _prefbool(k, v))
     else
-        setproperty!(pl.techPrefs, k, v)
+        setproperty!(pl.techPrefs, k, _prefbool(k, v))
     end
     return p
 end
