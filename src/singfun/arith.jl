@@ -226,12 +226,16 @@ mtimes(f::SingFun, c::SingFun) =
 mtimes(f::SingFun, c::OneFun) =
     cheb_error("CHEBFUN:SINGFUN:mtimes:singfunMtimesUnknown",
                "mtimes does not know how to multiply a SINGFUN and a $(typeof(c)).")
-mtimes(c::SmoothFun, f::SingFun) = mtimes(f, c)
+for T in (:SmoothFun, :ChebTech, :ChebTech1, :ChebTech2, :TrigTech)
+    @eval mtimes(c::$T, f::SingFun) = mtimes(f, c)
+end
 *(f::SingFun, c::Number) = mtimes(f, c)
 *(c::Number, f::SingFun) = mtimes(f, c)
 *(f::SingFun, g::SingFun) = mtimes(f, g)
-*(f::SingFun, g::SmoothFun) = mtimes(f, g)
-*(f::SmoothFun, g::SingFun) = mtimes(f, g)
+for T in (:SmoothFun, :ChebTech, :ChebTech1, :ChebTech2, :TrigTech)
+    @eval *(f::SingFun, g::$T) = mtimes(f, g)
+    @eval *(f::$T, g::SingFun) = mtimes(f, g)
+end
 
 # --------------------------------------------------------------- rdivide -----
 """
