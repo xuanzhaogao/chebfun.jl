@@ -43,6 +43,10 @@ CASES = [
                         "f = bndfun(x -> [sin(x), cos(x)], $_DJ); g = f / [1 1]; out = feval(g, [0, 1, 5])"),
     ("bndfun rdivide", "f = bndfun(@(x) sin(x), $_D) ./ bndfun(@(x) 2 + cos(x), $_D); out = feval(f, [-1; 3; 6]);",
                        "f = bndfun(x -> sin(x), $_DJ) ./ bndfun(x -> 2 + cos(x), $_DJ); out = feval(f, [-1, 3, 6])"),
+    ("bndfun conv", "h = conv(bndfun(@(x) exp(x), struct('domain', [0 1])), bndfun(@(x) sin(x), struct('domain', [-1 2]))); out = [numel(h); feval(h{1}, -0.5); feval(h{2}, 1.1); feval(h{3}, 2.5)];",
+                    "h = conv(bndfun(x -> exp(x), MStruct(domain = [0.0, 1.0])), bndfun(x -> sin(x), MStruct(domain = [-1.0, 2.0]))); out = [length(h); feval(h[1], -0.5); feval(h[2], 1.1); feval(h[3], 2.5)]"),
+    ("bndfun merge", "f = bndfun(@(x) exp(x), struct('domain', [0 1])); g = bndfun(@(x) exp(x), struct('domain', [1 2])); h = merge(f, g); out = [length(h); feval(h, [0.3; 1.7])];",
+                     "f = bndfun(x -> exp(x), MStruct(domain = [0.0, 1.0])); g = bndfun(x -> exp(x), MStruct(domain = [1.0, 2.0])); h = merge(f, g); out = [length(h); feval(h, [0.3, 1.7])]"),
     # --- unbndfun
     ("unbndfun len gauss", "f = unbndfun(@(x) exp(-x.^2), struct('domain', [-Inf Inf])); out = length(f);",
                            "f = unbndfun(x -> exp(-x^2), MStruct(domain = [-Inf, Inf])); out = length(f)"),
