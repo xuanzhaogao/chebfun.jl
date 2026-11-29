@@ -34,20 +34,51 @@ _classname(x) = x isa Bool ? "logical" : x isa UInt8 ? "uint8" : x isa UInt16 ? 
 # result as the transform of each column alone.  FFTW's batched plans (used
 # by Julia's fft(A, 1)) do not, so the columns of array-valued chebtechs would
 # differ at rounding level from scalar ones (changing chopping decisions).
-# These helpers transform each column with a single-vector plan.
-function _fftcols(A::AbstractVecOrMat; inverse::Bool = false)
-    if A isa AbstractVector
-        x = complex.(float.(A))
-        return inverse ? ifft(x) : fft(x)
+# These helpers transform each column separately.  As in MATLAB, the forward
+# transform of real input is a real-to-complex transform, so its output is
+# exactly conjugate symmetric (this makes e.g. products of real chebtechs
+# real).  The inverse divides by N (as MATLAB does; Julia's ifft multiplies by
+# 1/N) and gives real values for conjugate-symmetric input.  (MATLAB uses a
+# c2r transform there; FFTW's c2r reproduces MATLAB bitwise for some lengths
+# but not for the power-of-2 lengths that dominate chebtech2, where the c2c
+# transform gives MATLAB's chopping decisions, so c2c is used.)
+
+# MATLAB fft of one column.
+function _fftvec(x::AbstractVector)
+    N = length(x)
+    N == 0 && return ComplexF64[]
+    if all(v -> imag(v) == 0, x)
+        X = rfft(Float64.(real.(x)))
+        out = Vector{ComplexF64}(undef, N)
+        h = length(X)
+        out[1:h] = X
+        for k in h+1:N
+            out[k] = conj(out[N-k+2])
+        end
+        return out
     end
+    return fft(ComplexF64.(x))
+end
+
+_isconjsym(x::AbstractVector) =
+    imag(x[1]) == 0 && all(k -> x[k] == conj(x[length(x)-k+2]), 2:length(x))
+
+# MATLAB ifft of one column (real values when x is conjugate symmetric).
+function _ifftvec(x::AbstractVector)
+    N = length(x)
+    N == 0 && return ComplexF64[]
+    xc = ComplexF64.(x)
+    y = bfft(xc) ./ N
+    return _isconjsym(xc) ? complex.(real.(y)) : y
+end
+
+function _fftcols(A::AbstractVecOrMat; inverse::Bool = false)
+    tr = inverse ? _ifftvec : _fftvec
+    A isa AbstractVector && return tr(A)
     n, m = size(A)
-    B = Matrix{ComplexF64}(A)
-    (n == 0 || m == 0) && return B
-    x1 = B[:, 1]
-    p = inverse ? plan_ifft(x1) : plan_fft(x1)
-    out = similar(B)
+    out = Matrix{ComplexF64}(undef, n, m)
     for j in 1:m
-        out[:, j] = p * B[:, j]
+        out[:, j] = tr(view(A, :, j))
     end
     return out
 end
@@ -56,12 +87,8 @@ _ifftcols(A) = _fftcols(A; inverse = true)
 # MATLAB ifft: real output when every column is conjugate symmetric.
 function _mifftcols(A::AbstractMatrix)
     y = _ifftcols(A)
-    n = size(A, 1)
     for j in axes(A, 2)
-        imag(A[1, j]) == 0 || return y
-        for k in 2:n
-            A[k, j] == conj(A[n-k+2, j]) || return y
-        end
+        _isconjsym(view(A, :, j)) || return y
     end
     return real.(y)
 end
