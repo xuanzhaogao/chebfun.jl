@@ -354,22 +354,59 @@ end
 
 subsref(f::Union{BallFun,BallFunv}, index::MStruct) = subsref(f, [index])
 
-function subsref(f::Union{BallFun,BallFunv}, index::AbstractVector)
-    out = f
-    for ind in index
-        out isa BallFunv && isempty(out) && return Float64[]
-        type = String(ind.type)
-        args = type == "." ? (ind.subs,) :
-               map(s -> _subsref_iscolon(s) ? Colon() : s, _subsref_subs(ind.subs))
-        if applicable(subsref, out, type, args...)
-            out = subsref(out, type, args...)
-        elseif type == "()" || (type == "{}" && out isa Vector{BallFun})
-            out = getindex(out, args...)
-        else
-            out = _subsref_chain(out, (ind,))
-        end
+_ballfun_subsref_args(ind) = ind.type == "." ? (ind.subs,) :
+    map(s -> _subsref_iscolon(s) ? Colon() : s, _subsref_subs(ind.subs))
+
+function subsref(f::BallFun, index::AbstractVector)
+    isempty(index) && return f
+    ind = first(index)
+    out = subsref(f, String(ind.type), _ballfun_subsref_args(ind)...)
+    # Only the property branch of @ballfun/subsref.m recurses.
+    return ind.type == "." ? _ballfun_subsref_chain(out, index[2:end]) : out
+end
+
+function _ballfun_subsref_chain(out, index)
+    isempty(index) && return out
+    if applicable(subsref, out, index)
+        return subsref(out, index)
     end
-    return out
+    ind = first(index)
+    rest = index[2:end]
+    iscell = out isa AbstractArray{BallFun}
+    if ind.type == "()" || (ind.type == "{}" && iscell)
+        args = map(enumerate(_ballfun_subsref_args(ind))) do (k, s)
+            _ballfun_array_subscript(s, k)
+        end
+        selected = try
+            getindex(out, args...)
+        catch err
+            err isa BoundsError || rethrow()
+            cheb_error("MATLAB:badsubscript", "Index exceeds the number of array elements.")
+        end
+        if iscell && ind.type == "()"
+            if !isempty(rest) && first(rest).type != "."
+                cheb_error("MATLAB:subsDotMustFollow", "Only a dot field name can follow ()'s.")
+            end
+            out = selected isa BallFun ? [selected] : selected
+        else
+            out = selected
+        end
+    else
+        out = _subsref_chain(out, (ind,))
+    end
+    return _ballfun_subsref_chain(out, rest)
+end
+
+function _ballfun_array_subscript(s, k)
+    s isa Colon && return s
+    s isa AbstractArray{Bool} && return s
+    s isa Bool && return s ? [1] : Int[]
+    s isa AbstractArray && return map(i -> _ballfun_array_subscript(i, k), s)
+    if s isa Real && isinteger(s) && 0 < s <= typemax(Int)
+        return Int(s)
+    end
+    cheb_error("MATLAB:badsubscript",
+               "Index in position $k is invalid. Array indices must be positive integers or logical values.")
 end
 
 # --------------------------------------------------------------------- get ---

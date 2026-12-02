@@ -21,17 +21,18 @@ using Chebfun, Test
     @test get(axs[1], "ylim") == get(axs[2], "ylim") == get(axs[3], "ylim")
 end
 
-@testset "ballfun surface colors" begin
-    ax0, ax2 = (Chebfun.plot(ballfun(value), "WedgeAz") for value in (0, 2))
-    for ax in (ax0, ax2)
-        Chebfun._axset!(ax, "CLim", [0, 3])
-        ax.props.Colormap = [0 0 1; 1 0 0]
+@testset "complex ballfun plots" begin
+    f = ballfun((x, y, z) -> x + im*y)
+    for mode in ("WedgeAz", "WedgePol")
+        @test_logs (:warn, r"CHEBFUN:BALLFUN:plot:isReal") begin
+            @test_throws Chebfun.ChebfunError("MATLAB:surfchk:ComplexData",
+                "X, Y, Z, and C cannot be complex.") Chebfun.plot(f, mode)
+        end
     end
-    for (s0, s2) in zip(Chebfun._plots_allseries(ax0), Chebfun._plots_allseries(ax2))
-        d0, f0, xyz0 = s0
-        d2, f2, xyz2 = s2
-        @test xyz0 == xyz2
-        @test f0[:seriestype] == f2[:seriestype] == :mesh3d
-        @test d0[:fillcolor] != d2[:fillcolor]
+    for (draw, warning) in ((Chebfun.plot, r"CHEBFUN:BALLFUN:plot:isReal"),
+                            (slice, r"CHEBFUN:BALLFUN:slice:isReal"))
+        ax = @test_logs (:warn, warning) draw(f)
+        @test all(h -> isreal(h.CData) && maximum(abs, h.CData - h.XData) < 10eps(),
+                  ax.children)
     end
 end

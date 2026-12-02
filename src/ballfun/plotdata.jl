@@ -26,13 +26,15 @@ const _BALLFUN_DEFAULTOPTS = Any["facecolor", "interp", "edgecolor", "none"]
 
 Data of PLOT(F) for a BALLFUN (port of the data part of @ballfun/plot.m and
 surf.m): an MStruct with a field `surfaces` (a vector of MStructs with fields
-`x`, `y`, `z`, `C`: the surfaces MATLAB draws with SURF, colored by the real
-part of f) and `options` (the default surface options).
+`x`, `y`, `z`, `C`: the surfaces MATLAB draws with SURF) and `options`
+(the default surface options).
 
 `plotData(f)` gives the slices of the ball at two polar angles, one radius
 (the Chebyshev point closest to r = 0.5) and two azimuthal angles;
 "WedgeAz" the ball with an azimuthal wedge removed; "WedgePol" the ball with a
 polar wedge removed.
+The default plot uses the real part of f. The wedge plots require real
+surface samples.
 """
 function plotData(f::BallFun, varargin...)
     if isempty(f)
@@ -103,6 +105,11 @@ function _ballfun_plotBall(f::BallFun)
     return S
 end
 
+function _ballfun_wedge_surface(x, y, z, C)
+    isreal(C) || cheb_error("MATLAB:surfchk:ComplexData", "X, Y, Z, and C cannot be complex.")
+    return _ballfun_surf(x, y, z, C)
+end
+
 # The surfaces of plotWedgeAz (plot.m).
 function _ballfun_plotWedgeAz(f::BallFun)
     az_intvl = [-pi / 2, pi]
@@ -113,16 +120,16 @@ function _ballfun_plotWedgeAz(f::BallFun)
     lam = linspace(az_intvl[1], az_intvl[2], n)
     th = linspace(0, pi, p)
     ff = permutedims(fevalm(f, 1, lam, th), (3, 2, 1))[:, :, 1]
-    push!(S, _ballfun_surf(sin.(th) * transpose(cos.(lam)), sin.(th) * transpose(sin.(lam)),
-                           cos.(th) * ones(1, n), real.(ff)))
+    push!(S, _ballfun_wedge_surface(sin.(th) * transpose(cos.(lam)), sin.(th) * transpose(sin.(lam)),
+                                   cos.(th) * ones(1, n), ff))
 
     # Plot the two sides of the wedge
     r = chebpts(m)
     r = r[m÷2+1:end]
     for l in (lam[1], lam[end])
         ff = permutedims(fevalm(f, r, l, th), (1, 3, 2))[:, :, 1]
-        push!(S, _ballfun_surf(r * transpose(sin.(th) .* cos(l)), r * transpose(sin.(th) .* sin(l)),
-                               r * transpose(cos.(th)), real.(ff)))
+        push!(S, _ballfun_wedge_surface(r * transpose(sin.(th) .* cos(l)),
+                                       r * transpose(sin.(th) .* sin(l)), r * transpose(cos.(th)), ff))
     end
     return S
 end
@@ -138,15 +145,15 @@ function _ballfun_plotWedgePol(f::BallFun)
     lam = linspace(-pi, pi, n)
     th = linspace(pol_intvl[1], pol_intvl[2], p)
     ff = permutedims(fevalm(f, 1, lam, th), (3, 2, 1))[:, :, 1]
-    push!(S, _ballfun_surf(sin.(th) * transpose(cos.(lam)), sin.(th) * transpose(sin.(lam)),
-                           cos.(th) * ones(1, n), real.(ff)))
+    push!(S, _ballfun_wedge_surface(sin.(th) * transpose(cos.(lam)), sin.(th) * transpose(sin.(lam)),
+                                   cos.(th) * ones(1, n), ff))
 
     # Plot the boundary (upper hemisphere, without the wedge)
     lam = linspace(az_intvl[1], az_intvl[2], n)
     th = linspace(0, pol_intvl[1], p)
     ff = permutedims(fevalm(f, 1, lam, th), (3, 2, 1))[:, :, 1]
-    push!(S, _ballfun_surf(sin.(th) * transpose(cos.(lam)), sin.(th) * transpose(sin.(lam)),
-                           cos.(th) * ones(1, n), real.(ff)))
+    push!(S, _ballfun_wedge_surface(sin.(th) * transpose(cos.(lam)), sin.(th) * transpose(sin.(lam)),
+                                   cos.(th) * ones(1, n), ff))
 
     # Plot the two vertical sides of the wedge
     r = chebpts(m)
@@ -154,16 +161,16 @@ function _ballfun_plotWedgePol(f::BallFun)
     th = linspace(0, pol_intvl[1], p)
     for l in (lam[1], lam[end])
         ff = permutedims(fevalm(f, r, l, th), (1, 3, 2))[:, :, 1]
-        push!(S, _ballfun_surf(r * transpose(sin.(th) .* cos(l)), r * transpose(sin.(th) .* sin(l)),
-                               r * transpose(cos.(th)), real.(ff)))
+        push!(S, _ballfun_wedge_surface(r * transpose(sin.(th) .* cos(l)),
+                                       r * transpose(sin.(th) .* sin(l)), r * transpose(cos.(th)), ff))
     end
 
     # Plot the horizontal side of the wedge
     lam = linspace(-pi, pi, p)
     ff = fevalm(f, r, lam, pol_intvl[1])[:, :, 1]
-    push!(S, _ballfun_surf(r * transpose(sin(pol_intvl[1]) .* cos.(lam)),
-                           r * transpose(sin(pol_intvl[1]) .* sin.(lam)),
-                           r * cos(pol_intvl[1]) * ones(1, length(lam)), real.(ff)))
+    push!(S, _ballfun_wedge_surface(r * transpose(sin(pol_intvl[1]) .* cos.(lam)),
+                                   r * transpose(sin(pol_intvl[1]) .* sin.(lam)),
+                                   r * cos(pol_intvl[1]) * ones(1, length(lam)), ff))
     return S
 end
 
@@ -271,7 +278,7 @@ function quiverData(v::BallFunv, varargin...)
             option = popfirst!(args)
             spec = isempty(argin) ? _parseLineSpec(option) : nothing
             if spec !== nothing
-                color = spec[3] === nothing
+                color = !(_mstr(option) in ("r", "g", "b", "c", "m", "y", "k", "w"))
                 push!(argin, option)
             else
                 color &= !_ballfun_streqi(option, "color")

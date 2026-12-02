@@ -191,7 +191,8 @@ end
 
 Evaluate the vector field or select a component with `"()"`, or read a
 property with `"."`. Pass an `MStruct` with fields `type` and `subs`, or a
-vector of such structs, to apply successive subscripts to the result.
+vector of such structs, for MATLAB-style chained indexing. Parentheses
+on the component list return a sublist, while braces extract a component.
 Braced indexing directly on the vector field is unsupported.
 """
 function subsref(f::BallFunv, type::AbstractString, args...)
@@ -203,6 +204,22 @@ function subsref(f::BallFunv, type::AbstractString, args...)
     end
     cheb_error("CHEBFUN:BALLFUNV:subsref:unexpectedType",
                "Unexpected index.type of $type")
+end
+
+function subsref(f::BallFunv, index::AbstractVector)
+    isempty(f) && return Float64[]
+    isempty(index) && return f
+    ind = first(index)
+    rest = index[2:end]
+    out = subsref(f, String(ind.type), _ballfun_subsref_args(ind)...)
+    if ind.type == "."
+        out = _ballfun_subsref_chain(out, rest)
+        # The dot branch removes the property subscript before the common
+        # recursion at the end of @ballfunv/subsref.m.
+        isempty(rest) && return out
+        rest = rest[2:end]
+    end
+    return _ballfun_subsref_chain(out, rest)
 end
 
 # ---------------------------------------------------------------- arithmetic --

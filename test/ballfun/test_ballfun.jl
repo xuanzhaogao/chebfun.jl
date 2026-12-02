@@ -1,5 +1,6 @@
 # Port of tests/ballfun/test_ballfun.m
 using Chebfun, Test, LinearAlgebra
+using Chebfun: VecOp
 @testset "ballfun/ballfun" begin
     pref = chebfunpref()
     tol = pref.techPrefs.chebfuneps
@@ -45,8 +46,9 @@ using Chebfun, Test, LinearAlgebra
     @test norm(f - g) < tol
 
     # Example 8
-    f = ballfun((x, y, z) -> cos(x * y * z))
-    g = ballfun((x, y, z) -> cos(x * y * z), "vectorize")
+    op = VecOp((x, y, z) -> cos.(x .* y .* z))
+    f = ballfun(op)
+    g = ballfun(op, "vectorize")
     @test norm(f - g) < tol
 
     # Example 9 :
@@ -61,13 +63,13 @@ using Chebfun, Test, LinearAlgebra
     @test norm(f - exact) < tol
 
     # Example 11: (MATLAB @(x,y,z)x*y, a non-vectorized handle)
-    f = ballfun((x, y, z) -> x * y, "vectorize")
-    exact = ballfun((x, y, z) -> x * y)
+    f = ballfun(VecOp((x, y, z) -> x * y), "vectorize")
+    exact = ballfun(VecOp((x, y, z) -> x .* y))
     @test norm(f - exact) < tol
 
     # Example 12:
-    f = ballfun((x, y, z) -> x * z * y, "vectorize")
-    exact = ballfun((x, y, z) -> x * z * y)
+    f = ballfun(VecOp((x, y, z) -> x * z * y), "vectorize")
+    exact = ballfun(VecOp((x, y, z) -> x .* z .* y))
     @test norm(f - exact) < tol
 
     # Example 13

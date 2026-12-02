@@ -29,6 +29,7 @@ function _ballfun_drawsurfaces!(ax::ChebAxes, data::MStruct)
     for s in data.surfaces
         h = _msurface!(ax, "surf", s.x, s.y, s.z, s.C, data.options...,
                        "FaceLighting", "phong")
+        h._PlotSeries = _ballfun_surface_series
         push!(hs, h)
         hold(ax, true)
     end
@@ -74,13 +75,22 @@ end
 
 Plot arrows of a vector field on the unit ball. Use `"numpts", n` to
 set the grid resolution (default 25), or pass a scale factor (default 2.5,
-zero disables automatic scaling). Arrows are colored by magnitude when no
-explicit color is supplied.
+nonpositive values disable automatic scaling). A standalone color
+specifier or the `"Color"` property overrides magnitude coloring.
 """
 function quiver(ax::ChebAxes, v::BallFunv, varargin...)
     data = quiverData(v, varargin...)
+    options = data.options
+    spec = isempty(options) ? nothing : _parseLineSpec(first(options))
+    style = spec === nothing ? () : (first(options),)
+    marker = spec === nothing ? nothing : spec[2]
+    markerDefaults = marker === nothing ? () : ("ShowArrowHead", "off")
+    marker == "." && (markerDefaults = (markerDefaults..., "Marker", "none"))
     q = _mquiver!(ax, data.x, data.y, data.z, data.u, data.v, data.w,
-                  data.options...; dim3 = true, scale = data.scale)
+                  style..., "AutoScale", data.scale > 0 ? "on" : "off",
+                  "AutoScaleFactor", data.scale > 0 ? data.scale : 0.9,
+                  markerDefaults..., options[length(style)+1:end]...; dim3 = true)
+    q._PlotSeries = _ballfun_quiver_series
     if data.color
         q.Magnitude = data.mags
         _axset!(ax, "CLim", [0, maximum(data.mags)])
