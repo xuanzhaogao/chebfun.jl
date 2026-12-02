@@ -282,18 +282,17 @@ using Chebfun, Test, LinearAlgebra
            dcheck(u, exact))
 
     ## Spherefun boundary conditions
-    # needs spherefun: spherefun (constructor), coeffs2
 
     # Example 35:
     exact = ballfun((x, y, z) -> (x^2 + y^2 + z^2) * (x^2 + y^2))
     f = laplacian(exact) + 4 * exact
-    @test_broken (bc = spherefun((x, y, z) -> 4 * (x^2 + y^2));  # Neumann condition
+    @test (bc = spherefun((x, y, z) -> 4 * (x^2 + y^2));  # Neumann condition
                   u = helmholtz(f, 2, bc, 40, "neumann"); norm(u - exact) < tol)
 
     # Example 36:
     exact = ballfun((x, y, z) -> y^2)
     f = laplacian(exact)
-    @test_broken (bc = spherefun((lam, th) -> 2 * (sin(th) * sin(lam))^2);  # Neumann condition
+    @test (bc = spherefun((lam, th) -> 2 * (sin(th) * sin(lam))^2);  # Neumann condition
                   u = helmholtz(f, 0, bc, 43, 54, 44, "neumann"); dcheck(u, exact))
 
     # Example 37:
@@ -301,13 +300,13 @@ using Chebfun, Test, LinearAlgebra
                                      sin(r^2 * cos(lam)^2 * sin(th)^2)), "spherical")
     exact = (r, lam, th) -> cos(r^2 * sin(th)^2 * cos(lam)^2)
     exact = ballfun(exact, "spherical")
-    @test_broken (bc = spherefun((lam, th) -> cos(sin(th)^2 * cos(lam)^2));   # Dirichlet condition
+    @test (bc = spherefun((lam, th) -> cos(sin(th)^2 * cos(lam)^2));   # Dirichlet condition
                   u = helmholtz(f, 0, bc, 39, 40, 41); norm(u - exact) < tol)
 
     # Example 38:
     f = ballfun((r, lam, th) -> 4)
     exact = (r, lam, th) -> r^2 * sin(th)^2
     exact = ballfun(exact, "spherical")
-    @test_broken (bc = spherefun((lam, th) -> sin(th)^2);   # Dirichlet condition
+    @test (bc = spherefun((lam, th) -> sin(th)^2);   # Dirichlet condition
                   u = helmholtz(f, 0, bc, 39, 40, 41); norm(u - exact) < tol)
 end

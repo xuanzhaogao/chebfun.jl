@@ -276,6 +276,8 @@ power(f::ChebFun3, n) = cheb_error("CHEBFUN:CHEBFUN3:power:inputs",
     "Inputs must be either CHEBFUN3 objects or scalars.")
 
 # -------------------------------------------------------------- compose -----
+_subsref_iscomposable(::ChebFun3) = true
+
 """
     compose(f::ChebFun3, op)
     compose(f::ChebFun3, op, g)

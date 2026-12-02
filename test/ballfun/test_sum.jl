@@ -4,17 +4,15 @@ using Chebfun, Test, LinearAlgebra
     pref = chebfunpref()
     tol = 1e4 * pref.techPrefs.chebfuneps
 
-    # needs spherefun: spherefun (constructor), spherefun_coeffs2spherefun, norm
-    # needs diskfun: diskfun (constructor), diskfun_coeffs2diskfun, norm
     ## Integrate over r
     # Example 1
     f = ballfun((r, lam, th) -> r * cos(lam) * sin(th), "spherical")
-    @test_broken (g = sum(f, 1); exact = spherefun((lam, th) -> cos(lam) * sin(th) / 4);
+    @test (g = sum(f, 1); exact = spherefun((lam, th) -> cos(lam) * sin(th) / 4);
                   norm(g - exact) < tol)
 
     # Example 2
     f = ballfun((r, lam, th) -> 1, "spherical")
-    @test_broken (g = sum(f, 1); exact = spherefun((lam, th) -> 1 / 3); norm(g - exact) < tol)
+    @test (g = sum(f, 1); exact = spherefun((lam, th) -> 1 / 3); norm(g - exact) < tol)
 
     ## Integrate over lambda
     # Example 3
