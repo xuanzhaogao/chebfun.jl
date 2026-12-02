@@ -66,10 +66,11 @@ end
 Port of @chebfun/fill.m: filled 2-D region bounded by the curve `(f, g)`
 (CHEBFUNs or array-valued CHEBFUNs, one region per column), with colour `c`
 (a colour character or an RGB triple).  Several `f, g, c` triples and
-patch name-value pairs may be given.  `ax.output = (h,)`, the patch objects.
+patch name-value pairs may be given. Numeric coordinate triples can be
+mixed with CHEBFUN coordinate triples. `ax.output = (h,)`, the patch objects.
 """
-function fill(ax::ChebAxes, varargin...)
-    varargin = collect(Any, varargin)
+function fill(ax::ChebAxes, x, y, c, args...)
+    varargin = Any[x, y, c, args...]
     k = 1
 
     # Get discrete data from PLOTDATA():
@@ -100,8 +101,15 @@ function fill(ax::ChebAxes, varargin...)
     ax.output = (h,)
     return ax
 end
+
+# Keep Base's array allocation syntax for positional dimensions.
+fill(ax::ChebAxes, dims::Union{Integer,AbstractUnitRange}...) = fill(ax, dims)
+
 fill(f::AbstractChebfun, g::AbstractChebfun, c, varargin...) =
     fill(ChebAxes(), f, g, c, varargin...)
+fill(x::Union{Number,AbstractArray}, y::Union{Number,AbstractArray}, c,
+     f::AbstractChebfun, g::AbstractChebfun, color, varargin...) =
+    fill(ChebAxes(), x, y, c, f, g, color, varargin...)
 
 """
     ax = spy([ax,] A)   /   spy([ax,] A, linespec)
