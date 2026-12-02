@@ -18,7 +18,10 @@ Outputs as in MATLAB: a CHEBFUN for scalar problems, a CHEBMATRIX for
 systems (or the components with `nargout = number of unknowns`, and the
 info structure as an additional output).
 """
-function mldivide(N::ChebOp, rhs, varargin...; nargout::Int = 1)
+# Right-hand sides of N \ rhs: numbers, numeric arrays, CHEBFUNs, CHEBMATRIX.
+const _ChebopRHS = Union{Number,AbstractArray,ChebFun,Quasimatrix,AbstractChebMatrix}
+
+function mldivide(N::ChebOp, rhs::_ChebopRHS, varargin...; nargout::Int = 1)
     # Are we dealing with an initial value problem?
     isIVP = (!_isemptyval(N.lbc) && _isemptyval(N.rbc) && _isemptyval(N.bc)) ||
             (_isemptyval(N.lbc) && !_isemptyval(N.rbc) && _isemptyval(N.bc))
