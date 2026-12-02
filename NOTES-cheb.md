@@ -64,12 +64,12 @@ attempted every entry and requires the pending SphereFun constructor,
 `spherefun_sphharm`, and `randnfunsphere` to complete them. `blasius` and
 `tsunami` require the pending `chebop` constructor.
 
-The independent review also ran the comparison with ChebOp and SphereFun
-in a scratch integration. It compared all 105 entries and found 95 length,
-rank, or size matches. All 16 dependency-enabled entries matched, including
-all 14 sphere ranks. The largest scaled error among those 16 entries was
-`2.00e-14` for `gallerysphere/reprodkern`. Across all 105 entries, the
-largest scaled error was `2.02e-9` for `gallery2/airycomplex`.
+The independent review and the round 2 recheck used ChebOp and SphereFun
+in a scratch integration. The comparison covered all 105 entries and
+found 95 length, rank, or size matches. All 16 dependency-enabled entries
+matched, including all 14 sphere ranks. The largest scaled error among
+those 16 entries was `2.00e-14` for `gallerysphere/reprodkern`. Across all
+105 entries, the largest scaled error was `2.02e-9` for `gallery2/airycomplex`.
 
 The size differences in the default Julia run were:
 
@@ -112,25 +112,44 @@ maximum absolute action difference was 3.6e-15. The maximum absolute
 gradient difference was 2.5e-12. The spherical reconstruction agrees
 with the MATLAB script's use of centered coefficient input, which
 shifts the first Fourier mode by π on the domain `[0, 2π]`.
-Starting the planar three-body solver with radius 1.03 gave a radius
-within 9.5e-9 of the analytic value in Julia and within 2.9e-7 in MATLAB.
 
-The review reproduced a stalled solve from a radius of `1e-9` with three
-bodies and zero angular velocity. The MATLAB trace showed an initial
-displacement of one in coefficient infinity norm, bringing the radius to
-`1.000000001` and the action from `1.08827961854e10` to `20.307574154141449`.
-The Julia solver now scales the first trial to that displacement limit,
-accepts a strictly decreasing trial when the step length reaches machine
-epsilon, and uses the relative gradient tolerance observed in MATLAB
-R2025a. Julia matched the MATLAB radius within `2e-15` and the action within
-`1e-14`. Starting from radius `1e-7` also matched MATLAB after the line
-search reduced the trial step twice. If the search cannot move, Julia
-warns and returns the last iterate.
+The round 2 choreography solver uses Fletcher's cubic interpolation
+with the sufficient-decrease constant `0.01` and the curvature constant
+`0.9`. It scales the first inverse Hessian update by the first secant
+pair. The initial gradient tolerance is absolute. After a step the
+gradient scale is `1 + norm(G0, Inf)`, and each component of the step is
+scaled by `1 + abs(cnew[i])`. If the search cannot move, Julia warns and
+returns the latest iterate.
+[Fletcher, §2.6](https://doi.org/10.1002/9781118723203.ch2),
+[MathWorks line search](https://www.mathworks.com/help/optim/ug/unconstrained-nonlinear-optimization-algorithms.html),
 [MathWorks tolerance details](https://www.mathworks.com/help/optim/ug/tolerance-details.html)
 
-The callback checks confirmed that `sinefun1` preserves the shape of the
-input and that `vandermonde` returns a `1×6` row for a scalar and an
-`N×6` matrix for `N` column points.
+From identical Fourier coefficients for the three-body circle with zero
+angular velocity and initial radius `0.001`, both solvers followed the
+same 19 trial evaluations, including the initial evaluation and 13
+accepted steps. Julia reached action `19.789660956576515` and MATLAB
+reached `19.789660956576512`. The radius-`1e-9` case still took one step
+and returned action `20.307574154141449` in both solvers. A separate
+MATLAB probe initialized the circle at radius `1.03` and returned
+`abs(q(0.42)) = 0.83267866309406957`. The regression uses that reference
+with its existing `1e-6` tolerance.
+
+The paired sweep with identical Fourier coefficients also compared 15
+planar and 15 spherical starts. All planar final actions agreed within
+`5.4e-11` absolute. Eleven spherical final actions agreed within
+`1.1e-8`. The other four spherical searches stalled in MATLAB and
+returned different iterates in Julia. For the rotating five-body
+figure-eight, the traces first differed by more than `1e-6` relative
+at evaluation 68, and both later encountered complex trial gradients.
+
+The MATLAB array batch covered all seven galleries with 14 probes. All
+sample values and shapes matched in the scratch integration. The probes
+included complex input to `gallery2("airycomplex")`, polar input to
+`gallerydisk("roundpeg")`, and Cartesian input to the ball and sphere
+callbacks. `gibbs` and `weierstrass` sum over harmonics, returning an
+`N×1` matrix from matrix rows or columns and a vector from a Julia
+vector. `vandermonde` returns a `1×6` row for a scalar and an `N×6` matrix
+for `N` column points.
 
 ## Julia tests
 
@@ -144,7 +163,7 @@ marked `needs spherefun`.
 
 | Suite | Pass | Fail | Error | Broken |
 |---|---:|---:|---:|---:|
-| `test/cheb` | 96 | 0 | 0 | 4 |
+| `test/cheb` | 132 | 0 | 0 | 4 |
 | `test/misc` | 627 | 0 | 0 | 1 |
 
 The existing broken check in `test/misc` is in the minimax test. Its guard looks for

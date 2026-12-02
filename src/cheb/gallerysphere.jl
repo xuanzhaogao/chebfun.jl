@@ -27,17 +27,17 @@ function gallerysphere(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERYSP
         f = Chebfun.spherefun_sphharm(6, 0) + msqrt(14/11)*Chebfun.spherefun_sphharm(6, 5)
         fa = f
     elseif name == "deathstar"
-        fa = (x, y, z) -> -(mexp(-30*((y+msqrt(3)/2)^2 + x^2 + (z-1/2)^2)) + mexp(-100*z^2))
+        fa = (x, y, z) -> @. -(mexp(-30*((y+msqrt(3)/2)^2 + x^2 + (z-1/2)^2)) + mexp(-100*z^2))
         f = Chebfun.spherefun(fa)
     elseif name == "vortices"
         rho = th -> 3*sin(th)
         w = th -> (3*msqrt(2)/2*inv(mcosh(rho(th)))^2*mtanh(rho(th)))/(rho(th)+eps())
-        fa = (lam, th) -> -mtanh(rho(th)/5*sin(lam-20*w(th)))
+        fa = (lam, th) -> @. -mtanh(rho(th)/5*sin(lam-20*w(th)))
         f = Chebfun.spherefun(fa)
     elseif name == "gaussian"
         coords = [10.516667, 52.266667]/180*pi
         xc, yc, zc = _cheb_sph2cart(coords...)
-        fa = (x, y, z, xc, yc, zc) -> mexp(-20*((x-xc)^2 + (y-yc)^2 + (z-zc)^2))
+        fa = (x, y, z, xc, yc, zc) -> @. mexp(-20*((x-xc)^2 + (y-yc)^2 + (z-zc)^2))
         f = Chebfun.spherefun((x, y, z) -> fa(x, y, z, xc, yc, zc))
     elseif name == "reprodkern"
         x0, y0, z0 = -1/msqrt(3), -1/msqrt(3), 1/msqrt(3)
@@ -55,7 +55,7 @@ function gallerysphere(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERYSP
         fa = _cheb_geopeaks
         f = Chebfun.spherefun(fa)
     elseif name == "neamtu"
-        fa = (x, y, z) -> 1 + mpower(x, 8) + mexp(2*mpower(y, 3)) + mexp(2*z^2) + 10*x*y*z
+        fa = (x, y, z) -> @. 1 + mpower(x, 8) + mexp(2*mpower(y, 3)) + mexp(2*z^2) + 10*x*y*z
         f = Chebfun.spherefun(fa)
     elseif name == "randn"
         f = Chebfun.randnfunsphere(0.079, "monochromatic")
@@ -64,15 +64,15 @@ function gallerysphere(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERYSP
         fa, omega = _cheb_moire()
         f = Chebfun.spherefun((x, y, z) -> fa(x, y, z, omega))
     elseif name == "stripes"
-        fa = (x, y, z) -> (1 + cos(10*pi*x))*mexp(-mexp(-20*z)) +
+        fa = (x, y, z) -> @. (1 + cos(10*pi*x))*mexp(-mexp(-20*z)) +
                           (1 - cos(10*pi*x))*mexp(-mexp(20*z))
         f = Chebfun.spherefun(fa)
     elseif name == "jet"
-        fa = Chebfun.spherefun((lam, th) -> sin(th-(pi/4+0.01*cos(12*lam))) *
+        fa = Chebfun.spherefun((lam, th) -> @. sin(th-(pi/4+0.01*cos(12*lam))) *
             mexp(-300*(1-cos(th-(pi/4+0.01*cos(12*lam))))))
         f = Chebfun.spherefun(fa)
     elseif name == ":)"
-        fa = (x, y, z) -> mexp(-20*(4*(x+cos(pi/6)*sin(pi/4))^2 + 4*(y+sin(pi/6)*sin(pi/4))^2 + (z-cos(pi/4))^2)) +
+        fa = (x, y, z) -> @. mexp(-20*(4*(x+cos(pi/6)*sin(pi/4))^2 + 4*(y+sin(pi/6)*sin(pi/4))^2 + (z-cos(pi/4))^2)) +
                           mexp(-20*(4*(x+cos(-pi/6)*sin(pi/4))^2 + 4*(y+sin(-pi/6)*sin(pi/4))^2 + (z-cos(pi/4))^2)) +
                           9*mexp(-100*((x+1)^2 - x*z + (z-1/2)^2 - 1/10)^2)
         f = Chebfun.spherefun(fa)

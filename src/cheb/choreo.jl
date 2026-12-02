@@ -80,19 +80,18 @@ function _cheb_actiongradeval(c, n, w=0; nargout::Int=1)
     return A, G
 end
 
-# Inverse BFGS with a bracketed Wolfe line search, using cubic interpolation
-# inside the bracket. This implements the quasi-Newton method used by both
-# choreography scripts without relying on the MATLAB Optimization Toolbox.
+# Inverse BFGS with Fletcher's bracketed line search (Practical Methods of
+# Optimization, §2.6), as used by the MATLAB quasi-Newton solver.
 function _cheb_bfgs(actiongradeval, c)
     A, G = actiongradeval(c)
     if !(A isa Real && eltype(G) <: Real && isfinite(A) && all(isfinite, G))
         throw(ArgumentError("The initial orbit must have a finite real action and gradient."))
     end
-    # fminunc measures first-order optimality relative to the initial gradient.
-    gtol = 1e-6*max(1.0, norm(G, Inf))
+    gnorm = norm(G, Inf)
+    gnorm <= 1e-6 && return c
+    gtol = 1e-6*(1 + gnorm)
     H = Matrix{Float64}(I, length(c), length(c))
     for iteration in 1:400
-        norm(G, Inf) <= gtol && break
         p = -H*G
         slope = dot(G, p)
         # A positive definite inverse Hessian gives a descent direction.
@@ -111,12 +110,23 @@ function _cheb_bfgs(actiongradeval, c)
         cnew, Anew, Gnew = step
 
         s = cnew - c
+        if norm(Gnew, Inf) <= gtol || all(abs.(s) .<= 1e-6 .* (1 .+ abs.(cnew)))
+            return cnew
+        end
         y = Gnew - G
         curvature = dot(y, s)
         if curvature > 0
-            Hy = H*y
-            H += ((curvature + dot(y, Hy))/curvature^2)*(s*s') -
-                 (Hy*s' + s*Hy')/curvature
+            if iteration == 1
+                # Scale the initial inverse Hessian using the first secant pair.
+                H *= curvature/dot(y, y)
+            end
+            # Apply the two factors of the inverse BFGS update as rank-one
+            # products. Add the secant term after those products to retain it
+            # when the new curvature is much larger than the initial estimate.
+            scaled = s/curvature
+            H -= (H*y)*scaled'
+            H -= scaled*(y'*H)
+            H += scaled*s'
         end
         c, A, G = cnew, Anew, Gnew
     end
@@ -124,8 +134,10 @@ function _cheb_bfgs(actiongradeval, c)
 end
 
 function _cheb_bfgs_step(actiongradeval, c, A, slope, p, alpha)
-    lo, Alo, glo = 0.0, A, slope
-    hi, Ahi, ghi = Inf, Inf, NaN
+    # The first endpoint is the best trial that satisfies sufficient decrease.
+    # The other endpoint can lie on either side once a minimum is bracketed.
+    lower = (0.0, A, slope)
+    upper = nothing
     best = nothing
     for attempt in 1:40
         cnew = c + alpha*p
@@ -137,30 +149,51 @@ function _cheb_bfgs_step(actiongradeval, c, A, slope, p, alpha)
         if valid && alpha <= eps() && Anew < A
             return cnew, Anew, Gnew
         end
-        if valid && Anew <= A + 1e-4*alpha*slope
+        trial = (alpha, valid ? Anew : Inf, gnew)
+        if !valid || Anew > A + 0.01*alpha*slope || Anew >= lower[2]
+            upper = trial
+        else
             best = (cnew, Anew, Gnew)
-            gnew >= 0.9*slope && return best
-            lo, Alo, glo = alpha, Anew, gnew
-        else
-            hi, Ahi, ghi = alpha, Anew isa Real ? Anew : Inf, gnew
-        end
-        if isinf(hi)
-            alpha *= 2
-        else
-            # Minimum of the cubic interpolant through values and slopes.
-            d = hi - lo
-            d <= eps(alpha) && break
-            a = glo + ghi - 3*(Ahi-Alo)/d
-            disc = a^2 - glo*ghi
-            alpha = (lo+hi)/2
-            if isfinite(disc) && disc >= 0
-                b = msqrt(disc)
-                trial = hi - d*(ghi+b-a)/(ghi-glo+2*b)
-                if isfinite(trial)
-                    alpha = clamp(trial, lo+0.1*d, hi-0.1*d)
-                end
+            abs(gnew) <= -0.9*slope && return best
+            if upper === nothing && gnew < 0
+                # Extrapolate by one to nine times the last step increment.
+                alpha = _cheb_bfgs_trial(lower, trial, 2.0, 10.0)
+                lower = trial
+                continue
             end
+            if gnew*(alpha-lower[1]) >= 0
+                upper = lower
+            end
+            lower = trial
         end
+        abs(upper[1] - lower[1]) <= eps(alpha) && break
+        alpha = _cheb_bfgs_trial(lower, upper, 0.1, 0.5)
     end
     return best
+end
+
+# Minimize the cubic Hermite model on the safeguarded interval. In the
+# normalized coordinate, the two interpolation points lie at 0 and 1.
+function _cheb_bfgs_trial(left, right, tmin, tmax)
+    a, fa, ga = left
+    b, fb, gb = right
+    d = b - a
+    isfinite(fb) || return a + d*tmax
+    ga *= d
+    gb *= d
+    delta = fb - fa
+    q = 3*delta - 2*ga - gb
+    r = ga + gb - 2*delta
+    model(t) = t*(ga + t*(q + t*r))
+    t = model(tmin) < model(tmax) ? tmin : tmax
+    disc = q^2 - 3*r*ga
+    if isfinite(disc) && disc >= 0
+        root = msqrt(disc)
+        # Use the form that avoids cancellation in the numerator.
+        tcrit = q >= 0 ? -ga/(q + root) : (root - q)/(3*r)
+        if tmin < tcrit < tmax && model(tcrit) < model(t)
+            t = tcrit
+        end
+    end
+    return a + d*t
 end

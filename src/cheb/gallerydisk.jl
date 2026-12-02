@@ -22,14 +22,14 @@ function gallerydisk(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERYDISK
                      nargout::Int = 1)
     name = lowercase(String(name))
     if name == "challenge"
-        fa = (x, y) -> mexp(sin(50*x/3)) + sin(60*mexp(y/3)) + sin(70*sin(x/3)) +
+        fa = (x, y) -> @. mexp(sin(50*x/3)) + sin(60*mexp(y/3)) + sin(70*sin(x/3)) +
                        sin(sin(80*y/3)) - sin(10*((x+y)/3)) + (x^2+y^2)/(4*3^2)
         f = diskfun(fa)
     elseif name == "ellipsepeg"
-        fa = (t, r) -> 1/(1+mpower(4*((r*cos(t))^2+0.5*(r*sin(t))^2), 20))
+        fa = (t, r) -> @. 1/(1+mpower(4*((r*cos(t))^2+0.5*(r*sin(t))^2), 20))
         f = diskfun(fa, "polar")
     elseif name == "flower"
-        fa = (t, r) -> sin(21*pi*(1+cos(pi*r))*(r^2-2*mpower(r, 5)*cos(5*(t-0.11))))
+        fa = (t, r) -> @. sin(21*pi*(1+cos(pi*r))*(r^2-2*mpower(r, 5)*cos(5*(t-0.11))))
         f = diskfun(fa, "polar")
     elseif name == "poisson"
         rhs = (t, r) -> -mexp(-40*mpower(r^2-1, 4)) *
@@ -38,22 +38,22 @@ function gallerydisk(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERYDISK
         f = diskfun_poisson(rhs, bc, 512)
         fa = f
     elseif name == "roundpeg"
-        fa = (t, r) -> 1/(1+mpower(2*r, 100))
+        fa = (t, r) -> @. 1/(1+mpower(2*r, 100))
         f = diskfun(fa, "polar")
     elseif name == "translatepeg"
-        fa = (x, y) -> 1/(1+2*mpower((x-0.2)^2+x^2, 20))
+        fa = (x, y) -> @. 1/(1+2*mpower((x-0.2)^2+x^2, 20))
         f = diskfun(fa)
     elseif name == "squarepeg"
-        fa = (x, y) -> 1/((1+mpower(2*x, 20))*(1+mpower(2*y, 20)))
+        fa = (x, y) -> @. 1/((1+mpower(2*x, 20))*(1+mpower(2*y, 20)))
         f = diskfun(fa)
     elseif name == "tiltedpeg"
-        fa = (x, y) -> 1/((1+mpower(2*x+0.4*y, 20))*(1+mpower(2*y-0.4*x, 20)))
+        fa = (x, y) -> @. 1/((1+mpower(2*x+0.4*y, 20))*(1+mpower(2*y-0.4*x, 20)))
         f = diskfun(fa)
     elseif name == "wave"
-        fa = (x, y) -> cos(20*x+5*y)^2*(1-(x^2+y^2))
+        fa = (x, y) -> @. cos(20*x+5*y)^2*(1-(x^2+y^2))
         f = diskfun(fa)
     elseif name == "yinyang"
-        fa = (t, r) -> -cos((sin(pi*r)*cos(t) + sin(2*pi*r)*sin(t))/4)
+        fa = (t, r) -> @. -cos((sin(pi*r)*cos(t) + sin(2*pi*r)*sin(t))/4)
         f = diskfun(fa, "polar")
     else
         cheb_error("CHEB:GALLERYDISK:unknown:unknownFunction", "Unknown function.")

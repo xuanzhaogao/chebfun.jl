@@ -31,10 +31,10 @@ function gallery(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY_NAMES);
                  nargout::Int = 1)
     name = lowercase(String(name))
     if name == "airy"
-        fa = airyai
+        fa = x -> airyai.(x)
         f = chebfun(fa, [-40, 40])
     elseif name == "bessel"
-        fa = x -> besselj(0, x)
+        fa = x -> @. besselj(0, x)
         f = chebfun(fa, [-100, 100])
     elseif name == "blasius"
         op = u -> 2*diff(u, 3) + u.*diff(u, 2)
@@ -45,31 +45,31 @@ function gallery(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY_NAMES);
         f = N \ 0
         fa = x -> f(x)
     elseif name == "bump"
-        fa = x -> Float64(abs(x) < 1)*mexp(-1/(1-x^2))
+        fa = x -> @. Float64(abs(x) < 1)*mexp(-1/(1-x^2))
         f = chebfun(fa, [-2, 2])
     elseif name == "chirp"
-        fa = x -> sin(x*mexp(x))
+        fa = x -> @. sin(x*mexp(x))
         f = chebfun(fa, [0, 5])
     elseif name == "daubechies"
         f = _cheb_daubechies(10)
         fa = x -> f(x)
     elseif name == "erf"
-        fa = merf
+        fa = x -> merf.(x)
         f = chebfun(fa, [-10, 10])
     elseif name == "fishfillet"
-        fa = x -> cos(x)*sin(mexp(x))
+        fa = x -> @. cos(x)*sin(mexp(x))
         f = chebfun(fa, [0, 6])
     elseif name == "gamma"
-        fa = mgamma
+        fa = x -> mgamma.(x)
         f = chebfun(fa, [-4, 4], "blowup", "on", "splitting", "on")
     elseif name == "gaussian"
-        fa = x -> mexp(-x^2/2)/msqrt(2*pi)
+        fa = x -> @. mexp(-x^2/2)/msqrt(2*pi)
         f = chebfun(fa, [-Inf, Inf])
     elseif name == "jitter"
-        fa = x -> mround(mexp(x)*2*sin(8*x))
+        fa = x -> @. mround(mexp(x)*2*sin(8*x))
         f = chebfun(fa, "splitting", "on")
     elseif name == "kahaner"
-        fa = x -> inv(mcosh(10*(x-0.2)))^2 + mpower(inv(mcosh(100*(x-0.4))), 4) +
+        fa = x -> @. inv(mcosh(10*(x-0.2)))^2 + mpower(inv(mcosh(100*(x-0.4))), 4) +
                   mpower(inv(mcosh(1000*(x-0.6))), 6) + mpower(inv(mcosh(1000*(x-0.8))), 8)
         f = chebfun(fa, [0, 1])
     elseif name == "motto"
@@ -81,13 +81,13 @@ function gallery(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY_NAMES);
     elseif name == "rose"
         m = 5
         n = 4
-        fa = t -> cos(m/n*t)*cos(t) + im*cos(m/n*t)*sin(t)
+        fa = t -> @. cos(m/n*t)*cos(t) + im*cos(m/n*t)*sin(t)
         f = chebfun(fa, [0, 8*pi], "trig")
     elseif name == "runge"
-        fa = x -> 1/(1 + x^2)
+        fa = x -> @. 1/(1 + x^2)
         f = chebfun(fa, [-5, 5])
     elseif name == "seismograph"
-        fa = x -> mtanh(20*sin(12*x)) + 0.02*mexp(3*x)*sin(300*x)
+        fa = x -> @. mtanh(20*sin(12*x)) + 0.02*mexp(3*x)*sin(300*x)
         f = chebfun(fa)
     elseif name == "si"
         f = cumsum(chebfun(x -> sin(x)/x, [-50, 50]))
@@ -96,13 +96,13 @@ function gallery(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY_NAMES);
         fa = x -> 1.75 .+ sin.(50 .* x)
         f = chebfun(fa)
     elseif name == "sinefun2"
-        fa = x -> mpower(1.75 + sin(50*x), 1.0001)
+        fa = x -> @. mpower(1.75 + sin(50*x), 1.0001)
         f = chebfun(fa)
     elseif name == "spikycomb"
-        fa = x -> mexp(x)*mpower(inv(mcosh(4*sin(40*x))), mexp(x))
+        fa = x -> @. mexp(x)*mpower(inv(mcosh(4*sin(40*x))), mexp(x))
         f = chebfun(fa)
     elseif name == "stegosaurus"
-        fa = x -> max(sin(x)+sin(x^2), x/10)
+        fa = x -> @. max(sin(x)+sin(x^2), x/10)
         f = chebfun(fa, [0, 10], "splitting", "on")
     elseif name == "vandercheb"
         f = chebpoly(0:5)
@@ -113,7 +113,7 @@ function gallery(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY_NAMES);
         f = chebfun(fa, "vectorize")
         f = simplify(cheb2quasi(f))
     elseif name == "wiggly"
-        fa = x -> sin(x) + sin(x^2)
+        fa = x -> @. sin(x) + sin(x^2)
         f = chebfun(fa, [0, 10])
     elseif name == "wild"
         fa = _cheb_wild
@@ -156,12 +156,12 @@ end
 
 # "Wild" from Trefethen, Computing Numerically with Functions (2007).
 function _cheb_wild(x)
-    f = sin(pi*x)
+    f = @. sin(pi*x)
     s = f
     for j in 1:15
         # The literal fourth power reproduces the MATLAB length with FFTW 3.3.8.
-        f = (3/4)*(1 - 2*f^4)
-        s = s + f
+        f = @. (3/4)*(1 - 2*f^4)
+        s = s .+ f
     end
     return s
 end

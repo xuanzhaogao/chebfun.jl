@@ -1,12 +1,11 @@
 using Chebfun, Test
 
 @testset "choreographies" begin
-    # A rotating regular triangle gives a circular planar orbit of this radius.
+    # MATLAB R2025a's returned radius for the three-body circle initialized at 1.03.
     n = 3
-    radius = inv(cbrt(sqrt(3.0)))
     t = trigpts(15*n, [0, 2pi])
     q = cheb.choreo(n, 0, 1.03 .* cis.(t))
-    @test abs(abs(q(0.42)) - radius) < 1e-6
+    @test abs(abs(q(0.42)) - 0.83267866309406957) < 1e-6
 
     # MATLAB R2025a takes one step from the nearly colliding initial orbit.
     q = cheb.choreo(n, 0, 1e-9 .* cis.(t))
@@ -14,9 +13,35 @@ using Chebfun, Test
     c = vec(trigcoeffs(q))
     @test cheb._cheb_actiongradeval([real(c); imag(c)], n) ≈ 20.307574154141449 atol=1e-12 rtol=0
 
-    # Every nonzero trial point has nonfinite action.
-    blocked(c) = (all(iszero, c) ? 0.0 : Inf, [1.0])
-    @test_logs (:warn, r"Choreography line search could not find a decreasing step") cheb._cheb_bfgs(blocked, [0.0])
+    # MATLAB R2025a accepts 13 steps from radius 0.001.
+    q = cheb.choreo(n, 0, 1e-3 .* cis.(t))
+    @test abs(q(0.42)) ≈ 0.75438498976489543 atol=1e-9 rtol=0
+    c = vec(trigcoeffs(q))
+    @test cheb._cheb_actiongradeval([real(c); imag(c)], n) ≈ 19.789660956576512 atol=1e-8 rtol=0
+
+    # The first step is valid. Every new point in the next search is invalid.
+    function blocked(c)
+        c[1] == 0 && return 0.0, [-1.0]
+        c[1] == 1 && return -0.75, [-0.5]
+        return Inf, [-0.5]
+    end
+    c = @test_logs (:warn, r"Choreography line search could not find a decreasing step") cheb._cheb_bfgs(blocked, [0.0])
+    @test c == [1.0]
+
+    # The initial gradient test is absolute and subsequent ones are scaled.
+    a = 2.0 - 2.5e-6
+    quadratic(c) = (a*c[1]^2/2 - 2*c[1], [a*c[1] - 2])
+    @test cheb._cheb_bfgs(quadratic, [0.0]) == [1.0]
+
+    # A large coordinate scales the step tolerance only for that coordinate.
+    function shifted_quadratic(c, initial)
+        x = c[1] - initial[1]
+        return x^2/4 - 1e-4*x, [x/2 - 1e-4, 0.0]
+    end
+    initial = [1e6, 0.0]
+    @test cheb._cheb_bfgs(c -> shifted_quadratic(c, initial), initial) == [1e6 + 1e-4, 0.0]
+    initial = [0.0, 1e6]
+    @test cheb._cheb_bfgs(c -> shifted_quadratic(c, initial), initial) == [2e-4, 1e6]
 
     # A stereographic circle representing an equatorial regular triangle.
     R = 2
