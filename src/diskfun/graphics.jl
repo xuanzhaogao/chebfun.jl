@@ -13,10 +13,10 @@ function plot(ax::ChebAxes, f::DiskFun, args...)
         invoke(plot, Tuple{ChebAxes,SeparableApprox}, ax, f)
         isreal(f) && (ax.props.Colormap = "parula")
     else
-        data = plotData(f, args...)
+        data = plotData(f, args...; holdState = ishold(ax))
         h = isfield(data, :pivots) ? _diskfun_drawpivots!(ax, data) : _sa_drawsurf!(ax, data)
         if isfield(data, :zebra)
-            clim = norm(extrema(vec(data.C)), Inf)
+            clim = norm(get(ax, "CLim"), Inf)
             _axset!(ax, "CLim", [-clim, clim])
             ax.props.Colormap = [0 0 0; 1 1 1]
             holdState = ishold(ax)
@@ -57,19 +57,30 @@ for kind in (:contour, :contourf, :contour3)
         Supply the number of levels or their values, `"numpts", n` to set the
         sampling grid, or `"pivots", style` to overlay pivots on a line contour.
         Pass `theta, r` before the diskfun to supply your own polar grid.
+        By default return the axes with the contour handle in `ax.output`.
+        With `nargout=2`, return the contour matrix and its graphics handle.
         """
-        $kind(ax::ChebAxes, f::DiskFun, args...) =
-            _diskfun_drawcontour!(ax, $(String(kind)), _diskfun_contourData(f, args...; kind = $(String(kind))))
+        $kind(f::DiskFun, args...; nargout::Int = 1) =
+            $kind(ChebAxes(), f, args...; nargout)
+        $kind(theta::AbstractArray{<:Number}, r::AbstractArray{<:Number},
+              f::DiskFun, args...; nargout::Int = 1) =
+            $kind(ChebAxes(), theta, r, f, args...; nargout)
+        $kind(ax::ChebAxes, f::DiskFun, args...; nargout::Int = 1) =
+            _diskfun_drawcontour!(ax, $(String(kind)),
+                _diskfun_contourData(f, args...; kind = $(String(kind)), holdState = ishold(ax)), nargout)
         $kind(ax::ChebAxes, theta::AbstractArray{<:Number}, r::AbstractArray{<:Number},
-              f::DiskFun, args...) =
-            _diskfun_drawcontour!(ax, $(String(kind)), _diskfun_contourData(theta, r, f, args...; kind = $(String(kind))))
+              f::DiskFun, args...; nargout::Int = 1) =
+            _diskfun_drawcontour!(ax, $(String(kind)),
+                _diskfun_contourData(theta, r, f, args...; kind = $(String(kind))), nargout)
     end
 end
 
-function _diskfun_drawcontour!(ax::ChebAxes, kind, data::MStruct)
+function _diskfun_drawcontour!(ax::ChebAxes, kind, data::MStruct, nargout::Int)
+    0 <= nargout <= 2 || throw(ArgumentError("expected nargout between 0 and 2"))
     if isempty(data.z)
         _newplot!(ax)
         ax.output = (MStruct[],)
+        nargout == 2 && cheb_error("MATLAB:unassignedOutputs", "Empty diskfun has no contour outputs.")
         return ax
     end
     holdState = ishold(ax)
@@ -87,7 +98,8 @@ function _diskfun_drawcontour!(ax::ChebAxes, kind, data::MStruct)
         end
     end
     hold(ax, holdState)
-    ax.output = (h,)
+    ax.output = nargout == 2 ? (_mcontour_matrix(h), h) : (h,)
+    nargout == 2 && return ax.output
     return ax
 end
 
@@ -121,9 +133,9 @@ with density `"numpts", n`. A scale of zero disables automatic scaling.
 quiver(ax::ChebAxes, F::DiskFunv, args...) = _diskfun_drawquiver!(ax, quiverData(F, args...))
 quiver(ax::ChebAxes, f::DiskFun, g::DiskFun, args...) =
     _diskfun_drawquiver!(ax, quiverData(f, g, args...))
-quiver(ax::ChebAxes, x::AbstractArray{<:Number}, y::AbstractArray{<:Number},
+quiver(ax::ChebAxes, x::Union{Number,AbstractArray{<:Number}}, y::Union{Number,AbstractArray{<:Number}},
        F::DiskFunv, args...) = _diskfun_drawquiver!(ax, quiverData(x, y, F, args...))
-quiver(ax::ChebAxes, x::AbstractArray{<:Number}, y::AbstractArray{<:Number},
+quiver(ax::ChebAxes, x::Union{Number,AbstractArray{<:Number}}, y::Union{Number,AbstractArray{<:Number}},
        f::DiskFun, g::DiskFun, args...) = _diskfun_drawquiver!(ax, quiverData(x, y, f, g, args...))
 
 function _diskfun_drawquiver!(ax::ChebAxes, data::MStruct)

@@ -85,20 +85,25 @@ DISKFUN sample, compose, plus, times, sum, ... above.
 
 ## Tests
 
-Julia 1.13, `OPENBLAS_NUM_THREADS=1`, using the four component runners.
+Julia 1.13 with `-O0` and `OPENBLAS_NUM_THREADS=1`, using the component runners.
 
 | Suite | Passed | Failed | Errored | Broken |
 |---|---:|---:|---:|---:|
-| `diskfun` | 310 | 0 | 0 | 0 |
-| `diskfunv` | 109 | 0 | 0 | 0 |
-| `chebfun2` | 586 | 0 | 0 | 5 |
+| `diskfun` | 346 | 0 | 0 | 0 |
+| `diskfunv` | 117 | 0 | 0 | 0 |
+| `chebfun2` | 588 | 0 | 0 | 3 |
 | `chebfun2v` | 245 | 0 | 0 | 1 |
+| `plotting` | 177 | 0 | 0 | 0 |
+| `misc/test_randnfundisk.jl` | 4 | 0 | 0 | 0 |
 
-The shared suites retain their existing broken checks. In `chebfun2`, two
-require the MATLAB function-handle `quad2d`, one requires spherefun and two
-disk composition checks are disabled in `test_subsref.jl`. Both disk
-composition checks passed when run directly. The `chebfun2v` broken check
-requires spherefun and spherefunv.
+In `chebfun2`, two broken checks require MATLAB's function-handle `quad2d`
+and one requires spherefun. The `chebfun2v` broken check requires spherefun
+and spherefunv.
+
+The public Plots recipes rendered the disk surface in plan view and 3D,
+all three contour variants, zebra plots and quiver plots in headless GR.
+The disk tests check the emitted series, contour matrix, color limits,
+quiver markers and arrowheads, and line specifications and hold state.
 
 MATLAB R2025a ran all 71 disk test files successfully with `rng(17)`
 before `chebtest('diskfun', 'diskfunv')`. With the default RNG state,
@@ -124,25 +129,20 @@ diskfun construction. That sum differed from MATLAB's by at most
 reproduced rank 20 and both lengths. The rank difference comes from the
 rounding-sensitive reconstruction on the two sets of samples.
 
+For `f(x,y) = x` at level 0.3, `contour`, `contourf` and `contour3`
+each return a 2 x 361 contour matrix. Its coordinates agree with the
+R2025a contour to within `4.45e-16` absolute.
+
 ## Needed from other components
 
 The linop ultraspherical statics `ultraS_multmat`, `ultraS_diffmat` and
 `ultraS_convertmat` support the derivative, Poisson and Helmholtz methods.
 The disk suites run these checks directly.
 
-For the integrator (other components' tests that can now be switched on):
+Integration checks:
 
-* test/chebfun2/test_subsref.jl, pass(26) and pass(27) (currently
-  `@test_broken false  # needs diskfun`) pass with:
-
-  ```julia
-  f = diskfun((x, y) -> x + y)
-  g = chebfun2((x, y) -> x^2 + y, [-2, 2, -2, 2])
-  @test norm(g(f) - diskfun((x, y) -> (x + y)^2)) < tol
-  F = diskfunv((x, y) -> x, (x, y) -> y)
-  g = chebfun2((x, y) -> x + y)
-  @test norm(g(F) - diskfun((x, y) -> x + y)) < tol
-  ```
+* The DISKFUN and DISKFUNV compositions in `test/chebfun2/test_subsref.jl`
+  run at their original tolerance, `1000 * chebfun2eps()`.
 * The `test/chebfun2v/test_subsref.jl` diskfun checks run through the normal
   suite.
 * test/chebfun/test_subsref.jl: the diskfun checks of its last block (g(f)
@@ -186,13 +186,14 @@ For the integrator (other components' tests that can now be switched on):
   function, rejected with the same error.
 * Empty objects: `sum(diskfun())` etc. return `Float64[]`, `coeffs2` returns
   `nothing`, `size(diskfunv())` returns `()` (MATLAB `[]`).
-* Plotting records MATLAB graphics in `ChebAxes`. The disk tests exercise
-  the public plotting methods and check axis limits and hold state. The
-  shared graphics backend approximates automatic quiver scaling and
-  contour levels. The Plots adapter in `src/plotting/recipes.jl` requires a
-  Cartesian tensor grid to render surface faces and contours. `ChebAxes`
-  retains the disk's mapped polar grid for these plots. MATLAB R2025a
-  `surface(f)` raises the disk evaluation
+* Plotting records the mapped polar grid in `ChebAxes`. The Plots adapter
+  renders it as a surface in 3D and as colored cells in plan view. It
+  traces contour lines on the sampled grid and clips cell triangles to
+  color bands for filled contours. The three disk contour calls return
+  the Cartesian contour matrix and graphics handle with `nargout=2`.
+  Automatic contour levels and multi-point quiver scaling remain
+  approximations of MATLAB's graphics built-ins.
+* MATLAB R2025a `surface(f)` raises the disk evaluation
   domain error for a nonempty diskfun, since the upstream wrapper evaluates
   Cartesian points on the polar bounding rectangle. The inherited Julia
   method follows the same path.

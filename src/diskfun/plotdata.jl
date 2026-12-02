@@ -24,14 +24,14 @@ the column slices (lines through the origin) and the row circles through the
 pivots.  Otherwise the surface data.  `axis` is [-1, 1, -1, 1] ("axis
 square", view(2)).
 """
-function plotData(f::DiskFun, varargin...)
+function plotData(f::DiskFun, varargin...; holdState::Bool = false)
     if !isempty(varargin)
         s = varargin[1] isa Symbol ? String(varargin[1]) : varargin[1]
         if s isa AbstractString && length(s) < 5
             dom = f.domain
             # (MATLAB draws the dashed unit circle when hold is off.)
             cx, cy = _diskfun_circle(200)
-            th = vcat(trigpts(200, dom[1:2]), dom[2])
+            th = vcat(trigpts(holdState ? 100 : 200, dom[1:2]), dom[2])
 
             ll = [m.match for m in eachmatch(r"[-:.]+", s)]
             cc = [m.match for m in eachmatch(r"[bgrcmykw]", s)]       # color
@@ -165,7 +165,7 @@ end
 contourData(xx::AbstractArray{<:Number}, yy::AbstractArray{<:Number}, f::DiskFun, varargin...) =
     _diskfun_contourData(xx, yy, f, varargin...)
 
-function _diskfun_contourData(f, varargin...; kind = "contour")
+function _diskfun_contourData(f, varargin...; kind = "contour", holdState::Bool = false)
     if f isa DiskFun && isempty(f)
         return MStruct(x = Float64[], y = Float64[], z = Float64[], args = Any[])
     end
@@ -197,7 +197,7 @@ function _diskfun_contourData(f, varargin...; kind = "contour")
     pivotData = nothing
     if doPivotPlot && f isa DiskFun   # Do pivot plot.
         if !isempty(argin) && argin[1] isa AbstractString && length(argin[1]) < 5
-            pivotData = plotData(f, argin...)
+            pivotData = plotData(f, argin...; holdState)
             argin = argin[2:end]
             numargs = length(argin)
         end
@@ -321,11 +321,14 @@ arrow components (u, v) (Cartesian evaluation), and the unit circle.
 function quiverData(F::DiskFun, G::DiskFun, varargin...)
     return _diskfun_quiverData(nothing, nothing, F, G, varargin...)
 end
+quiverData(xx::Union{Number,AbstractArray{<:Number}}, yy::Union{Number,AbstractArray{<:Number}}, F::DiskFun, G::DiskFun,
+           varargin...) = _diskfun_quiverData(xx, yy, F, G, varargin...)
+# Specialize the intersection with the shared SeparableApprox array method.
 quiverData(xx::AbstractArray{<:Number}, yy::AbstractArray{<:Number}, F::DiskFun, G::DiskFun,
            varargin...) = _diskfun_quiverData(xx, yy, F, G, varargin...)
 quiverData(F::DiskFunv, varargin...) =
     isempty(F) ? MStruct() : _diskfun_quiverData(nothing, nothing, F.components[1], F.components[2], varargin...)
-quiverData(xx::AbstractArray{<:Number}, yy::AbstractArray{<:Number}, F::DiskFunv, varargin...) =
+quiverData(xx::Union{Number,AbstractArray{<:Number}}, yy::Union{Number,AbstractArray{<:Number}}, F::DiskFunv, varargin...) =
     isempty(F) ? MStruct() : _diskfun_quiverData(xx, yy, F.components[1], F.components[2], varargin...)
 
 function _diskfun_quiverData(xx, yy, F::DiskFun, G::DiskFun, varargin...)

@@ -43,8 +43,10 @@ function _mquiver!(ax::ChebAxes, args...; dim3::Bool = false)
                  ZData = dim3 ? nums[3] : Float64[], UData = nums[dim3 ? 4 : 3],
                  VData = nums[dim3 ? 5 : 4], WData = dim3 ? nums[6] : Float64[],
                  Color = color, LineStyle = ls === nothing ? "-" : ls, LineWidth = 0.5,
-                 Marker = mk === nothing ? "none" : mk, MarkerSize = 6.0, AutoScale = "on",
-                 AutoScaleFactor = 0.9, MaxHeadSize = 0.2, ShowArrowHead = "on",
+                 Marker = mk === nothing || mk == "." ? "none" : mk,
+                 MarkerSize = 6.0, AutoScale = "on",
+                 AutoScaleFactor = 0.9, MaxHeadSize = 0.2,
+                 ShowArrowHead = mk === nothing ? "on" : "off",
                  DisplayName = "", Visible = "on", HandleVisibility = "on",
                  _ColorIndex = col === nothing ? ci : 0)
     isempty(rest) || _mset!(h, rest...)
@@ -67,8 +69,11 @@ function _quiver_scaled(h::MStruct)
         delz = dim3 ? (maximum(z) - minimum(z)) / n : 0.0
         del = dim3 ? delx^2 + dely^2 + delz^2 : delx^2 + dely^2
         len = dim3 ? (u .^ 2 .+ v .^ 2 .+ w .^ 2) : (u .^ 2 .+ v .^ 2)
-        m = maximum(filter(isfinite, sqrt.(len ./ max(del, eps()))); init = 0.0)
-        s = m > 0 ? h.AutoScaleFactor / m : 1.0
+        s = h.AutoScaleFactor
+        if del > 0
+            m = maximum(filter(isfinite, sqrt.(len ./ del)); init = 0.0)
+            s = m > 0 ? s / m : 1.0
+        end
         u = u .* s; v = v .* s
         dim3 && (w = w .* s)
     end
@@ -102,7 +107,9 @@ function _mcontour!(ax::ChebAxes, kind::AbstractString, X, Y, Z, args...)
     Zr = _mreal(_numarr(Z))
     if isempty(levels)
         zf = filter(isfinite, vec(Zr))
-        if nlev == 0
+        if isempty(zf)
+            levels = Float64[]
+        elseif nlev == 0
             levels = _mcontour_autolevels(minimum(zf), maximum(zf))
         else
             levels = collect(linspace(minimum(zf), maximum(zf), nlev + 2))[2:end-1]
@@ -117,9 +124,44 @@ function _mcontour!(ax::ChebAxes, kind::AbstractString, X, Y, Z, args...)
                  Fill = kind == "contourf" ? "on" : "off", DisplayName = "",
                  Visible = "on", HandleVisibility = "on")
     isempty(args) || _mset!(h, args...)
+    h.LevelList = sort!(unique(Float64.(vec(_numarr(h.LevelList)))))
     _addchildren!(ax, [h])
     kind == "contour3" && ax.props.NextPlot == "replace" && (ax.props.View = [-37.5, 30.0])
     return h
+end
+
+# Trace contours in grid-index coordinates and interpolate the mapped X and
+# Y on the crossed edges. The contour matrix stores Cartesian coordinates.
+function _mcontour_matrix(h::MStruct)
+    X, Y, Z = h.XData, h.YData, _pmat(h.ZData)
+    m, n = size(Z)
+    C = _chebfun2_contourc(Z, h.LevelList)
+    k = 1
+    while k <= size(C, 2)
+        next = k + Int(C[2, k]) + 1
+        for p in k+1:next-1
+            j = min(floor(Int, C[1, p]), n - 1)
+            i = min(floor(Int, C[2, p]), m - 1)
+            u, v = C[1, p] - j, C[2, p] - i
+            C[1, p] = _mcontour_coord(X, i, j, u, v, 2)
+            C[2, p] = _mcontour_coord(Y, i, j, u, v, 1)
+        end
+        k = next
+    end
+    return C
+end
+
+function _mcontour_coord(A, i, j, u, v, dim)
+    if _misvector(A)
+        k, t = dim == 1 ? (i, v) : (j, u)
+        return A[k] + t * (A[k + 1] - A[k])
+    end
+    if v == 0 || v == 1
+        i += Int(v)
+        return A[i, j] + u * (A[i, j + 1] - A[i, j])
+    end
+    j += Int(u)
+    return A[i, j] + v * (A[i + 1, j] - A[i, j])
 end
 
 function _mcontour_autolevels(zmin, zmax)
