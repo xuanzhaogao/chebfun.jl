@@ -11,6 +11,8 @@
 # `hold on`, and labels (`label = "f"`) end up in the legend once per column.
 # Explicit MATLAB colours are passed as hex strings.
 
+import PlotUtils
+
 const _PLOTS_LINESTYLES = Dict("-" => :solid, "--" => :dash, ":" => :dot, "-." => :dashdot)
 const _PLOTS_MARKERS = Dict("o" => :circle, "+" => :cross, "*" => :star6, "." => :circle,
                             "x" => :xcross, "_" => :hline, "|" => :vline,
@@ -251,7 +253,7 @@ end
 
 # All series of a ChebAxes, ordered so that each colour group starts with its
 # primary series: a vector of (defaults, forced, args) triples.
-function _plots_allseries(ax::ChebAxes)
+function _plots_allseries(ax::ChebAxes, attrs = Dict{Symbol,Any}())
     children = ax.children
     groupKey(h) = (isfield(h, :_ColorIndex) && h._ColorIndex > 0) ? h._ColorIndex : 0
     done = falses(length(children))
@@ -278,7 +280,9 @@ function _plots_allseries(ax::ChebAxes)
     legend = ax.props.Legend
     nprim = 0
     for (h, primary) in order
-        ss = _plots_series(h, ax)
+        # A component can render its own graphics objects using active recipe attributes.
+        ss = isfield(h, :_PlotSeries) ? h._PlotSeries(h, ax, attrs, PlotUtils) :
+             _plots_series(h, ax)
         isempty(ss) && continue
         for (k, (d, f, args)) in enumerate(ss)
             isprim = primary && k == 1
@@ -350,7 +354,7 @@ RecipesBase.@recipe function _chebaxes_recipe(ax::ChebAxes)
                          for h in texts]
     end
 
-    for (d, f, args) in _plots_allseries(ax)
+    for (d, f, args) in _plots_allseries(ax, plotattributes)
         RecipesBase.@series begin
             for (k, v) in d
                 RecipesBase.is_explicit(plotattributes, k) || (plotattributes[k] = v)
