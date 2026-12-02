@@ -152,6 +152,13 @@ function _plots_series(h::MStruct, ax::ChebAxes)
                 h.FaceAlpha isa Real && (d[:fillalpha] = h.FaceAlpha)
                 d[:colorbar] = false
                 push!(out, (d, f, (x, y, Z[rows, cols])))
+            elseif size(X) == size(Y) == size(Z)
+                # Parametric surfaces, such as spherical slices of a BallFun.
+                f[:seriestype] = :surface
+                d[:fill_z] = C
+                cmap === nothing || (d[:seriescolor] = cmap)
+                d[:colorbar] = false
+                push!(out, (d, f, (X, Y, Z)))
             end
         end
         if h.EdgeColor != "none" && !(h.EdgeAlpha isa Real && h.EdgeAlpha == 0)
@@ -197,6 +204,12 @@ function _plots_series(h::MStruct, ax::ChebAxes)
             ys = vec(permutedims(hcat(y, y .+ v, fill(NaN, length(y)))))
             zs = vec(permutedims(hcat(z, z .+ w, fill(NaN, length(z)))))
             f[:seriestype] = :path3d
+            if isfield(h, :Magnitude)
+                d[:line_z] = repeat(h.Magnitude; inner = 3)
+                cmap = _plots_cmap(ax.props.Colormap)
+                cmap === nothing || (d[:seriescolor] = cmap)
+                ax.props.CLim[2] > ax.props.CLim[1] && (d[:clims] = Tuple(ax.props.CLim))
+            end
             push!(out, (d, f, (xs, ys, zs)))
         end
     elseif t == "contour" && !(h.ZLocation == "zmin" && any(c -> c.Type == "surface", ax.children))

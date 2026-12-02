@@ -4,16 +4,14 @@ using Chebfun, Test, LinearAlgebra
     pref = chebfunpref()
     tol = 1e7 * pref.techPrefs.chebfuneps
 
-    # needs chebop2: chebop2_bartelsStewart (see test_helmholtz.jl)
-
     ## Poisson with Dirichlet BC
     # Example 1:
     f = ballfun((x, y, z) -> 0)       # Forcing function
     exact = (r, lam, th) -> r * sin(lam) * sin(th)
     bc = (lam, th) -> exact(1, th, lam)           # Dirichlet condition around r=1
-    @test_broken (u = poisson(f, bc, 39, 40, 41);
-                  exact = ballfun(exact, "spherical");
-                  norm(u - exact) < tol)
+    @test (u = poisson(f, bc, 39, 40, 41);
+           exact = ballfun(exact, "spherical");
+           norm(u - exact) < tol)
 
     ## Poisson with Neumann BC
     # Example 2

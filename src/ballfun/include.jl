@@ -9,6 +9,7 @@ include("misc.jl")
 include("ballfunv.jl")
 include("ptdecomposition.jl")
 include("plotdata.jl")
+include("plotting.jl")
 
 export BallFun, BallFunv, ballfun, ballfunv
 export coeffs3, fevalm, sum2, sum3, integral, mean2, mean3, gradient, grad, laplacian, lap,

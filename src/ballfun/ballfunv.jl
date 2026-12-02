@@ -185,6 +185,23 @@ function (F::BallFunv)(args...)
     end
 end
 
+"""
+    subsref(f::BallFunv, type, args...)
+
+Evaluate the vector field or select a component with `"()"`, or read a
+property with `"."`. Braced indexing is unsupported.
+"""
+function subsref(f::BallFunv, type::AbstractString, args...)
+    isempty(f) && return Float64[]
+    if type == "()"
+        return f(args...)
+    elseif type == "."
+        return get(f, args[1])
+    end
+    cheb_error("CHEBFUN:BALLFUNV:subsref:unexpectedType",
+               "Unexpected index.type of $type")
+end
+
 # ---------------------------------------------------------------- arithmetic --
 """
     h = plus(f, g)    (also f + g)

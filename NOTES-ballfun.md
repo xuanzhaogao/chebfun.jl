@@ -1,146 +1,139 @@
-# NOTES: ballfun component
+# BallFun and BallFunv port
 
-Port of @ballfun (66 files) and @ballfunv (34 files) to `src/ballfun/`, with
-the tests of tests/ballfun (49 files) -> test/ballfun and tests/ballfunv (25
-files) -> test/ballfunv.  Every MATLAB file has a Julia counterpart (the
-graphics files as plot-data functions).
+The port covers all 66 files in MATLAB `@ballfun`, all 34 in `@ballfunv`, and
+all 49 and 25 upstream test files, respectively. The Julia test runners
+include the upstream ports plus regression tests for plotting and
+`BallFunv` indexing. The upstream numerical tolerances are retained.
 
-## Files
+## Class inventory
 
-| file | contents |
-|------|----------|
-| types.jl | `BallFun` (coeffs::NumArr3 = m x n x p Float64/ComplexF64 array, isReal::Bool, domain), `BallFunv` (comp::Vector{BallFun}); field normalisation (`f.coeffs = ...` narrows complex data with zero imaginary part, as MATLAB arithmetic does) |
-| transforms.jl | `coeffs2vals(BallFun, X)`, `vals2coeffs(BallFun, X)` (static methods ballfun.coeffs2vals/vals2coeffs), `coeffs3`, `simplify`, the shared happiness check (`_ballfun_happiness`, chebtech2/trigtech happinessCheck on the max-abs coefficient profiles); FFTs of 3D arrays along a dimension through `mfft`/`mifft` |
-| constructor.jl | `ballfun(...)` = @ballfun/ballfun.m + constructor.m: function of (x,y,z) (default) or (r,lambda,theta) ("spherical"/"polar"), numeric values (doubled up, BMC-III imposed), "coeffs", fixed size [m,n,p], "vectorize", "eps", pref, strings (str2op); private evaluate, ImposeBMC, fixTheSize, parseInputs, vectorCheck, ballfunHappiness |
-| feval.jl | feval (Cartesian, spherical; scalars, ndgrid fast paths of all 6 orderings, general arrays), fevalm (Clenshaw in r, Horner in lambda and theta), call syntax / subsref (`f(x,y,z)`, `f(r,l,t,"spherical")`, `f(c,:,:)` etc. -> DISKFUN slices, `f(r,:,:,"spherical")` -> SPHEREFUN, `f(:,:,:)`, "{}" error), get, size, isempty, vscale, sample, show/disp |
-| arith.jl | plus, minus, uminus, uplus, times, mtimes, mrdivide (+ rdivide for scalars), power, compose, abs, conj, real, imag, cos, cosh, exp, log, sin, sinh, sqrt, tan, tanh, isequal, iszero, vertcat (`[f; g; h]` -> BALLFUNV); eager-broadcasting hooks |
-| calculus.jl | diff (Cartesian x/y/z and intrinsic r/lambda/theta derivatives, order k), gradient, grad, laplacian, lap, sum (dim 1 -> SPHEREFUN, 2/3 -> DISKFUN), sum2 (-> CHEBFUN), sum3, integral, mean, mean2, mean3, norm |
-| helmholtz.jl | helmholtz (Dirichlet and Neumann, K = 0 Legendre path for the zeroth Neumann mode), poisson; ComputeBoundary (function of (lambda,theta) or (x,y,z), SPHEREFUN, or coefficient matrix) |
-| misc.jl | `ballfun_solharm` (static ballfun.solharm, real and "complex"), rotate (+ the NUFFT-based fastSphereEval, besselCoeffs, chebT), diskfun (slices), spherefun (restriction to a sphere), projectOntoBMCIII, scan (error) |
-| ballfunv.jl | `ballfunv(...)`, isempty, size (3 x 3), get, iszero, isequal, feval, fevalm, call syntax / subsref, plus, minus, uminus, uplus, times, mtimes, mrdivide, power, conj, real, imag, norm, cross, dot, curl, divergence/div, laplacian, show/disp |
-| ptdecomposition.jl | `ballfunv_PT2ballfunv` (static ballfunv.PT2ballfunv, with rcurl), PTdecomposition (with PTequation), HelmholtzDecomposition (two- and three-component forms, ComputeNormalBoundary) |
-| plotdata.jl | plot DATA only (no graphics): `plotData(f)` / `plotData(f, "WedgeAz")` / `plotData(f, "WedgePol")` and `surfData` (plot.m, surf.m), `sliceData` (slice.m), `plotcoeffsData` (plotcoeffs.m), `quiverData` / `quiver3Data` (ballfunv quiver.m, quiver3.m) |
+Each name in the tables denotes one MATLAB `.m` file. Julia groups related
+methods under `src/ballfun/`.
 
-Names: static methods `coeffs2vals(BallFun, X)`, `vals2coeffs(BallFun, X)`,
-`ballfun_solharm(l, m[, "complex"])`, `ballfunv_PT2ballfunv(P, T)`.
-Private helpers are prefixed `_ballfun_`.
+| `@ballfun` files | Julia file |
+|---|---|
+| `ballfun`, `constructor` | `types.jl`, `constructor.jl` |
+| `coeffs2vals`, `coeffs3`, `simplify`, `vals2coeffs` | `transforms.jl` |
+| `disp`, `display`, `feval`, `fevalm`, `get`, `isempty`, `sample`, `size`, `subsref`, `vscale` | `feval.jl` |
+| `abs`, `compose`, `conj`, `cos`, `cosh`, `exp`, `imag`, `isequal`, `iszero`, `log`, `minus`, `mrdivide`, `mtimes`, `plus`, `power`, `real`, `sin`, `sinh`, `sqrt`, `tan`, `tanh`, `times`, `uminus`, `uplus`, `vertcat` | `arith.jl` |
+| `diff`, `grad`, `gradient`, `integral`, `lap`, `laplacian`, `mean`, `mean2`, `mean3`, `norm`, `sum`, `sum2`, `sum3` | `calculus.jl` |
+| `helmholtz`, `poisson` | `helmholtz.jl` |
+| `diskfun`, `projectOntoBMCIII`, `rotate`, `scan`, `solharm`, `spherefun` | `misc.jl` |
+| `plot`, `plotcoeffs`, `slice`, `surf` | `plotdata.jl`, `plotting.jl` |
 
-## Agreement with MATLAB
+| `@ballfunv` files | Julia file |
+|---|---|
+| `ballfunv`, `conj`, `cross`, `curl`, `disp`, `display`, `div`, `divergence`, `dot`, `feval`, `fevalm`, `get`, `imag`, `isempty`, `isequal`, `iszero`, `laplacian`, `minus`, `mrdivide`, `mtimes`, `norm`, `plus`, `power`, `real`, `size`, `subsref`, `times`, `uminus`, `uplus` | `types.jl`, `ballfunv.jl` |
+| `HelmholtzDecomposition`, `PT2ballfunv`, `PTdecomposition` | `ptdecomposition.jl` |
+| `quiver`, `quiver3` | `plotdata.jl`, `plotting.jl` |
 
-tools/compare/cases_ballfun.jl (38 cases: constructor lengths in r, lambda,
-theta for Cartesian/spherical/complex/values/coeffs inputs, coefficients,
-norm, sum3, sum2 (all three pairs), feval/fevalm, vscale, sample, plus,
-times, compose, power, diff (x, y, z, r), laplacian, solharm, rotate,
-ballfunv curl/div, PT2ballfunv, PTdecomposition):
+## Test inventory
 
-* default FFTW (FFTW.jl 3.3.11): 36/38 within 1e-13; one constructor length
-  differs (`sin(x.*y.*z)`: theta length 55 vs 51) -- a chopping decision on
-  roundoff noise of the FFTs;
-* with `CHEBFUN_FFTW_LIBRARY` = MATLAB's libmwfftw3 (FFTW 3.3.8): 38/38;
-  `vals2coeffs(BallFun, X)` is then bit-identical to MATLAB's
-  `ballfun.vals2coeffs` (checked on a 27 x 42 x 42 array) and all lengths
-  agree.
+Each upstream `test_<name>.m` maps to `test/<class>/test_<name>.jl`.
 
-Two cases were changed to compare values only, since their lengths are
-chopping decisions on roundoff noise:
-`ballfun(@(x,y,z) x.^2.*cos(y)-1)` has theta length 41 in MATLAB and 29 here
-even with MATLAB's FFTW (the sampled values differ in the last bit in 1.5% of
-the points because MATLAB's sin/cos are not reproducible, DESIGN 5.28; with
-MATLAB's own coefficients the ported happiness check gives MATLAB's 41), and
-the toroidal scalar T of PTdecomposition (theta length 13 vs 7; the values
-agree to 1e-16).
+`ballfun`:
 
-helmholtz (checked against MATLAB with a local port of
-chebop2.bartelsStewart): Dirichlet K = 0 and K = 2, Neumann K = 0 (with the
-Legendre zero mode) and K = 2 give identical sizes and values to 1e-14.
+```text
+abs ballfun coeffs2vals coeffs3 conj constructor cos cosh diff diskfun exp
+feval gradient helmholtz imag isempty isequal iszero laplacian log mean
+mean2 mean3 minus mrdivide mtimes norm plus poisson power real rotate
+sample sin sinh size solharm spherefun sqrt sum sum2 sum3 tan tanh times
+uminus uplus vals2coeffs vscale
+```
 
-## Tests
+`ballfunv`:
 
-`julia --project=. test/ballfun/runtests.jl`, `test/ballfunv/runtests.jl`
-(fresh process, no shims): see the counts at the end of this file.  With
-local test shims for the missing chebop2 function (not committed) all 37
-solver checks marked broken pass (they show up as "Unexpected Pass"), i.e.
-all ported checks pass except those needing spherefun/diskfun.
+```text
+HelmholtzDecomposition PTdecomposition conj constructor cross curl divergence
+dot feval imag isempty isequal iszero laplacian minus mrdivide mtimes norm
+plus power real size times uminus uplus
+```
 
-Broken checks (causes outside this component):
+Additional Julia coverage includes `test/ballfun/test_plotting.jl` and
+`test/ballfunv/test_quiver.jl` and `test_subsref.jl`.
 
-* needs chebop2: `chebop2_bartelsStewart` (the Sylvester solver of
-  helmholtz): test_helmholtz 32 (all examples except the two Neumann K = 0
-  problems whose only lambda mode is the zeroth one), test_poisson 1,
-  ballfunv/test_HelmholtzDecomposition 4.  The calls are inside the
-  `@test_broken` expressions; they pass with the chebop2 port in worktree
-  agent-ade78fc52b6f30a36 (same signature, `chebop2_bartelsStewart(A, B, C,
-  D, E, xsplit, ysplit)`).
-* needs spherefun: `spherefun` (constructor), `spherefun_coeffs2spherefun`,
-  `coeffs2(::SphereFun, n, p)`, `spherefun_sphharm`, `spherefunv_unormal`,
-  `[s1; s2; s3]` of SPHEREFUNs (-> SPHEREFUNV), minus/norm/dot/sum2 of
-  SPHEREFUN(V): test_feval 2, test_spherefun 3, test_sum 2, test_mean 1,
-  test_solharm 1, test_helmholtz 4 (SPHEREFUN boundary data),
-  ballfunv/test_divergence 1.
-* needs diskfun: `diskfun` (constructor from a function, from "polar" data
-  and from a matrix of values), `diskfun_coeffs2diskfun`, minus/norm:
-  test_diskfun 6, test_sum 2, test_mean 2.
+## Verification
 
-The sibling worktrees use exactly these names (spherefun
-agent-acd213b4d01bba7a6, diskfun agent-aa52474c93cd114ef).  The BALLFUN
-methods `spherefun(f::BallFun, r = 1)` and `diskfun(f::BallFun, ...)` are
-methods of their constructors (MATLAB @ballfun/spherefun.m, diskfun.m).
+ChebOp2 is merged. The 32 Helmholtz, one Poisson, and four Helmholtz
+decomposition assertions that depend on `chebop2_bartelsStewart` are enabled.
+MATLAB R2025a returned passing results for all 49 `ballfun` and all 25
+`ballfunv` test files.
 
-## Requests for the integrator (src/compat/fft.jl)
+| Julia suite | Pass | Fail | Error | Broken |
+|---|---:|---:|---:|---:|
+| `test/ballfun` | 177 | 0 | 0 | 23 |
+| `test/ballfunv` | 78 | 0 | 0 | 1 |
+| `test/plotting` | 177 | 0 | 0 | 0 |
 
-* `mifft` of a matrix assembles the columns with
-  `reduce(hcat, res; init = ...)`, which copies the growing matrix for every
-  column (quadratic: 12 GB of allocations for one 42 x 82 x 74 transform).
-  ballfun works around it with a column loop into a preallocated matrix
-  (`_ballfun_mifftcols`, same results); a fix in compat (preallocate, as
-  `mfft` does) would help every component.
-* Every column transform creates a new FFTW plan; for BALLFUN arrays
-  (thousands of short columns) planning dominates (about 1 s for a
-  42 x 82 x 74 coeffs2vals).  Caching plans per (length, kind, alignment)
-  in `_fft_c2c/_fft_r2c/_fft_c2r` would make the ballfun tests several times
-  faster without changing any result.
+The remaining broken checks exercise ports that are absent from this checkout.
 
-## Deviations / notes
+| Dependency | Affected checks |
+|---|---|
+| `spherefun` constructors, `spherefun_coeffs2spherefun`, `coeffs2`, `spherefun_sphharm`, arithmetic and norms | `ballfun/test_feval` (2), `test_spherefun` (3), `test_sum` (2), `test_mean` (1), `test_solharm` (1), `test_helmholtz` (4) |
+| `spherefunv` concatenation, `spherefunv_unormal`, `dot`, and `sum2` | `ballfunv/test_divergence` (1) |
+| `diskfun` constructors, `diskfun_coeffs2diskfun`, subtraction and norms | `ballfun/test_diskfun` (6), `test_sum` (2), `test_mean` (2) |
 
-* Function handles: a Julia function is evaluated pointwise (the MATLAB
-  'vectorize' loop); a `VecOp` is called on the whole 3D ndgrid arrays.
-  "vectorize" is accepted.  Cartesian ops are composed with
-  x = r*sin(th)*cos(lam), y = r*sin(th)*sin(lam), z = r*cos(th) in MATLAB's
-  operation order.  `vectorCheck` errors on Inf/NaN at the 8 test points as
-  in MATLAB (and, as in MATLAB, `ballfun(g)` with a BALLFUN g and no
-  "vectorize" warns that the vectorize flag is turned on, because the
-  Cartesian test points lie outside the ball).
-* compose/elementary functions use the MATLAB-exact helpers (`mexp`,
-  `mlog`, `msqrt`, `mtan`, `msinh`, `mcosh`, `mtanh`, `mpower`); `cos`,
-  `sin`, `abs`, `conj`, `real`, `imag` use Julia's.
-* `size(f)` returns a tuple `(m, n, p)` (`()` for the empty BALLFUN);
-  `size(v::BallFunv)` returns the 3 x 3 matrix of MATLAB.
-* `feval` with scalars returns a number; with arrays an array of the shape
-  of the first coordinate array.  `fevalm` returns length(r) x
-  length(lam) x length(th).  `feval(v::BallFunv, ...)` concatenates the
-  component values along dimension 2, as MATLAB's `[V1, V2, V3]`.
-* `PTdecomposition(v)` returns the tuple `(P, T)` (MATLAB returns the array
-  `[P, T]` for one output); `HelmholtzDecomposition(v; nargout = 3 | 4)`;
+The BallFun slice and boundary methods already call the corresponding
+spherefun and diskfun interfaces. The test computations that need these
+components are inside the marked assertions.
+
+## Numerical comparison
+
+`tools/compare/cases_ballfun.jl` covers constructor lengths and coefficients,
+real and complex tensor transforms, evaluation, sampling, arithmetic,
+calculus, rotations, solid harmonics, the two Helmholtz boundary conditions,
+and vector-field operators and decompositions.
+
+At relative tolerance `1e-13`, the default FFTW build matched 42 of 43
+cases. The theta length for `sin(x*y*z)` was 55 in Julia and 51 in MATLAB.
+With the MATLAB R2025a FFTW 3.3.8 library, all 43 cases matched, including
+zero numerical error in all three fixed-array tensor transform cases.
+
+The WIP transform change uses the merged matrix `mfft` and `mifft` directly.
+For each transformed axis, the code reshapes the tensor so each transform
+runs down a column. This preserves array-wide conjugate-symmetry detection
+and uses the shared preallocated output and cached FFTW plans. The shared
+layer also selects batched plans with the MATLAB FFTW library.
+
+Two earlier comparison cases use values or norms for coefficients whose
+lengths are sensitive to rounding. For `x.^2.*cos(y)-1`, MATLAB and Julia
+can choose theta lengths of 41 and 29 even with MATLAB's FFTW because of
+last-bit differences in the samples. The ported happiness check returns 41
+when given MATLAB's coefficients. The toroidal scalar of the comparison
+PT decomposition has theta lengths of 13 and 7 with agreement in values to
+roughly `1e-16`.
+
+## Julia interface and translation details
+
+- The scalar and vector types are `BallFun` and `BallFunv`. Public constructors
+  are `ballfun` and `ballfunv`. The static methods are `coeffs2vals(BallFun, X)`,
+  `vals2coeffs(BallFun, X)`, `ballfun_solharm(l, m[, "complex"])`, and
   `ballfunv_PT2ballfunv(P, T; nargout = 1 | 2)`.
-* `times(f, c)` / `f .* c` with a scalar c is accepted (= `mtimes`;
-  MATLAB's times errors on the size sum).
-* MATLAB `cart2sph` (a MATLAB built-in) is implemented from its documented
-  formulas with hypot (`_ballfun_cart2sph`).
-* rotate/besselCoeffs: MATLAB evaluates besselj of half-integer orders at a
-  negative argument (complex) and then zeroes those entries; the port only
-  evaluates the integer-order entries (same matrix).  The `chebT(n)` quirks
-  for n = 0, 1 are kept.
-* projectOntoBMCIII: MATLAB's `A \ b` with an underdetermined A gives the
-  basic (pivoted-QR) solution, which differs from Julia's minimum-norm
-  solution for the 1 x m system; `_ballfun_basicsolve` reproduces MATLAB's
-  basic solution for these special matrices.  (projectOntoBMCIII has no
-  MATLAB test and no callers.)
-* Plot functions return data (MStructs of surfaces x, y, z, C); `plotData`
-  computes the slices of plot.m directly on the grid planes (MATLAB's
-  `slice` interpolates at grid planes, i.e. returns the grid values).
-* Test ports: test_feval pass(10) in MATLAB is `abs(f(0,0,0)-1i)` (true when
-  nonzero); ported as the intended `abs(f(0,0,0) - 1im) < tol`.
-  test_ballfun examples 11/12 (MATLAB `@(x,y,z) x*y` with 'vectorize') use
-  plain Julia functions with "vectorize".  ballfunv/test_times keeps all
-  five checks (MATLAB overwrites pass(3)/pass(4)).  test_helmholtz builds
-  the Neumann data `sum(bc.coeffs, 1)` with `sum(...; dims = 1)`.
+- Plain Julia handles evaluate pointwise. `VecOp` handles receive whole grids
+  unless `"vectorize"` selects pointwise evaluation. Cartesian handles use
+  the multiplication order in the MATLAB spherical-to-Cartesian formulas.
+- `size(f::BallFun)` returns a tuple, empty for the empty ballfun.
+  `size(v::BallFunv)` returns a 3-by-3 matrix, with one row per component.
+  Scalar `feval` on a `BallFun` returns a number. `fevalm` takes a tensor grid.
+  `feval(v::BallFunv, ...)` concatenates values along dimension 2 and call
+  syntax follows MATLAB `subsref`, which concatenates vertically.
+- `PTdecomposition(v)` returns `(P, T)`. `HelmholtzDecomposition` selects
+  its three- or four-output form with `nargout`. Scalar `times` is also
+  accepted as a Julia convenience, with the same behavior as `mtimes`.
+- `rotate` evaluates the retained integer orders of `besselj`. The MATLAB
+  routine subsequently zeroes the remaining half-integer terms.
+  `projectOntoBMCIII` uses the basic solution for its underdetermined
+  systems to match MATLAB's backslash convention.
+- The graphics methods return `ChebAxes` through the shared plotting
+  interface. Surfaces carry the MATLAB coordinate and color arrays. Quiver
+  arrows carry magnitudes for the renderer's colormap. Headlight, lighting,
+  and material settings are represented as graphics properties. The shared
+  `src/plotting/recipes.jl` adapter forwards matrix coordinates and color data
+  for parametric surfaces, and forwards arrow magnitudes as `line_z`.
+  A headless Plots/GR smoke test rendered a wedge and a quiver plot. GR
+  showed artifacts on the wedge faces and uses its own surface shading.
+  The MATLAB color samples remain available in `ChebAxes`.
+- In `test_feval`, MATLAB's final complex check uses an unthresholded
+  residual as a Boolean. The existing Julia port checks the residual
+  against the tolerance used by the other cases. `ballfunv/test_times`
+  retains all five assignments, including the overwritten MATLAB checks.

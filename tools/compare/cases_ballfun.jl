@@ -79,4 +79,14 @@ CASES = [
     # (The theta length of T is a chopping decision on roundoff noise: 13 in MATLAB, 7 here.)
     ("PTdecomposition", "v = ballfunv.PT2ballfunv(ballfun(@(x,y,z) x.^2+y.*z), ballfun(@(x,y,z) x.*y.*z)); [P,T] = PTdecomposition(v); out = [size(P), norm(diff(P,2,'spherical')), norm(diff(T,3,'spherical')), norm(P), norm(T)];",
                         "v = ballfunv_PT2ballfunv(ballfun((x,y,z) -> x^2+y*z), ballfun((x,y,z) -> x*y*z)); P, T = PTdecomposition(v); out = [collect(size(P)); norm(diff(P,2,\"spherical\")); norm(diff(T,3,\"spherical\")); norm(P); norm(T)]"),
+    ("ballfun vals2coeffs real", "X = reshape(mod(0:125,17)-8,7,3,6)/4; out = ballfun.vals2coeffs(X);",
+                                "X = reshape((mod.(0:125,17) .- 8) ./ 4,7,3,6); out = Chebfun.vals2coeffs(BallFun,X)"),
+    ("ballfun vals2coeffs complex", "X = reshape(mod(0:143,17)-8,6,8,3)/4; out = ballfun.vals2coeffs(X + 1i*flip(X,1));",
+                                   "X = reshape((mod.(0:143,17) .- 8) ./ 4,6,8,3); out = Chebfun.vals2coeffs(BallFun,X + im*reverse(X; dims=1))"),
+    ("ballfun coeffs2vals complex", "X = reshape(mod(0:143,17)-8,6,8,3)/4; out = ballfun.coeffs2vals(X + 1i*flip(X,1));",
+                                   "X = reshape((mod.(0:143,17) .- 8) ./ 4,6,8,3); out = Chebfun.coeffs2vals(BallFun,X + im*reverse(X; dims=1))"),
+    ("ballfun helmholtz dirichlet", "f = ballfun(@(x,y,z) 4*x); u = helmholtz(f,2,@(x,y,z) x,39,40,41); out = [size(u),u(0.2,0.3,-0.4)];",
+                                   "f = ballfun((x,y,z) -> 4x); u = helmholtz(f,2,(x,y,z) -> x,39,40,41); out = [collect(size(u));u(0.2,0.3,-0.4)]"),
+    ("ballfun helmholtz neumann zero mode", "f = ballfun(@(x,y,z) 6); u = helmholtz(f,0,@(l,t) 2,39,40,41,'neumann'); out = [size(u),u(0.2,0.3,-0.4)];",
+                                           "f = ballfun(6); u = helmholtz(f,0,(l,t) -> 2,39,40,41,\"neumann\"); out = [collect(size(u));u(0.2,0.3,-0.4)]"),
 ]
