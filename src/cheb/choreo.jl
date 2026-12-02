@@ -9,7 +9,8 @@ trigonometric ChebFun. Supply the initial orbit as a vector `z` of complex
 samples at equispaced points on `[0, 2π)`.
 
 The computation uses trigonometric interpolation and BFGS minimization of
-the action with its analytic gradient. See Montanelli and Gushterov,
+the action with its analytic gradient. If the line search stalls, issue a
+warning and return the last iterate. See Montanelli and Gushterov,
 *Computing planar and spherical choreographies*, SIADS 15 (2016).
 """
 function choreo(n::Integer, w::Real, z::AbstractVector)
@@ -87,9 +88,11 @@ function _cheb_bfgs(actiongradeval, c)
     if !(A isa Real && eltype(G) <: Real && isfinite(A) && all(isfinite, G))
         throw(ArgumentError("The initial orbit must have a finite real action and gradient."))
     end
+    # fminunc measures first-order optimality relative to the initial gradient.
+    gtol = 1e-6*max(1.0, norm(G, Inf))
     H = Matrix{Float64}(I, length(c), length(c))
     for iteration in 1:400
-        norm(G, Inf) <= 1e-6 && break
+        norm(G, Inf) <= gtol && break
         p = -H*G
         slope = dot(G, p)
         # A positive definite inverse Hessian gives a descent direction.
@@ -98,13 +101,16 @@ function _cheb_bfgs(actiongradeval, c)
             p = -G
             slope = -dot(G, G)
         end
-        step = _cheb_bfgs_step(actiongradeval, c, A, slope, p)
-        step === nothing && break
+        # Limit the first displacement to one in coefficient infinity norm.
+        alpha = iteration == 1 ? min(1.0, inv(norm(p, Inf))) : 1.0
+        step = _cheb_bfgs_step(actiongradeval, c, A, slope, p, alpha)
+        if step === nothing || first(step) == c
+            cheb_warn("CHEB:choreo:lineSearch", "Choreography line search could not find a decreasing step.")
+            break
+        end
         cnew, Anew, Gnew = step
 
         s = cnew - c
-        # A short step can precede further decrease in the action.
-        all(iszero, s) && break
         y = Gnew - G
         curvature = dot(y, s)
         if curvature > 0
@@ -117,16 +123,21 @@ function _cheb_bfgs(actiongradeval, c)
     return c
 end
 
-function _cheb_bfgs_step(actiongradeval, c, A, slope, p)
+function _cheb_bfgs_step(actiongradeval, c, A, slope, p, alpha)
     lo, Alo, glo = 0.0, A, slope
     hi, Ahi, ghi = Inf, Inf, NaN
-    alpha = 1.0
     best = nothing
     for attempt in 1:40
         cnew = c + alpha*p
         Anew, Gnew = actiongradeval(cnew)
         gnew = eltype(Gnew) <: Real ? dot(Gnew, p) : NaN
-        if Anew isa Real && isfinite(Anew) && isfinite(gnew) && Anew <= A + 1e-4*alpha*slope
+        valid = Anew isa Real && isfinite(Anew) && isfinite(gnew)
+        # A steep direction can move the coefficients even when alpha is below eps.
+        # Retain a decreasing trial at that scale, as in fminunc's line search.
+        if valid && alpha <= eps() && Anew < A
+            return cnew, Anew, Gnew
+        end
+        if valid && Anew <= A + 1e-4*alpha*slope
             best = (cnew, Anew, Gnew)
             gnew >= 0.9*slope && return best
             lo, Alo, glo = alpha, Anew, gnew

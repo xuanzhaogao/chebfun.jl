@@ -64,6 +64,13 @@ attempted every entry and requires the pending SphereFun constructor,
 `spherefun_sphharm`, and `randnfunsphere` to complete them. `blasius` and
 `tsunami` require the pending `chebop` constructor.
 
+The independent review also ran the comparison with ChebOp and SphereFun
+in a scratch integration. It compared all 105 entries and found 95 length,
+rank, or size matches. All 16 dependency-enabled entries matched, including
+all 14 sphere ranks. The largest scaled error among those 16 entries was
+`2.00e-14` for `gallerysphere/reprodkern`. Across all 105 entries, the
+largest scaled error was `2.02e-9` for `gallery2/airycomplex`.
+
 The size differences in the default Julia run were:
 
 | Entry | Julia | MATLAB |
@@ -106,23 +113,38 @@ gradient difference was 2.5e-12. The spherical reconstruction agrees
 with the MATLAB script's use of centered coefficient input, which
 shifts the first Fourier mode by π on the domain `[0, 2π]`.
 Starting the planar three-body solver with radius 1.03 gave a radius
-within 1.8e-9 of the analytic value in Julia and within 2.9e-7 in MATLAB.
-The small-step trace showed that the Julia action could still decrease
-after an accepted step below 1e-6. The clean-room solver stops at the
-gradient tolerance, when the line search cannot move the iterate, or
-after the iteration limit.
+within 9.5e-9 of the analytic value in Julia and within 2.9e-7 in MATLAB.
+
+The review reproduced a stalled solve from a radius of `1e-9` with three
+bodies and zero angular velocity. The MATLAB trace showed an initial
+displacement of one in coefficient infinity norm, bringing the radius to
+`1.000000001` and the action from `1.08827961854e10` to `20.307574154141449`.
+The Julia solver now scales the first trial to that displacement limit,
+accepts a strictly decreasing trial when the step length reaches machine
+epsilon, and uses the relative gradient tolerance observed in MATLAB
+R2025a. Julia matched the MATLAB radius within `2e-15` and the action within
+`1e-14`. Starting from radius `1e-7` also matched MATLAB after the line
+search reduced the trial step twice. If the search cannot move, Julia
+warns and returns the last iterate.
+[MathWorks tolerance details](https://www.mathworks.com/help/optim/ug/tolerance-details.html)
+
+The callback checks confirmed that `sinefun1` preserves the shape of the
+input and that `vandermonde` returns a `1×6` row for a scalar and an
+`N×6` matrix for `N` column points.
 
 ## Julia tests
 
 The eight upstream `test/cheb` files retain their numerical tolerances.
 The additional checks cover coordinates, gallery outputs, and
-choreography optimization and projection. `blasius` and `tsunami` are
+choreography optimization and projection. The review regressions check
+the small-radius solve, the stalled-search warning, and the scalar and
+array gallery callback results. `blasius` and `tsunami` are
 marked broken when `chebop` is unavailable. The two sphere checks are
 marked `needs spherefun`.
 
 | Suite | Pass | Fail | Error | Broken |
 |---|---:|---:|---:|---:|
-| `test/cheb` | 88 | 0 | 0 | 4 |
+| `test/cheb` | 96 | 0 | 0 | 4 |
 | `test/misc` | 627 | 0 | 0 | 1 |
 
 The existing broken check in `test/misc` is in the minimax test. Its guard looks for

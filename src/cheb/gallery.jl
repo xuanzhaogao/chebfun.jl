@@ -93,7 +93,7 @@ function gallery(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY_NAMES);
         f = cumsum(chebfun(x -> sin(x)/x, [-50, 50]))
         fa = x -> f(x)
     elseif name == "sinefun1"
-        fa = x -> 1.75 + sin(50*x)
+        fa = x -> 1.75 .+ sin.(50 .* x)
         f = chebfun(fa)
     elseif name == "sinefun2"
         fa = x -> mpower(1.75 + sin(50*x), 1.0001)
@@ -109,7 +109,7 @@ function gallery(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY_NAMES);
         f = simplify(cheb2quasi(f))
         fa = x -> f(x)
     elseif name == "vandermonde"
-        fa = x -> mpower.(x, 0:5)
+        fa = x -> mpower(x, rowmat(0:5))
         f = chebfun(fa, "vectorize")
         f = simplify(cheb2quasi(f))
     elseif name == "wiggly"

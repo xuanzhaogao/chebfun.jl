@@ -8,14 +8,19 @@ using Chebfun: ChebfunError
                  "wavepacket", "weierstrass")
         @testset "$name" begin
             if name == "tsunami" && !isdefined(Chebfun, :chebop)
-                @test_broken cheb.gallerytrig(name; nargout=2)[1] isa ChebFun # needs chebop
+                @test_broken begin # needs chebop
+                    f, fa = cheb.gallerytrig(name; nargout=2)
+                    f isa ChebFun && applicable(fa, 0.0)
+                end
             else
-                @test cheb.gallerytrig(name; nargout=2)[1] isa ChebFun
+                f, fa = cheb.gallerytrig(name; nargout=2)
+                @test f isa ChebFun && applicable(fa, 0.0)
             end
         end
     end
     Random.seed!(1)
-    @test cheb.gallerytrig(; nargout=2)[1] isa ChebFun
+    f, fa = cheb.gallerytrig(; nargout=2)
+    @test f isa ChebFun && applicable(fa, 0.0)
     @test try
         cheb.gallerytrig("asdfasdfasdfasdf"; nargout=2)
         false

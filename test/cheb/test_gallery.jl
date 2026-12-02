@@ -10,14 +10,19 @@ using Chebfun: ChebfunError
                  "vandermonde", "wiggly", "wild", "zigzag")
         @testset "$name" begin
             if name == "blasius" && !isdefined(Chebfun, :chebop)
-                @test_broken cheb.gallery(name; nargout=2)[1] isa ChebFun # needs chebop
+                @test_broken begin # needs chebop
+                    f, fa = cheb.gallery(name; nargout=2)
+                    f isa ChebFun && applicable(fa, 0.0)
+                end
             else
-                @test cheb.gallery(name; nargout=2)[1] isa Union{ChebFun,Quasimatrix}
+                f, fa = cheb.gallery(name; nargout=2)
+                @test f isa Union{ChebFun,Quasimatrix} && applicable(fa, 0.0)
             end
         end
     end
     Random.seed!(1)
-    @test cheb.gallery(; nargout=2)[1] isa Union{ChebFun,Quasimatrix}
+    f, fa = cheb.gallery(; nargout=2)
+    @test f isa Union{ChebFun,Quasimatrix} && applicable(fa, 0.0)
     @test try
         cheb.gallery("asdfasdfasdfasdf"; nargout=2)
         false
