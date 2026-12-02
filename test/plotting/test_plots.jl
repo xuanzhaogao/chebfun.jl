@@ -110,6 +110,22 @@ end
         end
     end
 
+    second_numeric = ([4 5 6], [2 4 2], "g")
+    @test begin
+        patches = fill(numeric..., second_numeric..., curve...).output[1]
+        [p.Type for p in patches] == ["patch", "patch", "patch"] &&
+            [p.FaceColor for p in patches] == [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]] &&
+            patches[1].XData == vec(numeric[1]) && patches[1].YData == vec(numeric[2]) &&
+            patches[2].XData == vec(second_numeric[1]) && patches[2].YData == vec(second_numeric[2]) &&
+            patches[3].XData == h.XData && patches[3].YData == h.YData
+    end
+
+    dims = (2, 1, Base.OneTo(2), 1, 2)
+    for value in (3, numeric[1])
+        allocated = Base.fill(value, dims...)
+        @test size(allocated) == (2, 1, 2, 1, 2) && all(a -> a === value, allocated)
+    end
+
     # ---- spy ----
     ax = Chebfun.spy(far1)
     @test length(ax.children) == 3 && ax.props.YDir == "reverse"

@@ -102,14 +102,26 @@ function fill(ax::ChebAxes, x, y, c, args...)
     return ax
 end
 
-# Keep Base's array allocation syntax for positional dimensions.
-fill(ax::ChebAxes, dims::Union{Integer,AbstractUnitRange}...) = fill(ax, dims)
+# Preserve Base allocation for the positional dimensions that overlap plotting.
+const _chebfun_fill_dim = Union{Integer,AbstractUnitRange}
+fill(ax::ChebAxes, dims::_chebfun_fill_dim...) = fill(ax, dims)
+
+function fill(x::Union{Number,AbstractArray}, d1::_chebfun_fill_dim, d2::_chebfun_fill_dim,
+              d3::_chebfun_fill_dim, d4::_chebfun_fill_dim, d5::_chebfun_fill_dim,
+              dims::_chebfun_fill_dim...)
+    return fill(x, (d1, d2, d3, d4, d5, dims...))
+end
 
 fill(f::AbstractChebfun, g::AbstractChebfun, c, varargin...) =
     fill(ChebAxes(), f, g, c, varargin...)
-fill(x::Union{Number,AbstractArray}, y::Union{Number,AbstractArray}, c,
-     f::AbstractChebfun, g::AbstractChebfun, color, varargin...) =
-    fill(ChebAxes(), x, y, c, f, g, color, varargin...)
+
+# A numeric first polygon requires at least one more triple for Chebfun dispatch.
+function fill(x::Union{Number,AbstractArray}, y::Union{Number,AbstractArray}, c,
+              x2, y2, c2, args...)
+    varargin = (x, y, c, x2, y2, c2, args...)
+    any(arg -> arg isa AbstractChebfun, varargin) || throw(MethodError(fill, varargin))
+    return fill(ChebAxes(), varargin...)
+end
 
 """
     ax = spy([ax,] A)   /   spy([ax,] A, linespec)
