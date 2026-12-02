@@ -118,4 +118,43 @@ const _chebop_test_productAlias = *
     fun = u -> _chebop_test_productAlias([1 2; 3 4], u)
     @test chebop_vectorizeOp(fun) === fun
     @test chebop_vectorizeOp(fun)([1, 2]) == [5, 11]
+
+    # MATLAB vectorizes the anonymous callback in cellfun as well.
+    fun = xs -> map(y -> y*y, xs)
+    @test chebop_vectorizeOp(fun)([[1.0, 2.0]]) == [[1.0, 4.0]]
+
+    fun = xs -> map(y -> y .* y, xs)
+    @test chebop_vectorizeOp(fun) === fun
+
+    fun = xs -> begin
+        matrixProduct(y) = [1 2; 3 4] * y
+        map(matrixProduct, xs)
+    end
+    @test chebop_vectorizeOp(fun)([[1, 2]]) == [[5, 11]]
+
+    # Captures carry through multiple levels of anonymous callbacks.
+    fun = xs -> map(ys -> map(y -> b*y^2, ys), xs)
+    @test chebop_vectorizeOp(fun)([[[1.0, 2.0]]]) == [[b .* [1.0, 4.0]]]
+end
+
+_chebop_test_lateCoefficient(x) = 1.0
+
+function _chebop_test_vectorizeLateMethod()
+    d = [0, 1]
+    N = chebop((x, u) -> 2 * _chebop_test_lateCoefficient(x) * u, d)
+    Ndotted = chebop((x, u) -> 2 .* _chebop_test_lateCoefficient(x) .* u, d)
+    @eval _chebop_test_lateCoefficient(x::ChebFun) = 2.0
+
+    # The current call retains its world. A subsequent top-level solve sees
+    # the added method. The same operator can be called in both worlds.
+    @test (N \ 4)(0.5) == 2.0
+    Base.invokelatest() do
+        @test (Ndotted \ 4)(0.5) == 1.0
+        @test (N \ 4)(0.5) == 1.0
+    end
+    @test (N \ 4)(0.5) == 2.0
+end
+
+@testset "chebop/vectorizeOp late method" begin
+    _chebop_test_vectorizeLateMethod()
 end

@@ -303,7 +303,8 @@ function scale(disc::CoeffsDiscretization, uFun)
 end
 
 # ------------------------------------------------------------------ ultraS --
-function mldivide(disc::UltraS, A::SparseMatrixCSC{T,I}, b) where
+# UMFPACK's solve takes strided right-hand sides. Other layouts inherit backslash.
+function mldivide(disc::UltraS, A::SparseMatrixCSC{T,I}, b::StridedVecOrMat) where
         {T<:Union{Float64,ComplexF64}, I<:SparseArrays.UMFPACK.UMFITypes}
     if size(A, 1) != size(A, 2)
         return A \ b, disc

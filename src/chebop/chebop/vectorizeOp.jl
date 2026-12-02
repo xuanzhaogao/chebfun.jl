@@ -1,11 +1,33 @@
 # Port of @chebop/vectorizeOp.m.
 
-struct _ChebopVectorized{F,G} <: Function
-    original::F
-    vectorized::G
+mutable struct _ChebopVectorizedBody
+    method::Method
+    code::Core.CodeInfo
+    lock::ReentrantLock
+    compiled::Union{Nothing,Tuple{UInt,Function,Core.OpaqueClosure}}
 end
 
-(f::_ChebopVectorized)(args...) = f.vectorized(args...)
+struct _ChebopVectorized{F} <: Function
+    original::F
+    body::_ChebopVectorizedBody
+end
+
+function (f::_ChebopVectorized)(args...)
+    # An opaque closure captures the method world when it is compiled.
+    # Reuse it only in that world so user calls see the caller's methods.
+    world = Base.tls_world_age()
+    body = f.body
+    op = lock(body.lock) do
+        cached = body.compiled
+        # Closures created at the same nested site may have different captures.
+        if cached === nothing || cached[1] != world || cached[2] !== f.original
+            cached = (world, f.original, _chebop_compileVectorized(f))
+            body.compiled = cached
+        end
+        return cached[3]
+    end
+    return op(args...)
+end
 
 # Keep arity and indexing information from the original anonymous function.
 _chebop_nargin(f::_ChebopVectorized) = _chebop_nargin(f.original)
@@ -25,9 +47,10 @@ _chebop_vectorizedLiteralPower(op, a, p) = broadcast(Base.literal_pow, Ref(op), 
 """
     funOut = chebop_vectorizeOp(funIn)
 
-Vectorize the `*`, `/` and `^` operations in an anonymous CHEBOP function,
-preserving its captured parameters. Named function handles and anonymous
-functions with no operations to vectorize are returned unchanged.
+Vectorize the `*`, `/` and `^` operations in an anonymous CHEBOP function
+and in anonymous functions defined inside it, preserving captured parameters.
+Named function handles and anonymous functions with no operations to vectorize
+are returned unchanged.
 """
 function chebop_vectorizeOp(funIn)
     funIn isa Function || return funIn
@@ -35,16 +58,28 @@ function chebop_vectorizeOp(funIn)
     ms = methods(funIn)
     length(ms) == 1 || return funIn
     m = only(ms)
-    ci = Base.uncompressed_ast(m)
-    ci isa Core.CodeInfo || return funIn
-    body = [_chebop_vectorizeCalls(stmt, ci.code) for stmt in ci.code]
-    all(i -> body[i] === ci.code[i], eachindex(body)) && return funIn
+    body = _chebop_vectorizeBody(m)
+    body === nothing && return funIn
+    return _ChebopVectorized(funIn, body)
+end
 
+function _chebop_vectorizeBody(m::Method)
+    ci = Base.uncompressed_ast(m)
+    ci isa Core.CodeInfo || return nothing
+    body = [_chebop_vectorizeCalls(stmt, ci.code) for stmt in ci.code]
+    all(i -> body[i] === ci.code[i], eachindex(body)) && return nothing
+    ci.code = body
+    return _ChebopVectorizedBody(m, ci, ReentrantLock(), nothing)
+end
+
+function _chebop_compileVectorized(f::_ChebopVectorized)
     # Julia stores the captures on #self#. An opaque closure stores the
     # same fields in a tuple, addressed by field number.
-    F = typeof(funIn)
-    ci.code = [_chebop_vectorizeCaptures(stmt, F) for stmt in body]
-    captures = ntuple(i -> getfield(funIn, i), fieldcount(F))
+    F = typeof(f.original)
+    ci = copy(f.body.code)
+    ci.code = [_chebop_vectorizeCaptures(stmt, F) for stmt in ci.code]
+    captures = ntuple(i -> getfield(f.original, i), fieldcount(F))
+    m = f.body.method
     sig = Base.tuple_type_tail(m.sig)
     nargs = m.nargs - 1
     if VERSION < v"1.12"
@@ -52,19 +87,42 @@ function chebop_vectorizeOp(funIn)
         # the lowered form of @opaque to compile the rewritten body.
         loc = LineNumberNode(Int(m.line), m.file)
         method = Expr(:opaque_closure_method, nothing, nargs, m.isva, loc, ci)
-        funOut = Core.eval(m.module,
+        prototype = Core.eval(m.module,
             Expr(:new_opaque_closure, sig, Union{}, Any, method, map(QuoteNode, captures)...))
+        prototype.world == Base.tls_world_age() && return prototype
+
+        # Core.eval builds the method in the latest world. Instantiate it
+        # again in the caller's world when that world is older.
+        args = Any[sig, Union{}, Any, prototype.source, captures...]
+        return ccall(:jl_new_opaque_closure_jlcall, Any,
+            (Any, Ptr{Any}, UInt32), nothing, args, length(args))
     else
-        funOut = Core.OpaqueClosure(ci, captures...; sig, rettype = Any,
+        return Core.OpaqueClosure(ci, captures...; sig, rettype = Any,
             nargs, isva = m.isva, mod = m.module, file = m.file,
             lineno = Int(m.line), isinferred = false)
     end
-    return _ChebopVectorized(funIn, funOut)
 end
 
 function _chebop_vectorizeCalls(stmt, code)
     stmt isa Expr || return stmt
-    if stmt.head === :call
+    if stmt.head === :new
+        # A nested anonymous body has its own method. At the construction
+        # site, pass its rewritten code along with the original captures.
+        F = _chebop_vectorizeClosureType(stmt.args[1], code)
+        if F isa Type && F <: Function && startswith(String(nameof(F)), "#")
+            matches = Base._methods_by_ftype(Tuple{F,Vararg{Any}}, 1, Base.tls_world_age())
+            if matches !== nothing && length(matches) == 1
+                m = only(matches).method
+                if startswith(String(m.name), "#")
+                    body = _chebop_vectorizeBody(m)
+                    if body !== nothing
+                        return Expr(:call, GlobalRef(@__MODULE__, :_chebop_vectorizeNested),
+                            stmt.args[1], QuoteNode(body), stmt.args[2:end]...)
+                    end
+                end
+            end
+        end
+    elseif stmt.head === :call
         target = stmt.args[1]
         # Newer Julia versions lower the operator reference to its own SSA
         # statement. Rewrite the call site so dotted calls stay untouched.
@@ -86,6 +144,24 @@ function _chebop_vectorizeCalls(stmt, code)
     args = [_chebop_vectorizeCalls(arg, code) for arg in stmt.args]
     all(i -> args[i] === stmt.args[i], eachindex(args)) && return stmt
     return Expr(stmt.head, args...)
+end
+
+function _chebop_vectorizeClosureType(operand, code)
+    operand isa Core.SSAValue && return _chebop_vectorizeClosureType(code[operand.id], code)
+    if operand isa GlobalRef && isdefined(operand.mod, operand.name)
+        return getglobal(operand.mod, operand.name)
+    end
+    if operand isa Expr && operand.head === :call && operand.args[1] == GlobalRef(Core, :apply_type)
+        return _chebop_vectorizeClosureType(operand.args[2], code)
+    end
+    return operand
+end
+
+# Reconstruct the anonymous function as Julia's lowered :new would. Its
+# concrete type includes the runtime types of captured values.
+@generated function _chebop_vectorizeNested(::Type{F}, body, captures...) where {F}
+    original = Expr(:new, F, [:(captures[$i]) for i in 1:length(captures)]...)
+    return :(_ChebopVectorized($original, body))
 end
 
 function _chebop_vectorizeCaptures(stmt, F)

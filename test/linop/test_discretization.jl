@@ -60,3 +60,10 @@ end
     b = [2.0, 9.0]
     @test mldivide(disc, A, b) == ([1.0, 3.0], disc)
 end
+
+@testset "linop/UltraS solve with sparse right-hand sides" begin
+    disc = ultraS()
+    A = spdiagm(0 => [2.0, 3.0])
+    @test mldivide(disc, A, sparsevec([2.0, 3.0])) == ([1.0, 1.0], disc)
+    @test mldivide(disc, A, sparse([2.0 0.0; 3.0 6.0])) == ([1.0 0.0; 1.0 2.0], disc)
+end
