@@ -3,8 +3,7 @@ using Chebfun, Test, LinearAlgebra
 
 @testset "chebfun/kron" begin
     pref = chebfunpref()
-    # needs chebfun2: chebfun2 component (cheb2Prefs, chebfun2, outerProduct, norm)
-    @test_broken begin
+    @test begin
         tol = 200 * pref.cheb2Prefs.chebfun2eps
 
         ## Kronecker products resulting in CHEBFUN2 objects

@@ -9,7 +9,7 @@ const TEST_COMPONENTS = [
     "chebfun3", "chebfun3v", "chebfun3t", "spherefun", "spherefunv", "diskfun",
     "diskfunv", "ballfun", "ballfunv", "spinop", "spinop2", "spinop3",
     "spinopsphere", "spinpref", "spinpref2", "spinpref3", "spinprefsphere",
-    "spinscheme", "chebop2",
+    "spinscheme", "chebop2", "plotting",
 ]
 
 # Optionally restrict to some components: julia test/runtests.jl chebtech singfun

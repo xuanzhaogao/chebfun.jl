@@ -13,7 +13,7 @@ using Chebfun: make, techPref, vscale, diffmat
         @test_broken isdefined(Chebfun, :TrigColloc)
     else
         valsDisc = getfield(Chebfun, :TrigColloc)
-        D_(n, p) = diffmat(valsDisc, n, p)
+        D_(n, p) = Chebfun.trigcolloc_diffmat(n, p)   # MATLAB trigcolloc.diffmat(n, p)
 
         # 1st-order derivative:
         # Force n to be odd:

@@ -26,10 +26,9 @@ using Chebfun, Test, Statistics
         @test all(lin .== 1)
     end
     # deriv at a vector of points: the evaluation functional at a vector of
-    # locations.  needs linop: functionalBlock_feval with a vector location
-    # (MATLAB checks the domain with an elementwise |).
+    # locations (MATLAB checks the domain with an elementwise |).
     derivFun = u -> deriv(u, collect(0:0.01:0.1), 2)
-    @test_broken begin
+    @test begin
         err, lin = adchebfun_valueTesting(derivFun)
         order1, order2, nDiff2 = adchebfun_taylorTesting(derivFun)
         (err == 0) && (Chebfun.mmaximum(abs.(order1 .- 1)) < tolOrder) &&

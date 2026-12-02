@@ -382,7 +382,15 @@ CHEBFUN `u` (on `dom`, default `u.domain`).  For numeric `u` returns
 """
 function operatorBlock_mult(u, dom = nothing)
     if u isa Number || u isa AbstractArray{<:Number}
-        return u isa Number ? fill(u, 1, 1) : diagm(0 => vec(u))
+        # MATLAB diag(u): a scalar stays a scalar, a vector gives the
+        # diagonal matrix, a matrix gives its diagonal (a column).
+        if u isa Number
+            return u
+        elseif u isa AbstractVector || size(u, 1) == 1 || size(u, 2) == 1
+            return diagm(0 => vec(u))
+        else
+            return reshape(diag(u), :, 1)
+        end
     end
     # Check whether domain information was passed
     if dom === nothing
@@ -578,7 +586,8 @@ u(location)` for chebfuns on `domain`.  `direction` may be "left", "-" or -1
 """
 function functionalBlock_feval(location, varargin...)
     # (MATLAB numbers are doubles: e.g. Julia's pi must compare as a double.)
-    location = location isa Number ? float(location) : location
+    location = location isa Number ? float(location) :
+               (location isa AbstractArray{<:Number} ? float.(collect(location)) : location)
     domain = cheboppref().domain
     direction = 0
     if length(varargin) >= 1 && varargin[1] !== nothing
@@ -588,8 +597,9 @@ function functionalBlock_feval(location, varargin...)
         direction = varargin[2]
     end
     domain = _linblock_domain(domain)
-    # Sanity check.
-    if (location < domain[1]) || (location > domain[end])
+    # Sanity check.  (MATLAB: if ( location < domain(1) ) | ( location >
+    # domain(end) ), elementwise for a vector of locations.)
+    if mtrue((location .< domain[1]) .| (location .> domain[end]))
         cheb_error("CHEBFUN:FUNCTIONALBLOCK:feval:badLocation",
                    "Evaluation location is not in the domain.")
     end
