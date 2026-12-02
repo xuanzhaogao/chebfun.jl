@@ -1,0 +1,249 @@
+# Further MATLAB graphics built-ins used by the plotting methods of the 2D/3D
+# and linop classes (quiver, contour, slice, spy, line, rectangle, stem3,
+# scatter3, isosurface), emulated as in graphics.jl.
+
+_GPROPS["quiver"] = ["XData", "YData", "ZData", "UData", "VData", "WData", "Color",
+                     "LineStyle", "LineWidth", "Marker", "MarkerSize", "AutoScale",
+                     "AutoScaleFactor", "MaxHeadSize", "ShowArrowHead", "DisplayName",
+                     "Visible", "HandleVisibility", "Tag", "Parent"]
+_GPROPS["rectangle"] = ["Position", "LineWidth", "LineStyle", "EdgeColor", "FaceColor",
+                        "Curvature", "Visible", "HandleVisibility", "Tag", "Parent"]
+_GPROPS["stem"] = ["XData", "YData", "ZData", "Color", "LineStyle", "LineWidth", "Marker",
+                   "MarkerSize", "MarkerFaceColor", "MarkerEdgeColor", "BaseValue",
+                   "DisplayName", "Visible", "HandleVisibility", "Tag", "Parent"]
+_GPROPS["isosurface"] = ["XData", "YData", "ZData", "VData", "IsoValue", "FaceColor",
+                         "EdgeColor", "Visible", "HandleVisibility", "Tag", "Parent"]
+_GPROPS["scatter"] = ["XData", "YData", "ZData", "CData", "SizeData", "Marker",
+                      "MarkerFaceColor", "MarkerEdgeColor", "Visible", "HandleVisibility",
+                      "Tag", "Parent"]
+
+# MATLAB quiver(x, y, u, v[, LineSpec], ...) / quiver3(x, y, z, u, v, w, ...):
+# one "quiver" object (MATLAB's automatic scaling is applied when drawing,
+# see _quiver_scaled).
+function _mquiver!(ax::ChebAxes, args...; dim3::Bool = false)
+    args = collect(Any, args)
+    nnum = dim3 ? 6 : 4
+    nums = [_mreal(_numarr(a)) for a in args[1:nnum]]
+    rest = args[nnum+1:end]
+    spec = nothing
+    if !isempty(rest) && _isstr(rest[1])
+        sp = _parseLineSpec(rest[1])
+        if sp !== nothing
+            spec = sp
+            rest = rest[2:end]
+        end
+    end
+    _newplot!(ax)
+    ls, mk, col = spec === nothing ? (nothing, nothing, nothing) : spec
+    ci = ax.props.ColorOrderIndex
+    nco = size(_MATLAB_COLORORDER, 1)
+    color = col === nothing ? _MATLAB_COLORORDER[mod(ci - 1, nco) + 1, :] : col
+    ax.props.ColorOrderIndex = ci + 1
+    h = _gobject("quiver"; XData = nums[1], YData = nums[2],
+                 ZData = dim3 ? nums[3] : Float64[], UData = nums[dim3 ? 4 : 3],
+                 VData = nums[dim3 ? 5 : 4], WData = dim3 ? nums[6] : Float64[],
+                 Color = color, LineStyle = ls === nothing ? "-" : ls, LineWidth = 0.5,
+                 Marker = mk === nothing ? "none" : mk, MarkerSize = 6.0, AutoScale = "on",
+                 AutoScaleFactor = 0.9, MaxHeadSize = 0.2, ShowArrowHead = "on",
+                 DisplayName = "", Visible = "on", HandleVisibility = "on",
+                 _ColorIndex = col === nothing ? ci : 0)
+    isempty(rest) || _mset!(h, rest...)
+    _addchildren!(ax, [h])
+    dim3 && ax.props.NextPlot == "replace" && (ax.props.View = [-37.5, 30.0])
+    return h
+end
+
+# The arrows of a quiver object, scaled (AutoScale) so that the longest arrow,
+# measured relative to the average grid spacing, has length AutoScaleFactor.
+function _quiver_scaled(h::MStruct)
+    x = vec(h.XData); y = vec(h.YData); u = vec(h.UData); v = vec(h.VData)
+    dim3 = !isempty(h.ZData)
+    z = dim3 ? vec(h.ZData) : Float64[]
+    w = dim3 ? vec(h.WData) : Float64[]
+    if h.AutoScale == "on" && !isempty(u)
+        n = dim3 ? cbrt(length(x)) : sqrt(length(x))
+        delx = (maximum(x) - minimum(x)) / n
+        dely = (maximum(y) - minimum(y)) / n
+        delz = dim3 ? (maximum(z) - minimum(z)) / n : 0.0
+        del = dim3 ? delx^2 + dely^2 + delz^2 : delx^2 + dely^2
+        len = dim3 ? (u .^ 2 .+ v .^ 2 .+ w .^ 2) : (u .^ 2 .+ v .^ 2)
+        m = maximum(filter(isfinite, sqrt.(len ./ max(del, eps()))); init = 0.0)
+        s = m > 0 ? h.AutoScaleFactor / m : 1.0
+        u = u .* s; v = v .* s
+        dim3 && (w = w .* s)
+    end
+    return x, y, z, u, v, w
+end
+
+# MATLAB contour / contourf / contour3 (X, Y, Z[, n or levels][, LineSpec],
+# ...): one "contour" object.  (Automatic levels: about 10 "nice" values.)
+function _mcontour!(ax::ChebAxes, kind::AbstractString, X, Y, Z, args...)
+    args = collect(Any, args)
+    levels = Float64[]
+    nlev = 0
+    if !isempty(args) && _isnumarg(args[1])
+        a = args[1]
+        if a isa Number || length(a) == 1
+            nlev = Int(a isa Number ? a : a[1])
+        else
+            levels = Float64.(vec(collect(a)))
+        end
+        args = args[2:end]
+    end
+    spec = nothing
+    if !isempty(args) && _isstr(args[1])
+        sp = _parseLineSpec(args[1])
+        if sp !== nothing
+            spec = sp
+            args = args[2:end]
+        end
+    end
+    _newplot!(ax)
+    Zr = _mreal(_numarr(Z))
+    if isempty(levels)
+        zf = filter(isfinite, vec(Zr))
+        if nlev == 0
+            levels = _mcontour_autolevels(minimum(zf), maximum(zf))
+        else
+            levels = collect(linspace(minimum(zf), maximum(zf), nlev + 2))[2:end-1]
+        end
+    end
+    h = _gobject("contour"; XData = _mreal(_numarr(X)), YData = _mreal(_numarr(Y)),
+                 ZData = Zr, LevelList = levels,
+                 LineStyle = (spec === nothing || spec[1] === nothing) ? "-" : spec[1],
+                 LineWidth = 0.5,
+                 LineColor = (spec === nothing || spec[3] === nothing) ? "flat" : spec[3],
+                 ZLocation = kind == "contour3" ? "data" : "zmin",
+                 Fill = kind == "contourf" ? "on" : "off", DisplayName = "",
+                 Visible = "on", HandleVisibility = "on")
+    isempty(args) || _mset!(h, args...)
+    _addchildren!(ax, [h])
+    kind == "contour3" && ax.props.NextPlot == "replace" && (ax.props.View = [-37.5, 30.0])
+    return h
+end
+
+function _mcontour_autolevels(zmin, zmax)
+    zmax > zmin || return [zmin]
+    raw = (zmax - zmin) / 10
+    p = 10.0^floor(log10(raw))
+    step = raw / p <= 1 ? p : raw / p <= 2 ? 2p : raw / p <= 5 ? 5p : 10p
+    lev = collect((ceil(zmin / step) * step):step:zmax)
+    return filter(l -> zmin < l < zmax, lev)
+end
+
+# MATLAB slice(X, Y, Z, V, xs, ys, zs) for meshgrid data: one surface per
+# slice plane, the values linearly interpolated between the grid planes.
+function _mslice!(ax::ChebAxes, X, Y, Z, V, xs, ys, zs)
+    x = X[1, :, 1]; y = Y[:, 1, 1]; z = Z[1, 1, :]
+    hs = MStruct[]
+    wasHold = ishold(ax)
+    _newplot!(ax)
+    hold(ax, true)
+    function interp(g, s)
+        j = clamp(searchsortedlast(g, s), 1, length(g) - 1)
+        return j, (s - g[j]) / (g[j+1] - g[j])
+    end
+    for s in Float64.(vec([xs;]))
+        j, t = interp(x, s)
+        C = (1 - t) .* V[:, j, :] .+ t .* V[:, j+1, :]
+        push!(hs, _msurface!(ax, "surf", fill(s, size(C)), Y[:, j, :], Z[:, j, :], C))
+    end
+    for s in Float64.(vec([ys;]))
+        i, t = interp(y, s)
+        C = (1 - t) .* V[i, :, :] .+ t .* V[i+1, :, :]
+        push!(hs, _msurface!(ax, "surf", X[i, :, :], fill(s, size(C)), Z[i, :, :], C))
+    end
+    for s in Float64.(vec([zs;]))
+        k, t = interp(z, s)
+        C = (1 - t) .* V[:, :, k] .+ t .* V[:, :, k+1]
+        push!(hs, _msurface!(ax, "surf", X[:, :, k], Y[:, :, k], fill(s, size(C)), C))
+    end
+    hold(ax, wasHold)
+    ax.props.View = [-37.5, 30.0]
+    ax.props.XGrid = ax.props.YGrid = ax.props.ZGrid = "on"
+    return hs
+end
+
+# MATLAB spy(S[, LineSpec[, markersize]]): the nonzero pattern of a matrix.
+# (MATLAB's default marker size depends on the figure size; 6 is used.)
+function _mspy!(ax::ChebAxes, S, args...)
+    S = _numarr(S)
+    m, n = size(S)
+    idx = findall(!iszero, S)
+    i = Float64[c[1] for c in idx]
+    j = Float64[c[2] for c in idx]
+    spec = (!isempty(args) && _isstr(args[1])) ? _mstr(args[1]) : "."
+    ms = (length(args) >= 2 && args[2] isa Real) ? args[2] :
+         ((length(args) >= 1 && args[1] isa Real) ? args[1] : 6)
+    hs = _mplot!(ax, j, i, spec, "markersize", ms)
+    _axset!(ax, "XLim", [0, n + 1], "YLim", [0, m + 1], "YDir", "reverse",
+            "PlotBoxAspectRatio", [n + 1, m + 1, 1])
+    _mxlabel!(ax, "nz = $(length(idx))")
+    return hs
+end
+
+# MATLAB line(X, Y, name, value, ...): lines (one per column), no NEWPLOT.
+function _mline!(ax::ChebAxes, X, Y, args...)
+    np = ax.props.NextPlot
+    ax.props.NextPlot = "add"
+    hs = _mplot!(ax, X, Y, args...)
+    ax.props.NextPlot = np
+    return hs
+end
+
+# MATLAB rectangle('Position', [x y w h], ...).
+function _mrectangle!(ax::ChebAxes, args...)
+    h = _gobject("rectangle"; Position = [0.0, 0.0, 1.0, 1.0], LineWidth = 0.5,
+                 LineStyle = "-", EdgeColor = [0.0, 0.0, 0.0], FaceColor = "none",
+                 Curvature = [0.0, 0.0], Visible = "on", HandleVisibility = "on")
+    _mset!(h, args...)
+    _newplot!(ax)
+    _addchildren!(ax, [h])
+    return h
+end
+
+# MATLAB stem3(X, Y, Z[, 'fill'], name, value, ...).
+function _mstem3!(ax::ChebAxes, X, Y, Z, args...)
+    args = collect(Any, args)
+    filled = !isempty(args) && _mstrcmpi(args[1], "fill")
+    filled && (args = args[2:end])
+    _newplot!(ax)
+    ci = ax.props.ColorOrderIndex
+    nco = size(_MATLAB_COLORORDER, 1)
+    color = _MATLAB_COLORORDER[mod(ci - 1, nco) + 1, :]
+    ax.props.ColorOrderIndex = ci + 1
+    h = _gobject("stem"; XData = _numarr(X), YData = _numarr(Y), ZData = _numarr(Z),
+                 Color = color, LineStyle = "-", LineWidth = 0.5, Marker = "o",
+                 MarkerSize = 6.0, MarkerFaceColor = filled ? color : "none",
+                 MarkerEdgeColor = "auto", BaseValue = 0.0, DisplayName = "",
+                 Visible = "on", HandleVisibility = "on", _ColorIndex = ci)
+    isempty(args) || _mset!(h, args...)
+    _addchildren!(ax, [h])
+    ax.props.NextPlot == "replace" && (ax.props.View = [-37.5, 30.0])
+    ax.props.XGrid = ax.props.YGrid = ax.props.ZGrid = "on"
+    return h
+end
+
+# MATLAB scatter3(x, y, z, [], c): markers coloured by c.
+function _mscatter3!(ax::ChebAxes, x, y, z, c)
+    _newplot!(ax)
+    h = _gobject("scatter"; XData = Float64.(vec(x)), YData = Float64.(vec(y)),
+                 ZData = Float64.(vec(z)), CData = Float64.(vec(c)), SizeData = 36.0,
+                 Marker = "o", MarkerFaceColor = "none", MarkerEdgeColor = "flat",
+                 Visible = "on", HandleVisibility = "on")
+    _addchildren!(ax, [h])
+    ax.props.NextPlot == "replace" && (ax.props.View = [-37.5, 30.0])
+    return h
+end
+
+# MATLAB patch(isosurface(X, Y, Z, V, isovalue)): recorded as an "isosurface"
+# object holding the volume data and the level (the triangulation is not
+# computed here).
+function _misosurface!(ax::ChebAxes, X, Y, Z, V, isoval)
+    _newplot!(ax)
+    h = _gobject("isosurface"; XData = X, YData = Y, ZData = Z, VData = V,
+                 IsoValue = Float64(isoval), FaceColor = "flat", EdgeColor = "none",
+                 Visible = "on", HandleVisibility = "on")
+    _addchildren!(ax, [h])
+    return h
+end

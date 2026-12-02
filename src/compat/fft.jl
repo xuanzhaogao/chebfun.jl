@@ -35,6 +35,9 @@ struct _FFTWLib
     destroy::Ptr{Cvoid}
     malloc::Ptr{Cvoid}
     free::Ptr{Cvoid}
+    many_c2c::Ptr{Cvoid}
+    many_r2c::Ptr{Cvoid}
+    many_c2r::Ptr{Cvoid}
 end
 
 const _FFTLIB = Ref{Union{Nothing,_FFTWLib}}(nothing)
@@ -58,7 +61,8 @@ function use_fftw_library(path::AbstractString)
     lock(() -> filter!(kv -> first(kv.first) !== :ext, _PLANCACHE), _PLANLOCK)
     _FFTLIB[] = _FFTWLib(String(path), h, s(:fftw_plan_dft_1d), s(:fftw_plan_dft_r2c_1d),
                          s(:fftw_plan_dft_c2r_1d), s(:fftw_execute), s(:fftw_destroy_plan),
-                         s(:fftw_malloc), s(:fftw_free))
+                         s(:fftw_malloc), s(:fftw_free), s(:fftw_plan_many_dft),
+                         s(:fftw_plan_many_dft_r2c), s(:fftw_plan_many_dft_c2r))
     return old
 end
 function use_fftw_library(::Nothing)
@@ -180,6 +184,62 @@ function _fft_c2r(y::AbstractVector, n::Integer)
     return _fft_exec(:c2r, Int(n), yin, ComplexF64, Float64, h, Int(n))
 end
 
+# ------------------------------------------------------- batched columns ----
+# MATLAB (R2025a) transforms an n x k matrix with k >= 4 by ONE batched FFTW
+# plan (plan_many, stride 1, distance n) over the first 4*floor(k/4) columns,
+# and the remaining k mod 4 columns one at a time (k < 4: all one at a time).
+# Batched and single plans differ in the last bits, so with an external FFTW
+# library (parity mode) this structure is reproduced exactly.  (Determined by
+# bitwise comparison with MATLAB using its own FFTW library.)  The default
+# FFTW.jl backend cannot match MATLAB's bits anyway and transforms each
+# column separately.
+_fft_nbatch(k::Integer) = (_FFTLIB[] !== nothing && k >= 4) ? 4 * (k ÷ 4) : 0
+
+function _ext_plan_many(L::_FFTWLib, kind::Symbol, n::Int, hm::Int)
+    get!(_PLANCACHE, (:extmany, L.path, kind, n, hm)) do
+        nr = Ref(Cint(n))
+        if kind === :fwd || kind === :bwd
+            pin = _fftw_buf(L, ComplexF64, n * hm); pout = _fftw_buf(L, ComplexF64, n * hm)
+            p = ccall(L.many_c2c, Ptr{Cvoid},
+                      (Cint, Ptr{Cint}, Cint, Ptr{ComplexF64}, Ptr{Cint}, Cint, Cint,
+                       Ptr{ComplexF64}, Ptr{Cint}, Cint, Cint, Cint, Cuint),
+                      1, nr, hm, pin, C_NULL, 1, n, pout, C_NULL, 1, n,
+                      kind === :fwd ? -1 : 1, _FFTW_ESTIMATE)
+        elseif kind === :r2c
+            pin = _fftw_buf(L, Float64, n * hm); pout = _fftw_buf(L, ComplexF64, n * hm)
+            p = ccall(L.many_r2c, Ptr{Cvoid},
+                      (Cint, Ptr{Cint}, Cint, Ptr{Float64}, Ptr{Cint}, Cint, Cint,
+                       Ptr{ComplexF64}, Ptr{Cint}, Cint, Cint, Cuint),
+                      1, nr, hm, pin, C_NULL, 1, n, pout, C_NULL, 1, n, _FFTW_ESTIMATE)
+        else # :c2r
+            pin = _fftw_buf(L, ComplexF64, n * hm); pout = _fftw_buf(L, Float64, n * hm)
+            p = ccall(L.many_c2r, Ptr{Cvoid},
+                      (Cint, Ptr{Cint}, Cint, Ptr{ComplexF64}, Ptr{Cint}, Cint, Cint,
+                       Ptr{Float64}, Ptr{Cint}, Cint, Cint, Cuint),
+                      1, nr, hm, pin, C_NULL, 1, n, pout, C_NULL, 1, n, _FFTW_ESTIMATE)
+        end
+        (p, pin, pout)
+    end
+end
+
+# Run the batched plan of `kind` on the n x hm matrix X; returns an n x hm
+# matrix (for :r2c only the first n÷2+1 rows of each column are meaningful).
+function _fft_exec_many(kind::Symbol, X::AbstractMatrix)
+    n, hm = size(X)
+    Tin = kind === :r2c ? Float64 : ComplexF64
+    Tout = kind === :c2r ? Float64 : ComplexF64
+    xin = Matrix{Tin}(X)
+    out = Matrix{Tout}(undef, n, hm)
+    lock(_PLANLOCK) do
+        L = _FFTLIB[]
+        p, pin, pout = _ext_plan_many(L, kind, n, hm)
+        unsafe_copyto!(pin, pointer(xin), n * hm)
+        ccall(L.execute, Cvoid, (Ptr{Cvoid},), p)
+        unsafe_copyto!(pointer(out), pout, n * hm)
+    end
+    return out
+end
+
 # --------------------------------------------------- MATLAB fft / ifft ----
 function _mfft_col(x::AbstractVector)
     n = length(x)
@@ -224,7 +284,23 @@ function mfft(x::AbstractVecOrMat, n = nothing, dim = nothing)
         return _mfft_col(x)
     end
     out = Matrix{ComplexF64}(undef, size(x))
-    for j in axes(x, 2)
+    N, k = size(x)
+    kb = _fft_nbatch(k)
+    if kb > 0 && N > 0
+        if eltype(x) <: Real
+            Y = _fft_exec_many(:r2c, view(x, :, 1:kb))
+            h = N ÷ 2 + 1
+            for j in 1:kb
+                out[1:h, j] = view(Y, 1:h, j)
+                for r in h+1:N
+                    out[r, j] = conj(Y[N-r+2, j])
+                end
+            end
+        else
+            out[:, 1:kb] = _fft_exec_many(:fwd, view(x, :, 1:kb))
+        end
+    end
+    for j in kb+1:k
         out[:, j] = _mfft_col(view(x, :, j))
     end
     return out
@@ -263,12 +339,18 @@ function mifft(x::AbstractVecOrMat, args...)
     x = _fft_pad(x, n)
     cols = x isa AbstractVector ? [x] : [view(x, :, j) for j in axes(x, 2)]
     N = size(x, 1)
-    if sym || all(_fft_isconjsym, cols)
-        res = [_fft_c2r(c, N) ./ N for c in cols]
-        return x isa AbstractVector ? res[1] : reduce(hcat, res; init = zeros(N, 0))
+    symm = sym || all(_fft_isconjsym, cols)
+    x isa AbstractVector && return symm ? _fft_c2r(x, N) ./ N : _fft_c2c(x, 1) ./ N
+    k = size(x, 2)
+    kb = N > 0 ? _fft_nbatch(k) : 0
+    out = Matrix{symm ? Float64 : ComplexF64}(undef, N, k)
+    if kb > 0
+        out[:, 1:kb] = _fft_exec_many(symm ? :c2r : :bwd, view(x, :, 1:kb)) ./ N
     end
-    res = [_fft_c2c(c, 1) ./ N for c in cols]
-    return x isa AbstractVector ? res[1] : reduce(hcat, res; init = zeros(ComplexF64, N, 0))
+    for j in kb+1:k
+        out[:, j] = symm ? _fft_c2r(cols[j], N) ./ N : _fft_c2c(cols[j], 1) ./ N
+    end
+    return out
 end
 
 # Float64 / ComplexF64 storage; complex data with zero imaginary part stays

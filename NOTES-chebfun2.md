@@ -41,31 +41,33 @@ known FFTW 3.3.8 vs 3.3.11 noise difference that also affects trigtech).
 
 ## Tests
 
-test/chebfun2 (75 files): 572 passed, 19 broken, 0 failed (fresh julia,
-`julia --project=. test/chebfun2/runtests.jl`; all three suites together:
-817 passed, 26 broken, 0 failed in 5.4 min including compilation).
+test/chebfun2 (75 files): 577 passed, 14 broken, 0 failed (fresh julia,
+`julia --project=. test/chebfun2/runtests.jl`, on main 87f9172 with
+chebfun3, linop and chebop-ad merged; all three suites together: 832 passed,
+16 broken, 0 failed in about 6 min including compilation).
 Broken checks (causes outside this component):
 
 * test_poisson (9): needs chebop2: `chebop2_setupLaplace` and `mldivide`
   of a chebop2 (adaptive cases), `chebop2_adiShifts`, `chebop2_adi`,
   `chebop2_fadi`, `chebop2_bartelsStewart` (fixed-size cases).  The
   chebfun2 side (poisson.jl, coefficient conversions) is ported.
-* test_subsref (7): compositions with chebfun3/chebfun3v (4), spherefun,
-  diskfun, diskfunv (3): need those components.
+* test_subsref (3): compositions with spherefun, diskfun, diskfunv: need
+  those components (add `_sa_iscomposable(::SphereFun) = true` etc.; the
+  CHEBFUN3/CHEBFUN3V hooks are in compose_chebfun.jl).
 * test_guide (2): `quad2d` of a plain function handle is MATLAB's built-in
   adaptive cubature (not Chebfun), not ported; the comparisons with it are
   marked broken, the chebfun2 parts pass.
-* test_integralEqns (1): `fred(K, domain([-1,1]))` is the @domain/fred
-  operator constructor (needs linop/chebop).
 
 tests/misc/test_randnfun2 -> test/misc/test_randnfun2.jl: 12 passed.
 
-test/chebfun2v (40 files): 233 passed, 7 broken, 0 failed.  Broken checks
+test/chebfun2v (40 files): 243 passed, 2 broken, 0 failed.  Broken checks
 (guarded with `isdefined`, so they switch on when the types exist):
+test_subsref (2): needs spherefun (`spherefun`, `spherefunv`) and diskfun
+(`diskfun`, `diskfunv`).
 
-* test_compose (2): needs chebfun3: `chebfun3`, `chebfun3v`.
-* test_subsref (5): needs chebfun3, spherefun (`spherefun`, `spherefunv`),
-  diskfun (`diskfun`, `diskfunv`).
+Outside this component: test/chebfun/test_compose_chebfuns.jl pass(28)
+(periodic chebfun composed with a CHEBFUN3, error 3.4e-15 vs 10*eps) is
+`compose(f::AbstractChebfun, op::ChebFun3)` in src/chebfun3/arith.jl.
 
 ## CHEBFUN2V, roots, contourc, ADCHEBFUN2 (ported by the helper agent)
 
