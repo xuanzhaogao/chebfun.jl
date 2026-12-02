@@ -43,8 +43,10 @@ function _mquiver!(ax::ChebAxes, args...; dim3::Bool = false)
                  ZData = dim3 ? nums[3] : Float64[], UData = nums[dim3 ? 4 : 3],
                  VData = nums[dim3 ? 5 : 4], WData = dim3 ? nums[6] : Float64[],
                  Color = color, LineStyle = ls === nothing ? "-" : ls, LineWidth = 0.5,
-                 Marker = mk === nothing ? "none" : mk, MarkerSize = 6.0, AutoScale = "on",
-                 AutoScaleFactor = 0.9, MaxHeadSize = 0.2, ShowArrowHead = "on",
+                 Marker = mk === nothing || mk == "." ? "none" : mk,
+                 MarkerSize = 6.0, AutoScale = "on",
+                 AutoScaleFactor = 0.9, MaxHeadSize = 0.2,
+                 ShowArrowHead = mk === nothing ? "on" : "off",
                  DisplayName = "", Visible = "on", HandleVisibility = "on",
                  _ColorIndex = col === nothing ? ci : 0)
     isempty(rest) || _mset!(h, rest...)
@@ -77,9 +79,12 @@ function _quiver_scaled(h::MStruct)
             delx = (maximum(x) - minimum(x)) / n
             dely = (maximum(y) - minimum(y)) / n
             del = delx^2 + dely^2
-            len = maximum(filter(isfinite, sqrt.((u .^ 2 .+ v .^ 2) ./ max(del, eps())));
-                          init = 0.0)
-            s = len > 0 ? h.AutoScaleFactor / len : 1.0
+            s = h.AutoScaleFactor
+            if del > 0
+                len = maximum(filter(isfinite, sqrt.((u .^ 2 .+ v .^ 2) ./ del));
+                              init = 0.0)
+                s = len > 0 ? s / len : 1.0
+            end
         end
         u = u .* s; v = v .* s
         dim3 && (w = w .* s)
@@ -152,6 +157,9 @@ function _mcontour!(ax::ChebAxes, kind::AbstractString, X, Y, Z, args...)
         else
             h.LevelList = linspace(zmin, zmax, nlev + 2)[2:end-1]
         end
+        if kind == "contourf" && !isempty(h.LevelList) && first(h.LevelList) > zmin
+            pushfirst!(h.LevelList, zmin)
+        end
     end
     h.LevelList = sort!(unique!(Float64.(vec([h.LevelList;]))))
     _addchildren!(ax, [h])
@@ -163,8 +171,9 @@ function _mcontour_autostep(zmin, zmax)
     zmax > zmin || return 0.0
     # From MATLAB LevelList/LevelStep probes: the 1-2-5 step changes
     # when the data span reaches twelve times the current step.
-    raw = (zmax - zmin) / 12
-    p = 10.0^floor(log10(raw))
+    span = zmax - zmin
+    raw = isfinite(span) ? span / 12 : zmax / 12 - zmin / 12
+    p = max(mpower(10.0, floor(log10(raw))), nextfloat(0.0))
     isfinite(p) && p > 0 || return 0.0
     scaled = raw / p
     scaled += 2eps(scaled)
@@ -185,6 +194,99 @@ function _mcontour_steplevels(zmin, zmax, step)
     abs(levels[1] - zmin) <= 4eps(zmin) && (levels[1] = zmin)
     abs(levels[end] - zmax) <= 4eps(zmax) && (levels[end] = zmax)
     return levels
+end
+
+# Trace contours in grid-index coordinates and interpolate the mapped X and
+# Y on the crossed edges. The contour matrix stores Cartesian coordinates.
+function _mcontour_matrix(h::MStruct)
+    X, Y, Z = h.XData, h.YData, _pmat(h.ZData)
+    m, n = size(Z)
+    C = _chebfun2_contourc(Z, h.LevelList)
+    isempty(C) && return C
+    collapsed = _mcontour_collapsed_vertices(X, Y, Z)
+    curves = Matrix{Float64}[]
+    endpoints = Tuple{Bool,Bool}[]
+
+    function oncollapsedvertex(p, level)
+        j, i = C[1, p], C[2, p]
+        isinteger(i) && isinteger(j) || return false
+        v = CartesianIndex(Int(i), Int(j))
+        return v in collapsed && Z[v] == level
+    end
+
+    k = 1
+    while k <= size(C, 2)
+        next = k + Int(C[2, k]) + 1
+        isopen = !isempty(collapsed) && view(C, :, k+1) != view(C, :, next-1)
+        ends = (isopen && oncollapsedvertex(k+1, C[1, k]),
+                isopen && oncollapsedvertex(next-1, C[1, k]))
+        for p in k+1:next-1
+            j = min(floor(Int, C[1, p]), n - 1)
+            i = min(floor(Int, C[2, p]), m - 1)
+            u, v = C[1, p] - j, C[2, p] - i
+            C[1, p] = _mcontour_coord(X, i, j, u, v, 2)
+            C[2, p] = _mcontour_coord(Y, i, j, u, v, 1)
+        end
+        if !isempty(collapsed)
+            _mcontour_append!(curves, endpoints, C[:, k:next-1], ends)
+        end
+        k = next
+    end
+    return isempty(collapsed) ? C : reduce(hcat, curves)
+end
+
+# A mapped boundary edge may collapse to a single point at a contour level,
+# for example at the disk pole. The traces ending on that edge meet there.
+function _mcontour_collapsed_vertices(X, Y, Z)
+    vertices = Set{CartesianIndex{2}}()
+    size(X) == size(Y) == size(Z) || return vertices
+    m, n = size(Z)
+    edges = (CartesianIndex.(1, 1:n), CartesianIndex.(m, 1:n),
+             CartesianIndex.(1:m, 1), CartesianIndex.(1:m, n))
+    for edge in edges, (a, b) in zip(edge, Iterators.drop(edge, 1))
+        if X[a] == X[b] && Y[a] == Y[b] && Z[a] == Z[b]
+            push!(vertices, a, b)
+        end
+    end
+    return vertices
+end
+
+function _mcontour_append!(curves, endpoints, curve, ends)
+    level = curve[1, 1]
+    for i in reverse(eachindex(curves))
+        any(ends) || break
+        previous = curves[i]
+        previous[1, 1] == level || break
+        for a in 1:2, b in 1:2
+            endpoints[i][a] && ends[b] || continue
+            pa = a == 1 ? 2 : size(previous, 2)
+            pb = b == 1 ? 2 : size(curve, 2)
+            view(previous, :, pa) == view(curve, :, pb) || continue
+            left = a == 1 ? view(previous, :, size(previous, 2):-1:2) : view(previous, :, 2:size(previous, 2))
+            right = b == 1 ? view(curve, :, 3:size(curve, 2)) : view(curve, :, size(curve, 2)-1:-1:2)
+            joined = hcat([level, size(left, 2) + size(right, 2)], left, right)
+            remaining = (endpoints[i][3-a], ends[3-b])
+            deleteat!(curves, i)
+            deleteat!(endpoints, i)
+            return _mcontour_append!(curves, endpoints, joined, remaining)
+        end
+    end
+    push!(curves, curve)
+    push!(endpoints, ends)
+    return nothing
+end
+
+function _mcontour_coord(A, i, j, u, v, dim)
+    if _misvector(A)
+        k, t = dim == 1 ? (i, v) : (j, u)
+        return A[k] + t * (A[k + 1] - A[k])
+    end
+    if v == 0 || v == 1
+        i += Int(v)
+        return A[i, j] + u * (A[i, j + 1] - A[i, j])
+    end
+    j += Int(u)
+    return A[i, j] + v * (A[i + 1, j] - A[i, j])
 end
 
 # MATLAB slice(X, Y, Z, V, xs, ys, zs) for meshgrid data: one surface per

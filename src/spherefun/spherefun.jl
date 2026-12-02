@@ -656,16 +656,12 @@ function extractPole(f::SphereFun)
 end
 
 """
-    fp, fm = partition(f)
+    fp, fm = partition(f::SphereFun)
 
 Split a SPHEREFUN into its "plus" (even) and "minus" (odd) parts (port of
 @spherefun/partition.m).
 """
-function partition(f)
-    if !(f isa SphereFun)
-        cheb_error("SPHEREFUN:partition:unknown",
-                   "Undefined function partition' for input argument of type $(typeof(f)).")
-    end
+function partition(f::SphereFun)
     if isempty(f)
         return SphereFun(), SphereFun()
     end
@@ -700,18 +696,12 @@ function partition(f)
 end
 
 """
-    g = combine(g, h)
+    g = combine(g::SphereFun, h::SphereFun)
 
 Combine two SPHEREFUN objects of opposite parity (one with only plus terms,
 one with only minus terms) into one (port of @spherefun/combine.m).
 """
-function combine(g, h)
-    if !(g isa SphereFun) || !(h isa SphereFun)
-        cheb_error("CHEBFUN:SPHEREFUN:combine:unknown",
-                   "Undefined function 'combine' for input argument of type " *
-                   "$(typeof(g)) and $(typeof(h)).")
-    end
-
+function combine(g::SphereFun, h::SphereFun)
     if isempty(g)
         return h
     elseif isempty(h)

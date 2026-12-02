@@ -6,13 +6,16 @@ end
 
 function _spherefun_drawbackground!(ax::ChebAxes, color)
     X, Y, Z = _spherefunv_sphere(101)
-    return _msurface!(ax, "surf", 0.99 .* X, 0.99 .* Y, 0.99 .* Z, ones(size(X)),
-                      "EdgeColor", "none", "FaceColor", color)
+    h = _msurface!(ax, "surf", 0.99 .* X, 0.99 .* Y, 0.99 .* Z, ones(size(X)),
+                   "EdgeColor", "none", "FaceColor", color)
+    h._MeshFaceColors = true
+    return h
 end
 
 function _spherefun_drawsurface!(ax::ChebAxes, data)
     holdState = ishold(ax)
     h = _sa_drawsurf!(ax, data)
+    h._MeshFaceColors = true
     onSphere = isfield(data, :lim)
     if isfield(data, :gridLam)
         hold(ax, true)
@@ -179,14 +182,18 @@ function contourf(ax::ChebAxes, f::SphereFun, varargin...)
         hold(ax, true)
     end
     args = isempty(f) ? ([0.0, 0.0],) : data.args
-    ax.output = (_mcontour!(ax, "contourf", data.x, data.y, data.z, args...),)
+    h = _mcontour!(ax, "contourf", data.x, data.y, data.z, args...)
+    h._FromSphereFun = true
+    ax.output = (h,)
     withPivots && hold(ax, false)
     return ax
 end
 
 function contourf(ax::ChebAxes, x::_SANum, y::_SANum, f::SphereFun, varargin...)
     data = contourData(x, y, f, varargin...)
-    ax.output = (_mcontour!(ax, "contourf", data.x, data.y, data.z, data.args...),)
+    h = _mcontour!(ax, "contourf", data.x, data.y, data.z, data.args...)
+    h._FromSphereFun = true
+    ax.output = (h,)
     return ax
 end
 

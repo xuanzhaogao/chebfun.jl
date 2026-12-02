@@ -108,6 +108,14 @@ using Chebfun: linspace, _sa_meshgrid as meshgrid
     h = g(f)
     @test norm(h - f) < tol
     # Test composition with a DISKFUN / DISKFUNV:
-    @test_broken false  # pass(26): needs diskfun: diskfun
-    @test_broken false  # pass(27): needs diskfun: diskfunv
+    f = diskfun((x, y) -> x + y)
+    g = chebfun2((x, y) -> x^2 + y, [-2, 2, -2, 2])
+    h = g(f)
+    h_true = diskfun((x, y) -> (x + y)^2)
+    @test norm(h - h_true) < tol
+    F = diskfunv((x, y) -> x, (x, y) -> y)
+    g = chebfun2((x, y) -> x + y)
+    h = g(F)
+    h_true = diskfun((x, y) -> x + y)
+    @test norm(h - h_true) < tol
 end

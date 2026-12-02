@@ -245,7 +245,11 @@ function _axautoclim(ax::ChebAxes)
     for h in ax.children
         isfield(h, :Visible) && h.Visible == "off" && continue
         isfield(h, :CDataMapping) && h.CDataMapping == "direct" && continue
-        C = h.Type == "contour" ? h.ZData : getfield_default(h, :CData, nothing)
+        C = if h.Type == "contour"
+            getfield_default(h, :_FromSphereFun, false) ? h.ZData : h.LevelList
+        else
+            getfield_default(h, :CData, nothing)
+        end
         (C === nothing || _isrgbdata(C)) && continue
         for c in C
             isfinite(c) || continue
