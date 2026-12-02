@@ -30,17 +30,10 @@ _classname(x) = x isa Bool ? "logical" : x isa UInt8 ? "uint8" : x isa UInt16 ? 
                 lowercase(string(nameof(typeof(x))))
 
 # ------------------------------------------------------- column-wise FFTs ---
-# MATLAB's fft/ifft of a matrix give, column by column, bitwise the same
-# result as the transform of each column alone.  FFTW's batched plans (used
-# by Julia's fft(A, 1)) do not, so the columns of array-valued chebtechs would
-# differ at rounding level from scalar ones (changing chopping decisions).
-# These helpers transform each column separately.  As in MATLAB, the forward
-# transform of real input is a real-to-complex transform, so its output is
-# exactly conjugate symmetric (this makes e.g. products of real chebtechs
-# real).  The inverse divides by N (as MATLAB does; Julia's ifft multiplies by
-# 1/N) and gives real values for conjugate-symmetric input.  (MATLAB uses a
-# c2r transform there, and so do we; with the FFTW build MATLAB uses, see
-# `use_fftw_library`, all transforms agree with MATLAB bit for bit.)
+# Transform each column separately by default, testing conjugate symmetry
+# per column to keep real columns real in mixed data. ChebTech2 requests
+# MATLAB's matrix grouping when using libmwfftw3. A batched plan may round
+# differently from one-column plans.
 
 # MATLAB fft / ifft of one column, through the MATLAB-semantics FFT layer
 # (src/compat/fft.jl): r2c for real data, c2r for conjugate-symmetric inverse
@@ -63,15 +56,20 @@ function _ifftvec(x::AbstractVector)
     return _fft_c2c(xc, 1) ./ N
 end
 
-function _fftcols(A::AbstractVecOrMat; inverse::Bool = false)
+function _fftcols(A::AbstractVecOrMat; inverse::Bool = false, matlab_batch::Bool = false)
     tr = inverse ? _ifftvec : _fftvec
     A isa AbstractVector && return tr(A)
-    n, m = size(A)
-    out = Matrix{ComplexF64}(undef, n, m)
-    for j in 1:m
-        out[:, j] = tr(view(A, :, j))
+    return lock(_PLANLOCK) do
+        if matlab_batch && _fft_matlab_batching()
+            return inverse ? mifft(A) : mfft(A)
+        end
+        n, m = size(A)
+        out = Matrix{ComplexF64}(undef, n, m)
+        for j in 1:m
+            out[:, j] = tr(view(A, :, j))
+        end
+        return out
     end
-    return out
 end
 _ifftcols(A) = _fftcols(A; inverse = true)
 

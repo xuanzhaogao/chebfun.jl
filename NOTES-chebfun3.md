@@ -48,14 +48,20 @@ src/toplevel).
 
 All 82 + 29 + 7 = 118 MATLAB test files are ported (one Julia file each).
 
-| Suite | Files | Pass | Fail | Error | Broken |
-|---|---:|---:|---:|---:|---:|
-| test/chebfun3 | 82 | 838 | 0 | 0 | 1 |
-| test/chebfun3v | 29 | 158 | 0 | 0 | 1 |
-| test/chebfun3t | 7 | 91 | 0 | 0 | 0 |
-| test/chebfun/test_compose_chebfuns.jl (each FFTW backend) | 1 | 33 | 0 | 0 | 1 |
-| test/chebtech | 55 | 832 | 0 | 0 | 0 |
-| test/chebtech2 (each FFTW backend) | 6 | 68 | 0 | 0 | 0 |
+| Suite | Files | Default pass / broken | MATLAB FFTW pass / broken | Bundled FFTW by path pass / broken |
+|---|---:|---:|---:|---:|
+| test/chebfun3 | 82 | 838 / 1 | 838 / 1 | 838 / 1 |
+| test/chebfun3v | 29 | 158 / 1 | 158 / 1 | 158 / 1 |
+| test/chebfun3t | 7 | 94 / 0 | 94 / 0 | 94 / 0 |
+| test/chebfun/test_compose_chebfuns.jl | 1 | 37 / 1 | 37 / 1 | 33 / 1 |
+| test/chebtech | 55 | 832 / 0 | 832 / 0 | 832 / 0 |
+| test/chebtech2 | 6 | 68 / 0 | 68 / 0 | 68 / 0 |
+
+All suite runs above had zero failures and errors. Compose includes four
+checks on the 17×5 mixed fixture once per distinct backend. After restoring
+the bundled inverse fallback, all six bundled-by-path suites passed.
+Compose, ChebTech happiness, and ChebTech2 also passed a final rerun on
+the default and MATLAB backends.
 
 With chebfun2 merged, all checks that needed chebfun2 (sum along one
 dimension, slices `f(x,:,:)`, squeeze/restrict to 2D, max/min/mean/std along a
@@ -95,10 +101,24 @@ With MATLAB's FFTW library, the FFT compatibility layer batches the first
 288 of 289 columns and transforms the last separately. The `ChebTech2`
 conversions call matrix `mfft` and `mifft` with that backend. This applies to
 both `chebfun3.vals2coeffs` and `chebfun3t.vals2coeffs` and their inverses.
-The default FFTW backend uses `_fftcols` and `_ifftcols`. Testing conjugate
-symmetry per column in `_ifftcols` keeps the coefficients of real columns
-exactly real in mixed real and complex sample matrices. An extraction and
-composition regression covers a 17×5 sample matrix with two real columns.
+ChebTech2 selects that grouping from the loaded `libmwfftw3` library name.
+Other FFTW providers use single-column plans. Testing conjugate symmetry
+per column keeps the coefficients of real columns exactly real in mixed
+real and complex sample matrices. The 17×5 extraction and composition
+regression exercises the configured backend and the bundled FFTW selected
+explicitly by path. The plan lock covers backend selection, the batch and
+any remaining columns. Backend switches take the same lock. Probes
+queued switches before execution and between a four-column batch and its
+last column. Both ChebTech2 conversions and matrix `mfft` and `mifft`
+produced the same results as uninterrupted transforms.
+
+When selected by path, Julia's bundled FFTW also uses the same
+complex-to-complex fallback for power-of-two inverse lengths as the
+default route. On the 33-point ChebTech2 `sin(x)` fixture, using
+complex-to-real with the bundled library changed 14 coefficient words
+and moved the cutoff from 14 to 16. The complex-to-complex fallback
+restores the default coefficients bit for bit and matches MATLAB's cutoff
+of 14 with either Julia's or MATLAB's input samples.
 
 The external batch plans use temporary aligned FFTW buffers. Each call
 destroys its plan and frees both buffers, including when planning fails.
@@ -115,10 +135,29 @@ samples (`mexp` in Julia) agree with R2025a. Using MATLAB's FFTW via
 `use_fftw_library`, the old inverse FFT path differed in 3101, 752, and 357
 of 4913 coefficients on modes 1–3 when each mode received the matching
 MATLAB unfolding. The matrix inverse FFT agrees on every coefficient in
-each mode. The mode sums used by the happiness check also agree exactly
-on the reference coefficient tensor. The full forward and inverse tensor
-conversions match all 4913 reference entries. Default FFTW still differs
-by up to 1.11e-16 in the forward tensor and 8.88e-16 in the inverse.
+each mode. The full forward and inverse tensor conversions match all
+4913 entries at 17³ and all 35937 entries at 33³. Default FFTW differs by
+up to 1.11e-16 in the forward tensor and 8.88e-16 in the inverse.
+
+### Chebfun3t happiness reduction
+
+For unfoldings with at least two rows, single-thread R2025a adds columns
+in order. It uses 1024-column partial sums at a width of 2048 or more, or
+when the unfolding has at least 16 rows and more than 20,000 entries.
+The partial sums are themselves added in order. All 22 shape probes match
+bit for bit, including 16×1250, 16×1251, 15×2047, and 15×2048. A single
+row uses MATLAB's vector reduction.
+
+For the identical 33×33×33 coefficient tensor of `exp(x*y*z)`, Julia's
+previous reduction differed in 69 of 99 row sums. The new reduction
+matches all of them bit for bit. It also matches all 51 sums from the
+17×17×17 tensor. The cutoff regression folds the same 33×1089 matrix
+into each mode at tolerance `2^-51`. MATLAB's leading row sum is
+`0x3ff0000000000020` in each mode, and the happiness check accepts cutoff
+1. The old reduction gave leading row sum 1 and requested refinement
+at cutoff 33.
+
+### Construction comparisons
 
 Compared the default and classic Chebfun3 constructors with Chebfun3t for
 `x^2+y^2+z^2`, `exp(x*y*z)`, `cos(x+z)+sin(x*y*z)`,

@@ -11,8 +11,8 @@
 #   * ifft of data that is conjugate symmetric along the transformed
 #     dimension uses a complex-to-real transform and returns a REAL array;
 #     otherwise c2c.  The result is divided by n afterwards.
-#   * With an external library, matrix transforms follow single-thread
-#     MATLAB's batching. The default backend works one column at a time.
+#   * With MATLAB's library, matrix transforms follow single-thread
+#     MATLAB's batching. Other backends work one column at a time.
 #   * Plans use FFTW_ESTIMATE.
 #
 # Bitwise agreement with MATLAB needs the same FFTW build as MATLAB:
@@ -28,6 +28,8 @@ const _Libdl = Base.Libc.Libdl
 struct _FFTWLib
     path::String
     handle::Ptr{Cvoid}
+    matlab_batch::Bool
+    bundled::Bool
     plan_c2c::Ptr{Cvoid}
     plan_r2c::Ptr{Cvoid}
     plan_c2r::Ptr{Cvoid}
@@ -41,6 +43,7 @@ struct _FFTWLib
 end
 
 const _FFTLIB = Ref{Union{Nothing,_FFTWLib}}(nothing)
+const _PLANLOCK = ReentrantLock()
 const _FFTW_ESTIMATE = UInt32(1 << 6)
 
 """
@@ -48,31 +51,45 @@ const _FFTW_ESTIMATE = UInt32(1 << 6)
     use_fftw_library(nothing)
 
 Route all Chebfun FFTs through the FFTW 3 shared library at `path`, using
-FFTW_ESTIMATE on SIMD-aligned buffers. With an FFTW 3.3.8 build configured
-`--enable-sse2 --enable-avx` (what MATLAB R2025a uses), the FFTs reproduce
-single-thread MATLAB's results bit for bit for identical inputs. `nothing`
-restores the default backend (FFTW.jl). Returns the previous library path or
-`nothing`.
+FFTW_ESTIMATE on SIMD-aligned buffers. MATLAB's `libmwfftw3` also enables
+single-thread R2025a matrix batching. `nothing` restores the default backend
+(FFTW.jl). Returns the previous library path or `nothing`.
 """
 function use_fftw_library(path::AbstractString)
-    old = _FFTLIB[] === nothing ? nothing : _FFTLIB[].path
     h = _Libdl.dlopen(path)
-    s(name) = _Libdl.dlsym(h, name)
-    lock(() -> filter!(kv -> first(kv.first) !== :ext, _PLANCACHE), _PLANLOCK)
-    _FFTLIB[] = _FFTWLib(String(path), h, s(:fftw_plan_dft_1d), s(:fftw_plan_dft_r2c_1d),
-                         s(:fftw_plan_dft_c2r_1d), s(:fftw_execute), s(:fftw_destroy_plan),
-                         s(:fftw_malloc), s(:fftw_free), s(:fftw_plan_many_dft),
-                         s(:fftw_plan_many_dft_r2c), s(:fftw_plan_many_dft_c2r))
-    return old
+    L = try
+        s(name) = _Libdl.dlsym(h, name)
+        name = basename(realpath(_Libdl.dlpath(h)))
+        matlab_batch = occursin(r"^(?:lib)?mwfftw3\."i, name)
+        bundled = !matlab_batch && h == _Libdl.dlopen(FFTW.libfftw3)
+        _FFTWLib(String(path), h, matlab_batch, bundled, s(:fftw_plan_dft_1d),
+                 s(:fftw_plan_dft_r2c_1d), s(:fftw_plan_dft_c2r_1d), s(:fftw_execute), s(:fftw_destroy_plan),
+                 s(:fftw_malloc), s(:fftw_free), s(:fftw_plan_many_dft),
+                 s(:fftw_plan_many_dft_r2c), s(:fftw_plan_many_dft_c2r))
+    catch
+        _Libdl.dlclose(h)
+        rethrow()
+    end
+    return lock(_PLANLOCK) do
+        old = fftw_library()
+        filter!(kv -> first(kv.first) !== :ext, _PLANCACHE)
+        _FFTLIB[] = L
+        old
+    end
 end
 function use_fftw_library(::Nothing)
-    old = _FFTLIB[] === nothing ? nothing : _FFTLIB[].path
-    _FFTLIB[] = nothing
-    return old
+    return lock(_PLANLOCK) do
+        old = fftw_library()
+        _FFTLIB[] = nothing
+        old
+    end
 end
 
 """Path of the FFTW library in use by `mfft`/`mifft` (`nothing` = FFTW.jl)."""
-fftw_library() = _FFTLIB[] === nothing ? nothing : _FFTLIB[].path
+fftw_library() = lock(_PLANLOCK) do
+    L = _FFTLIB[]
+    L === nothing ? nothing : L.path
+end
 
 # Aligned scratch buffer from the external library (fftw_malloc).
 function _fftw_buf(L::_FFTWLib, ::Type{T}, n::Integer) where {T}
@@ -88,7 +105,6 @@ _fftw_free(L::_FFTWLib, p::Ptr) = ccall(L.free, Cvoid, (Ptr{Cvoid},), p)
 # plan computes exactly what a fresh plan would, and matrices transformed
 # column by column cost one plan instead of one per column.
 const _PLANCACHE = Dict{Any,Any}()
-const _PLANLOCK = ReentrantLock()
 
 function _jl_plan(kind::Symbol, n::Int)
     get!(_PLANCACHE, (:jl, kind, n)) do
@@ -169,31 +185,36 @@ function _fft_c2r(y::AbstractVector, n::Integer)
     n == 0 && return Float64[]
     h = n ÷ 2 + 1
     yin = Vector{ComplexF64}(y[1:h])
-    if _FFTLIB[] === nothing && ispow2(n)
-        # FFTW.jl (3.3.11) cannot reproduce MATLAB's c2r bits anyway; for
-        # power-of-2 lengths (chebtech2 grids) the real part of a c2c
-        # transform reproduces MATLAB's chopping decisions more often.
-        full = Vector{ComplexF64}(undef, n)
-        full[1:h] = yin
-        for k in h+1:n
-            full[k] = conj(yin[n-k+2])
+    return lock(_PLANLOCK) do
+        L = _FFTLIB[]
+        if ispow2(n) && (L === nothing || L.bundled)
+            # With Julia's bundled FFTW, the real part of a c2c transform
+            # reproduces MATLAB's chopping decisions more often on these
+            # power-of-two grids. Use it even when selected by path.
+            full = Vector{ComplexF64}(undef, n)
+            full[1:h] = yin
+            for k in h+1:n
+                full[k] = conj(yin[n-k+2])
+            end
+            return real.(_fft_c2c(full, 1))
         end
-        return real.(_fft_c2c(full, 1))
+        # (c2r destroys its input buffer; it is refilled on every call.)
+        return _fft_exec(:c2r, Int(n), yin, ComplexF64, Float64, h, Int(n))
     end
-    # (c2r destroys its input buffer; it is refilled on every call.)
-    return _fft_exec(:c2r, Int(n), yin, ComplexF64, Float64, h, Int(n))
 end
 
 # ------------------------------------------------------- batched columns ----
 # Single-thread MATLAB R2025a transforms an n x k matrix with k >= 4 by one
 # batched FFTW plan (plan_many, stride 1, distance n) over the first
 # 4*floor(k/4) columns. It transforms the remaining k mod 4 columns separately.
-# Batched and single plans differ in the last bits, so with an external FFTW
-# library (parity mode) this structure is reproduced exactly.  (Determined by
-# bitwise comparison with MATLAB using its own FFTW library.)  The default
-# FFTW.jl backend cannot match MATLAB's bits anyway and transforms each
-# column separately.
-_fft_nbatch(k::Integer) = (_FFTLIB[] !== nothing && k >= 4) ? 4 * (k ÷ 4) : 0
+# Batched and single plans differ in the last bits. Use this grouping with
+# MATLAB's library, as verified by bitwise comparison with MATLAB.
+# Callers hold _PLANLOCK from this decision through the last column.
+function _fft_matlab_batching()
+    L = _FFTLIB[]
+    return L !== nothing && L.matlab_batch
+end
+_fft_nbatch(k::Integer) = _fft_matlab_batching() ? 4 * (k ÷ 4) : 0
 
 function _ext_plan_many(L::_FFTWLib, kind::Symbol, n::Int, hm::Int, pin::Ptr, pout::Ptr)
     nr = Ref(Cint(n))
@@ -281,7 +302,8 @@ end
 
 MATLAB `fft(x)`, `fft(x, n)`, `fft(x, n, dim)` (n = `nothing` for MATLAB `[]`).
 Vectors (and 1xm rows when `dim` is not given) are transformed as vectors;
-matrices column by column.  Real input -> r2c (MATLAB's choice).
+matrices are transformed along the requested dimension. Real input -> r2c
+(MATLAB's choice).
 """
 function mfft(x::AbstractVecOrMat, n = nothing, dim = nothing)
     x = _fft_prep(x)
@@ -292,24 +314,26 @@ function mfft(x::AbstractVecOrMat, n = nothing, dim = nothing)
         return _mfft_col(x)
     end
     out = Matrix{ComplexF64}(undef, size(x))
-    N, k = size(x)
-    kb = _fft_nbatch(k)
-    if kb > 0 && N > 0
-        if eltype(x) <: Real
-            Y = _fft_exec_many(:r2c, view(x, :, 1:kb))
-            h = N ÷ 2 + 1
-            for j in 1:kb
-                out[1:h, j] = view(Y, 1:h, j)
-                for r in h+1:N
-                    out[r, j] = conj(Y[N-r+2, j])
+    lock(_PLANLOCK) do
+        N, k = size(x)
+        kb = N > 0 ? _fft_nbatch(k) : 0
+        if kb > 0
+            if eltype(x) <: Real
+                Y = _fft_exec_many(:r2c, view(x, :, 1:kb))
+                h = N ÷ 2 + 1
+                for j in 1:kb
+                    out[1:h, j] = view(Y, 1:h, j)
+                    for r in h+1:N
+                        out[r, j] = conj(Y[N-r+2, j])
+                    end
                 end
+            else
+                out[:, 1:kb] = _fft_exec_many(:fwd, view(x, :, 1:kb))
             end
-        else
-            out[:, 1:kb] = _fft_exec_many(:fwd, view(x, :, 1:kb))
         end
-    end
-    for j in kb+1:k
-        out[:, j] = _mfft_col(view(x, :, j))
+        for j in kb+1:k
+            out[:, j] = _mfft_col(view(x, :, j))
+        end
     end
     return out
 end
@@ -350,13 +374,15 @@ function mifft(x::AbstractVecOrMat, args...)
     symm = sym || all(_fft_isconjsym, cols)
     x isa AbstractVector && return symm ? _fft_c2r(x, N) ./ N : _fft_c2c(x, 1) ./ N
     k = size(x, 2)
-    kb = N > 0 ? _fft_nbatch(k) : 0
     out = Matrix{symm ? Float64 : ComplexF64}(undef, N, k)
-    if kb > 0
-        out[:, 1:kb] = _fft_exec_many(symm ? :c2r : :bwd, view(x, :, 1:kb)) ./ N
-    end
-    for j in kb+1:k
-        out[:, j] = symm ? _fft_c2r(cols[j], N) ./ N : _fft_c2c(cols[j], 1) ./ N
+    lock(_PLANLOCK) do
+        kb = N > 0 ? _fft_nbatch(k) : 0
+        if kb > 0
+            out[:, 1:kb] = _fft_exec_many(symm ? :c2r : :bwd, view(x, :, 1:kb)) ./ N
+        end
+        for j in kb+1:k
+            out[:, j] = symm ? _fft_c2r(cols[j], N) ./ N : _fft_c2c(cols[j], 1) ./ N
+        end
     end
     return out
 end

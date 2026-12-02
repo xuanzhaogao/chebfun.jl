@@ -69,9 +69,7 @@ function vals2coeffs(::Type{ChebTech2}, values::AbstractMatrix)
     isEven = vec(mmaxdim(abs.(values .- flipud(values)), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
     tmp = [values[n:-1:2, :]; values[1:n-1, :]]
-    # With default FFTW, test conjugate symmetry separately for each column
-    # so real columns in mixed data keep exactly real coefficients.
-    transform = fftw_library() === nothing ? _ifftcols : mifft
+    transform(x) = _fftcols(x; inverse = true, matlab_batch = true)
     if isreal(values)
         coeffs = real.(transform(tmp))
     elseif isreal(im .* values)
@@ -103,7 +101,7 @@ function coeffs2vals(::Type{ChebTech2}, coeffs::AbstractMatrix)
     coeffs = copy(coeffs)
     coeffs[2:n-1, :] = coeffs[2:n-1, :] ./ 2
     tmp = [coeffs; coeffs[n-1:-1:2, :]]
-    transform = fftw_library() === nothing ? _fftcols : mfft
+    transform(x) = _fftcols(x; matlab_batch = true)
     if isreal(coeffs)
         values = real.(transform(tmp))
     elseif isreal(im .* coeffs)

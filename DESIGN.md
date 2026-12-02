@@ -229,10 +229,11 @@ Julia:
    (src/compat/fft.jl), which follow MATLAB's transform conventions: real
    input -> r2c, conjugate-symmetric inverse -> c2r with real output, division
    by n after the transform, default dim = first non-singleton, `fft(x, n)`
-   padding/truncation. The default backend transforms one column at a time.
+   padding/truncation. FFTW providers other than MATLAB's `libmwfftw3`
+   transform one column at a time.
    Do not wrap real data in `complex(...)` before transforming because the
    c2c transform gives different bits. With `use_fftw_library(path)` (or env
-   var CHEBFUN_FFTW_LIBRARY) pointing to MATLAB's FFTW 3.3.8 sse2/avx build,
+   var CHEBFUN_FFTW_LIBRARY) pointing to MATLAB's `libmwfftw3`,
    matrix transforms follow single-thread R2025a. One batched plan handles
    the largest multiple of four columns and each remaining column is
    transformed separately. Multithreaded MATLAB can group columns differently.
