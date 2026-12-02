@@ -33,10 +33,9 @@ Boundary conditions (as in MATLAB):
 Solve with `N \\ rhs` (see [`mldivide`](@ref), [`solvebvp`](@ref),
 [`solveivp`](@ref)); apply with `N(u)`.
 
-Differences to MATLAB: string operators (`chebop("u'' + u")`) need the
-stringParser of the ad group; automatic vectorization of `*`, `/`, `^` in
-anonymous functions is not possible for Julia closures (write `.*`, `./`,
-`.^`), see `chebop_vectorizeOp`.
+Anonymous operators and boundary conditions use elementwise `*`, `/`, and
+`^` by default (see `chebop_vectorizeOp`). Set `N.vectorize = false` before
+assigning a function to keep its original operators.
 """
 function chebop(varargin...)
     nargin = length(varargin)

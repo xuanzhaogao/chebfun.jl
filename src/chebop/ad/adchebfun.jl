@@ -795,14 +795,14 @@ function deflationFun(Nu::ADChebfun, u::ADChebfun, r, p, alp, type)
     # Initialise a variable for the derivative of the deflated operator:
     defDeriv = 0
     # Compute the norms between the function and the roots.
-    phiVec = zeros(length(r))
+    normProduct = 1.0
     if String(type) == "L2"
         # Deflate each root, as described on p. 168 in [1].
         for rCounter in 1:length(r)
             ur = minus(u, r[rCounter])
             currNorm2 = norm(ur, "fro")^2
             currRecipNorm = 1 / currNorm2
-            phiVec[rCounter] = currRecipNorm
+            normProduct *= currNorm2
             defDeriv = _adchebfun_plus(defDeriv,
                 kron(ffunc, mtimes(currRecipNorm, adjoint(ur)), "op"))
         end
@@ -813,18 +813,17 @@ function deflationFun(Nu::ADChebfun, u::ADChebfun, r, p, alp, type)
         for rCounter in 1:length(r)
             ur = minus(u, r[rCounter])
             dur = diff(ur)
-            currNorm2 = norm(ur, "fro")^2 + norm(diff(ur), "fro")^2
+            currNorm2 = norm(ur, "fro")^2 + norm(dur, "fro")^2
             currRecipNorm = 1 / currNorm2
-            phiVec[rCounter] = currRecipNorm
+            normProduct *= currNorm2
             defDeriv = _adchebfun_plus(_adchebfun_plus(defDeriv,
                     kron(ffunc, mtimes(currRecipNorm, adjoint(ur)), "op")),
                 mtimes(kron(ffunc, mtimes(currRecipNorm, adjoint(dur)), "op"), D))
         end
     end
-    # Multiply together all the deflation factors, and raise to the correct
-    # power.
-    phi = prod(phiVec)
-    normFun = mpower(phi, p / 2)
+    # Match the order of operations used for the undeflated residual's scaling
+    # in chebmatrix/deflationFun so that both paths round the same way.
+    normFun = 1 / mpower(normProduct, p / 2)
     # Derivative of the deflation part
     defDeriv = _adchebfun_mtimes(p * normFun, defDeriv)
     # Complete derivative of the deflation operator:

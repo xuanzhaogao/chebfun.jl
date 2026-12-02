@@ -44,7 +44,8 @@ function _mquiver!(ax::ChebAxes, args...; dim3::Bool = false)
                  VData = nums[dim3 ? 5 : 4], WData = dim3 ? nums[6] : Float64[],
                  Color = color, LineStyle = ls === nothing ? "-" : ls, LineWidth = 0.5,
                  Marker = mk === nothing ? "none" : mk, MarkerSize = 6.0, AutoScale = "on",
-                 AutoScaleFactor = 0.9, MaxHeadSize = 0.2, ShowArrowHead = "on",
+                 AutoScaleFactor = 0.9, MaxHeadSize = 0.2,
+                 ShowArrowHead = mk === nothing ? "on" : "off",
                  DisplayName = "", Visible = "on", HandleVisibility = "on",
                  _ColorIndex = col === nothing ? ci : 0)
     isempty(rest) || _mset!(h, rest...)

@@ -13,7 +13,8 @@ All 57 MATLAB files have a Julia counterpart:
 | MATLAB | Julia | file |
 |---|---|---|
 | chebop.m (constructor, set.domain/op/lbc/rbc/bc/init, isempty, hasbc, getFunArgs) | `chebop(...)`, `setproperty!` (runs the MATLAB set methods), `isempty`, `hasbc`, `_chebop_getFunArgs` | chebop.jl |
-| parseBC, numVars, nargin, getBCType, determineDiscretization, clearPeriodicBCs, vectorizeOp | `parseBC`, `numVars`, `nargin(N)`, `getBCType`, `determineDiscretization`, `clearPeriodicBCs`, `chebop_vectorizeOp` | parseBC.jl |
+| parseBC, numVars, nargin, getBCType, determineDiscretization, clearPeriodicBCs | `parseBC`, `numVars`, `nargin(N)`, `getBCType`, `determineDiscretization`, `clearPeriodicBCs` | parseBC.jl |
+| vectorizeOp | `chebop_vectorizeOp` | vectorizeOp.jl |
 | feval, subsref `N(u)` | `feval(N, ...)`, `(N::ChebOp)(args...)` | feval.jl |
 | linearize, linop, islinear | `linearize(N, u, x, linCheckFlag, paramReshapeFlag; nargout)`, `linop(N; nargout)`, `islinear` | linearize.jl |
 | mtimes, plus, minus, times, rdivide, mrdivide, uminus, uplus, and, eye, ctranspose, adjoint | same names + `*`, `+`, `-`, `/`, `&`, `'` | arith.jl |
@@ -35,7 +36,7 @@ All 57 MATLAB files have a Julia counterpart:
 | bvp4c, bvp5c | `bvp4c(odefun, bcfun, y0::ChebFun, [param], [opts]; nargout)` (and bvp5c) |
 | pde15s, pde23t, pdeSolve | `pde15s`, `pde23t`, `pdeSolve` (method of lines with CHEBDOUBLE / TRIGDOUBLE, ode15s / ode23t with a singular mass matrix) |
 | pdeset (top level) | `pdeset` |
-| quantumstates | `quantumstates(V, [n], [h], ["noplot"]; nargout)` (no plot) |
+| quantumstates | `quantumstates([ax,] V, [n], [h], ["noplot"]; nargout)` computes eigenpairs and plots on `ChebAxes` by default |
 | deflationFun | `deflationFun(Nu::ChebFun, u, r::ChebFun, ...)` -> CHEBMATRIX version |
 
 ### Other
@@ -56,21 +57,26 @@ All 57 MATLAB files have a Julia counterpart:
   negative counts).  Where MATLAB builds new handles with `eval` (mtimes,
   plus, uminus, eye, the adjoint op, solvebvp's `@(x,u) N.op(u)`), closures
   with the same number of arguments are built (`_chebop_withnargs`).
-* **No automatic vectorization.** MATLAB's CHEBOP.VECTORIZEOP rewrites the
-  string of an anonymous function (`*` -> `.*`, ...).  Julia closures cannot
-  be rewritten: `chebop_vectorizeOp` is the identity, and operators must use
-  dotted operations between functions (`u .* v`, `u .^ 2`).  The tests that
-  relied on vectorization were ported with dotted operators; the `func2str`
-  string comparisons in test_vectorizeOp are skipped.
+* **Automatic vectorization.** `chebop_vectorizeOp` rewrites the lowered
+  calls to `*`, `/` and `^` in single-method anonymous operators and
+  boundary conditions. The opaque closure retains the capture values, and
+  ChebOp and TreeVar inspect the original function for arity and block
+  indexing. Set `N.vectorize = false` before assigning a function to keep
+  its original operators. Named helpers and separately compiled nested
+  closures retain their own operators. The tests check evaluation and
+  handle identity in place of `func2str`.
 * **numVars** for `(x, u) -> [u[1] ...; u[3]]` finds the largest constant
   index `k` in `u[k]` in the lowered code of the closure (MATLAB: regexp on
   `func2str`).
 * **opShow / display.** Closures have no source text, so `show(N)` prints the
   argument names, the domain and the BCs. `spy` and `quiver` return `ChebAxes`.
   The quiver object in `ax.output`
-  exposes `XData`, `YData`, `UData` and `VData`. Live solver graphics
-  (`pref.plotting`, `quantumstates`, `followpath` and PDE plots) still need
-  figure and update support.
+  exposes `XData`, `YData`, `UData` and `VData`. `quantumstates` accepts
+  a `ChebAxes` to keep the plot alongside the eigensolver results, and
+  `nargout = 0` returns the axes. The plot uses real representatives of
+  complex periodic modes and preserves the computed eigenfunctions in the
+  numeric output. Live solver graphics (`pref.plotting`, `followpath` and
+  PDE plots) still need figure and update support.
 * **nargout.** `mldivide`, `solvebvp`, `solveivp`, `linearize`, `linop`,
   `eigs`, `svds`, `followpath`, `gmres`/`pcg`/`minres`, `chebfun_odeXXX`,
   `bvp4c/5c`, `pde15s`, `quantumstates` take `nargout` as in DESIGN 6:
@@ -91,15 +97,18 @@ All 57 MATLAB files have a Julia counterpart:
 
 * `src/linop/valsdiscretization.jl` applies the row quadrature weights
   directly to the values of the row chebfun in `outer`. The composition
-  discretization converts the clamped interval numbers to Julia indices.
+  discretization clamps with MATLAB-compatible NaN handling before converting
+  the interval numbers to Julia indices.
 * `src/linop/chebmatrix.jl` dispatches mixed chebfun and ChebMatrix pointwise
-  products to the existing blockwise product. Deflation accepts a chebfun
-  residual with a ChebMatrix of known roots, as in MATLAB.
+  products to the existing blockwise product. Its `cellfun` checks the
+  shapes of all converted block arrays. Deflation accepts a chebfun residual
+  with a ChebMatrix of known roots, as in MATLAB.
 * `src/linop/coeffsdiscretization.jl` enables UMFPACK's iterative refinement
   and maximum-magnitude pivoting within the selected column for square
-  ultraspherical systems. The dimension-32 matrices and right-hand sides
-  matched MATLAB to rounding. With a fixed two-variable matrix, the
-  infinity-norm residual fell from 2.99e-12 to 3.89e-16 with refinement.
+  ultraspherical systems with supported index types. The dimension-32
+  matrices and right-hand sides matched MATLAB to rounding. With a fixed
+  two-variable matrix, the infinity-norm residual fell from 2.99e-12 to
+  3.89e-16 with refinement.
   Refinement alone left severe pivot growth on other linearizations.
   With the stronger pivot rule, the scalar breakpoint case converged in
   5 Newton steps and the damped system in 10, as in MATLAB R2025a. The
@@ -107,6 +116,15 @@ All 57 MATLAB files have a Julia counterpart:
 * `src/plotting/misc.jl` constrains the plot overload of `fill` to the
   documented function-coordinate and color arguments. Numeric dimensions
   now dispatch to Julia's array `fill`, which `repmat` uses.
+* `src/plotting/graphics2.jl` disables arrowheads for quiver marker line
+  specifications. `src/plotting/recipes.jl` uses the marker and arrowhead
+  properties and carries the quantumstates title font size to the backend.
+* `src/chebop/ad/treevar_static.jl` handles tuple-valued conditions when
+  sorting IVP boundary values. Coupled IVP parsing preserves complex values.
+* `src/chebop/ad/adchebfun.jl` evaluates the deflation factor in the same
+  order as the primal residual, forming the product of squared norms before
+  taking its reciprocal power. The derivative still uses each reciprocal
+  squared norm.
 * `mldivide` and `\` share the ChebOp right-hand-side types. The dispatch
   restriction in the WIP was required by the mixed-type methods merged from
   other components. The solve method still chooses time stepping from
@@ -163,40 +181,48 @@ Nothing missing: ADChebfun (arrays are `Vector{ADChebfun}`; fields
   `chebfun_ode113, chebfun_ode15s, chebfun_ode45, chebfun_ode78,
   chebfun_ode89, chebfun_odesol, chebfun_constructODEsol, pdeset, pde15s,
   pde23t, pdeSolve, quantumstates, deflationFun`.
-* `Test.detect_ambiguities`: no ambiguity involves this group (the `rhs`
-  of `mldivide(::ChebOp, rhs)` is restricted to numbers, arrays, CHEBFUNs and
-  CHEBMATRIX objects).
+* `Test.detect_ambiguities` found no ambiguity involving the methods changed
+  in review round 1. The `rhs` of `mldivide(::ChebOp, rhs)` is restricted to
+  numbers, arrays, CHEBFUNs and CHEBMATRIX objects.
 
 ## Test results
 
-MATLAB R2025a passed the eight targeted reference files in this session.
+In the initial implementation run, MATLAB R2025a passed the eight targeted
+reference files.
 The deflation cases passed 2 checks each, pantograph 4, feval2 3,
 nonlinSys1Breaks_US 3, nonlinSysDamping_US 2, and scalarODE_breakpoints 4.
 The quiver grid, scale and line width and spy block coordinates were also
 compared with MATLAB R2025a.
 
-The restored tests retain their MATLAB tolerances. The AD deflation
-value check uses the MATLAB R2025a draws from `seedRNG(6179); rand(8,1)`
-because the absolute error is sensitive to the deflation factor.
+Review round 1 rechecked MATLAB's original `test_autoVectorize` (6/6),
+`test_vectorizeOp` (20/20), and `test_deflationFun` (36/36). MATLAB
+preserved the coupled complex initial values, rejected unequal products in
+both operand orders, and returned a 5-by-5 all-ones NaN composition matrix.
+The quiver scale and marker properties and the quantumstates plot bounds,
+curve order, and endpoint walls were checked against MATLAB R2025a.
 
-Julia 1.13 verification used `OPENBLAS_NUM_THREADS=1 julia --project=. -O0`.
+The restored tests retain their MATLAB tolerances. The AD deflation
+value check uses the shared seeded `adchebfun_testUnary` helper.
+
+Julia 1.13 verification used
+`OPENBLAS_NUM_THREADS=1 julia --project=. --startup-file=no -O0`.
 
 | Suite | Passed | Failed | Errors | Broken |
 |---|---:|---:|---:|---:|
-| chebop | 599 | 0 | 0 | 0 |
-| linop | 97 | 0 | 0 | 0 |
+| chebop | 631 | 0 | 0 | 0 |
+| linop | 99 | 0 | 0 | 0 |
 | adchebfun | 375 | 0 | 0 | 0 |
 | treeVar | 207 | 0 | 0 | 0 |
 | stringParser | 123 | 0 | 0 | 0 |
 | odesolvers | 423 | 0 | 0 | 0 |
-| chebmatrix | 89 | 0 | 0 | 0 |
+| chebmatrix | 92 | 0 | 0 | 0 |
 | chebop2 | 250 | 0 | 0 | 0 |
-| ODE/PDE and kronOp checks | 32 | 0 | 0 | 4 |
-| plotting/test_plots.jl | 85 | 0 | 0 | 0 |
+| ODE/PDE and kronOp checks | 57 | 0 | 0 | 4 |
+| plotting | 177 | 0 | 0 | 0 |
 
 The ODE/PDE and kronOp run included `test/chebfun/test_ivp.jl` (8 passed,
 4 broken), `test_bvp4c.jl` (3), `test_bvp5c.jl` (3), `test_kronOp.jl`
-(13), `test/misc/test_pde15s.jl` (1) and `test_quantumstates.jl` (4).
+(13), `test/misc/test_pde15s.jl` (1) and `test_quantumstates.jl` (29).
 
 ### ChebOp tests by file
 
@@ -207,7 +233,7 @@ for `quiver` and `spy` in `test_quiver.jl`.
 |---|---:|
 | `test_LorenzIVP.jl` | 1 |
 | `test_adjoint.jl` | 19 |
-| `test_autoVectorize.jl` | 6 |
+| `test_autoVectorize.jl` | 7 |
 | `test_basic_arithmetic.jl` | 9 |
 | `test_bc.jl` | 10 |
 | `test_bcVectorInput.jl` | 9 |
@@ -243,7 +269,7 @@ for `quiver` and `spy` in `test_quiver.jl`.
 | `test_gmres.jl` | 7 |
 | `test_initialConditions.jl` | 14 |
 | `test_intops.jl` | 10 |
-| `test_ivp.jl` | 1 |
+| `test_ivp.jl` | 9 |
 | `test_ivp_chebmatrix_syntax.jl` | 6 |
 | `test_jump_scaled.jl` | 1 |
 | `test_jumps_manual.jl` | 5 |
@@ -289,7 +315,7 @@ for `quiver` and `spy` in `test_quiver.jl`.
 | `test_periodic_nonlin.jl` | 13 |
 | `test_periodic_system.jl` | 22 |
 | `test_promote_functional.jl` | 10 |
-| `test_quiver.jl` | 11 |
+| `test_quiver.jl` | 21 |
 | `test_scalarODE.jl` | 3 |
 | `test_scalarODE_breakpoints.jl` | 4 |
 | `test_scalarODE_damping.jl` | 3 |
@@ -301,6 +327,6 @@ for `quiver` and `spy` in `test_quiver.jl`.
 | `test_uminusOp.jl` | 4 |
 | `test_undampedNewton.jl` | 1 |
 | `test_vdpIVP.jl` | 2 |
-| `test_vectorizeOp.jl` | 10 |
+| `test_vectorizeOp.jl` | 23 |
 | `test_wronskian.jl` | 4 |
 | `test_zerothOrder.jl` | 3 |

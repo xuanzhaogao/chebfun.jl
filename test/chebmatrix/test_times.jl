@@ -20,4 +20,11 @@ using Chebfun, Test, LinearAlgebra
     # Make sure addition of the CHEBMATRIX objects is OK.
     h = f + g
     @test norm(h[1] - 3 * sin(x)) + norm(h[2] - 4 * cos(x)) == 0
+
+    # Pointwise products require identical block shapes after conversion.
+    wider = [x x.^2 x.^3]
+    unequal = ChebfunError("MATLAB:cellfun:UnequalSize",
+                           "All of the input arguments must be of the same size and shape.")
+    @test_throws unequal f .* wider
+    @test_throws unequal wider .* f
 end

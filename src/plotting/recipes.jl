@@ -182,22 +182,32 @@ function _plots_series(h::MStruct, ax::ChebAxes)
     elseif t == "quiver"
         h.Visible == "off" && return out
         x, y, z, u, v, w = _quiver_scaled(h)
-        d = Dict{Symbol,Any}(); f = Dict{Symbol,Any}()
+        dim3 = !isempty(z)
+        d = Dict{Symbol,Any}()
         if !(isfield(h, :_ColorIndex) && h._ColorIndex > 0)
             d[:seriescolor] = _plots_color(h.Color)
         end
-        d[:linewidth] = 2 * h.LineWidth
-        if isempty(z)
-            f[:seriestype] = :quiver
-            f[:quiver] = (u, v)
-            push!(out, (d, f, (x, y)))
-        else
-            # (3D arrows as NaN-separated segments)
-            xs = vec(permutedims(hcat(x, x .+ u, fill(NaN, length(x)))))
-            ys = vec(permutedims(hcat(y, y .+ v, fill(NaN, length(y)))))
-            zs = vec(permutedims(hcat(z, z .+ w, fill(NaN, length(z)))))
-            f[:seriestype] = :path3d
-            push!(out, (d, f, (xs, ys, zs)))
+        if h.LineStyle != "none"
+            line = copy(d)
+            line[:linewidth] = 2 * h.LineWidth
+            line[:linestyle] = _PLOTS_LINESTYLES[h.LineStyle]
+            if !dim3 && !(h.ShowArrowHead in ("off", false))
+                f = Dict{Symbol,Any}(:seriestype => :quiver, :quiver => (u, v))
+                push!(out, (line, f, (x, y)))
+            else
+                # Shafts are NaN-separated segments.
+                segments(p, dp) = vec(permutedims(hcat(p, p .+ dp, fill(NaN, length(p)))))
+                xs, ys = segments(x, u), segments(y, v)
+                f = Dict{Symbol,Any}(:seriestype => dim3 ? :path3d : :path)
+                args = dim3 ? (xs, ys, segments(z, w)) : (xs, ys)
+                push!(out, (line, f, args))
+            end
+        end
+        if h.Marker != "none"
+            d[:markershape] = _PLOTS_MARKERS[h.Marker]
+            d[:markersize] = h.Marker == "." ? h.MarkerSize / 3 : h.MarkerSize / 1.5
+            f = Dict{Symbol,Any}(:seriestype => dim3 ? :scatter3d : :scatter)
+            push!(out, (d, f, dim3 ? (x, y, z) : (x, y)))
         end
     elseif t == "contour" && !(h.ZLocation == "zmin" && any(c -> c.Type == "surface", ax.children))
         # (The contours of SURFC, drawn beneath the surface, are not drawn.)
@@ -315,6 +325,7 @@ RecipesBase.@recipe function _chebaxes_recipe(ax::ChebAxes)
     p.YScale == "log" && (yscale --> :log10)
     is3d && p.ZScale == "log" && (zscale --> :log10)
     isempty(p.Title) || (title --> p.Title)
+    isfield(p, :TitleFontSize) && (titlefontsize --> p.TitleFontSize)
     isempty(p.XLabel) || (xguide --> p.XLabel)
     isempty(p.YLabel) || (yguide --> p.YLabel)
     (is3d && !isempty(p.ZLabel)) && (zguide --> p.ZLabel)

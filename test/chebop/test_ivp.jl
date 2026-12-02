@@ -17,4 +17,21 @@ using Chebfun, Test, LinearAlgebra
     err = norm(u - (exp(x) + x))
 
     @test err < tol
+
+    @testset "coupled complex initial values" begin
+        A = chebop((t, u, v) -> [diff(u) - v; diff(v) + u], [0, 1])
+        u0, v0 = 1 + im, 2
+        for (form, lbc) in ("numeric" => [u0, v0],
+                            "vector" => ((u, v) -> [u - u0, v - v0]),
+                            "tuple" => ((u, v) -> (u - u0, v - v0)),
+                            "ChebMatrix" => ((u, v) -> [u - u0; v - v0]))
+            @testset "$form" begin
+                A.lbc = lbc
+                sol = mldivide(A, 0, pref)
+                @test norm(vec(feval(sol, 0.0)) - [u0, v0], Inf) < tol
+                @test norm(vec(feval(sol, 1.0)) -
+                           [u0 * cos(1) + v0 * sin(1), v0 * cos(1) - u0 * sin(1)], Inf) < tol
+            end
+        end
+    end
 end

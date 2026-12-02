@@ -3,8 +3,7 @@ using Chebfun, Test, LinearAlgebra
 
 @testset "chebop/ivp_chebmatrix_syntax" begin
     # Test CHEBMATRIX syntax for IVPs, using full Brusselator IVP:
-    # (MATLAB's operators use u^2*v etc., which the chebop vectorizes; written
-    # dotted here.)
+    # The operators exercise default vectorization for both argument forms.
 
     ## Setup
     dom = [0, 5]
@@ -12,9 +11,9 @@ using Chebfun, Test, LinearAlgebra
 
     ## With CHEBOP, multiple variable syntax for reference
     N = chebop((t, u, v, w) -> [
-            diff(u) - 1 - u .^ 2 .* v + (w + 1) .* u;
-            diff(v) - u .* w + u .^ 2 .* v;
-            diff(w) - 1.5 + w .* u], dom)
+            diff(u) - 1 - u^2 * v + (w + 1) * u;
+            diff(v) - u * w + u^2 * v;
+            diff(w) - 1.5 + w * u], dom)
     ## Test with left and right BCs:
     N.lbc = [1; 3; 4]
     uL = N \ 0
@@ -29,9 +28,9 @@ using Chebfun, Test, LinearAlgebra
 
     # Define a new CHEBOP
     M = chebop((t, u) -> [
-            diff(u[1]) - 1 - u[1] .^ 2 .* u[2] + (u[3] + 1) .* u[1];
-            diff(u[2]) - u[1] .* u[3] + u[1] .^ 2 .* u[2];
-            diff(u[3]) - 1.5 + u[3] .* u[1]], dom)
+            diff(u[1]) - 1 - u[1]^2 * u[2] + (u[3] + 1) * u[1];
+            diff(u[2]) - u[1] * u[3] + u[1]^2 * u[2];
+            diff(u[3]) - 1.5 + u[3] * u[1]], dom)
 
     ## CHEBMATRIX left boundary conditions
     M.lbc = u -> [u[1] - 1; u[2] - 3; u[3] - 4]

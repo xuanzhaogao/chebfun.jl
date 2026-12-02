@@ -371,6 +371,10 @@ function cellfun(op, A::AbstractChebMatrix, varargin...)
     end
     # Convert additional inputs to arrays of cells (i.e., just .blocks).
     others = [v.blocks for v in varargin]
+    if any(o -> size(o) != size(A.blocks), others)
+        cheb_error("MATLAB:cellfun:UnequalSize",
+                   "All of the input arguments must be of the same size and shape.")
+    end
     if !mtrue(uniOut)
         A = copy(A)
         A.blocks = _cm_cell([op(A.blocks[k], (o[k] for o in others)...) for k in CartesianIndices(A.blocks)])

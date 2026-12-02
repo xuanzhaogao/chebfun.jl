@@ -140,7 +140,9 @@ Draw the phase plane (for a scalar second
 order ODE or a system of two first-order ODEs) or slope field (scalar first
 order ODE) of the CHEBOP `N` on the given axis limits. Options include
 `"normalize"` (false), `"xpts"` (20), `"ypts"` (20), `"scale"` (1), and
-line specifications. The quiver object is stored in `ax.output`.
+line specifications. A nonpositive scale disables automatic scaling.
+Markers specified in a LineSpec suppress arrowheads. The quiver object is
+stored in `ax.output`.
 """
 quiver(N::ChebOp, varargin...) = quiver(ChebAxes(), N, varargin...)
 
@@ -229,7 +231,7 @@ function quiver(ax::ChebAxes, N::ChebOp, varargin...)
     end
 
     h = _mquiver!(ax, x, y, u, v, linespec...)
-    if scale == 0
+    if scale <= 0
         h.AutoScale = "off"
     else
         h.AutoScaleFactor = scale

@@ -1,5 +1,5 @@
 # Port of @chebop/parseBC.m, numVars.m, nargin.m, getBCType.m,
-# determineDiscretization.m, clearPeriodicBCs.m and vectorizeOp.m.
+# determineDiscretization.m and clearPeriodicBCs.m.
 
 """
     result = parseBC(N, BC, type)
@@ -19,7 +19,7 @@ function parseBC(N::ChebOp, BC, type)
         result = nothing
 
     elseif isnumeric_op(BC)
-        BCv = Float64.(vec(collect(BC)))
+        BCv = narrowreal(_tofloatarr(vec(collect(BC))))
         result = (varargin...) -> _chebop_setupNumericalConditions(BCv, varargin)
 
     elseif BC isa Function
@@ -81,7 +81,7 @@ end
 
 # Construct the conditions from a vector of numbers (MATLAB passes the cell
 # VARARGIN of the BC function as a single argument).
-function _chebop_setupNumericalConditions(BC::Vector{Float64}, varargin)
+function _chebop_setupNumericalConditions(BC::Vector{<:Number}, varargin)
     u = varargin
     if length(u) == 1
         # Scalar problem: condition on the value of the solution and its
@@ -230,14 +230,3 @@ function clearPeriodicBCs(N::ChebOp, L)
     end
     return N, L
 end
-
-"""
-    funOut = chebop_vectorizeOp(funIn)
-
-Port of the static CHEBOP.VECTORIZEOP.  MATLAB rewrites the string of an
-anonymous function so that `*`, `/` and `^` become `.*`, `./` and `.^`.
-Julia closures cannot be rewritten, so the function is returned unchanged:
-write operators with dotted operations (`u.^2`, `f.*u`).  (Scalar
-multiplication `a*u` and powers `u^2` of CHEBFUNs already work.)
-"""
-chebop_vectorizeOp(funIn) = funIn

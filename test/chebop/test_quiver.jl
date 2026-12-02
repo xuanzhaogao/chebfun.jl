@@ -29,7 +29,25 @@ using Chebfun, Test, LinearAlgebra
     h = only(ax.output)
     @test size(h.XData) == (8, 7)
     @test h.LineWidth == 2
+    @test h.AutoScale == "on" && h.AutoScaleFactor == 0.4
     @test get(ax, "XLim") == [0, 1] && get(ax, "YLim") == [0, 2]
+
+    for scale in (0, -1)
+        ax = quiver(N, "scale", scale)
+        h = only(ax.output)
+        @test h.AutoScale == "off" && h.AutoScaleFactor == 0.9
+        _, _, _, u, v, _ = Chebfun._quiver_scaled(h)
+        @test u == vec(h.UData) && v == vec(h.VData)
+    end
+
+    ax = quiver(N, "ro")
+    h = only(ax.output)
+    @test h.Marker == "o" && h.LineStyle == "-" && h.ShowArrowHead == "off"
+    shafts, markers = Chebfun._plots_series(h, ax)
+    @test shafts[2][:seriestype] == :path
+    @test markers[1][:markershape] == :circle
+    @test markers[3] == (vec(h.XData), vec(h.YData))
+    @test only(quiver(N, "Marker", "o").output).ShowArrowHead == "on"
 
     ## Lotka-Volterra, first order coupled system
     N = chebop((t, u, v) -> [diff(u) - 2 .* u + u .* v; diff(v) + v - u .* v], [0, 4])

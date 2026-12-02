@@ -1,8 +1,9 @@
 # Port of @chebfun/quantumstates.m and deflationFun.m.
 
 """
-    d = quantumstates(V[, n][, h][, "noplot"])
+    d = quantumstates([ax,] V[, n][, h][, "noplot"])
     U, D = quantumstates(...; nargout = 2)
+    ax = quantumstates(V[, n][, h]; nargout = 0)
 
 Port of CHEBFUN/QUANTUMSTATES: eigenvalues `d` (sorted) and eigenfunctions
 `U` (a 1 x n CHEBMATRIX; `D` the diagonal matrix of eigenvalues) of the
@@ -10,9 +11,20 @@ Schroedinger operator `L u = -h^2 u'' + V(x) u` on the domain of the
 potential `V` (a CHEBFUN), with `u = 0` at both ends (periodic boundary
 conditions if `V` is periodic).  Defaults: `n = 10` states, `h = 0.1`
 (`quantumstates(V, n)` with integer `n`, `quantumstates(V, h)` with
-non-integer `h`).  The plot of MATLAB is not produced in the Julia port.
+non-integer `h`).
+
+Plots the potential and eigenstates by default. Supply a `ChebAxes` as the
+first argument to draw on it while returning the eigenvalues or eigenpairs.
+With `nargout = 0`, returns the axes for inspection or rendering. With
+numeric outputs and no supplied axes, displays the plot when a RecipesBase
+backend such as Plots.jl is loaded. Pass `"noplot"` to skip plotting.
 """
-function quantumstates(varargin...; nargout::Int = 1)
+quantumstates(varargin...; nargout::Int = 1) = _quantumstates(nothing, varargin, nargout)
+
+quantumstates(ax::ChebAxes, varargin...; nargout::Int = 1) =
+    _quantumstates(ax, varargin, nargout)
+
+function _quantumstates(ax, varargin, nargout)
     nargin = length(varargin)
     last = varargin[nargin]
     noplot = (last isa AbstractString || last isa Symbol) && lowercase(String(last)) == "noplot"
@@ -52,11 +64,78 @@ function quantumstates(varargin...; nargout::Int = 1)
     d = d[ii]
     U = U isa AbstractChebMatrix ? chebmatrix(U.blocks[:, ii]) : extractColumns(U, ii)
 
+    if !noplot
+        axes = ax === nothing ? ChebAxes() : ax
+        _quantumstates_plot!(axes, V, n, h, xmin, xmax, istrig, U, d)
+        nargout == 0 && return axes
+        if ax === nothing && applicable(RecipesBase.plot, axes)
+            display(RecipesBase.plot(axes))
+        end
+    end
+
     if nargout == 2
         return U, Diagonal(d) |> Matrix
     else
         return d
     end
+end
+
+function _quantumstates_plot!(ax, V, n, h, xmin, xmax, istrig, U, d)
+    holdState = ishold(ax)
+    plot(ax, V, "k", "linewidth", 1, "jumpline", "-k")
+    hold(ax, true)
+    try
+        _mtitle!(ax, @sprintf("h = %4g      %d eigenstates", h, n))
+        ax.props.TitleFontSize = 12
+
+        ymax = maximum(d)
+        ymin = minimum(V)
+        ydiff = ymax - ymin
+        ymax += 0.2 * ydiff
+        Vxmin, Vxmax = feval(V, xmin), feval(V, xmax)
+        dx = 0.05 * (xmax - xmin)
+        dy = 0.25 * ydiff / max(5, n)
+
+        # The nonperiodic potential is taken to be infinite outside the domain.
+        function plotwalls!()
+            if !istrig
+                if ymax > Vxmin
+                    plot(ax, [xmin, xmin], [ymax, Vxmin], "k", "linewidth", 1)
+                end
+                if ymax > Vxmax
+                    plot(ax, [xmax, xmax], [ymax, Vxmax], "k", "linewidth", 1)
+                end
+            end
+        end
+        plotwalls!()
+
+        columns = U isa AbstractChebMatrix ? U.blocks : num2cell(U)
+        W = map(eachindex(d)) do j
+            state = columns[j]
+            if !isreal(state)
+                # The periodic eigensolver can give real modes a complex phase.
+                # Choose the phase that maximizes the norm of the real part.
+                phase = angle(sum(state .* state)) / 2
+                state = real(cis(-phase) * state)
+                state /= norm(state)
+            end
+            w = dy * state
+            umm, _ = minandmax(w)
+            if umm[2] < -umm[1]
+                w = -w
+            end
+            w + d[j]
+        end
+        plot(ax, horzcat(W...), "linewidth", 1)
+
+        # Redraw the potential and walls above the eigenfunctions.
+        plot(ax, V, "k", "linewidth", 1, "jumpline", "-k")
+        plotwalls!()
+        _axset!(ax, "XLim", [xmin - dx, xmax + dx], "YLim", [ymin - dy, ymax])
+    finally
+        hold(ax, holdState)
+    end
+    return ax
 end
 
 """

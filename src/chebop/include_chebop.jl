@@ -5,6 +5,7 @@ isfile(joinpath(@__DIR__, "..", "compat", "extra_chebop.jl")) &&
     include(joinpath("..", "compat", "extra_chebop.jl"))
 include("chebop/chebop.jl")
 include("chebop/parseBC.jl")
+include("chebop/vectorizeOp.jl")
 include("chebop/feval.jl")
 include("chebop/linearize.jl")
 include("chebop/arith.jl")

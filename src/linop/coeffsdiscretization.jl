@@ -304,7 +304,7 @@ end
 
 # ------------------------------------------------------------------ ultraS --
 function mldivide(disc::UltraS, A::SparseMatrixCSC{T,I}, b) where
-        {T<:Union{Float64,ComplexF64}, I<:Integer}
+        {T<:Union{Float64,ComplexF64}, I<:SparseArrays.UMFPACK.UMFITypes}
     if size(A, 1) != size(A, 2)
         return A \ b, disc
     end

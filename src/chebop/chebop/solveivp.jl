@@ -113,10 +113,10 @@ function solveivp(N::ChebOp, rhs = 0, pref = cheboppref(), varargin...; nargout:
     # evaluated at zero):
     if bcEvalFun isa Union{ChebFun,Quasimatrix}
         initVals = -vec(collect(feval(bcEvalFun, evalPoint)))
-    elseif bcEvalFun isa AbstractChebMatrix
-        initVals = -Float64[_chebop_fevalnum(b, evalPoint) for b in vec(bcEvalFun.blocks)]
     else
-        initVals = -Float64[_chebop_fevalnum(b, evalPoint) for b in _chebop_adelements(bcEvalFun)]
+        conditions = bcEvalFun isa AbstractChebMatrix ? vec(bcEvalFun.blocks) : _chebop_adelements(bcEvalFun)
+        values = [_chebop_fevalnum(b, evalPoint) for b in conditions]
+        initVals = -vec(floatmat(values))
     end
 
     # Check the number of conditions:
