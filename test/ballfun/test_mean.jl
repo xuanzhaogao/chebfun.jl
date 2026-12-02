@@ -12,9 +12,9 @@ using Chebfun, Test, LinearAlgebra
 
     # Example 2:
     f = ballfun((x, y, z) -> 2)
-    @test_broken (I = mean(f, 2); g = diskfun(2); norm(I - g) < tol)
+    @test (I = mean(f, 2); g = diskfun(2); norm(I - g) < tol)
 
     # Example 3:
     f = ballfun((x, y, z) -> 3)
-    @test_broken (I = mean(f, 3); g = diskfun(3); norm(I - g) < tol)
+    @test (I = mean(f, 3); g = diskfun(3); norm(I - g) < tol)
 end

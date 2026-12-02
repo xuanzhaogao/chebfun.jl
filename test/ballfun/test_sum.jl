@@ -19,12 +19,12 @@ using Chebfun, Test, LinearAlgebra
     ## Integrate over lambda
     # Example 3
     f = ballfun((r, lam, th) -> (r * sin(lam) * sin(th))^2, "spherical")
-    @test_broken (g = sum(f, 2); exact = diskfun((th, r) -> pi * r^2 * sin(th)^2, "polar");
+    @test (g = sum(f, 2); exact = diskfun((th, r) -> pi * r^2 * sin(th)^2, "polar");
                   norm(g - exact) < tol)
 
     ## Integrate over theta
     # Example 4
     f = ballfun((r, lam, th) -> r * cos(lam) * sin(th), "spherical")
-    @test_broken (g = sum(f, 3); exact = diskfun((lam, r) -> r * cos(lam) * pi / 2, "polar");
+    @test (g = sum(f, 3); exact = diskfun((lam, r) -> r * cos(lam) * pi / 2, "polar");
                   norm(g - exact) < tol)
 end
