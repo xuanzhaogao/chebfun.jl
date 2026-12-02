@@ -36,7 +36,7 @@ end
 # in Julia without rewriting closures or losing their captured values.
 function _spinop_harmonic(probe::_SpinOpHarmonicProbe, order)
     push!(probe.used, order)
-    return Float64(probe.active[order])
+    return Float64(probe.active[order]) * probe.value
 end
 
 laplacian(probe::_SpinOpHarmonicProbe) = _spinop_harmonic(probe, 1)
@@ -50,21 +50,25 @@ quadharm(probe::_SpinOpHarmonicProbe) = quadharmonic(probe)
 quintharmonic(probe::_SpinOpHarmonicProbe) = _spinop_harmonic(probe, 5)
 quintharm(probe::_SpinOpHarmonicProbe) = quintharmonic(probe)
 
-# The unknown itself has value 1 in MATLAB's substituted function.
-Base.:*(a::Number, ::_SpinOpHarmonicProbe) = a
-Base.:*(::_SpinOpHarmonicProbe, a::Number) = a
-Base.:+(a::Number, ::_SpinOpHarmonicProbe) = a + 1
-Base.:+(::_SpinOpHarmonicProbe, a::Number) = 1 + a
-Base.:-(a::Number, ::_SpinOpHarmonicProbe) = a - 1
-Base.:-(::_SpinOpHarmonicProbe, a::Number) = 1 - a
-Base.:-(::_SpinOpHarmonicProbe) = -1
+# Keep the substitution flags available when a harmonic takes an arithmetic
+# expression such as lap(0.25*u) as its argument.
+_spinop_withvalue(p::_SpinOpHarmonicProbe, value) = _SpinOpHarmonicProbe(p.active, p.used, value)
+Base.broadcastable(p::_SpinOpHarmonicProbe) = Ref(p)
+Base.:*(a::Number, p::_SpinOpHarmonicProbe) = _spinop_withvalue(p, a * p.value)
+Base.:*(p::_SpinOpHarmonicProbe, a::Number) = _spinop_withvalue(p, p.value * a)
+Base.:/(p::_SpinOpHarmonicProbe, a::Number) = _spinop_withvalue(p, p.value / a)
+Base.:+(a::Number, p::_SpinOpHarmonicProbe) = _spinop_withvalue(p, a + p.value)
+Base.:+(p::_SpinOpHarmonicProbe, a::Number) = _spinop_withvalue(p, p.value + a)
+Base.:-(a::Number, p::_SpinOpHarmonicProbe) = _spinop_withvalue(p, a - p.value)
+Base.:-(p::_SpinOpHarmonicProbe, a::Number) = _spinop_withvalue(p, p.value - a)
+Base.:-(p::_SpinOpHarmonicProbe) = _spinop_withvalue(p, -p.value)
 
 _spinop_coefficient(x) = x
-_spinop_coefficient(::_SpinOpHarmonicProbe) = 1.0
+_spinop_coefficient(p::_SpinOpHarmonicProbe) = p.value
 
 function _spinop_harmonicCoeffs(op, nVars, active, used)
     op = op isa VecOp ? op.f : op
-    probe = _SpinOpHarmonicProbe(active, used)
+    probe = _SpinOpHarmonicProbe(active, used, 1.0)
     value = op(ntuple(_ -> probe, nVars)...)
     terms = value isa Union{Number,_SpinOpHarmonicProbe} ? (value,) : value
     return _spinop_coefficient.(terms)

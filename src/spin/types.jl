@@ -41,9 +41,10 @@ mutable struct SpinOpSphere <: SpinOperator
 end
 
 # Used to extract the constant coefficients of Laplacian powers.
-struct _SpinOpHarmonicProbe
+struct _SpinOpHarmonicProbe{T<:Number}
     active::NTuple{5,Bool}
     used::BitSet
+    value::T
 end
 
 """Abstract type for the preferences of time-dependent PDE solvers."""

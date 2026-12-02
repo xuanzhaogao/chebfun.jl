@@ -24,6 +24,8 @@ algebra. The scalar 1D nonlinear differentiation order is taken from the
 parameters while extracting the part that acts on values. In higher
 dimensions the constant coefficients of the linear operator are obtained
 by applying the same harmonic substitutions as MATLAB to the closure.
+The probe carries the substituted scalar value through arithmetic inside
+harmonic calls, so `lap(0.25*u)` and `0.25*lap(u)` give the same coefficients.
 
 The solver keeps variables in blocks along the first dimension of the
 computational array. The sphere stores each variable's DFS coefficients
@@ -33,10 +35,10 @@ Requested output times are matched to fixed time steps with MATLAB's
 saved snapshots after assigning the time-stepping history.
 
 There are 14 MATLAB files in the nine scoped test directories at this
-reference revision. The Julia test files mirror those basenames and retain
-their original tolerance thresholds. Constructor checks that test the
-text of MATLAB anonymous functions exercise the corresponding Julia
-handles instead.
+reference revision. The ports mirror those basenames and retain their
+original tolerance thresholds. Constructor checks that test the text of
+MATLAB anonymous functions exercise the corresponding Julia handles.
+Three additional test files cover scaled Laplacians in 2D, 3D and on the sphere.
 
 ## Scheme coefficient parity
 
@@ -108,16 +110,32 @@ first interval length in the Laplacian symbol for all directions. They
 also retain MATLAB's harmonic substitutions when both fourth and fifth
 Laplacian powers are present.
 
+In review round 1, the full `lap(0.25*u)` discretizations at `N=16`
+matched MATLAB R2025a exactly in 2D, 3D and on the sphere. With initial
+data `sin(x)*sin(y)` on `[0, 2π]^2`, `dt=0.01` and final time `0.04`,
+the Julia and MATLAB `spin2` results at `(0.5, 0.5)` differed by `5.55e-17`.
+
+The review reran the Julia demos against the saved MATLAB R2025a grids.
+The 3D Ginzburg–Landau case uses the same deterministic
+`0.1*sin(1:N^3)` input tensor in both implementations.
+
+| Problem and scheme | N | dt | Final time | Max absolute error | Max relative error |
+|---|---:|---:|---:|---:|---:|
+| KdV, PECEC736 | 256 | `1e-7` | `1e-6` | `2.50e-12` | `1.36e-15` |
+| Allen–Cahn, ETDRK4 | 256 | `0.1` | `2` | `1.55e-15` | `1.68e-15` |
+| 2D Gray–Scott, PECEC736 | 64 | `0.01` | `0.1` | `1.22e-15` | `1.22e-15` |
+| 3D Ginzburg–Landau, ETDRK4 | 32 | `0.1` | `1` | `4.21e-14` | `2.33e-13` |
+
 ## Test results
 
-Julia 1.13 with `OPENBLAS_NUM_THREADS=1`.
+Review round 1 used Julia 1.13.0 with `OPENBLAS_NUM_THREADS=1`.
 
 | Suite | Pass | Fail | Error | Broken |
 |---|---:|---:|---:|---:|
 | spinop | 6 | 0 | 0 | 0 |
-| spinop2 | 5 | 0 | 0 | 0 |
-| spinop3 | 5 | 0 | 0 | 0 |
-| spinopsphere | 1 | 0 | 0 | 3 |
+| spinop2 | 8 | 0 | 0 | 0 |
+| spinop3 | 7 | 0 | 0 | 0 |
+| spinopsphere | 3 | 0 | 0 | 3 |
 | spinpref | 8 | 0 | 0 | 0 |
 | spinpref2 | 9 | 0 | 0 | 0 |
 | spinpref3 | 9 | 0 | 0 | 0 |
@@ -125,6 +143,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`.
 | spinscheme | 6 | 0 | 0 | 1 |
 | chebop | 639 | 0 | 0 | 0 |
 | linop | 101 | 0 | 0 | 0 |
+| Total | 803 | 0 | 0 | 4 |
 
 The four broken checks are limited to cases that construct or evaluate
 `SphereFun` objects. This worktree predates the `spherefun` merge.
@@ -134,6 +153,7 @@ pending `spherefun` component at `a1d2431` enabled the spherical comparisons
 above and passed the four dependency-gated checks at their original
 tolerances. The spherical multistep discrepancy was `1.62e-11` in Julia
 versus `1.06e-11` in MATLAB, both below the `1e-10` threshold.
+The review round 1 scratch run passed all four dependency-gated checks again.
 
 The scheme probes ran 493 additional checks, including every exponential
 scheme on two-variable coefficient arrays in all three periodic dimensions.
