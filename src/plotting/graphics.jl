@@ -238,6 +238,30 @@ function _axautolim(ax::ChebAxes, d::Symbol)
     return [lo, hi]
 end
 
+# MATLAB's automatic color limits use the scaled color data on the axes.
+function _axautoclim(ax::ChebAxes)
+    lo, hi = Inf, -Inf
+    for h in ax.children
+        isfield(h, :Visible) && h.Visible == "off" && continue
+        isfield(h, :CDataMapping) && h.CDataMapping == "direct" && continue
+        data = if h.Type == "contour"
+            h.LevelList
+        elseif isfield(h, :CData)
+            h.CData
+        else
+            continue
+        end
+        for c in data
+            isfinite(c) || continue
+            lo = min(lo, c)
+            hi = max(hi, c)
+        end
+    end
+    lo > hi && return [0.0, 1.0]
+    lo == hi && return [lo - 1, hi + 1]
+    return [lo, hi]
+end
+
 """
     get(ax::ChebAxes, name)
 
@@ -254,6 +278,8 @@ function get(ax::ChebAxes, name::Union{Symbol,AbstractString})
         d = Symbol(p[1:1])
         mode = getproperty(ax.props, Symbol(p * "Mode"))
         return mode == "manual" ? copy(getproperty(ax.props, Symbol(p))) : _axautolim(ax, d)
+    elseif p == "CLim"
+        return ax.props.CLimMode == "manual" ? copy(ax.props.CLim) : _axautoclim(ax)
     elseif p == "ColorOrderIndex"
         return mod(ax.props.ColorOrderIndex - 1, size(_MATLAB_COLORORDER, 1)) + 1
     end
@@ -665,7 +691,7 @@ function _msurfc!(ax::ChebAxes, args...)
     c = _gobject("contour"; XData = h.XData, YData = h.YData, ZData = h.ZData,
                  LevelList = Float64[], LineStyle = "-", LineWidth = 0.5,
                  LineColor = "flat", ZLocation = "zmin", DisplayName = "",
-                 Visible = "on", HandleVisibility = "on")
+                 Visible = "on", HandleVisibility = "on", _SurfcContour = true)
     _addchildren!(ax, [c])
     return [h, c]
 end

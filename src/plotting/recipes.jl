@@ -38,6 +38,7 @@ end
 # or nothing.
 function _plots_tensorgrid(X, Y, Z)
     Z = _pmat(Z)
+    isempty(Z) && return nothing
     m, n = size(Z)
     if _misvector(X) && _misvector(Y)
         x = vec(X); y = vec(Y)
@@ -51,6 +52,89 @@ function _plots_tensorgrid(X, Y, Z)
     cols = findall(isfinite, x)
     rows = findall(isfinite, y)
     return x[cols], y[rows], rows, cols
+end
+
+# Clip a polygon of (x, y, z) vertices to one side of a contour level.
+function _plots_clip_level(poly, level, keep)
+    result = eltype(poly)[]
+    isempty(poly) && return result
+    a = last(poly)
+    for b in poly
+        ina, inb = keep(a[3], level), keep(b[3], level)
+        if ina != inb
+            t = (level - a[3]) / (b[3] - a[3])
+            push!(result, (a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2]), level))
+        end
+        inb && push!(result, b)
+        a = b
+    end
+    return result
+end
+
+# Plan-view faces on a mapped grid. For filled contours, split the cells
+# that cross a level into triangles and clip them to the color bands.
+function _plots_gridfaces(X, Y, C, levels = nothing)
+    xs, ys, cs = Float64[], Float64[], Float64[]
+    function addface(poly, color)
+        length(poly) < 3 && return
+        for (x, y, _) in poly
+            push!(xs, x)
+            push!(ys, y)
+        end
+        push!(xs, NaN)
+        push!(ys, NaN)
+        push!(cs, color)
+    end
+    m, n = size(C)
+    for j in 1:n-1, i in 1:m-1
+        inds = (CartesianIndex(i, j), CartesianIndex(i + 1, j),
+                CartesianIndex(i + 1, j + 1), CartesianIndex(i, j + 1))
+        cell = map(k -> (X[k], Y[k], C[k]), inds)
+        all(p -> all(isfinite, p), cell) || continue
+        z = map(last, cell)
+        if levels === nothing
+            addface(cell, sum(z) / 4)
+        else
+            lo, hi = extrema(z)
+            firstBand = max(searchsortedlast(levels, lo), 1)
+            lastBand = searchsortedlast(levels, hi)
+            if firstBand == lastBand && lo >= levels[firstBand]
+                addface(cell, levels[firstBand])
+            else
+                a, b, c, d = cell
+                for triangle in ((a, b, c), (a, c, d)), k in firstBand:lastBand
+                    poly = _plots_clip_level(triangle, levels[k], >=)
+                    if k < length(levels)
+                        poly = _plots_clip_level(poly, levels[k+1], <)
+                    end
+                    addface(poly, levels[k])
+                end
+            end
+        end
+    end
+    return xs, ys, cs
+end
+
+function _plots_gridface_series!(out, ax, args, cmap; alpha = 1.0, clims = Tuple(get(ax, "CLim")))
+    x, y, colors = args
+    isempty(colors) && return
+    d = Dict{Symbol,Any}(:fillalpha => alpha, :linealpha => alpha, :linewidth => 0.5,
+                         :clims => clims, :colorbar => false, :colorbar_entry => false)
+    if cmap isa AbstractVector
+        # Match each polygon border to its face to cover antialiasing gaps.
+        # The rows of a MATLAB colormap are discrete colors.
+        lo, hi = clims
+        n = length(cmap)
+        palette = map(colors) do c
+            k = min(floor(Int, n * clamp((c - lo) / (hi - lo), 0, 1)) + 1, n)
+            cmap[k]
+        end
+        d[:fillcolor] = d[:linecolor] = palette
+    else
+        d[:fill_z] = d[:line_z] = colors
+        cmap === nothing || (d[:seriescolor] = cmap)
+    end
+    push!(out, (d, Dict{Symbol,Any}(:seriestype => :shape), (x, y)))
 end
 
 # Grid lines of a MATLAB mesh (rows and columns of X, Y, Z) as one NaN-separated
@@ -126,6 +210,7 @@ function _plots_series(h::MStruct, ax::ChebAxes)
     elseif t == "surface"
         h.Visible == "off" && return out
         X, Y, Z = h.XData, h.YData, _pmat(h.ZData)
+        isempty(Z) && return out
         C = _pmat(h.CData)
         fcol = h.FaceColor
         cmap = _plots_cmap(ax.props.Colormap)
@@ -142,18 +227,34 @@ function _plots_series(h::MStruct, ax::ChebAxes)
                 ax.props.CLimMode == "manual" && (d[:clims] = Tuple(ax.props.CLim))
                 h.FaceAlpha isa Real && (d[:fillalpha] = h.FaceAlpha)
                 push!(out, (d, f, (x, y, C[rows, cols])))
-            elseif g !== nothing
-                x, y, rows, cols = g
+            elseif ax.props.View == [0.0, 90.0] && size(X) == size(Y) == size(Z)
+                alpha = h.FaceAlpha isa Real ? h.FaceAlpha : 1.0
+                faceMap = fcol isa AbstractVector ? fill(_plots_color(fcol), 2) : cmap
+                clims = Tuple(get(ax, "CLim"))
+                levels = cmap isa AbstractVector && length(cmap) == 2 && !(fcol isa AbstractVector) ?
+                         [-Inf, sum(clims) / 2] : nothing
+                _plots_gridface_series!(out, ax, _plots_gridfaces(X, Y, C, levels), faceMap; alpha, clims)
+            elseif g !== nothing || size(X) == size(Y) == size(Z)
+                args = if g === nothing
+                    (X, Y, Z)
+                else
+                    x, y, rows, cols = g
+                    (x, y, Z[rows, cols])
+                end
                 f[:seriestype] = :surface
                 if fcol isa AbstractVector
                     c = _plots_color(fcol)
                     d[:seriescolor] = [c, c]
                 else
                     cmap === nothing || (d[:seriescolor] = cmap)
+                    if size(C) == size(Z)
+                        d[:fill_z] = g === nothing ? C : C[g[3], g[4]]
+                        d[:clims] = Tuple(get(ax, "CLim"))
+                    end
                 end
                 h.FaceAlpha isa Real && (d[:fillalpha] = h.FaceAlpha)
                 d[:colorbar] = false
-                push!(out, (d, f, (x, y, Z[rows, cols])))
+                push!(out, (d, f, args))
             end
         end
         if h.EdgeColor != "none" && !(h.EdgeAlpha isa Real && h.EdgeAlpha == 0)
@@ -189,23 +290,38 @@ function _plots_series(h::MStruct, ax::ChebAxes)
             d[:seriescolor] = _plots_color(h.Color)
         end
         d[:linewidth] = 2 * h.LineWidth
-        if isempty(z)
+        if isempty(z) && h.ShowArrowHead == "on" && h.Marker == "none" && h.LineStyle == "-"
             f[:seriestype] = :quiver
             f[:quiver] = (u, v)
             push!(out, (d, f, (x, y)))
         else
-            # (3D arrows as NaN-separated segments)
-            xs = vec(permutedims(hcat(x, x .+ u, fill(NaN, length(x)))))
-            ys = vec(permutedims(hcat(y, y .+ v, fill(NaN, length(y)))))
-            zs = vec(permutedims(hcat(z, z .+ w, fill(NaN, length(z)))))
-            f[:seriestype] = :path3d
-            push!(out, (d, f, (xs, ys, zs)))
+            points = isempty(z) ? (x, y) : (x, y, z)
+            components = isempty(z) ? (u, v) : (u, v, w)
+            if h.LineStyle != "none"
+                args = map(points, components) do p, dp
+                    vec(permutedims(hcat(p, p .+ dp, fill(NaN, length(p)))))
+                end
+                styles = copy(d)
+                styles[:linestyle] = _PLOTS_LINESTYLES[h.LineStyle]
+                ft = Dict{Symbol,Any}(:seriestype => isempty(z) ? :path : :path3d)
+                isempty(z) && (ft[:arrow] = h.ShowArrowHead == "on")
+                push!(out, (styles, ft, args))
+            end
+            if h.Marker != "none"
+                d[:markershape] = _PLOTS_MARKERS[h.Marker]
+                d[:markersize] = h.MarkerSize / 1.5
+                f[:seriestype] = isempty(z) ? :scatter : :scatter3d
+                push!(out, (d, f, points))
+            end
         end
-    elseif t == "contour" && !(h.ZLocation == "zmin" && any(c -> c.Type == "surface", ax.children))
-        # (The contours of SURFC, drawn beneath the surface, are not drawn.)
-        h.Visible == "off" && return out
+    elseif t == "contour"
+        # The auxiliary contour beneath a SURFC surface has no Plots series.
+        (h.Visible == "off" || isfield(h, :_SurfcContour)) && return out
         g = _plots_tensorgrid(h.XData, h.YData, h.ZData)
-        g === nothing && return out
+        if g === nothing
+            _plots_mapped_contour!(out, h, ax)
+            return out
+        end
         x, y, rows, cols = g
         d = Dict{Symbol,Any}(); f = Dict{Symbol,Any}()
         f[:seriestype] = h.ZLocation == "data" ? :contour3d : :contour
@@ -249,6 +365,45 @@ function _plots_series(h::MStruct, ax::ChebAxes)
     end
     # ("text" objects become annotations; "isosurface" objects are not drawn.)
     return out
+end
+
+function _plots_mapped_contour!(out, h, ax)
+    X, Y, Z = h.XData, h.YData, _pmat(h.ZData)
+    size(X) == size(Y) == size(Z) || return
+    isempty(h.LevelList) && return
+    cmap = _plots_cmap(ax.props.Colormap)
+    clims = Tuple(get(ax, "CLim"))
+    if h.Fill == "on"
+        _plots_gridface_series!(out, ax, _plots_gridfaces(X, Y, Z, h.LevelList), cmap; clims)
+    end
+    (h.LineStyle == "none" || h.LineColor == "none") && return
+    C = _mcontour_matrix(h)
+    isempty(C) && return
+    x, y, z = Float64[], Float64[], Float64[]
+    k = 1
+    while k <= size(C, 2)
+        level, count = C[:, k]
+        idx = k+1:k+Int(count)
+        append!(x, view(C, 1, idx))
+        append!(y, view(C, 2, idx))
+        append!(z, fill(level, length(idx)))
+        push!(x, NaN)
+        push!(y, NaN)
+        push!(z, NaN)
+        k = last(idx) + 1
+    end
+    d = Dict{Symbol,Any}(:linestyle => _PLOTS_LINESTYLES[h.LineStyle], :linewidth => 2 * h.LineWidth,
+                         :colorbar => false, :colorbar_entry => false, :clims => clims)
+    color = _plots_color(h.LineColor)
+    if color === nothing
+        d[:line_z] = z
+        cmap === nothing || (d[:seriescolor] = cmap)
+    else
+        d[:seriescolor] = color
+    end
+    dim3 = h.ZLocation == "data"
+    push!(out, (d, Dict{Symbol,Any}(:seriestype => dim3 ? :path3d : :path),
+                dim3 ? (x, y, z) : (x, y)))
 end
 
 # All series of a ChebAxes, ordered so that each colour group starts with its
