@@ -69,12 +69,15 @@ function vals2coeffs(::Type{ChebTech2}, values::AbstractMatrix)
     isEven = vec(mmaxdim(abs.(values .- flipud(values)), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
     tmp = [values[n:-1:2, :]; values[1:n-1, :]]
+    # With default FFTW, test conjugate symmetry separately for each column
+    # so real columns in mixed data keep exactly real coefficients.
+    transform = fftw_library() === nothing ? _ifftcols : mifft
     if isreal(values)
-        coeffs = real.(mifft(tmp, nothing, 1))
+        coeffs = real.(transform(tmp))
     elseif isreal(im .* values)
-        coeffs = im .* real.(mifft(imag.(tmp), nothing, 1))
+        coeffs = im .* real.(transform(imag.(tmp)))
     else
-        coeffs = mifft(tmp, nothing, 1)
+        coeffs = transform(tmp)
     end
     coeffs = coeffs[1:n, :]
     coeffs[2:n-1, :] = 2 .* coeffs[2:n-1, :]
@@ -100,12 +103,13 @@ function coeffs2vals(::Type{ChebTech2}, coeffs::AbstractMatrix)
     coeffs = copy(coeffs)
     coeffs[2:n-1, :] = coeffs[2:n-1, :] ./ 2
     tmp = [coeffs; coeffs[n-1:-1:2, :]]
+    transform = fftw_library() === nothing ? _fftcols : mfft
     if isreal(coeffs)
-        values = real.(mfft(tmp, nothing, 1))
+        values = real.(transform(tmp))
     elseif isreal(im .* coeffs)
-        values = im .* real.(mfft(imag.(tmp), nothing, 1))
+        values = im .* real.(transform(imag.(tmp)))
     else
-        values = mfft(tmp, nothing, 1)
+        values = transform(tmp)
     end
     values = values[n:-1:1, :]
     values[:, isEven] = (values[:, isEven] .+ flipud(values[:, isEven])) ./ 2

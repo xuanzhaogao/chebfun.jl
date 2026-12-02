@@ -238,4 +238,21 @@ using Chebfun: quasimatrix, extractColumns, isPeriodicTech, mnorm
         H = G(F)
         @test isPeriodicTech(H)                                 # pass(30)
     end
+
+    if isdefined(Chebfun, :chebfun3)
+        @testset "real columns extracted from mixed samples" begin
+            values = [complex(sin(i * j / 7) + cos(i * (j + 2) / 13),
+                              j <= 2 ? 0.0 : cos(i * j / 9)) for i in 1:17, j in 1:5]
+            F = chebfun(values)
+            X, Y = extractColumns(F, 1), extractColumns(F, 2)
+            @test isreal(X)
+            @test isreal(Y)
+            @test !isreal(extractColumns(F, 3))
+
+            g = Chebfun.chebfun3((x, y, z) -> x^2 + y^2 + z^2, [-2, 2, -2, 2, -2, 2])
+            h = compose([X Y X], g)
+            t = 0.2
+            @test abs(h(t) - (2 * X(t)^2 + Y(t)^2)) < 10 * eps()
+        end
+    end
 end

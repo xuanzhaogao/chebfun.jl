@@ -53,8 +53,9 @@ All 82 + 29 + 7 = 118 MATLAB test files are ported (one Julia file each).
 | test/chebfun3 | 82 | 838 | 0 | 0 | 1 |
 | test/chebfun3v | 29 | 158 | 0 | 0 | 1 |
 | test/chebfun3t | 7 | 91 | 0 | 0 | 0 |
-| test/chebfun/test_compose_chebfuns.jl | 1 | 29 | 0 | 0 | 1 |
+| test/chebfun/test_compose_chebfuns.jl (each FFTW backend) | 1 | 33 | 0 | 0 | 1 |
 | test/chebtech | 55 | 832 | 0 | 0 | 0 |
+| test/chebtech2 (each FFTW backend) | 6 | 68 | 0 | 0 | 0 |
 
 With chebfun2 merged, all checks that needed chebfun2 (sum along one
 dimension, slices `f(x,:,:)`, squeeze/restrict to 2D, max/min/mean/std along a
@@ -90,11 +91,24 @@ corresponding chebfun3 constructions.
 
 ### Tensor transforms
 
-The FFT compatibility layer already batches the first 288 of 289 columns
-with MATLAB's FFTW library and transforms the last separately. The
-`ChebTech2` conversions bypassed this path through `_fftcols` and
-`_ifftcols`. They now call matrix `mfft` and `mifft` directly. This applies
-to both `chebfun3.vals2coeffs` and `chebfun3t.vals2coeffs` and their inverses.
+With MATLAB's FFTW library, the FFT compatibility layer batches the first
+288 of 289 columns and transforms the last separately. The `ChebTech2`
+conversions call matrix `mfft` and `mifft` with that backend. This applies to
+both `chebfun3.vals2coeffs` and `chebfun3t.vals2coeffs` and their inverses.
+The default FFTW backend uses `_fftcols` and `_ifftcols`. Testing conjugate
+symmetry per column in `_ifftcols` keeps the coefficients of real columns
+exactly real in mixed real and complex sample matrices. An extraction and
+composition regression covers a 17×5 sample matrix with two real columns.
+
+The external batch plans use temporary aligned FFTW buffers. Each call
+destroys its plan and frees both buffers, including when planning fails.
+Batching 65³, 97³, and 129³ tensors previously retained 151.25 MiB of native
+buffers after garbage collection and switching to default FFTW. The same
+probe now shows zero cached batch buffers at every size. Instrumented runs
+also verified plan destruction and buffer release for each transform kind,
+and buffer release if the second allocation or plan creation fails.
+With MATLAB's library, both transforms also match bit for bit on real and
+mixed 5-column matrices at lengths 17, 19, and 33.
 
 For the 17×17×17 tensor sampled from `exp(x*y*z)`, the Chebyshev points and
 samples (`mexp` in Julia) agree with R2025a. Using MATLAB's FFTW via
@@ -112,7 +126,11 @@ Compared the default and classic Chebfun3 constructors with Chebfun3t for
 `mexp` and `mtanh`. Tucker ranks and lengths matched for all five
 functions in both constructors. With MATLAB's FFTW, Chebfun3t sizes
 also matched all five single-thread R2025a constructions. All 15
-evaluations at `(0.1,-0.3,0.7)` agreed within 1.3e-15 absolute.
+evaluations at `(0.1,-0.3,0.7)` agreed with a maximum absolute error of
+approximately 1.11e-15.
+With default FFTW, the trigonometric Chebfun3t case gave size 14×14×14
+while MATLAB gave 14×14×15. The Chebfun3t tanh case gave 72×75×76 while
+MATLAB gave 72×75×75. Both size differences disappear with MATLAB's FFTW.
 
 The exponential constructor samples grids of size 17, 23, and 33 in
 each direction. Points and values agree exactly at each size. The 17-

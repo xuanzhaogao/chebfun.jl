@@ -11,8 +11,8 @@
 #   * ifft of data that is conjugate symmetric along the transformed
 #     dimension uses a complex-to-real transform and returns a REAL array;
 #     otherwise c2c.  The result is divided by n afterwards.
-#   * Matrices are transformed one column at a time (MATLAB's matrix fft is
-#     bitwise equal to per-column fft; FFTW's batched plans are not).
+#   * With an external library, matrix transforms follow single-thread
+#     MATLAB's batching. The default backend works one column at a time.
 #   * Plans use FFTW_ESTIMATE.
 #
 # Bitwise agreement with MATLAB needs the same FFTW build as MATLAB:
@@ -47,12 +47,12 @@ const _FFTW_ESTIMATE = UInt32(1 << 6)
     use_fftw_library(path)
     use_fftw_library(nothing)
 
-Route all Chebfun FFTs through the FFTW 3 shared library at `path` (planned
-with FFTW_ESTIMATE, one column at a time, on SIMD-aligned buffers, as MATLAB
-does).  With an FFTW 3.3.8 build configured `--enable-sse2 --enable-avx` (what
-MATLAB R2025a uses) Chebfun.jl reproduces MATLAB's FFTs, and hence lengths
-and coefficients of adaptive constructions, bit for bit.  `nothing` restores
-the default backend (FFTW.jl).  Returns the previous library path or `nothing`.
+Route all Chebfun FFTs through the FFTW 3 shared library at `path`, using
+FFTW_ESTIMATE on SIMD-aligned buffers. With an FFTW 3.3.8 build configured
+`--enable-sse2 --enable-avx` (what MATLAB R2025a uses), the FFTs reproduce
+single-thread MATLAB's results bit for bit for identical inputs. `nothing`
+restores the default backend (FFTW.jl). Returns the previous library path or
+`nothing`.
 """
 function use_fftw_library(path::AbstractString)
     old = _FFTLIB[] === nothing ? nothing : _FFTLIB[].path
@@ -185,9 +185,9 @@ function _fft_c2r(y::AbstractVector, n::Integer)
 end
 
 # ------------------------------------------------------- batched columns ----
-# MATLAB (R2025a) transforms an n x k matrix with k >= 4 by ONE batched FFTW
-# plan (plan_many, stride 1, distance n) over the first 4*floor(k/4) columns,
-# and the remaining k mod 4 columns one at a time (k < 4: all one at a time).
+# Single-thread MATLAB R2025a transforms an n x k matrix with k >= 4 by one
+# batched FFTW plan (plan_many, stride 1, distance n) over the first
+# 4*floor(k/4) columns. It transforms the remaining k mod 4 columns separately.
 # Batched and single plans differ in the last bits, so with an external FFTW
 # library (parity mode) this structure is reproduced exactly.  (Determined by
 # bitwise comparison with MATLAB using its own FFTW library.)  The default
@@ -195,30 +195,24 @@ end
 # column separately.
 _fft_nbatch(k::Integer) = (_FFTLIB[] !== nothing && k >= 4) ? 4 * (k ÷ 4) : 0
 
-function _ext_plan_many(L::_FFTWLib, kind::Symbol, n::Int, hm::Int)
-    get!(_PLANCACHE, (:extmany, L.path, kind, n, hm)) do
-        nr = Ref(Cint(n))
-        if kind === :fwd || kind === :bwd
-            pin = _fftw_buf(L, ComplexF64, n * hm); pout = _fftw_buf(L, ComplexF64, n * hm)
-            p = ccall(L.many_c2c, Ptr{Cvoid},
-                      (Cint, Ptr{Cint}, Cint, Ptr{ComplexF64}, Ptr{Cint}, Cint, Cint,
-                       Ptr{ComplexF64}, Ptr{Cint}, Cint, Cint, Cint, Cuint),
-                      1, nr, hm, pin, C_NULL, 1, n, pout, C_NULL, 1, n,
-                      kind === :fwd ? -1 : 1, _FFTW_ESTIMATE)
-        elseif kind === :r2c
-            pin = _fftw_buf(L, Float64, n * hm); pout = _fftw_buf(L, ComplexF64, n * hm)
-            p = ccall(L.many_r2c, Ptr{Cvoid},
-                      (Cint, Ptr{Cint}, Cint, Ptr{Float64}, Ptr{Cint}, Cint, Cint,
-                       Ptr{ComplexF64}, Ptr{Cint}, Cint, Cint, Cuint),
-                      1, nr, hm, pin, C_NULL, 1, n, pout, C_NULL, 1, n, _FFTW_ESTIMATE)
-        else # :c2r
-            pin = _fftw_buf(L, ComplexF64, n * hm); pout = _fftw_buf(L, Float64, n * hm)
-            p = ccall(L.many_c2r, Ptr{Cvoid},
-                      (Cint, Ptr{Cint}, Cint, Ptr{ComplexF64}, Ptr{Cint}, Cint, Cint,
-                       Ptr{Float64}, Ptr{Cint}, Cint, Cint, Cuint),
-                      1, nr, hm, pin, C_NULL, 1, n, pout, C_NULL, 1, n, _FFTW_ESTIMATE)
-        end
-        (p, pin, pout)
+function _ext_plan_many(L::_FFTWLib, kind::Symbol, n::Int, hm::Int, pin::Ptr, pout::Ptr)
+    nr = Ref(Cint(n))
+    if kind === :fwd || kind === :bwd
+        return ccall(L.many_c2c, Ptr{Cvoid},
+                     (Cint, Ptr{Cint}, Cint, Ptr{ComplexF64}, Ptr{Cint}, Cint, Cint,
+                      Ptr{ComplexF64}, Ptr{Cint}, Cint, Cint, Cint, Cuint),
+                     1, nr, hm, pin, C_NULL, 1, n, pout, C_NULL, 1, n,
+                     kind === :fwd ? -1 : 1, _FFTW_ESTIMATE)
+    elseif kind === :r2c
+        return ccall(L.many_r2c, Ptr{Cvoid},
+                     (Cint, Ptr{Cint}, Cint, Ptr{Float64}, Ptr{Cint}, Cint, Cint,
+                      Ptr{ComplexF64}, Ptr{Cint}, Cint, Cint, Cuint),
+                     1, nr, hm, pin, C_NULL, 1, n, pout, C_NULL, 1, n, _FFTW_ESTIMATE)
+    else # :c2r
+        return ccall(L.many_c2r, Ptr{Cvoid},
+                     (Cint, Ptr{Cint}, Cint, Ptr{ComplexF64}, Ptr{Cint}, Cint, Cint,
+                      Ptr{Float64}, Ptr{Cint}, Cint, Cint, Cuint),
+                     1, nr, hm, pin, C_NULL, 1, n, pout, C_NULL, 1, n, _FFTW_ESTIMATE)
     end
 end
 
@@ -232,10 +226,24 @@ function _fft_exec_many(kind::Symbol, X::AbstractMatrix)
     out = Matrix{Tout}(undef, n, hm)
     lock(_PLANLOCK) do
         L = _FFTLIB[]
-        p, pin, pout = _ext_plan_many(L, kind, n, hm)
-        unsafe_copyto!(pin, pointer(xin), n * hm)
-        ccall(L.execute, Cvoid, (Ptr{Cvoid},), p)
-        unsafe_copyto!(pointer(out), pout, n * hm)
+        # These buffers can be tensor-sized. Release them after each transform.
+        pin = _fftw_buf(L, Tin, n * hm)
+        pout = Ptr{Tout}(C_NULL)
+        plan = C_NULL
+        try
+            pout = _fftw_buf(L, Tout, n * hm)
+            plan = _ext_plan_many(L, kind, n, hm, pin, pout)
+            plan == C_NULL && error("FFTW could not create a batched plan.")
+            GC.@preserve xin out begin
+                unsafe_copyto!(pin, pointer(xin), n * hm)
+                ccall(L.execute, Cvoid, (Ptr{Cvoid},), plan)
+                unsafe_copyto!(pointer(out), pout, n * hm)
+            end
+        finally
+            plan == C_NULL || ccall(L.destroy, Cvoid, (Ptr{Cvoid},), plan)
+            pout == C_NULL || _fftw_free(L, pout)
+            _fftw_free(L, pin)
+        end
     end
     return out
 end

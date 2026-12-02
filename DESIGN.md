@@ -226,14 +226,16 @@ Julia:
    to keep a matrix), `zeros(n, 1)` is a Matrix, `zeros(n)` a Vector.
 9. FFTs: NEVER call FFTW.jl (`fft`, `ifft`, `rfft`, `bfft`, ...) directly.
    Use `mfft(x[, n[, dim]])` and `mifft(x[, n[, dim]][, "symmetric"])`
-   (src/compat/fft.jl), which reproduce MATLAB exactly: real input -> r2c,
-   conjugate-symmetric inverse -> c2r with real output, division by n after
-   the transform, matrices one column at a time, default dim = first
-   non-singleton, `fft(x, n)` padding/truncation.  Do not wrap real data in
-   `complex(...)` before transforming (MATLAB does not; the c2c transform of
-   real data gives different bits).  With `use_fftw_library(path)` (or env
-   var CHEBFUN_FFTW_LIBRARY) pointing to an FFTW 3.3.8 sse2/avx build (what
-   MATLAB ships), FFTs agree with MATLAB bit for bit.
+   (src/compat/fft.jl), which follow MATLAB's transform conventions: real
+   input -> r2c, conjugate-symmetric inverse -> c2r with real output, division
+   by n after the transform, default dim = first non-singleton, `fft(x, n)`
+   padding/truncation. The default backend transforms one column at a time.
+   Do not wrap real data in `complex(...)` before transforming because the
+   c2c transform gives different bits. With `use_fftw_library(path)` (or env
+   var CHEBFUN_FFTW_LIBRARY) pointing to MATLAB's FFTW 3.3.8 sse2/avx build,
+   matrix transforms follow single-thread R2025a. One batched plan handles
+   the largest multiple of four columns and each remaining column is
+   transformed separately. Multithreaded MATLAB can group columns differently.
 10. MATLAB `A\b` = Julia `A\b` (square: LU; rectangular: least squares).
     `eig(A)` -> `eigvals(A)` / `eigen(A)`; ordering is LAPACK's in both.
 11. MATLAB `linspace` -> `linspace(a, b, n)` (provided, MATLAB rounding).
