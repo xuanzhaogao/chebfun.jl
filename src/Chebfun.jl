@@ -58,8 +58,14 @@ const _COMPONENTS = [
     "chebfun", "linop", "chebop", "chebfun2", "chebfun3", "spherefun", "diskfun",
     "ballfun", "spin", "chebop2", "cheb", "plotting",
 ]
+# The optional includes depend on which directories and files exist. Track
+# those directory listings so adding a component invalidates the cache.
+include_dependency(@__DIR__)
 for _c in _COMPONENTS
-    _f = joinpath(@__DIR__, _c, "types.jl")
+    _dir = joinpath(@__DIR__, _c)
+    isdir(_dir) || continue
+    include_dependency(_dir)
+    _f = joinpath(_dir, "types.jl")
     isfile(_f) && include(_f)
 end
 

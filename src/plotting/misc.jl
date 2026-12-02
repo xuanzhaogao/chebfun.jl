@@ -100,7 +100,8 @@ function fill(ax::ChebAxes, varargin...)
     ax.output = (h,)
     return ax
 end
-fill(f::AbstractChebfun, varargin...) = fill(ChebAxes(), f, varargin...)
+fill(f::AbstractChebfun, g::AbstractChebfun, c, varargin...) =
+    fill(ChebAxes(), f, g, c, varargin...)
 
 """
     ax = spy([ax,] A)   /   spy([ax,] A, linespec)
