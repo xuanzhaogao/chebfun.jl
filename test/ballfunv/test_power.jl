@@ -28,4 +28,5 @@ using Chebfun, Test, LinearAlgebra
     H = power(F, n)
     Hexact = ballfunv(power(f, 3), 8 * power(f, 3), 27 * power(f, 3))
     @test norm(H - Hexact) < tol
+    @test_throws Chebfun.ChebfunError power(F, chebfun2(2))
 end

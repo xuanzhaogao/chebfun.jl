@@ -352,6 +352,26 @@ function subsref(f::BallFun, type::AbstractString, args...)
     cheb_error("CHEBFUN:BALLFUN:subsref:inputs", "Unrecognized inputs.")
 end
 
+subsref(f::Union{BallFun,BallFunv}, index::MStruct) = subsref(f, [index])
+
+function subsref(f::Union{BallFun,BallFunv}, index::AbstractVector)
+    out = f
+    for ind in index
+        out isa BallFunv && isempty(out) && return Float64[]
+        type = String(ind.type)
+        args = type == "." ? (ind.subs,) :
+               map(s -> _subsref_iscolon(s) ? Colon() : s, _subsref_subs(ind.subs))
+        if applicable(subsref, out, type, args...)
+            out = subsref(out, type, args...)
+        elseif type == "()" || (type == "{}" && out isa Vector{BallFun})
+            out = getindex(out, args...)
+        else
+            out = _subsref_chain(out, (ind,))
+        end
+    end
+    return out
+end
+
 # --------------------------------------------------------------------- get ---
 """
     get(f::BallFun, prop)

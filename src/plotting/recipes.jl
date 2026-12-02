@@ -11,6 +11,8 @@
 # `hold on`, and labels (`label = "f"`) end up in the legend once per column.
 # Explicit MATLAB colours are passed as hex strings.
 
+import PlotUtils
+
 const _PLOTS_LINESTYLES = Dict("-" => :solid, "--" => :dash, ":" => :dot, "-." => :dashdot)
 const _PLOTS_MARKERS = Dict("o" => :circle, "+" => :cross, "*" => :star6, "." => :circle,
                             "x" => :xcross, "_" => :hline, "|" => :vline,
@@ -29,6 +31,54 @@ function _plots_cmap(cm)
     cm isa AbstractMatrix && return [_plots_color(cm[k, :]) for k in 1:size(cm, 1)]
     cm == "parula" && return nothing
     return Symbol(cm)
+end
+
+_plots_gradient(cmap) = cmap === nothing ? PlotUtils.cgrad() : PlotUtils.cgrad(cmap)
+
+function _plots_clims(ax::ChebAxes, clims)
+    clims isa Tuple{Real,Real} && all(isfinite, clims) && return clims
+    ax.props.CLimMode == "manual" && return Tuple(ax.props.CLim)
+    lo, hi = Inf, -Inf
+    for h in ax.children
+        h.Type == "surface" && h.Visible == "on" && h.FaceColor != "none" || continue
+        for c in h.CData
+            isfinite(c) || continue
+            lo = min(lo, c)
+            hi = max(hi, c)
+        end
+    end
+    return lo, hi
+end
+
+# GR's parametric surface renderer shades by height. The polygon mesh renderer
+# takes an explicit color for each face, independent of the vertex coordinates.
+function _plots_surface_mesh(X, Y, Z, C, fcol, cmap, clims)
+    m, n = size(Z)
+    x = _misvector(X) ? repeat(vec(X); inner = m) : vec(X)
+    y = _misvector(Y) ? repeat(vec(Y); outer = n) : vec(Y)
+    z, colors = vec(Z), vec(C)
+    valid = isfinite.(x) .& isfinite.(y) .& isfinite.(z)
+    fcol isa AbstractVector || (valid .&= isfinite.(colors))
+    faces = NTuple{4,Int}[]
+    samples = Float64[]
+    for col in 1:n-1, row in 1:m-1
+        i = row + (col - 1) * m
+        corners = (i, i + 1, i + m + 1, i + m)
+        all(j -> valid[j], corners) || continue
+        push!(faces, corners)
+        push!(samples, fcol == "flat" ? colors[i] : sum(j -> colors[j], corners) / 4)
+    end
+    isempty(faces) && return nothing
+    facecolors = if fcol isa AbstractVector
+        fill(_plots_color(fcol), length(faces))
+    else
+        grad = _plots_gradient(cmap)
+        lo, hi = clims
+        [grad[hi > lo ? clamp((c - lo) / (hi - lo), 0, 1) : 0.5] for c in samples]
+    end
+    # Invalid vertices are unused. GR still receives the full vertex arrays.
+    coords = all(valid) ? (x, y, z) : map(v -> ifelse.(valid, v, 0.0), (x, y, z))
+    return faces, facecolors, coords
 end
 
 # Is a MATLAB surface on a tensor grid (vectors x, y with X[i, j] = x[j],
@@ -74,9 +124,34 @@ _is3d(h::MStruct) = h.Type in ("surface", "stem", "scatter", "isosurface") ||
                     (h.Type == "contour" ? h.ZLocation == "data" :
                      (isfield(h, :ZData) && !isempty(h.ZData)))
 
+# A shaft and an open head per vector. GR does not draw the Plots `arrow`
+# attribute on 3D paths, so both use data coordinates and share the same tip.
+function _plots_quiver3_paths(x, y, z, u, v, w, headsize)
+    tips = (x + u, y + v, z + w)
+    sep = fill(NaN, length(x))
+    if headsize == 0
+        return map((base, tip) -> vec(permutedims(hcat(base, tip, sep))), (x, y, z), tips)
+    end
+
+    # Offset the two sides of the head perpendicular to the shaft.
+    offsets = map(u, v, w) do dx, dy, dz
+        horizontal = hypot(dx, dy)
+        if horizontal == 0
+            return (headsize * abs(dz) / 3, 0.0, 0.0)
+        end
+        width = headsize * hypot(horizontal, dz) / 3
+        return (-width * dy / horizontal, width * dx / horizontal, 0.0)
+    end
+    return map((base, tip, delta, k) -> begin
+        center = tip - headsize * delta
+        offset = getindex.(offsets, k)
+        vec(permutedims(hcat(base, tip, sep, center + offset, tip, center - offset, sep)))
+    end, (x, y, z), tips, (u, v, w), (1, 2, 3))
+end
+
 # The Plots series of one graphics object: a vector of
 # (defaults, forced attributes, data args) triples.
-function _plots_series(h::MStruct, ax::ChebAxes)
+function _plots_series(h::MStruct, ax::ChebAxes; clims = _plots_clims(ax, nothing))
     out = Tuple{Dict{Symbol,Any},Dict{Symbol,Any},Tuple}[]
     t = h.Type
     if t in ("line", "animatedline")
@@ -140,7 +215,7 @@ function _plots_series(h::MStruct, ax::ChebAxes)
                 ax.props.CLimMode == "manual" && (d[:clims] = Tuple(ax.props.CLim))
                 h.FaceAlpha isa Real && (d[:fillalpha] = h.FaceAlpha)
                 push!(out, (d, f, (x, y, C[rows, cols])))
-            elseif g !== nothing
+            elseif g !== nothing && (fcol isa AbstractVector || isequal(C, Z))
                 x, y, rows, cols = g
                 f[:seriestype] = :surface
                 if fcol isa AbstractVector
@@ -152,13 +227,16 @@ function _plots_series(h::MStruct, ax::ChebAxes)
                 h.FaceAlpha isa Real && (d[:fillalpha] = h.FaceAlpha)
                 d[:colorbar] = false
                 push!(out, (d, f, (x, y, Z[rows, cols])))
-            elseif size(X) == size(Y) == size(Z)
-                # Parametric surfaces, such as spherical slices of a BallFun.
-                f[:seriestype] = :surface
-                d[:fill_z] = C
-                cmap === nothing || (d[:seriescolor] = cmap)
-                d[:colorbar] = false
-                push!(out, (d, f, (X, Y, Z)))
+            elseif g !== nothing || size(X) == size(Y) == size(Z)
+                mesh = _plots_surface_mesh(X, Y, Z, C, fcol, cmap, clims)
+                if mesh !== nothing
+                    f[:seriestype] = :mesh3d
+                    f[:connections], d[:fillcolor], coords = mesh
+                    d[:linewidth] = 0
+                    d[:colorbar] = false
+                    h.FaceAlpha isa Real && (d[:fillalpha] = h.FaceAlpha)
+                    push!(out, (d, f, coords))
+                end
             end
         end
         if h.EdgeColor != "none" && !(h.EdgeAlpha isa Real && h.EdgeAlpha == 0)
@@ -199,18 +277,32 @@ function _plots_series(h::MStruct, ax::ChebAxes)
             f[:quiver] = (u, v)
             push!(out, (d, f, (x, y)))
         else
-            # (3D arrows as NaN-separated segments)
-            xs = vec(permutedims(hcat(x, x .+ u, fill(NaN, length(x)))))
-            ys = vec(permutedims(hcat(y, y .+ v, fill(NaN, length(y)))))
-            zs = vec(permutedims(hcat(z, z .+ w, fill(NaN, length(z)))))
-            f[:seriestype] = :path3d
-            if isfield(h, :Magnitude)
-                d[:line_z] = repeat(h.Magnitude; inner = 3)
-                cmap = _plots_cmap(ax.props.Colormap)
-                cmap === nothing || (d[:seriescolor] = cmap)
+            colored = isfield(h, :Magnitude)
+            if colored
                 ax.props.CLim[2] > ax.props.CLim[1] && (d[:clims] = Tuple(ax.props.CLim))
             end
-            push!(out, (d, f, (xs, ys, zs)))
+            cmap = colored ? _plots_gradient(_plots_cmap(ax.props.Colormap)) : nothing
+            if h.LineStyle != "none"
+                tail = copy(d)
+                headsize = h.ShowArrowHead == "on" ? h.MaxHeadSize : 0.0
+                path = _plots_quiver3_paths(x, y, z, u, v, w, headsize)
+                tail[:linestyle] = _PLOTS_LINESTYLES[h.LineStyle]
+                if colored
+                    tail[:linecolor] = cmap
+                    tail[:line_z] = repeat(h.Magnitude; inner = headsize == 0 ? 3 : 7)
+                end
+                push!(out, (tail, Dict{Symbol,Any}(:seriestype => :path3d), path))
+            end
+            if h.Marker != "none"
+                d[:markershape] = _PLOTS_MARKERS[h.Marker]
+                d[:markersize] = h.MarkerSize / 1.5
+                if colored
+                    d[:markercolor] = cmap
+                    d[:marker_z] = h.Magnitude
+                end
+                f[:seriestype] = :scatter3d
+                push!(out, (d, f, (x, y, z)))
+            end
         end
     elseif t == "contour" && !(h.ZLocation == "zmin" && any(c -> c.Type == "surface", ax.children))
         # (The contours of SURFC, drawn beneath the surface, are not drawn.)
@@ -264,7 +356,7 @@ end
 
 # All series of a ChebAxes, ordered so that each colour group starts with its
 # primary series: a vector of (defaults, forced, args) triples.
-function _plots_allseries(ax::ChebAxes)
+function _plots_allseries(ax::ChebAxes, clims = nothing)
     children = ax.children
     groupKey(h) = (isfield(h, :_ColorIndex) && h._ColorIndex > 0) ? h._ColorIndex : 0
     done = falses(length(children))
@@ -289,9 +381,10 @@ function _plots_allseries(ax::ChebAxes)
     end
     specs = Tuple{Dict{Symbol,Any},Dict{Symbol,Any},Tuple}[]
     legend = ax.props.Legend
+    clims = _plots_clims(ax, clims)
     nprim = 0
     for (h, primary) in order
-        ss = _plots_series(h, ax)
+        ss = _plots_series(h, ax; clims)
         isempty(ss) && continue
         for (k, (d, f, args)) in enumerate(ss)
             isprim = primary && k == 1
@@ -363,7 +456,7 @@ RecipesBase.@recipe function _chebaxes_recipe(ax::ChebAxes)
                          for h in texts]
     end
 
-    for (d, f, args) in _plots_allseries(ax)
+    for (d, f, args) in _plots_allseries(ax, get(plotattributes, :clims, nothing))
         RecipesBase.@series begin
             for (k, v) in d
                 RecipesBase.is_explicit(plotattributes, k) || (plotattributes[k] = v)

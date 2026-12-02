@@ -23,11 +23,11 @@ using Chebfun, Test, LinearAlgebra
 
     # Example 5
     f = ballfun((x, y, z) -> cos(z + pi * sin(pi * x)))
-    @test_broken (g = diskfun((x, y, z) -> cos(0.9 + pi * sin(pi * x * sqrt(1 - 0.9^2))));
+    @test_broken (g = diskfun((x, y) -> cos(0.9 + pi * sin(pi * x * sqrt(1 - 0.9^2))));
                   h = f(:, :, 0.9); norm(g - h) < tol)
 
     # Example 6
     f = ballfun((x, y, z) -> cos(z + pi * sin(pi * x)))
-    @test_broken (g = diskfun((x, y, z) -> cos(-0.9 + pi * sin(pi * x * sqrt(1 - 0.9^2))));
+    @test_broken (g = diskfun((x, y) -> cos(-0.9 + pi * sin(pi * x * sqrt(1 - 0.9^2))));
                   h = f(:, :, -0.9); norm(g - h) < tol)
 end

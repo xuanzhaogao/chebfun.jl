@@ -187,9 +187,12 @@ end
 
 """
     subsref(f::BallFunv, type, args...)
+    subsref(f::BallFunv, index)
 
 Evaluate the vector field or select a component with `"()"`, or read a
-property with `"."`. Braced indexing is unsupported.
+property with `"."`. Pass an `MStruct` with fields `type` and `subs`, or a
+vector of such structs, to apply successive subscripts to the result.
+Braced indexing directly on the vector field is unsupported.
 """
 function subsref(f::BallFunv, type::AbstractString, args...)
     isempty(f) && return Float64[]
@@ -362,6 +365,7 @@ function power(v::BallFunv, n)
     V = v.comp
     return ballfunv(power(V[1], n), power(V[2], n), power(V[3], n))
 end
+power(v::BallFunv, n::SeparableApprox) = invoke(power, Tuple{BallFunv,Any}, v, n)
 
 """    conj(v::BallFunv): componentwise complex conjugate (port of @ballfunv/conj.m)."""
 function conj(v::BallFunv)

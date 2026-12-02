@@ -61,9 +61,14 @@ MATLAB R2025a returned passing results for all 49 `ballfun` and all 25
 
 | Julia suite | Pass | Fail | Error | Broken |
 |---|---:|---:|---:|---:|
-| `test/ballfun` | 177 | 0 | 0 | 23 |
-| `test/ballfunv` | 78 | 0 | 0 | 1 |
+| `test/ballfun` | 188 | 0 | 0 | 23 |
+| `test/ballfunv` | 102 | 0 | 0 | 1 |
 | `test/plotting` | 177 | 0 | 0 | 0 |
+
+A headless Plots/GR run passed seven checks, including different rendered
+wedge colors for `ballfun(0)` and `ballfun(2)` with fixed geometry and color
+limits. The quiver renders cover default heads, markers, a colored dashed
+LineSpec, and head suppression with `"."`.
 
 The remaining broken checks exercise ports that are absent from this checkout.
 
@@ -75,7 +80,11 @@ The remaining broken checks exercise ports that are absent from this checkout.
 
 The BallFun slice and boundary methods already call the corresponding
 spherefun and diskfun interfaces. The test computations that need these
-components are inside the marked assertions.
+components are inside the marked assertions. The two off-center DiskFun slice
+tests use two-argument callbacks and retain the upstream tolerances. All six
+slice checks pass when the sibling DiskFun port is loaded in isolation.
+Loading both sibling ports still requires resolving their shared `partition`
+and `combine` method definitions.
 
 ## Numerical comparison
 
@@ -89,7 +98,7 @@ cases. The theta length for `sin(x*y*z)` was 55 in Julia and 51 in MATLAB.
 With the MATLAB R2025a FFTW 3.3.8 library, all 43 cases matched, including
 zero numerical error in all three fixed-array tensor transform cases.
 
-The WIP transform change uses the merged matrix `mfft` and `mifft` directly.
+The transform code uses the merged matrix `mfft` and `mifft` directly.
 For each transformed axis, the code reshapes the tensor so each transform
 runs down a column. This preserves array-wide conjugate-symmetry detection
 and uses the shared preallocated output and cached FFTW plans. The shared
@@ -117,6 +126,9 @@ roughly `1e-16`.
   Scalar `feval` on a `BallFun` returns a number. `fevalm` takes a tensor grid.
   `feval(v::BallFunv, ...)` concatenates values along dimension 2 and call
   syntax follows MATLAB `subsref`, which concatenates vertically.
+- `subsref` accepts a MATLAB-style `MStruct` or a vector of them. Each
+  remaining index is applied to the result of the preceding one, including
+  evaluation of a selected component and brace indexing of the component list.
 - `PTdecomposition(v)` returns `(P, T)`. `HelmholtzDecomposition` selects
   its three- or four-output form with `nargout`. Scalar `times` is also
   accepted as a Julia convenience, with the same behavior as `mtimes`.
@@ -125,14 +137,15 @@ roughly `1e-16`.
   `projectOntoBMCIII` uses the basic solution for its underdetermined
   systems to match MATLAB's backslash convention.
 - The graphics methods return `ChebAxes` through the shared plotting
-  interface. Surfaces carry the MATLAB coordinate and color arrays. Quiver
-  arrows carry magnitudes for the renderer's colormap. Headlight, lighting,
-  and material settings are represented as graphics properties. The shared
-  `src/plotting/recipes.jl` adapter forwards matrix coordinates and color data
-  for parametric surfaces, and forwards arrow magnitudes as `line_z`.
-  A headless Plots/GR smoke test rendered a wedge and a quiver plot. GR
-  showed artifacts on the wedge faces and uses its own surface shading.
-  The MATLAB color samples remain available in `ChebAxes`.
+  interface. Parametric surfaces use polygon meshes with face colors from
+  the sampled `CData` and the axes' color limits. For interpolated surfaces,
+  the mesh renderer uses the mean of the four vertex samples as the face
+  color. PlotUtils supplies the same colormap sampling used by Plots.
+  Headlight, lighting, and material settings are stored in `ChebAxes`.
+- Quiver shafts and heads share the scaled tip and use the same magnitude
+  color. A LineSpec marker appears at the base of each vector and suppresses
+  the head. An explicit LineSpec color or `Color` property sets the arrow
+  color. Arrow geometry uses the shared Julia quiver scaling and renderer.
 - In `test_feval`, MATLAB's final complex check uses an unthresholded
   residual as a Boolean. The existing Julia port checks the residual
   against the tolerance used by the other cases. `ballfunv/test_times`

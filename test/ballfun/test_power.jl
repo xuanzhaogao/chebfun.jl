@@ -9,4 +9,6 @@ using Chebfun, Test, LinearAlgebra
     g = power(f, 5)
     h = ballfun((r, lam, th) -> r^5 * cos(lam)^5 * sin(th)^5, "spherical")
     @test norm(g - h) < tol
+    @test power(ballfun(2), ballfun(3))(0, 0, 0) ≈ 8
+    @test_throws Chebfun.ChebfunError power(f, chebfun2(2))
 end

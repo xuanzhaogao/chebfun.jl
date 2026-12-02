@@ -1,8 +1,7 @@
 # Plot data of BALLFUN and BALLFUNV objects: the data parts of
 # @ballfun/plot.m, surf.m, slice.m, plotcoeffs.m and @ballfunv/quiver.m,
-# quiver3.m.  The graphics themselves belong to the plotting component; these
-# functions return MStructs with the arrays MATLAB passes to its plotting
-# commands (surfaces: fields `x`, `y`, `z` and the colour data `C`).
+# quiver3.m. These functions return the arrays used by the BallFun graphics
+# entry points in plotting.jl (surfaces: `x`, `y`, `z` and color data `C`).
 
 # Plotting sizes (common part of the plot functions): at least 25 x 28 x 28,
 # m = 1 mod 6, n and p multiples of 4.
@@ -266,18 +265,20 @@ function quiverData(v::BallFunv, varargin...)
         if _ballfun_streqi(args[1], "numpts")
             numpts = args[2]
             deleteat!(args, 1:2)
-        elseif _ballfun_streqi(args[1], "color")
-            color = false
-            push!(argin, args[1], args[2])
-            deleteat!(args, 1:2)
-        elseif (args[1] isa AbstractString || args[1] isa Char) &&
-               length(String(string(args[1]))) == 1 && string(args[1])[1] in "rgbcmykw"
-            color = false
-            push!(argin, popfirst!(args))
         elseif args[1] isa Number
             scale = popfirst!(args)
         else
-            push!(argin, popfirst!(args))
+            option = popfirst!(args)
+            spec = isempty(argin) ? _parseLineSpec(option) : nothing
+            if spec !== nothing
+                color = spec[3] === nothing
+                push!(argin, option)
+            else
+                color &= !_ballfun_streqi(option, "color")
+                push!(argin, option)
+                # Keep property values with their names, including numeric values.
+                isempty(args) || push!(argin, popfirst!(args))
+            end
         end
     end
 

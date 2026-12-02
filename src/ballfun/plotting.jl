@@ -79,10 +79,8 @@ explicit color is supplied.
 """
 function quiver(ax::ChebAxes, v::BallFunv, varargin...)
     data = quiverData(v, varargin...)
-    scale = data.scale
-    scaling = scale == 0 ? ("AutoScale", "off") : ("AutoScaleFactor", scale)
     q = _mquiver!(ax, data.x, data.y, data.z, data.u, data.v, data.w,
-                  data.options..., scaling...; dim3 = true)
+                  data.options...; dim3 = true, scale = data.scale)
     if data.color
         q.Magnitude = data.mags
         _axset!(ax, "CLim", [0, maximum(data.mags)])

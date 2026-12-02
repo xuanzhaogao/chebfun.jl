@@ -172,6 +172,8 @@ function power(f::BallFun, n)
     n = ballfun(n)
     return compose(f, mpower, n)
 end
+power(::BallFun, ::SeparableApprox) =
+    cheb_error("CHEBFUN:BALLFUN:power:inputs", "The exponent must be representable on the ball.")
 
 # ---------------------------------------------------------------- compose ---
 """
