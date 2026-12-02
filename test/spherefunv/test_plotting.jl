@@ -1,12 +1,12 @@
 # Port of tests/spherefunv/test_plotting.m
 using Chebfun, Test, LinearAlgebra, Random
+using Chebfun: quiver
 @testset "spherefunv/plotting" begin
-    # Check that the very basic plotting commands do not crash in spherefunv
-    # (the Julia port computes the plot data: quiverData, quiver3Data).
+    # Check that the basic plotting commands run.
     F = grad(spherefun((x, y, z) -> x * cos(y * z)))
     pass = try
-        quiverData(F)
-        quiver3Data(F)
+        quiver(F)
+        quiver3(F)
         true
     catch
         false

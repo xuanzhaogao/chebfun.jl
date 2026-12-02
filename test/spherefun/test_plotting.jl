@@ -1,29 +1,39 @@
-# Port of tests/spherefun/test_plotting.m (plot data only: plotData,
-# surfData and contourData compute the data that MATLAB plots; the checks of
-# the HOLD state of the figure are graphics-only and are replaced by checks of
-# the axis limits in the data).
-using Chebfun, Test, LinearAlgebra, Random
-using Chebfun: mexp
+# Port of tests/spherefun/test_plotting.m.
+using Chebfun, Test
+using Chebfun: contour, mexp, plot, plotEarth
 @testset "spherefun/plotting" begin
     f = spherefun((lam, th) -> 1 - mexp(sin(lam) * cos(lam) * sin(th)^2))
 
-    # plot, surf and contour run:
-    d1 = plotData(f)
-    d2 = surfData(f)
-    d3 = contourData(f)
-    @test d1 isa Chebfun.MStruct && d2 isa Chebfun.MStruct && d3 isa Chebfun.MStruct
+    ax = ChebAxes()
+    plot(ax, f)
+    j = Int(ishold(ax))
+    surf(ax, f)
+    j += ishold(ax)
+    contour(ax, f)
+    j += ishold(ax)
+    @test j == 0
 
-    # The axis is the unit cube:
-    d = plotData(f)
-    @test all((vcat(d.lim, d.lim, d.lim) - [-1, 1, -1, 1, -1, 1]) .== 0)
-    d = contourData(f)
-    @test all((vcat(d.lim, d.lim, d.lim) - [-1, 1, -1, 1, -1, 1]) .== 0)
+    ax = plot(f)
+    @test vcat(get(ax, "XLim"), get(ax, "YLim"), get(ax, "ZLim")) == [-1, 1, -1, 1, -1, 1]
+    defaults, attributes, coordinates = only(Chebfun._plots_allseries(ax))
+    @test attributes[:seriestype] == :surface
+    @test coordinates == (ax.output[1].XData, ax.output[1].YData, ax.output[1].ZData)
+    @test defaults[:fill_z] == ax.output[1].CData
+    ax = contour(f)
+    @test vcat(get(ax, "XLim"), get(ax, "YLim"), get(ax, "ZLim")) == [-1, 1, -1, 1, -1, 1]
 
-    # Pivot plot:
-    d = plotData(f, ".-")
-    @test size(d.pivots, 2) == 3 && Chebfun.isfield(d, :colCircs)
+    @test plot(f, ".-") isa ChebAxes
+    @test contour(f, [0, 0], "k-") isa ChebAxes
+    ax = contour(f, [0, 0], "LineWidth", 2)
+    @test last(ax.children).LineWidth == 2
 
-    # Zero contour:
-    d = contourData(f, [0, 0], "k-")
-    @test all(L -> maximum(abs.(sum(L .^ 2, dims = 1) .- 1)) < 1e-12, d.lines)
+    # The coastlines are the Cartesian data shipped with MATLAB Chebfun.
+    ax = plotEarth()
+    h = only(ax.output[1])
+    @test length(h.XData) == length(h.YData) == length(h.ZData) == 8553
+    @test length(ax.children) == 2 && !ishold(ax)
+    hold(ax, true)
+    plotEarth(ax, "r--")
+    @test length(ax.children) == 3 && ishold(ax)
+    @test only(ax.output[1]).LineStyle == "--"
 end

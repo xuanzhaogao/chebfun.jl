@@ -190,9 +190,12 @@ data (`surfData`).
 """
 function plotData(f::SphereFun, varargin...)
     if isempty(varargin)
+        if !isreal(f)
+            return invoke(plotData, Tuple{SeparableApprox}, f)
+        end
         return surfData(f)
     end
-    s = varargin[1]
+    s = varargin[1] isa Symbol ? String(varargin[1]) : varargin[1]
     if !(s isa AbstractString && length(s) < 5)
         if _sa_streq(s, "zebra")
             data = surfData(f)
@@ -318,9 +321,19 @@ function _spherefun_contourLines(f::SphereFun, minplotnum, argin)
     y = linspace(dom[3], dom[4], minplotnum)
     vals = sample(f, minplotnum - 1, minplotnum)
     vals = [vals vals[:, 1]]
-    ilev = findfirst(a -> _sa_isnumericarg(a), argin)
-    levels = ilev === nothing ? 10 : argin[ilev]
-    rest = ilev === nothing ? argin : Any[argin[k] for k in eachindex(argin) if k != ilev]
+    positional = !isempty(argin) && _sa_isnumericarg(first(argin))
+    levels = positional ? first(argin) : 10
+    rest = positional ? argin[2:end] : argin
+    # After the optional line specification, the remaining arguments are
+    # name-value pairs. A LevelList property overrides the positional levels.
+    start = !isempty(rest) && _isstr(first(rest)) &&
+            _parseLineSpec(first(rest)) !== nothing ? 2 : 1
+    for k in start:2:length(rest)-1
+        if _sa_streq(rest[k], "levellist")
+            levels = vec(collect(rest[k+1]))
+            length(levels) == 1 && (levels = repeat(levels, 2))
+        end
+    end
     Cm = _chebfun2_contourc(x, y, vals, levels)
     return x, y, vals, Cm, rest
 end

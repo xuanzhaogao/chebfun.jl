@@ -152,6 +152,20 @@ function _plots_series(h::MStruct, ax::ChebAxes)
                 h.FaceAlpha isa Real && (d[:fillalpha] = h.FaceAlpha)
                 d[:colorbar] = false
                 push!(out, (d, f, (x, y, Z[rows, cols])))
+            elseif !isempty(Z) && size(X) == size(Y) == size(Z)
+                # Parametric surfaces, including the sphere and map projections.
+                f[:seriestype] = :surface
+                if fcol isa AbstractVector
+                    c = _plots_color(fcol)
+                    d[:seriescolor] = [c, c]
+                else
+                    d[:fill_z] = C
+                    cmap === nothing || (d[:seriescolor] = cmap)
+                end
+                ax.props.CLimMode == "manual" && (d[:clims] = Tuple(ax.props.CLim))
+                h.FaceAlpha isa Real && (d[:fillalpha] = h.FaceAlpha)
+                d[:colorbar] = false
+                push!(out, (d, f, (X, Y, Z)))
             end
         end
         if h.EdgeColor != "none" && !(h.EdgeAlpha isa Real && h.EdgeAlpha == 0)

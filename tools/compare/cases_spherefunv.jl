@@ -4,12 +4,11 @@
 # (MATLAB's `F.components{j}` subsref fails for j > 1: the cell is
 # extracted first.)
 #
-# Known difference: in "sphv cross lens" the row length of the second
-# component is 73 in Julia and 71 in MATLAB.  It comes from the SPHEREFUN
-# product Fc{1}.*Gc{3} (noise-level chopping in the SPHEREFUN constructor;
-# with MATLAB's FFTW library another product gets 73 instead).  The ranks of
-# dot/vorticity results (sums of products) differ by one for the same
-# reason, so those cases compare values only; the values agree to 1e-15.
+# The second component in "sphv cross lens" has colatitude length 73 with
+# default FFTW and 71 in MATLAB. With MATLAB FFTW in Julia the length is 75:
+# the other scalar product contributes a longer slice. See the intermediate
+# ranks and lengths in NOTES-spherefun.md. Dot and vorticity comparisons
+# use values because their ranks also vary at the rounding-noise level.
 const _SPHV_F = "f = spherefun(@(x,y,z) cos((x+.1).*y.*z)); F = grad(f); "
 const _SPHV_FJ = "f = spherefun((x, y, z) -> cos((x + 0.1) * y * z)); F = grad(f); "
 const _SPHV_G = "g = spherefun(@(x,y,z) sin(y.*z)); G = grad(g); "
