@@ -1,0 +1,99 @@
+using Chebfun, Test
+
+@testset "spherefun/graphics parity" begin
+    f = spherefun((x, y, z) -> z)
+
+    @testset "mapped contour fill" begin
+        ax = Chebfun.contourf(spherefun(1.0), spherefun(2.0), f, [0, 0])
+        h = only(ax.output)
+        @test extrema(h.XData) == (1.0, 1.0)
+        @test extrema(h.YData) == (2.0, 2.0)
+        @test collect(extrema(h.ZData)) ≈ [-1, 1]
+
+        g = chebfun2((x, y) -> x)
+        gshift = chebfun2((x, y) -> y, [-1, 1, -1, 2])
+        @test_throws Chebfun.ChebfunError contourData(g, g, gshift)
+
+        ax = Chebfun.contourf(f, "pivots", ".")
+        @test any(h -> h.Type == "surface", ax.children)
+        h = only(ax.output)
+        @test h.Fill == "on" && !isempty(Chebfun._plots_series(h, ax))
+    end
+
+    @testset "quiver scale and heads" begin
+        for (ax, scale) in ((Chebfun.quiver(f, f, f), 0.079026077969359954),
+                            (Chebfun.quiver(spherefunv(f, f, f)), 0.035561735086211979))
+            h = only(ax.output)
+            x, y, z, u, v, w = Chebfun._quiver_scaled(h)
+            @test u ≈ h.UData .* scale
+            @test v ≈ h.VData .* scale
+            @test w ≈ h.WData .* scale
+        end
+
+        ax = ChebAxes()
+        h = Chebfun._mquiver!(ax, [0.0], [0.0], [0.0], [1.0], [1.0], [1.0],
+                             "AutoScale", "off"; dim3 = true)
+        paths = only(Chebfun._plots_series(h, ax))[3]
+        @test count(isfinite, paths[1]) == 5
+        @test count(i -> all(p -> p[i] == 1, paths), eachindex(paths[1])) == 2
+        # MATLAB's Head.VertexData is single precision.
+        @test collect(getindex.(paths, 4)) ≈ [0.95022762, 0.97356212, 0.96189487] atol=1e-7
+        @test collect(getindex.(paths, 6)) ≈ [0.97356212, 0.95022762, 0.96189487] atol=1e-7
+        Chebfun._mset!(h, "ShowArrowHead", "off")
+        paths = only(Chebfun._plots_series(h, ax))[3]
+        @test all(p -> isequal(p, [0, 1, NaN]), paths)
+    end
+
+    @testset "contour endpoints, level arguments and limits" begin
+        # MATLAB R2025a, @spherefun/contour.m, for z on the default grid.
+        heights = [-0.800018231695359, -0.600014536191217, -0.400012212270653,
+                   -0.20000479527058, 0, 0.20000479527058, 0.400012212270653,
+                    0.600014536191217, 0.800018231695357, 1]
+        azimuths = Chebfun.linspace(-pi, pi, 200)
+        levels = collect(-0.8:0.2:1.0)
+        for (draw, radius) in ((Chebfun.contour, ones(10)),
+                               (Chebfun.contour3, 1 .+ 0.15 .* levels))
+            ax = draw(f)
+            lines = filter(h -> h.Type == "line", ax.children)
+            @test length(lines) == 10
+            for (h, z, r) in zip(lines, heights, radius)
+                rho = r * sqrt(1 - z^2)
+                @test length(h.ZData) == 200
+                @test h.XData ≈ rho .* cos.(azimuths) atol=1e-13
+                @test h.YData ≈ rho .* sin.(azimuths) atol=1e-13
+                @test h.ZData ≈ fill(r * z, 200) atol=1e-13
+            end
+            @test count(h -> h.Type == "line", draw(f, "LevelStep", 0.4).children) == 5
+            @test count(h -> h.Type == "line", draw(f, 2.7).children) == 2
+            @test count(h -> h.Type == "line", draw(f, 0.9).children) == 0
+        end
+        @test contourData(f, "LevelStep", 0.4).levelList ≈ [-0.8, -0.4, 0, 0.4, 0.8]
+        @test isempty(contourData(f, "LevelStep", 0).levels)
+        @test contourData(f, 2, "LevelStep", 0.4).levels ≈ [-1/3, 1/3]
+        @test_throws Chebfun.ChebfunError contourData(f, -0.1)
+
+        ax = Chebfun.contour(f)
+        @test get(ax, "XLimMode") == get(ax, "YLimMode") == get(ax, "ZLimMode") == "auto"
+        @test get(ax, "XLim") == [-1, 1]
+        hold(ax, true)
+        Chebfun._mplot!(ax, [10.0], [0.0], [0.0], "."; dim3 = true)
+        @test get(ax, "XLim") == [-1, 10]
+        ax = Chebfun.contour3(f)
+        @test get(ax, "XLimMode") == get(ax, "YLimMode") == get(ax, "ZLimMode") == "manual"
+        @test get(ax, "XLim") == [-1.15, 1.15]
+    end
+
+    @testset "truecolor surface" begin
+        rgb = zeros(8, 8, 3)
+        rgb[:, :, 2:3] .= 1
+        ax = surf(f, "numpts", 8, "CData", rgb)
+        h = only(ax.output)
+        @test h.CData == rgb
+        @test get(ax, "CLim") == [0, 1]
+        @test any(s -> get(s[1], :fillcolor, nothing) == fill("#00ffff", 49),
+                  Chebfun._plots_series(h, ax))
+        hold(ax, true)
+        Chebfun._msurface!(ax, "surf", [2.0 3.0; 2.0 3.0])
+        @test get(ax, "CLim") == [2, 3]
+    end
+end

@@ -200,7 +200,7 @@ function contourData(f, varargin...)
             f = argin[2]
             argin = argin[3:end]
             # Check CONTOUR objects are on the same domain.
-            if !domainCheck(xx, yy)
+            if !domainCheck(xx, yy) || !domainCheck(yy, f)
                 cheb_error("CHEBFUN:SEPARABLEAPPROX:contour:domains",
                            "Domains of SEPARABLEAPPROX objects are not consistent.")
             end
@@ -210,7 +210,7 @@ function contourData(f, varargin...)
             mxx, myy = _sa_meshgrid(x, y)
             xx = feval(xx, mxx, myy)
             yy = feval(yy, mxx, myy)
-            vals = feval(f, xx, yy)
+            vals = feval(f, mxx, myy)
         elseif numargs == 0 || (numargs > 0 && !(argin[1] isa SeparableApprox))
             # CONTOUR(f)
             # Evaluate at equally spaced grid:

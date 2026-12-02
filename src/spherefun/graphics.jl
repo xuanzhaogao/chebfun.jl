@@ -134,14 +134,15 @@ function _spherefun_drawcontour!(ax::ChebAxes, f::SphereFun, raised, varargin)
         if raised
             _newplot!(ax)
             ax.props.XGrid = ax.props.YGrid = ax.props.ZGrid = "on"
+            _spherefun_setlimits!(ax, data.lim)
         else
-            _spherefun_drawbackground!(ax, fill(250 / 255, 3))
+            h = _spherefun_drawbackground!(ax, fill(250 / 255, 3))
+            # Keep the nominal sphere bounds in auto mode even though the
+            # background is shrunk to keep the lines visible.
+            h._AutoLimits = data.lim
         end
         _axset!(ax, "DataAspectRatio", [1, 1, 1])
         hold(ax, true)
-    end
-    if !holdState && !withPivots
-        _spherefun_setlimits!(ax, data.lim)
     end
     raised && (ax.props.View = [-37.5, 30.0])
 

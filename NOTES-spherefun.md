@@ -156,19 +156,20 @@ the end-to-end difference to a different product.
 
 | Julia suite | Pass | Fail | Error | Broken |
 |---|---:|---:|---:|---:|
-| `test/spherefun` | 552 | 0 | 0 | 0 |
+| `test/spherefun` | 670 | 0 | 0 | 0 |
 | `test/spherefunv` | 114 | 0 | 0 | 0 |
 | `test/chebfun2` | 587 | 0 | 0 | 4 |
 | `test/chebfun2v` | 244 | 0 | 0 | 1 |
 | `test/plotting` | 177 | 0 | 0 | 0 |
-| `test/spherefun/test_render_gr.jl` (Plots/GR) | 5 | 0 | 0 | 0 |
+| `test/spherefun/test_render_gr.jl` (Plots/GR) | 9 | 0 | 0 | 0 |
 
 Poisson, Helmholtz, Gaussian filtering and vector Helmholtz decomposition
 use the merged linop matrices `trigspec_diffmat` and `trigspec_multmat`.
 The plotting tests exercise the public plotting entry points, hold state and
 limits through `ChebAxes`. With Plots on the load path, the headless GR test
-checks pixels for independent sphere colors and for the Hammer map's
-orientation, aspect ratio, and grid alignment. It also runs on its own with
+checks independent sphere colors, the Hammer map's orientation, aspect ratio
+and grid alignment, mapped and pivot contour fills, and RGB surface colors.
+It also runs on its own with
 `OPENBLAS_NUM_THREADS=1 julia --project=. test/spherefun/test_render_gr.jl`.
 MATLAB R2025a also passed the original seven plotting checks across both
 classes, and returned the 8,553 coast points with the requested line style.
@@ -186,6 +187,22 @@ classes, and returned the 8,553 coast points with the requested line style.
   their grid. The graphics model keeps the full coordinates and color data.
 * Pivot plots and scalar `quiver(fx, fy, fz)` keep existing axes children
   and restore hold. Zebra plots use the effective axes color limits.
+* Mapped `contourf(x, y, f)` checks all three domains and samples the three
+  functions on the same parameter grid. The recipe clips mapped cell
+  triangles to the contour bands and draws the lines in mapped coordinates.
+  Filled contours also render underneath the sphere in pivot plots.
+* For the default 200-point grid of `f(x,y,z) = z`, both sphere contour
+  methods draw the ten MATLAB curves, including the north pole.
+  `LevelStep = 0.4` draws five curves and a count of `2.7` draws two.
+  The ordinary contour keeps automatic limits with nominal unit-sphere
+  bounds. From `[-1, 1]`, adding a held point at `x = 10` extends the
+  x-limits to `[-1, 10]`. An unheld `contour3` uses `[-1.15, 1.15]`.
+* The MATLAB R2025a quiver scales for the three copies of `f=z` are
+  `0.07902607796936` for scalar inputs and `0.03556173508621` for a vector
+  input. The renderer draws open arrowheads using `MaxHeadSize` and honors
+  `ShowArrowHead`.
+* Truecolor surfaces use the three RGB channels directly for the faces.
+  RGB arrays are excluded from automatic color limits.
 
 ## Deviations from MATLAB and why
 

@@ -46,6 +46,26 @@ if Base.find_package("Plots") !== nothing
                     # The grid lines have finite width, including at the map boundary.
                     @test count(p -> face_pixels[p] != 0x00ffffff, green) > 0.8length(green)
                 end
+
+                # A curvilinear grid uses the mapped coordinates of the filled bands.
+                y = spherefun((x, y, z) -> y)
+                ax = Chebfun.contourf(x, y, x, [-1, 0], "numpts", 24, "LineColor", "none")
+                ax.props.Colormap = [0 0 1; 1 0 0]
+                mapped_pixels = render(ax, "mapped-fill")
+                @test count(==(0x00ff0000), mapped_pixels) > 100
+                @test count(==(0x000000ff), mapped_pixels) > 100
+
+                ax = Chebfun.contourf(z, "pivots", ".", [0, 0])
+                h = only(ax.output)
+                with_fill = render(ax, "pivot-fill")
+                h.Visible = "off"
+                @test with_fill != render(ax, "pivot-only")
+
+                rgb = zeros(8, 8, 3)
+                rgb[:, :, 2:3] .= 1
+                ax = surf(z, "numpts", 8, "CData", rgb)
+                ax.props.Colormap = [1 0 0; 0 0 1]
+                @test count(==(0x00ffff00), render(ax, "rgb")) > 100
             end
         end
     end
