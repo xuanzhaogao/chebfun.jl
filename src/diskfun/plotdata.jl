@@ -194,12 +194,13 @@ function _diskfun_contourData(f, varargin...; kind = "contour", holdState::Bool 
     end
     numargs = length(argin)
 
-    pivotData = nothing
     if doPivotPlot && f isa DiskFun   # Do pivot plot.
         if !isempty(argin) && argin[1] isa AbstractString && length(argin[1]) < 5
             pivotData = plotData(f, argin...; holdState)
-            argin = argin[2:end]
-            numargs = length(argin)
+            # MATLAB calls the contour method again after consuming numpts.
+            data = _diskfun_contourData(f, argin[2:end]...; kind)
+            data.pivots = pivotData
+            return data
         end
     end
 
@@ -255,7 +256,7 @@ function _diskfun_contourData(f, varargin...; kind = "contour", holdState::Bool 
     Y = yy .* sin.(xx)
     cx = real.(exp.(1im .* pi .* linspace(-1, 1, 101)))
     cy = imag.(exp.(1im .* pi .* linspace(-1, 1, 101)))
-    return MStruct(x = X, y = Y, z = vals, args = argin, pivots = pivotData,
+    return MStruct(x = X, y = Y, z = vals, args = argin, pivots = nothing,
                    circleX = cx, circleY = cy, axis = [-1.0, 1.0, -1.0, 1.0])
 end
 

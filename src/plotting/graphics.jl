@@ -691,7 +691,7 @@ function _msurfc!(ax::ChebAxes, args...)
     c = _gobject("contour"; XData = h.XData, YData = h.YData, ZData = h.ZData,
                  LevelList = Float64[], LineStyle = "-", LineWidth = 0.5,
                  LineColor = "flat", ZLocation = "zmin", DisplayName = "",
-                 Visible = "on", HandleVisibility = "on")
+                 Visible = "on", HandleVisibility = "on", _SurfcContour = true)
     _addchildren!(ax, [c])
     return [h, c]
 end

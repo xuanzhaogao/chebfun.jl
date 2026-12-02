@@ -38,6 +38,39 @@ import RecipesBase
     @test any(r -> r.plotattributes[:seriestype] == :shape, recipes(contourf(f, 4)))
     @test any(r -> r.plotattributes[:seriestype] == :path3d, recipes(contour3(f, 4)))
 
+    flinear = diskfun((x, y) -> x)
+    for (draw, nfaces) in ((contour, 1), (contourf, 2))
+        held = plot(flinear)
+        surface = only(held.output)
+        hold(held, true)
+        draw(held, flinear, [0.3, 0.3])
+        @test surface in held.children && only(held.output) in held.children
+        series = recipes(held)
+        @test count(r -> r.plotattributes[:seriestype] == :shape, series) == nfaces
+        @test any(r -> r.plotattributes[:seriestype] == :path && any(isnan, r.args[1]), series)
+    end
+
+    ax = contourf(flinear, 5)
+    h = only(ax.output)
+    @test h.LevelList == [-1; only(contour(flinear, 5).output).LevelList]
+    band = only(filter(r -> r.plotattributes[:seriestype] == :shape, recipes(ax)))
+    @test minimum(filter(isfinite, band.args[1])) == -1
+    @test minimum(band.plotattributes[:fill_z]) == -1
+    ax = contourf(flinear, [0.3, 0.3])
+    band = only(filter(r -> r.plotattributes[:seriestype] == :shape, recipes(ax)))
+    @test minimum(filter(isfinite, band.args[1])) ≈ 0.3
+
+    colors = zeros(200, 200)
+    ax = surf(flinear, "CData", colors)
+    surface = only(ax.output)
+    series = only(filter(r -> r.plotattributes[:seriestype] == :surface, recipes(ax)))
+    @test series.args[3] == surface.ZData && !iszero(series.args[3])
+    @test get(series.plotattributes, :fill_z, nothing) == colors
+    @test get(series.plotattributes, :clims, nothing) == (-1.0, 1.0)
+    Chebfun._axset!(ax, "CLim", [-4, 8])
+    series = only(filter(r -> r.plotattributes[:seriestype] == :surface, recipes(ax)))
+    @test get(series.plotattributes, :clims, nothing) == (-4.0, 8.0)
+
     @test get(plot(diskfun(), "zebra"), "CLim") == [-1, 1]
     @test get(plot(diskfun(0), "zebra"), "CLim") == [-1, 1]
     @test get(plot(diskfun(2), "zebra"), "CLim") == [-3, 3]

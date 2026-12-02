@@ -89,7 +89,7 @@ Julia 1.13 with `-O0` and `OPENBLAS_NUM_THREADS=1`, using the component runners.
 
 | Suite | Passed | Failed | Errored | Broken |
 |---|---:|---:|---:|---:|
-| `diskfun` | 346 | 0 | 0 | 0 |
+| `diskfun` | 418 | 0 | 0 | 0 |
 | `diskfunv` | 117 | 0 | 0 | 0 |
 | `chebfun2` | 588 | 0 | 0 | 3 |
 | `chebfun2v` | 245 | 0 | 0 | 1 |
@@ -104,6 +104,10 @@ The public Plots recipes rendered the disk surface in plan view and 3D,
 all three contour variants, zebra plots and quiver plots in headless GR.
 The disk tests check the emitted series, contour matrix, color limits,
 quiver markers and arrowheads, and line specifications and hold state.
+They also check contour overlays on a held surface, the lower fill band
+for a contour count, and independent color data and heights on a 3D
+surface. The pivot branch of `contour` and `contour3` samples the default
+200-point grid after consuming `numpts`, as in MATLAB.
 
 MATLAB R2025a ran all 71 disk test files successfully with `rng(17)`
 before `chebtest('diskfun', 'diskfunv')`. With the default RNG state,
@@ -132,6 +136,12 @@ rounding-sensitive reconstruction on the two sets of samples.
 For `f(x,y) = x` at level 0.3, `contour`, `contourf` and `contour3`
 each return a 2 x 361 contour matrix. Its coordinates agree with the
 R2025a contour to within `4.45e-16` absolute.
+
+With default levels the same three calls return a 2 x 2632 matrix and
+the R2025a level list from -1 to 0.8 in steps of 0.2. The zero contour
+joins at the mapped pole. After aligning segment order and direction,
+all coordinates agree within `3.89e-16` absolute. With five requested
+levels, `contourf` also includes -1 as the bottom of its first fill band.
 
 ## Needed from other components
 
@@ -191,8 +201,9 @@ Integration checks:
   traces contour lines on the sampled grid and clips cell triangles to
   color bands for filled contours. The three disk contour calls return
   the Cartesian contour matrix and graphics handle with `nargout=2`.
-  Automatic contour levels and multi-point quiver scaling remain
-  approximations of MATLAB's graphics built-ins.
+  The order and direction of individual contour segments can differ
+  from MATLAB. Automatic contour levels are inferred from R2025a
+  outputs, and multi-point quiver scaling remains an approximation.
 * MATLAB R2025a `surface(f)` raises the disk evaluation
   domain error for a nonempty diskfun, since the upstream wrapper evaluates
   Cartesian points on the polar bounding rectangle. The inherited Julia

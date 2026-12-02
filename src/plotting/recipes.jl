@@ -245,6 +245,10 @@ function _plots_series(h::MStruct, ax::ChebAxes)
                     d[:seriescolor] = [c, c]
                 else
                     cmap === nothing || (d[:seriescolor] = cmap)
+                    if size(C) == size(Z)
+                        d[:fill_z] = g === nothing ? C : C[g[3], g[4]]
+                        d[:clims] = Tuple(get(ax, "CLim"))
+                    end
                 end
                 h.FaceAlpha isa Real && (d[:fillalpha] = h.FaceAlpha)
                 d[:colorbar] = false
@@ -308,9 +312,9 @@ function _plots_series(h::MStruct, ax::ChebAxes)
                 push!(out, (d, f, points))
             end
         end
-    elseif t == "contour" && !(h.ZLocation == "zmin" && any(c -> c.Type == "surface", ax.children))
-        # (The contours of SURFC, drawn beneath the surface, are not drawn.)
-        h.Visible == "off" && return out
+    elseif t == "contour"
+        # The auxiliary contour beneath a SURFC surface has no Plots series.
+        (h.Visible == "off" || isfield(h, :_SurfcContour)) && return out
         g = _plots_tensorgrid(h.XData, h.YData, h.ZData)
         if g === nothing
             _plots_mapped_contour!(out, h, ax)
