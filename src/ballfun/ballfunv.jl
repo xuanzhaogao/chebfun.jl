@@ -191,8 +191,9 @@ end
 
 Evaluate the vector field or select a component with `"()"`, or read a
 property with `"."`. Pass an `MStruct` with fields `type` and `subs`, or a
-vector of such structs, for MATLAB-style chained indexing. Parentheses
-on the component list return a sublist, while braces extract a component.
+vector of such structs, for MATLAB-style chained indexing. Component
+subscripts index a 1-by-3 cell array. Parentheses return the selected
+cells, and one-output brace indexing returns the first selected component.
 Braced indexing directly on the vector field is unsupported.
 """
 function subsref(f::BallFunv, type::AbstractString, args...)

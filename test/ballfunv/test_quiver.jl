@@ -21,12 +21,12 @@ using Chebfun, Test
     @test any(!iszero, xs[4:7:end] - xs[6:7:end])
     @test d[:line_z] == repeat(q.Magnitude; inner = 7)
 
-    ax = Chebfun.quiver(v, "--o", "numpts", 5, "LineWidth", 2)
+    ax = Chebfun.quiver(v, "--o", "numpts", 5)
     q = only(ax.children)
     (tail, markers) = Chebfun._ballfun_quiver_series(q, ax)
     @test q.ShowArrowHead == "off"
     @test tail[1][:linestyle] == :dash
-    @test tail[1][:linewidth] == 4
+    @test tail[1][:linewidth] == 1
     @test tail[1][:line_z] == repeat(q.Magnitude; inner = 3)
     @test markers[1][:markershape] == :circle
     @test markers[3] == (x, y, z)
@@ -58,6 +58,32 @@ using Chebfun, Test
     q = only(ax.children)
     @test q.Color == [0, 0, 1] && !hasproperty(q, :Magnitude)
     @test q.ShowArrowHead == "on"
+end
+
+@testset "ballfunv quiver argument scan" begin
+    v = ballfunv(2, 3, 4)
+    @test length(only(Chebfun.quiver(v, "numpts", 5.0).children).XData) == 10
+    @test length(only(quiver3(v, "NuMpTs", 3.0).children).XData) == 3
+    for name in ("r", "gr")
+        ax = Chebfun.quiver(v, "numpts", 5, "DisplayName", name)
+        q = only(ax.children)
+        @test q.DisplayName == name && !hasproperty(q, :Magnitude)
+        @test ax.props.CLim == [0, 1] && ax.props.CLimMode == "auto"
+    end
+    ax = Chebfun.quiver(v, "numpts", 5, "DisplayName", "R")
+    @test ax.props.CLim ≈ [0, sqrt(29)]
+    @test_throws Chebfun.ChebfunError("MATLAB:quiver:UnevenPvPairsCount",
+        "Uneven parameter-value pairs.") Chebfun.quiver(v, "numpts", 5, "LineWidth", 2)
+end
+
+@testset "ballfunv quiver degenerate color limits" begin
+    v = ballfunv(0, 0, 0)
+    @test_throws Chebfun.ChebfunError("MATLAB:rulerFunctions:InvalidNumericLimits",
+        "Limits must be a 2-element vector of increasing numeric values.") Chebfun.quiver(v, "numpts", 5)
+    ax = Chebfun.quiver(v, "numpts", 5, "Color", [1, 0, 0])
+    q = only(ax.children)
+    @test q.Color == [1, 0, 0] && !hasproperty(q, :Magnitude)
+    @test ax.props.CLim == [0, 1] && ax.props.CLimMode == "auto"
 end
 
 @testset "ballfunv quiver point-list scaling" begin

@@ -57,22 +57,25 @@ Additional Julia coverage includes `test/ballfun/test_plotting.jl` and
 
 ChebOp2 is merged. The 32 Helmholtz, one Poisson, and four Helmholtz
 decomposition assertions that depend on `chebop2_bartelsStewart` are enabled.
-MATLAB R2025a returned passing results for all 49 `ballfun` and all 25
-`ballfunv` test files.
+The round 2 MATLAB R2025a run passed all 49 `ballfun` and all 25 `ballfunv`
+test files. Round 3 R2025a probes covered structured cell indexing, quiver
+argument order, and color limits. For the constant field `[2, 3, 4]`,
+`"numpts", 5.0` produces ten arrows and sets the color limits to
+`[0, sqrt(29)]`. Adding `"DisplayName", "r"` keeps automatic limits
+`[0, 1]` because the scanner encounters a color token.
 
-| Julia suite | Pass | Fail | Error | Broken |
+| Julia 1.13 suite, round 3 | Pass | Fail | Error | Broken |
 |---|---:|---:|---:|---:|
 | `test/ballfun` | 187 | 0 | 0 | 23 |
-| `test/ballfunv` | 124 | 0 | 0 | 1 |
+| `test/ballfunv` | 144 | 0 | 0 | 1 |
 | `test/plotting` | 177 | 0 | 0 | 0 |
-| `test/plotting` with the integrator patch | 177 | 0 | 0 | 0 |
-| `test/ballfun/render_gr.jl` with the integrator patch | 20 | 0 | 0 | 0 |
+| `test/ballfun/render_gr.jl` | 26 | 0 | 0 | 0 |
 
-With the integrator patch, headless Plots/GR passed 20 checks. The surface
-checks sample the requested gradient at the normalized face values and
-save PNGs with two gradients and two color limits. The quiver checks save
-`"r--o"` plots and inspect the rendered tail displacements for positive,
-zero, and negative scales.
+Headless Plots/GR verifies the default, `WedgeAz`, and `WedgePol` entry
+points. The surface checks sample the requested gradient at the normalized
+face values and save PNGs with two gradients and two color limits. The
+quiver checks save `"r--o"` plots and inspect magnitude colors, base
+markers, and tail displacements for positive, zero, and negative scales.
 
 The remaining broken checks exercise ports that are absent from this checkout.
 
@@ -134,7 +137,9 @@ roughly `1e-16`.
   `feval(v::BallFunv, ...)` concatenates values along dimension 2 and call
   syntax follows MATLAB `subsref`, which concatenates vertically.
 - `subsref` accepts a MATLAB-style `MStruct` or a vector of them. Parentheses
-  on the component list preserve the container and braces extract an element.
+  index the components as a 1-by-3 cell array. One-output brace indexing
+  returns the first selected component. In a chain, intermediate braces
+  must select exactly one component.
   The explicit `components{2}(0,0,0)` chain raises `MATLAB:badsubscript`
   because the dot branch reapplies the trailing subscript to the result.
   The explicit `v(2)(0,0,0)` chain returns the second component's value.
@@ -160,9 +165,10 @@ roughly `1e-16`.
   default. A standalone color or `Color` property overrides magnitude
   coloring. A combined LineSpec such as `"r--o"` retains magnitude colors
   on the shafts and uses its color for the markers. The renderer approximates
-  MATLAB's head geometry with two segments. An all-zero field currently
-  produces color limits `[0, 0]` in the axes model. MATLAB rejects that
-  degenerate magnitude range.
+  MATLAB's head geometry with two segments. The scanner consumes values
+  with `"numpts"` and `"Color"` and handles other tokens individually.
+  Integer-valued point counts such as `5.0` are accepted. An all-zero field
+  raises `MATLAB:rulerFunctions:InvalidNumericLimits` with magnitude coloring.
 - In `test_feval`, MATLAB's final complex check uses an unthresholded
   residual as a Boolean. The existing Julia port checks the residual
   against the tolerance used by the other cases. `ballfunv/test_times`
@@ -170,21 +176,17 @@ roughly `1e-16`.
 
 ## Plotting integration
 
-The integrator patch at `/tmp/codex-ballfun/ballfun-plotting-integration.patch`
-adds a per-object callback in the shared `ChebAxes` recipe. It forwards the
-active recipe attributes and PlotUtils to the BallFun renderer. The patch also
-contains the PlotUtils entries in `Project.toml`, `Manifest.toml`, and
-`tools/compare/Manifest.toml`. The BallFun branch restores the shared plotting
-and dependency files to their pre-handoff versions. Rendering BallFun meshes
-and quiver paths through Plots requires the integrator patch.
+The shared `ChebAxes` recipe dispatches to a graphics object's registered
+`_PlotSeries` callback with the active recipe attributes and PlotUtils.
+The callback renders the BallFun meshes and BallFunv arrows through Plots.
+The project and both manifests include the PlotUtils dependency.
 
-After integrating the patch, run the PNG regression with Plots installed in
-an additional environment.
+Run the PNG regression with Plots installed in an additional environment.
 
 ```sh
 mkdir -p /tmp/codex-ballfun/plots-env
 julia --startup-file=no --project=/tmp/codex-ballfun/plots-env -e 'using Pkg; Pkg.add("Plots")'
-GKSwstype=100 OPENBLAS_NUM_THREADS=1 \
+TMPDIR=/tmp/codex-ballfun GKSwstype=100 OPENBLAS_NUM_THREADS=1 \
   JULIA_LOAD_PATH="@:/tmp/codex-ballfun/plots-env:@stdlib" \
   julia --startup-file=no --project=. test/ballfun/render_gr.jl
 ```

@@ -378,23 +378,54 @@ function _ballfun_subsref_chain(out, index)
             _ballfun_array_subscript(s, k)
         end
         selected = try
-            getindex(out, args...)
+            iscell ? _ballfun_cell_index(out, args) : getindex(out, args...)
         catch err
             err isa BoundsError || rethrow()
             cheb_error("MATLAB:badsubscript", "Index exceeds the number of array elements.")
         end
-        if iscell && ind.type == "()"
-            if !isempty(rest) && first(rest).type != "."
+        if ind.type == "{}"
+            if length(selected) != 1 && !isempty(rest)
+                cheb_error("MATLAB:index:expected_one_output_from_intermediate_indexing",
+                           "Intermediate brace '{}' indexing produced a comma-separated list with " *
+                           "$(length(selected)) values, but it must produce a single value when " *
+                           "followed by subsequent indexing operations.")
+            end
+            isempty(selected) && cheb_error("MATLAB:TooManyOutputsDueToMissingBraces",
+                                            "Brace indexing selected no components.")
+            out = first(selected)
+        else
+            if iscell && !isempty(rest) && first(rest).type != "."
                 cheb_error("MATLAB:subsDotMustFollow", "Only a dot field name can follow ()'s.")
             end
-            out = selected isa BallFun ? [selected] : selected
-        else
             out = selected
         end
     else
         out = _subsref_chain(out, (ind,))
     end
     return _ballfun_subsref_chain(out, rest)
+end
+
+function _ballfun_cell_index(out, args)
+    # The component vector represents a MATLAB row cell array.
+    cells = out isa AbstractVector ? rowmat(out) : out
+    if length(args) == 1
+        s = only(args)
+        s isa Integer && return fill(cells[s], 1, 1)
+        s isa Colon && return colmat(cells[:])
+        logical = s isa AbstractArray{Bool}
+        selected = cells[logical ? findall(vec(s)) : s]
+        # Linear indexing with two vectors preserves the orientation of the cell array.
+        if 1 in size(cells) && (s isa AbstractVector || 1 in size(s))
+            return size(cells, 1) == 1 ? rowmat(selected) : colmat(selected)
+        end
+        return logical ? colmat(selected) : selected
+    end
+    indices = map(args) do s
+        s isa Integer && return s:s
+        s isa AbstractArray{Bool} && return findall(vec(s))
+        return s isa AbstractArray ? vec(s) : s
+    end
+    return cells[indices...]
 end
 
 function _ballfun_array_subscript(s, k)

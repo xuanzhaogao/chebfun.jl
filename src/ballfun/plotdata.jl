@@ -269,27 +269,23 @@ function quiverData(v::BallFunv, varargin...)
     color = true
     args = Any[varargin...]
     while !isempty(args)
-        if _ballfun_streqi(args[1], "numpts")
-            numpts = args[2]
-            deleteat!(args, 1:2)
-        elseif args[1] isa Number
-            scale = popfirst!(args)
+        arg = popfirst!(args)
+        if _ballfun_streqi(arg, "numpts")
+            numpts = popfirst!(args)
+        elseif _ballfun_streqi(arg, "color")
+            color = false
+            push!(argin, arg, popfirst!(args))
+        elseif _ballfun_quiver_color_token(arg)
+            color = false
+            push!(argin, arg)
+        elseif _ballfun_isnum(arg) && !(arg isa Union{Bool,AbstractArray{Bool}})
+            scale = arg
         else
-            option = popfirst!(args)
-            spec = isempty(argin) ? _parseLineSpec(option) : nothing
-            if spec !== nothing
-                color = !(_mstr(option) in ("r", "g", "b", "c", "m", "y", "k", "w"))
-                push!(argin, option)
-            else
-                color &= !_ballfun_streqi(option, "color")
-                push!(argin, option)
-                # Keep property values with their names, including numeric values.
-                isempty(args) || push!(argin, popfirst!(args))
-            end
+            push!(argin, arg)
         end
     end
 
-    m = numpts; n = numpts; p = numpts
+    m = Int(numpts); n = m; p = m
     r = chebpts(m)
     r = r[m÷2+1:end]
     m = length(r)
@@ -318,6 +314,17 @@ function quiverData(v::BallFunv, varargin...)
     mags = sqrt.(U .^ 2 .+ V .^ 2 .+ W .^ 2)
     return MStruct(x = xx, y = yy, z = zz, u = U, v = V, w = W, scale = scale,
                    options = argin, color = color, mags = mags)
+end
+
+function _ballfun_quiver_color_token(arg)
+    if _isstr(arg)
+        s = _mstr(arg)
+        return !isempty(s) && all(c -> haskey(_MATLAB_COLORCHARS, c), s)
+    elseif _ballfun_isnum(arg)
+        # MATLAB's ismember compares numeric inputs with the character codes.
+        return !isempty(arg) && all(x -> any(c -> x == Int(c), keys(_MATLAB_COLORCHARS)), arg)
+    end
+    return false
 end
 
 """    quiver3Data(v::BallFunv, ...): `quiverData(v, ...)` (port of @ballfunv/quiver3.m)."""
