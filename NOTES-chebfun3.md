@@ -44,24 +44,23 @@ src/toplevel).
   extrema are `max3`/`min3` (also `maximum(f)` / `minimum(f)`).
 * `size(F::ChebFun3v)` is the tuple `(K, Inf, Inf, Inf)`.
 
-## Test results (Julia 1.13, OPENBLAS_NUM_THREADS=1)
+## Test results (Julia 1.13.0, `-O1`, `OPENBLAS_NUM_THREADS=1`)
 
 All 82 + 29 + 7 = 118 MATLAB test files are ported (one Julia file each).
+Chebfun3t also includes the standalone FFTW regression.
 
-| Suite | Files | Default pass / broken | MATLAB FFTW pass / broken | Bundled FFTW by path pass / broken |
-|---|---:|---:|---:|---:|
-| test/chebfun3 | 82 | 838 / 1 | 838 / 1 | 838 / 1 |
-| test/chebfun3v | 29 | 158 / 1 | 158 / 1 | 158 / 1 |
-| test/chebfun3t | 7 | 94 / 0 | 94 / 0 | 94 / 0 |
-| test/chebfun/test_compose_chebfuns.jl | 1 | 37 / 1 | 37 / 1 | 33 / 1 |
-| test/chebtech | 55 | 832 / 0 | 832 / 0 | 832 / 0 |
-| test/chebtech2 | 6 | 68 / 0 | 68 / 0 | 68 / 0 |
+| Suite | Files | Default pass / broken | Standalone FFTW pass / broken | MATLAB FFTW pass / broken | Bundled FFTW by path pass / broken |
+|---|---:|---:|---:|---:|---:|
+| test/chebfun3 | 82 | 838 / 1 | 838 / 1 | 838 / 1 | 838 / 1 |
+| test/chebfun3v | 29 | 158 / 1 | 158 / 1 | 158 / 1 | 158 / 1 |
+| test/chebfun3t | 8 | 98 / 0 | 98 / 0 | 98 / 0 | 98 / 0 |
+| test/chebfun/test_compose_chebfuns.jl | 1 | 37 / 1 | 37 / 1 | 37 / 1 | 33 / 1 |
+| test/chebtech | 55 | 832 / 0 | 832 / 0 | 832 / 0 | 832 / 0 |
+| test/chebtech2 | 6 | 68 / 0 | 68 / 0 | 68 / 0 | 68 / 0 |
 
 All suite runs above had zero failures and errors. Compose includes four
-checks on the 17×5 mixed fixture once per distinct backend. After restoring
-the bundled inverse fallback, all six bundled-by-path suites passed.
-Compose, ChebTech happiness, and ChebTech2 also passed a final rerun on
-the default and MATLAB backends.
+checks on the 17×5 mixed fixture once per distinct backend it selects. The
+standalone FFTW regression skips when `/lib64/libfftw3.so.3` is absent.
 
 With chebfun2 merged, all checks that needed chebfun2 (sum along one
 dimension, slices `f(x,:,:)`, squeeze/restrict to 2D, max/min/mean/std along a
@@ -97,20 +96,35 @@ corresponding chebfun3 constructions.
 
 ### Tensor transforms
 
-With MATLAB's FFTW library, the FFT compatibility layer batches the first
+With an external FFTW library, the FFT compatibility layer batches the first
 288 of 289 columns and transforms the last separately. The `ChebTech2`
-conversions call matrix `mfft` and `mifft` with that backend. This applies to
+conversions call matrix `mfft` and `mifft` with external FFTW. This applies to
 both `chebfun3.vals2coeffs` and `chebfun3t.vals2coeffs` and their inverses.
-ChebTech2 selects that grouping from the loaded `libmwfftw3` library name.
-Other FFTW providers use single-column plans. Testing conjugate symmetry
-per column keeps the coefficients of real columns exactly real in mixed
-real and complex sample matrices. The 17×5 extraction and composition
-regression exercises the configured backend and the bundled FFTW selected
-explicitly by path. The plan lock covers backend selection, the batch and
-any remaining columns. Backend switches take the same lock. Probes
-queued switches before execution and between a four-column batch and its
-last column. Both ChebTech2 conversions and matrix `mfft` and `mifft`
-produced the same results as uninterrupted transforms.
+Backend detection compares library handles and leaves FFTW.jl's cached
+handle open. The selection works with MATLAB's `libmwfftw3` and standalone
+builds.
+With bundled FFTW, ChebTech2 uses single-column plans and tests conjugate
+symmetry per column to keep real columns exactly real in mixed data. The
+17×5 extraction and composition regression exercises the configured backend
+and the bundled FFTW selected explicitly by path. The plan lock covers
+backend selection, the batch, and any remaining columns. Backend switches
+take the same lock. Probes queued switches before execution and between a
+four-column batch and its last column. Both ChebTech2 conversions and
+matrix `mfft` and `mifft` produced the same results as uninterrupted
+transforms.
+
+The cluster's `/lib64/libfftw3.so.3` reports `fftw-3.3.8-sse2-avx`
+(`fftw-libs-double-3.3.8-12.el9.0.1.x86_64`). With this library selected
+through `CHEBFUN_FFTW_LIBRARY`, both directions of the real and complex
+FFTs match native single-thread R2025a in all 1,687 vector and 35,427
+matrix output words. The probes cover lengths 16, 17, 19, 22, 32, 33, 38,
+and 64 and matrix widths 3, 4, 5, and 9, including batched columns and
+remainders. Comparisons include the sign bits of zeros. Before this fix,
+the 32×9 real forward transform differed in 178 of 288 outputs (266 of
+576 words). The 17³ and 33³ tensor conversions also match every word in
+both directions for Chebfun3 and Chebfun3t. The standalone regression
+checks the first eight batched columns and the separate ninth column for
+a 32×9 real forward and conjugate-symmetric inverse transform.
 
 When selected by path, Julia's bundled FFTW also uses the same
 complex-to-complex fallback for power-of-two inverse lengths as the

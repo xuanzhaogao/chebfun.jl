@@ -32,7 +32,7 @@ _classname(x) = x isa Bool ? "logical" : x isa UInt8 ? "uint8" : x isa UInt16 ? 
 # ------------------------------------------------------- column-wise FFTs ---
 # Transform each column separately by default, testing conjugate symmetry
 # per column to keep real columns real in mixed data. ChebTech2 requests
-# MATLAB's matrix grouping when using libmwfftw3. A batched plan may round
+# MATLAB's matrix grouping with external FFTW. A batched plan may round
 # differently from one-column plans.
 
 # MATLAB fft / ifft of one column, through the MATLAB-semantics FFT layer

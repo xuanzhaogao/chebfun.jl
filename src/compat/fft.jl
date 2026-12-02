@@ -11,8 +11,8 @@
 #   * ifft of data that is conjugate symmetric along the transformed
 #     dimension uses a complex-to-real transform and returns a REAL array;
 #     otherwise c2c.  The result is divided by n afterwards.
-#   * With MATLAB's library, matrix transforms follow single-thread
-#     MATLAB's batching. Other backends work one column at a time.
+#   * External libraries use single-thread MATLAB's matrix batching.
+#     Julia's bundled FFTW works one column at a time.
 #   * Plans use FFTW_ESTIMATE.
 #
 # Bitwise agreement with MATLAB needs the same FFTW build as MATLAB:
@@ -28,7 +28,6 @@ const _Libdl = Base.Libc.Libdl
 struct _FFTWLib
     path::String
     handle::Ptr{Cvoid}
-    matlab_batch::Bool
     bundled::Bool
     plan_c2c::Ptr{Cvoid}
     plan_r2c::Ptr{Cvoid}
@@ -51,18 +50,18 @@ const _FFTW_ESTIMATE = UInt32(1 << 6)
     use_fftw_library(nothing)
 
 Route all Chebfun FFTs through the FFTW 3 shared library at `path`, using
-FFTW_ESTIMATE on SIMD-aligned buffers. MATLAB's `libmwfftw3` also enables
-single-thread R2025a matrix batching. `nothing` restores the default backend
-(FFTW.jl). Returns the previous library path or `nothing`.
+FFTW_ESTIMATE on SIMD-aligned buffers. External libraries use single-thread
+R2025a matrix batching. Selecting Julia's bundled FFTW by path retains its
+per-column transforms. `nothing` restores the default backend (FFTW.jl).
+Returns the previous library path or `nothing`.
 """
 function use_fftw_library(path::AbstractString)
     h = _Libdl.dlopen(path)
     L = try
         s(name) = _Libdl.dlsym(h, name)
-        name = basename(realpath(_Libdl.dlpath(h)))
-        matlab_batch = occursin(r"^(?:lib)?mwfftw3\."i, name)
-        bundled = !matlab_batch && h == _Libdl.dlopen(FFTW.libfftw3)
-        _FFTWLib(String(path), h, matlab_batch, bundled, s(:fftw_plan_dft_1d),
+        # FFTW.jl owns the cached handle for its bundled library.
+        bundled = h == _Libdl.dlopen(FFTW.libfftw3)
+        _FFTWLib(String(path), h, bundled, s(:fftw_plan_dft_1d),
                  s(:fftw_plan_dft_r2c_1d), s(:fftw_plan_dft_c2r_1d), s(:fftw_execute), s(:fftw_destroy_plan),
                  s(:fftw_malloc), s(:fftw_free), s(:fftw_plan_many_dft),
                  s(:fftw_plan_many_dft_r2c), s(:fftw_plan_many_dft_c2r))
@@ -208,11 +207,11 @@ end
 # batched FFTW plan (plan_many, stride 1, distance n) over the first
 # 4*floor(k/4) columns. It transforms the remaining k mod 4 columns separately.
 # Batched and single plans differ in the last bits. Use this grouping with
-# MATLAB's library, as verified by bitwise comparison with MATLAB.
+# external FFTW libraries, including standalone builds of MATLAB's FFTW version.
 # Callers hold _PLANLOCK from this decision through the last column.
 function _fft_matlab_batching()
     L = _FFTLIB[]
-    return L !== nothing && L.matlab_batch
+    return L !== nothing && !L.bundled
 end
 _fft_nbatch(k::Integer) = _fft_matlab_batching() ? 4 * (k ÷ 4) : 0
 
