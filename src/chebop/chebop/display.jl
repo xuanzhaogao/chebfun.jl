@@ -91,31 +91,63 @@ disp(N::ChebOp) = (show(stdout, N); println())
 Base.show(io::IO, ::MIME"text/plain", N::ChebOp) = show(io, N)
 
 """
-    spy(N::ChebOp)
+    ax = Chebfun.spy([ax,] N::ChebOp)
 
-Port of CHEBOP/SPY: plotting is not supported in the Julia port (see the
-plotting component).
+Draw the structure of a linear CHEBOP, using a diagonal for multiplication
+blocks and a filled rectangle per subinterval for other nonzero blocks.
+See `spy(linop(N))` for the discretization's sparsity pattern.
 """
-spy(N::ChebOp, varargin...) =
-    cheb_error("CHEBFUN:CHEBOP:spy:notSupported",
-               "SPY is not supported in the Julia port (plotting).")
+spy(N::ChebOp) = spy(ChebAxes(), N)
+
+function spy(ax::ChebAxes, N::ChebOp)
+    A = linop(N)
+    dom = A.domain
+    domDiff = dom[end] - dom[1]
+    wasHolding = ishold(ax)
+    blocks = A.blocks
+    for j in axes(blocks, 1), k in axes(blocks, 2)
+        block = blocks[j, k]
+        iszero(block) && continue
+        xOffset = (k - 1) * domDiff
+        yOffset = (j - 1) * domDiff
+        if block.diffOrder == 0
+            endpoints = dom[[end, 1]]
+            _mplot!(ax, endpoints .+ xOffset, .-endpoints .- yOffset,
+                    "linewidth", 3, "color", "b")
+            hold(ax, true)
+        else
+            for l in 1:length(dom)-1
+                _mfill!(ax, dom[[l+1, l, l, l+1]] .+ xOffset,
+                        .-dom[[l+1, l+1, l, l]] .- yOffset, "b", "edgecolor", "b")
+                hold(ax, true)
+            end
+        end
+    end
+    _axset!(ax, "XTick", [], "YTick", [])
+    if !wasHolding
+        hold(ax, false)
+        _axset!(ax, "DataAspectRatio", [1, 1, 1],
+                "XLim", _axautolim(ax, :X), "YLim", _axautolim(ax, :Y))
+    end
+    ax.output = ()
+    return ax
+end
 
 """
-    x, y, u, v = quiver(N, [xmin xmax ymin ymax], options...)
+    ax = quiver([ax,] N, [xmin xmax ymin ymax], options...)
 
-Port of CHEBOP/QUIVER: the data of the phase plane (for a scalar second
+Draw the phase plane (for a scalar second
 order ODE or a system of two first-order ODEs) or slope field (scalar first
-order ODE) of the autonomous CHEBOP `N` on the given axis limits.  Options:
-"normalize" (false), "xpts" (20), "ypts" (20), "scale" (1); other options
-(line specifications) are ignored.  The Julia port returns the arrays of the
-arrow positions `x, y` and directions `u, v` (plotting itself belongs to the
-plotting component), plus the axis limits and the scale.
+order ODE) of the CHEBOP `N` on the given axis limits. Options include
+`"normalize"` (false), `"xpts"` (20), `"ypts"` (20), `"scale"` (1), and
+line specifications. The quiver object is stored in `ax.output`.
 """
-function quiver(N::ChebOp, varargin...)
+quiver(N::ChebOp, varargin...) = quiver(ChebAxes(), N, varargin...)
+
+function quiver(ax::ChebAxes, N::ChebOp, varargin...)
     # Default values:
     scale = 1
     normalize = false
-    u0 = nothing
     xpts = 20
     ypts = 20
     axisLims = [-1, 1, -1, 1]
@@ -196,5 +228,13 @@ function quiver(N::ChebOp, varargin...)
         v = v ./ nrm
     end
 
-    return x, y, u, v
+    h = _mquiver!(ax, x, y, u, v, linespec...)
+    if scale == 0
+        h.AutoScale = "off"
+    else
+        h.AutoScaleFactor = scale
+    end
+    _axset!(ax, "XLim", xl, "YLim", yl)
+    ax.output = (h,)
+    return ax
 end

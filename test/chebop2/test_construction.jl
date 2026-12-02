@@ -4,7 +4,6 @@ using Chebfun, Test, LinearAlgebra, Random
     # Check that the chebop2 constructor is working correctly.
     prefs = chebfunpref()
     tol = 10 * prefs.techPrefs.chebfuneps
-    have_chebop = isdefined(Chebfun, :chebop) && isdefined(Chebfun, :linearize)
 
     # form laplacian:
     N = chebop2(u -> laplacian(u))
@@ -42,9 +41,7 @@ using Chebfun, Test, LinearAlgebra, Random
     N = chebop2(u -> laplacian(u))
     N.lbc = (x, u) -> diff(u); N.rbc = chebfun(x -> 1 + 0 * x)
     N.ubc = 1; N.dbc = 1
-    if have_chebop
-        u = N \ 0
-    end
+    u = N \ 0
 
     # Two ways to construct a chebop2 object.
     N1 = chebop2((x, y, u) -> diff(u, 2, 1) + diff(u, 2, 2) + x .* u)

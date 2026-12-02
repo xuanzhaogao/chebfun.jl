@@ -24,11 +24,6 @@ using Chebfun, Test, LinearAlgebra
     bcFunLeft = chebfun(A.lbc(u1, u2))
     bcFunRight = chebfun(A.rbc(u1, u2))
 
-    # needs linop: ultraS discretizations of systems and of problems with
-    # breakpoints differ from MATLAB (e.g. a linear 2x2 system on [-pi, pi]
-    # agrees only to 1e-9 relative, a scalar ODE on [-pi, 0, pi] gives
-    # length 49 instead of MATLAB's 54); the Newton iteration of this test
-    # then fails (see NOTES-chebop.md).
-    @test_broken info.error < tol
-    @test_broken norm(bcFunLeft(d[1])) < tol && norm(bcFunRight(d[end])) < tol
+    @test info.error < tol
+    @test norm(bcFunLeft(d[1])) < tol && norm(bcFunRight(d[end])) < tol
 end

@@ -6,8 +6,7 @@ using Chebfun, Test, LinearAlgebra
     # chebop/quiver has to do with plotting, so we're mainly checking whether
     # nothing crashes, not the correctness of the results.
 
-    # Not portable: hfig = figure('Visible','off') (no figure handles; the
-    # Julia quiver returns the plot data).
+    # ChebAxes records the plot that MATLAB puts in an invisible figure.
 
     # A function to test whether an expression crashes or not.
     # Taken from tests/chebfun/test_plot.m (MATLAB subfunction doesNotCrash).
@@ -26,6 +25,11 @@ using Chebfun, Test, LinearAlgebra
     ## Pass more options
     @test doesNotCrash(() -> quiver(N, [0, 1, 0, 2], "xpts", 25, "ypts", 25,
                                     "scale", 0.4, "normalize", true))
+    ax = quiver(N, [0, 1, 0, 2], "xpts", 7, "ypts", 8, "scale", 0.4, "linewidth", 2)
+    h = only(ax.output)
+    @test size(h.XData) == (8, 7)
+    @test h.LineWidth == 2
+    @test get(ax, "XLim") == [0, 1] && get(ax, "YLim") == [0, 2]
 
     ## Lotka-Volterra, first order coupled system
     N = chebop((t, u, v) -> [diff(u) - 2 .* u + u .* v; diff(v) + v - u .* v], [0, 4])
@@ -52,4 +56,13 @@ using Chebfun, Test, LinearAlgebra
     # catch ME
     #     pass(6) = strcmp(ME.identifier, 'CHEBFUN:CHEBOP:quiver:tooHighOrder');
     # end
+end
+
+@testset "chebop/spy" begin
+    N = chebop((x, u, v) -> [diff(u) + v; diff(v)], [-1, 0, 1])
+    ax = Chebfun.spy(N)
+    @test [h.Type for h in ax.children] == ["patch", "patch", "line", "patch", "patch"]
+    @test vec(ax.children[1].XData) == [0, -1, -1, 0]
+    @test vec(ax.children[3].XData) == [3, 1]
+    @test isempty(ax.props.XTick) && isempty(ax.props.YTick)
 end

@@ -67,15 +67,10 @@ using Chebfun, Test, LinearAlgebra
     @test ax.props.XScale == "log" && ax.props.YScale == "log"
 
     # PLOT(REAL(V), '-', IMAG(V), '--') for eigenfunctions of a CHEBOP:
-    if isdefined(Chebfun, :chebop) && isdefined(Chebfun, :eigs)
-        pass[9] = doesNotCrash() do
-            N = chebop((x, u) -> diff(u, 2) + 1im * diff(u), [-1, 1], 0)
-            V, Dd = eigs(N, 2; nargout = 2)
-            Chebfun.plot(real(V), "-", imag(V), "--")
-        end
-        @test pass[9]
-    else
-        # needs chebop: eigs(chebop) (chebop component)
-        @test_broken isdefined(Chebfun, :chebop)
+    pass[9] = doesNotCrash() do
+        N = chebop((x, u) -> diff(u, 2) + 1im * diff(u), [-1, 1], 0)
+        V, Dd = eigs(N, 2; nargout = 2)
+        Chebfun.plot(real(V), "-", imag(V), "--")
     end
+    @test pass[9]
 end

@@ -12,21 +12,17 @@ using Chebfun, Test, LinearAlgebra, Random
     N.rbc = 0
     u = N \ 0
 
-    if isdefined(Chebfun, :pdeset)
-        # chebfun/pde15s
-        f = chebfun(x -> exp(-10 * x^4 / (1 - x^2)), [-1, 1])
-        bc = MStruct()
-        bc.left = 0
-        bc.right = 0
-        opts = pdeset("plot", "off")
-        uu = pde15s((t, x, u) -> 0.3 * diff(u, 2) + 10 * diff(u), 0:0.005:0.25, f, bc, opts)
+    # chebfun/pde15s
+    f = chebfun(x -> exp(-10 * x^4 / (1 - x^2)), [-1, 1])
+    bc = MStruct()
+    bc.left = 0
+    bc.right = 0
+    opts = pdeset("plot", "off")
+    uu = pde15s((t, x, u) -> 0.3 * diff(u, 2) + 10 * diff(u), 0:0.005:0.25, f, bc, opts)
 
-        k = 1
-        for t in 0:0.005:0.25
-            @test norm(u(:, t) - transpose(Chebfun.extractColumns(uu, k))) < 2 * tol
-            k = k + 1
-        end
-    else
-        @test_broken false   # needs chebop: pde15s, pdeset
+    k = 1
+    for t in 0:0.005:0.25
+        @test norm(u(:, t) - transpose(Chebfun.extractColumns(uu, k))) < 2 * tol
+        k = k + 1
     end
 end

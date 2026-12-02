@@ -1,6 +1,9 @@
 # Port of @chebop/mldivide.m, solvebvp.m, solvebvpLinear.m,
 # solvebvpNonlinear.m and dampingErrorBased.m.
 
+# Right-hand sides of N \ rhs: numbers, numeric arrays, CHEBFUNs, CHEBMATRIX.
+const _ChebopRHS = Union{Number,AbstractArray{<:Number},AbstractChebfun,AbstractChebMatrix}
+
 """
     u = N \\ rhs
     u = mldivide(N, rhs[, pref[, displayInfo]])
@@ -18,9 +21,6 @@ Outputs as in MATLAB: a CHEBFUN for scalar problems, a CHEBMATRIX for
 systems (or the components with `nargout = number of unknowns`, and the
 info structure as an additional output).
 """
-# Right-hand sides of N \ rhs: numbers, numeric arrays, CHEBFUNs, CHEBMATRIX.
-const _ChebopRHS = Union{Number,AbstractArray,ChebFun,Quasimatrix,AbstractChebMatrix}
-
 function mldivide(N::ChebOp, rhs::_ChebopRHS, varargin...; nargout::Int = 1)
     # Are we dealing with an initial value problem?
     isIVP = (!_isemptyval(N.lbc) && _isemptyval(N.rbc) && _isemptyval(N.bc)) ||
@@ -39,7 +39,7 @@ function mldivide(N::ChebOp, rhs::_ChebopRHS, varargin...; nargout::Int = 1)
         return solvebvp(N, rhs, varargin...; nargout = nargout)
     end
 end
-Base.:\(N::ChebOp, rhs) = mldivide(N, rhs)
+Base.:\(N::ChebOp, rhs::_ChebopRHS) = mldivide(N, rhs)
 
 # MATLAB: ~isempty(strfind(func2str(pref.ivpSolver), 'chebfun.ode')).
 function _chebop_isChebfunODE(solver)

@@ -1,7 +1,8 @@
 # NOTES: chebop group (@chebop + @chebfun ODE/PDE methods)
 
-Branch `worktree-agent-aa9d5114837c72428`.  Merged `main` (with linop and
-the ad group) at 38ef92f.
+Worktree `worktree-agent-aa9d5114837c72428` after the merge of `main` at
+96e83bf. The MATLAB inventory contains 57 `@chebop` files and 99
+`tests/chebop/test_*.m` files. The Julia test basenames match all 99.
 
 ## What is ported
 
@@ -17,12 +18,12 @@ All 57 MATLAB files have a Julia counterpart:
 | linearize, linop, islinear | `linearize(N, u, x, linCheckFlag, paramReshapeFlag; nargout)`, `linop(N; nargout)`, `islinear` | linearize.jl |
 | mtimes, plus, minus, times, rdivide, mrdivide, uminus, uplus, and, eye, ctranspose, adjoint | same names + `*`, `+`, `-`, `/`, `&`, `'` | arith.jl |
 | mldivide, solvebvp, solvebvpLinear, solvebvpNonlinear, dampingErrorBased | `N \ f`, `mldivide(N, f, pref; nargout)`, `solvebvp(N, f, pref; nargout)`, ... | solvebvp.jl |
-| displayInfo*, displayIVPinfo | `chebop_displayInfo(mode, ...)`, `chebop_displayInfoInit/Iter/Final/Linear/ExactInitial`, `chebop_displayIVPinfo` | displayInfo.jl |
+| displayInfo, displayInfoInit, displayInfoIter, displayInfoFinal, displayInfoLinear, displayInfoExactInitial, displayIVPinfo | `chebop_displayInfo(mode, ...)`, `chebop_displayInfoInit/Iter/Final/Linear/ExactInitial`, `chebop_displayIVPinfo` | displayInfo.jl |
 | solveivp | `solveivp(N, rhs, pref; nargout)` (treeVar_toFirstOrder + chebfun_ode113/45/15s) | solveivp.jl |
 | eigs, eig, expm, matrix, null, svds, polyeigs, wronskian | same names | eigs.jl |
 | deflate, followpath, newtonBVP, tangentBVP | same names | followpath.jl |
 | gmres, pcg, minres | same names (`nargout` up to 5) | krylov.jl |
-| disp, display, spy, quiver | `show`/`disp`; `spy` errors (plotting); `quiver` returns the arrow data `(x, y, u, v)` | display.jl |
+| disp, display, spy, quiver | `show`/`disp`; `spy` and `quiver` draw on `ChebAxes` | display.jl |
 
 ### @chebfun ODE/PDE methods (src/chebfun/ode/*.jl, src/chebfun/include_ode.jl)
 
@@ -39,7 +40,7 @@ All 57 MATLAB files have a Julia counterpart:
 
 ### Other
 
-* `tools/compare/cases_chebop.jl`: 15 MATLAB-vs-Julia cases (linear and
+* The earlier run of `tools/compare/cases_chebop.jl` covered 15 MATLAB-vs-Julia cases (linear and
   nonlinear BVPs, systems, parameters, damping, eigs, IVPs, chebfun ODE
   solvers, pde15s).  Result: 14/15 agree to <= 8e-13 (including solution
   lengths and Newton iteration counts); pde15s agrees to 1e-6 relative (= the
@@ -64,10 +65,12 @@ All 57 MATLAB files have a Julia counterpart:
 * **numVars** for `(x, u) -> [u[1] ...; u[3]]` finds the largest constant
   index `k` in `u[k]` in the lowered code of the closure (MATLAB: regexp on
   `func2str`).
-* **opShow / display.** Closures have no source text; `show(N)` prints the
-  argument names, the domain and the BCs.  Plotting of Newton iterates
-  (`pref.plotting`), `spy`, the plots of `quantumstates`/`followpath` and the
-  PDE plots are not done (plotting component).
+* **opShow / display.** Closures have no source text, so `show(N)` prints the
+  argument names, the domain and the BCs. `spy` and `quiver` return `ChebAxes`.
+  The quiver object in `ax.output`
+  exposes `XData`, `YData`, `UData` and `VData`. Live solver graphics
+  (`pref.plotting`, `quantumstates`, `followpath` and PDE plots) still need
+  figure and update support.
 * **nargout.** `mldivide`, `solvebvp`, `solveivp`, `linearize`, `linop`,
   `eigs`, `svds`, `followpath`, `gmres`/`pcg`/`minres`, `chebfun_odeXXX`,
   `bvp4c/5c`, `pde15s`, `quantumstates` take `nargout` as in DESIGN 6:
@@ -84,58 +87,47 @@ All 57 MATLAB files have a Julia counterpart:
 * `chebop/polyeigs`: MATLAB's `cellfun(@(v) isa(v, 'chebop'))` misses its
   cell argument (always errors); the evident intent is ported.
 
-## Needed from other components
+## Integration changes
 
-### linop (all verified with a local patch; the patches are NOT committed)
+* `src/linop/valsdiscretization.jl` applies the row quadrature weights
+  directly to the values of the row chebfun in `outer`. The composition
+  discretization converts the clamped interval numbers to Julia indices.
+* `src/linop/chebmatrix.jl` dispatches mixed chebfun and ChebMatrix pointwise
+  products to the existing blockwise product. Deflation accepts a chebfun
+  residual with a ChebMatrix of known roots, as in MATLAB.
+* `src/linop/coeffsdiscretization.jl` enables UMFPACK's iterative refinement
+  and maximum-magnitude pivoting within the selected column for square
+  ultraspherical systems. The dimension-32 matrices and right-hand sides
+  matched MATLAB to rounding. With a fixed two-variable matrix, the
+  infinity-norm residual fell from 2.99e-12 to 3.89e-16 with refinement.
+  Refinement alone left severe pivot growth on other linearizations.
+  With the stronger pivot rule, the scalar breakpoint case converged in
+  5 Newton steps and the damped system in 10, as in MATLAB R2025a. The
+  solutions at x = 1 differed by at most 9e-16 in those two cases.
+* `src/plotting/misc.jl` constrains the plot overload of `fill` to the
+  documented function-coordinate and color arguments. Numeric dimensions
+  now dispatch to Julia's array `fill`, which `repmat` uses.
+* `mldivide` and `\` share the ChebOp right-hand-side types. The dispatch
+  restriction in the WIP was required by the mixed-type methods merged from
+  other components. The solve method still chooses time stepping from
+  the IVP preferences and passes BVP preferences through unchanged.
 
-1. **valsDiscretization/outer** (src/linop/valsdiscretization.jl): `feval`
-   of the row CHEBFUN `g` already returns a 1 x n row and MATLAB's weights
-   `w` are a row: use
-   `w = repeat(reshape(w, 1, :), size(fx, 2), 1); return fx * (w .* reshape(gx, 1, :))`
-   (currently `permutedims(gx)` with a column `w` gives a DimensionMismatch).
-   Needed by every deflated Newton solve (operatorBlock_outer in the
-   ADCHEBFUN jacobian of deflationFun).
-2. **chebmatrix/deflationFun** must also accept a CHEBFUN residual `Nu`:
-   MATLAB dispatches `deflationFun(chebfun, chebfun, chebmatrix, ...)` to
-   @chebmatrix (CHEBMATRIX is superior to CHEBFUN), e.g.
-   `deflationFun(Nu::Union{ChebFun,AbstractChebMatrix}, u, r::AbstractChebMatrix, p, alp, type = "L2")`.
-   (Do not type it so that it also captures `Nu::ADChebfun`: that is
-   ambiguous with the ad group's `deflationFun(::ADChebfun, ::ADChebfun, ...)`.)
-   With 1. and 2., test_deflate_{bratu,herceg,painleve} pass (6 checks,
-   currently broken).
-3. **chebcolloc compose** (`compose(disc::ChebColloc, y)`):
-   `chebfun_whichInterval` returns Float64s; `intnum` must be converted to
-   `Int` before `offset[i]` / `n[i]` (MATLAB doubles are valid indices).  With
-   `intnum = Int.(min.(intnum, length(n)))` all 4 checks of
-   test_pantograph pass (currently broken).
-4. **times(::ChebFun, ::ChebMatrix)** (MATLAB chebmatrix/times: a non-scalar
-   CHEBFUN is converted with `chebmatrix(b)` and multiplied blockwise):
-   needed for `A * ev` with a 1 x k CHEBMATRIX of eigenfunctions
-   (test_feval2 pass(3), broken).
-5. **ultraS for systems and breakpoints differs from MATLAB.** Scalar
-   problems without breakpoints agree with MATLAB to rounding, but
-   (compare with `tools/compare`-style checks):
-   * `L = chebop((x,u) -> diff(u,2) + a.*diff(u) + b.*u, [-pi 0 pi])`,
-     `a = 0.3*sin(x).*exp(x/3)`, `b = 0.5*cos(2x)`, `lbc = 1`, `rbc = 2`:
-     Julia length 49, u(1) = 1.5647192311040055; MATLAB 54,
-     1.5647192383036583 (7e-9 difference);
-   * the 2x2 system `[u - diff(v,2) + a.*u; diff(u) + b.*v]`, lbc `u - 1`,
-     rbc `[v - 1/2; diff(v)]` on [-pi, pi]: same lengths (43/43) but u(1)
-     0.010093241377744089 vs MATLAB 0.010093241385923379 (1e-9 relative);
-     on [-pi, 0, pi]: lengths 52/52 vs 53/52.
-   (chebcolloc1/2 agree with MATLAB on all of these.)  Consequences: the
-   ultraS Newton iterations of test_nonlinSys1Breaks_US (diverges at
-   iteration 3, while iterations 1-2 agree with MATLAB to all printed
-   digits), test_nonlinSysDamping_US and test_scalarODE_breakpoints (ultraS
-   part) fail; these 6 checks are marked broken (the nonlinSys1Breaks_US
-   solve is not run, `ULTRAS_FIXED = false`, because the diverging
-   iteration takes ~8 minutes).
-6. `linopAdjoint` returns `op(x, v...)` (varargs); MATLAB builds
-   `@(x, v1, ..., vm)` with one argument per row of L.  CHEBOP/ADJOINT wraps
-   it with that arity (`_chebop_withnargs`), so nothing is needed, but
-   `nargin` of the raw linop op is negative.
-7. `chebmatrix' * chebmatrix` returns a 1x1 Matrix (MATLAB: a scalar);
-   tests use `only(...)` (test_adjoint, test_null).
+Activated integration checks in `test/adchebfun/test_deflationFun.jl`,
+`test/chebfun/test_kronOp.jl`, and `test/chebmatrix/test_plot.jl`. The
+following ChebOp2 files now run their ChebOp-dependent tests unconditionally.
+
+* `test/chebop2/test_adaptivity.jl`
+* `test/chebop2/test_advectionDiffusion1.jl`
+* `test/chebop2/test_advectionDiffusion2.jl`
+* `test/chebop2/test_backwardsWaveEquation.jl`
+* `test/chebop2/test_construction.jl`
+* `test/chebop2/test_domain.jl`
+* `test/chebop2/test_heatequation.jl`
+* `test/chebop2/test_linearKDV.jl`
+* `test/chebop2/test_neumann.jl`
+* `test/chebop2/test_squarewaveequation.jl`
+* `test/chebop2/test_univariate.jl`
+* `test/chebop2/test_waveequation.jl`
 
 ### ad group
 
@@ -177,35 +169,138 @@ Nothing missing: ADChebfun (arrays are `Vector{ADChebfun}`; fields
 
 ## Test results
 
-Final run (after merging main 38ef92f, without any local linop patch): 104
-test files, **594 passed, 21 broken, 0 failed, 0 errors**.
+MATLAB R2025a passed the eight targeted reference files in this session.
+The deflation cases passed 2 checks each, pantograph 4, feval2 3,
+nonlinSys1Breaks_US 3, nonlinSysDamping_US 2, and scalarODE_breakpoints 4.
+The quiver grid, scale and line width and spy block coordinates were also
+compared with MATLAB R2025a.
 
-* test/chebop/: all 99 MATLAB files ported (test/chebop/runtests.jl added).
-  Everything passes except the broken checks listed below.
-* test/chebfun/test_ivp.jl: 8 pass, 4 broken (ode78/ode89 not available;
-  `chebfun_ode78/89` are checked to throw).  test_bvp4c, test_bvp5c: 3/3.
-* test/misc/test_pde15s.jl: 1/1 (only pass(1) is run by MATLAB's suite; the
-  plotting demos in doTests() are not ported).  test_quantumstates.jl: 4/4.
+The restored tests retain their MATLAB tolerances. The AD deflation
+value check uses the MATLAB R2025a draws from `seedRNG(6179); rand(8,1)`
+because the absolute error is sensitive to the deflation factor.
 
-Broken checks (all "needs linop", see above): deflate_bratu (2),
-deflate_herceg (2), deflate_painleve (2), feval2 (1), pantograph (4),
-nonlinSys1Breaks_US (3), nonlinSysDamping_US (2), scalarODE_breakpoints (1).
-The deflation and pantograph tests are written so that they run the MATLAB
-checks automatically once the linop fixes are in (the solve is attempted;
-only if it throws are the checks marked broken); feval2 will report an
-"unexpected pass" to flip; nonlinSys1Breaks_US needs `ULTRAS_FIXED = true`.
+Julia 1.13 verification used `OPENBLAS_NUM_THREADS=1 julia --project=. -O0`.
 
-Adaptations in the tests (no tolerance was changed): dotted operators where
-MATLAB relies on automatic vectorization; `func2str` comparisons of
-test_vectorizeOp skipped; `only(...)` for 1x1 CHEBMATRIX products; MATLAB
-`V(:, k)` of a CHEBMATRIX is the call syntax `V(:, k)`; MATLAB's own test
-quirks kept (test_null checks err(k,8)/err(k,9) twice, test_intops pass(5)
-passes iff the value is nonzero, test_maxnorm pass(4:5) are bypassed in
-MATLAB).
+| Suite | Passed | Failed | Errors | Broken |
+|---|---:|---:|---:|---:|
+| chebop | 599 | 0 | 0 | 0 |
+| linop | 97 | 0 | 0 | 0 |
+| adchebfun | 375 | 0 | 0 | 0 |
+| treeVar | 207 | 0 | 0 | 0 |
+| stringParser | 123 | 0 | 0 | 0 |
+| odesolvers | 423 | 0 | 0 | 0 |
+| chebmatrix | 89 | 0 | 0 | 0 |
+| chebop2 | 250 | 0 | 0 | 0 |
+| ODE/PDE and kronOp checks | 32 | 0 | 0 | 4 |
+| plotting/test_plots.jl | 85 | 0 | 0 | 0 |
 
-Parity with MATLAB (tools/compare/cases_chebop.jl, tol 1e-10): solution
-lengths, Newton iteration counts (with and without damping) and values agree
-(relative differences <= 8e-13) for linear/nonlinear BVPs, systems,
-parameter problems, eigenvalues, IVPs (ode113 via treeVar) and the CHEBFUN
-ODE solvers; e.g. the Bratu problem gives bitwise the same Newton updates
-(8.289990773779199e-02, 3.64e-04, 6.70e-09, 9.73e-18).  pde15s: 1e-6.
+The ODE/PDE and kronOp run included `test/chebfun/test_ivp.jl` (8 passed,
+4 broken), `test_bvp4c.jl` (3), `test_bvp5c.jl` (3), `test_kronOp.jl`
+(13), `test/misc/test_pde15s.jl` (1) and `test_quantumstates.jl` (4).
+
+### ChebOp tests by file
+
+All 99 files passed. The counts below include the added plotting checks
+for `quiver` and `spy` in `test_quiver.jl`.
+
+| Julia test file | Passed |
+|---|---:|
+| `test_LorenzIVP.jl` | 1 |
+| `test_adjoint.jl` | 19 |
+| `test_autoVectorize.jl` | 6 |
+| `test_basic_arithmetic.jl` | 9 |
+| `test_bc.jl` | 10 |
+| `test_bcVectorInput.jl` | 9 |
+| `test_bcsyntax.jl` | 1 |
+| `test_carrier_C1.jl` | 2 |
+| `test_carrier_C2.jl` | 2 |
+| `test_carrier_US.jl` | 2 |
+| `test_cellOperator.jl` | 1 |
+| `test_chap21.jl` | 4 |
+| `test_cumsum.jl` | 2 |
+| `test_deflate_bratu.jl` | 2 |
+| `test_deflate_herceg.jl` | 2 |
+| `test_deflate_painleve.jl` | 2 |
+| `test_determineDiscretization.jl` | 12 |
+| `test_diff.jl` | 4 |
+| `test_domain.jl` | 3 |
+| `test_eigs_basic.jl` | 4 |
+| `test_eigs_drum.jl` | 2 |
+| `test_eigs_foxli.jl` | 1 |
+| `test_eigs_orrsom.jl` | 6 |
+| `test_eigs_periodic.jl` | 4 |
+| `test_eigs_piecewise.jl` | 3 |
+| `test_eigs_schrodinger.jl` | 1 |
+| `test_eigs_system.jl` | 4 |
+| `test_eigs_system2.jl` | 6 |
+| `test_ellipjODE.jl` | 2 |
+| `test_exactInitial.jl` | 4 |
+| `test_expm.jl` | 7 |
+| `test_feval.jl` | 30 |
+| `test_feval2.jl` | 3 |
+| `test_firstOrderIntegralEqn.jl` | 2 |
+| `test_followpath.jl` | 4 |
+| `test_gmres.jl` | 7 |
+| `test_initialConditions.jl` | 14 |
+| `test_intops.jl` | 10 |
+| `test_ivp.jl` | 1 |
+| `test_ivp_chebmatrix_syntax.jl` | 6 |
+| `test_jump_scaled.jl` | 1 |
+| `test_jumps_manual.jl` | 5 |
+| `test_linearInit.jl` | 6 |
+| `test_linearScalarODEs.jl` | 14 |
+| `test_linearSystem1.jl` | 21 |
+| `test_linearSystem2.jl` | 12 |
+| `test_linearizationDimensions.jl` | 8 |
+| `test_linearize.jl` | 9 |
+| `test_linearize_init_fails.jl` | 7 |
+| `test_manualNewton.jl` | 1 |
+| `test_matrix.jl` | 8 |
+| `test_maxnorm.jl` | 6 |
+| `test_minres.jl` | 5 |
+| `test_mtimes.jl` | 7 |
+| `test_multOutputs_simplify.jl` | 3 |
+| `test_multipleOutputs.jl` | 16 |
+| `test_nonlinSys1Breaks_C1.jl` | 3 |
+| `test_nonlinSys1Breaks_C2.jl` | 3 |
+| `test_nonlinSys1Breaks_US.jl` | 3 |
+| `test_nonlinSys1_C1.jl` | 2 |
+| `test_nonlinSys1_C2.jl` | 2 |
+| `test_nonlinSys1_US.jl` | 2 |
+| `test_nonlinSys2_C1.jl` | 2 |
+| `test_nonlinSys2_C2.jl` | 2 |
+| `test_nonlinSys2_US.jl` | 2 |
+| `test_nonlinSysDampingBreaks_C1.jl` | 3 |
+| `test_nonlinSysDampingBreaks_C2.jl` | 3 |
+| `test_nonlinSysDampingBreaks_US.jl` | 3 |
+| `test_nonlinSysDamping_C1.jl` | 2 |
+| `test_nonlinSysDamping_C2.jl` | 2 |
+| `test_nonlinSysDamping_US.jl` | 2 |
+| `test_null.jl` | 39 |
+| `test_pantograph.jl` | 4 |
+| `test_paramODE.jl` | 2 |
+| `test_paramODE_inBCs.jl` | 4 |
+| `test_paramODE_linearization.jl` | 16 |
+| `test_paramODE_nonlin_C1.jl` | 1 |
+| `test_paramODE_nonlin_C2.jl` | 1 |
+| `test_paramODE_nonlin_US.jl` | 1 |
+| `test_pcg.jl` | 7 |
+| `test_periodic.jl` | 41 |
+| `test_periodic_nonlin.jl` | 13 |
+| `test_periodic_system.jl` | 22 |
+| `test_promote_functional.jl` | 10 |
+| `test_quiver.jl` | 11 |
+| `test_scalarODE.jl` | 3 |
+| `test_scalarODE_breakpoints.jl` | 4 |
+| `test_scalarODE_damping.jl` | 3 |
+| `test_scalarODE_sign.jl` | 4 |
+| `test_shortPulses.jl` | 3 |
+| `test_stringConstructor.jl` | 4 |
+| `test_svds.jl` | 2 |
+| `test_system3.jl` | 1 |
+| `test_uminusOp.jl` | 4 |
+| `test_undampedNewton.jl` | 1 |
+| `test_vdpIVP.jl` | 2 |
+| `test_vectorizeOp.jl` | 10 |
+| `test_wronskian.jl` | 4 |
+| `test_zerothOrder.jl` | 3 |

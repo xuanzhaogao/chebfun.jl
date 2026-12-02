@@ -42,12 +42,7 @@ using Chebfun: normest
     # TODO: This used to be 1*, 10* and 1*. Should try to restore once we tune the
     # algorithms better.
     @test err1 < tol
-    # needs linop: ultraS discretizations of systems and of problems with
-    # breakpoints differ from MATLAB (e.g. a linear 2x2 system on [-pi, pi]
-    # agrees only to 1e-9 relative, a scalar ODE on [-pi, 0, pi] gives
-    # length 49 instead of MATLAB's 54); the Newton iteration of this test
-    # then fails (see NOTES-chebop.md).
-    @test_broken err2 < tol
+    @test err2 < tol
     @test err3 < tol
     @test (norm(u1 - u2) != 0) && (norm(u2 - u3) != 0) &&
           (norm(u1 - u3) != 0)
