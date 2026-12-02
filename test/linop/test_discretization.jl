@@ -1,5 +1,5 @@
 # Port of tests/linop/test_discretization.m
-using Chebfun, Test, LinearAlgebra
+using Chebfun, Test, LinearAlgebra, SparseArrays
 
 @testset "linop/discretization" begin
     # TODO: Tests 2,3,5 assume a chebcolloc2 discretization.
@@ -47,4 +47,23 @@ using Chebfun, Test, LinearAlgebra
     xx = chebpts(n, dom)
     err[5] = opnorm(matrix(U, n, pref) - diagm(0 => u(xx)))
     @test all(err .< 1e-9)
+end
+
+@testset "linop/ChebColloc composition with NaN" begin
+    disc = chebcolloc2(chebmatrix(operatorBlock_eye([-1, 1])), [5])
+    @test compose(disc, x -> NaN) == ones(5, 5)
+end
+
+@testset "linop/UltraS solve with Int16 sparse indices" begin
+    disc = ultraS()
+    A = convert(SparseMatrixCSC{Float64,Int16}, spdiagm(0 => [2.0, 3.0]))
+    b = [2.0, 9.0]
+    @test mldivide(disc, A, b) == ([1.0, 3.0], disc)
+end
+
+@testset "linop/UltraS solve with sparse right-hand sides" begin
+    disc = ultraS()
+    A = spdiagm(0 => [2.0, 3.0])
+    @test mldivide(disc, A, sparsevec([2.0, 3.0])) == ([1.0, 1.0], disc)
+    @test mldivide(disc, A, sparse([2.0 0.0; 3.0 6.0])) == ([1.0 0.0; 1.0 2.0], disc)
 end

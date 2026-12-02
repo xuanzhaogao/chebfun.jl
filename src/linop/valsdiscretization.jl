@@ -123,7 +123,7 @@ function outer(disc::ValsDiscretization, f, g)
     fx = _asmat(feval(f, x))
     gx = _asmat(feval(g, x))
     w = repeat(w, size(fx, 2), 1)
-    return fx * (w .* permutedims(gx))
+    return fx * (w .* gx)
 end
 
 """
@@ -351,8 +351,8 @@ function compose(disc::ChebColloc, y)
     yx = _linop_evalfun(y, x)
     E = zeros(length(yx), N)
     intnum = chebfun_whichInterval(disc.domain, yx)
-    intnum = max.(intnum, 1)
-    intnum = min.(intnum, length(n))
+    intnum = mmax.(intnum, 1)
+    intnum = Int.(mmin.(intnum, length(n)))
     for i in munique(intnum)
         j = intnum .== i
         active = offset[i] .+ (1:n[i])

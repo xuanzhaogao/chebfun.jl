@@ -303,6 +303,23 @@ function scale(disc::CoeffsDiscretization, uFun)
 end
 
 # ------------------------------------------------------------------ ultraS --
+# UMFPACK's solve takes strided right-hand sides. Other layouts inherit backslash.
+function mldivide(disc::UltraS, A::SparseMatrixCSC{T,I}, b::StridedVecOrMat) where
+        {T<:Union{Float64,ComplexF64}, I<:SparseArrays.UMFPACK.UMFITypes}
+    if size(A, 1) != size(A, 2)
+        return A \ b, disc
+    end
+    # MATLAB's sparse backslash refines the solution. Julia disables this by
+    # default, which can introduce spurious tails in the ultraspherical solve.
+    control = SparseArrays.UMFPACK.get_umfpack_control(T, I)
+    control[SparseArrays.UMFPACK.JL_UMFPACK_IRSTEP] = 2.0
+    # Boundary and continuity rows can cause large pivot growth with
+    # threshold pivoting. Require a maximum-magnitude pivot in the column.
+    control[SparseArrays.UMFPACK.JL_UMFPACK_PIVOT_TOLERANCE] = 1.0
+    control[SparseArrays.UMFPACK.JL_UMFPACK_SYM_PIVOT_TOLERANCE] = 1.0
+    return lu(A; control = control) \ b, disc
+end
+
 """
     S = convert(disc::UltraS, K1[, K2])
 

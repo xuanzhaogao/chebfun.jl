@@ -519,37 +519,34 @@ function _plots_series(h::MStruct, ax::ChebAxes)
     elseif t == "quiver"
         h.Visible == "off" && return out
         x, y, z, u, v, w = _quiver_scaled(h)
-        d = Dict{Symbol,Any}(); f = Dict{Symbol,Any}()
+        dim3 = !isempty(z)
+        d = Dict{Symbol,Any}()
         if !(isfield(h, :_ColorIndex) && h._ColorIndex > 0)
             d[:seriescolor] = _plots_color(h.Color)
         end
-        d[:linewidth] = 2 * h.LineWidth
-        if isempty(z) && h.ShowArrowHead == "on" && h.Marker == "none" && h.LineStyle == "-"
-            f[:seriestype] = :quiver
-            f[:quiver] = (u, v)
-            push!(out, (d, f, (x, y)))
-        else
-            points = isempty(z) ? (x, y) : (x, y, z)
-            if h.LineStyle != "none"
-                args = if isempty(z)
-                    map(points, (u, v)) do p, dp
-                        vec(permutedims(hcat(p, p .+ dp, fill(NaN, length(p)))))
-                    end
-                else
-                    _plots_quiverpaths(h, x, y, z, u, v, w)
-                end
-                styles = copy(d)
-                styles[:linestyle] = _PLOTS_LINESTYLES[h.LineStyle]
-                ft = Dict{Symbol,Any}(:seriestype => isempty(z) ? :path : :path3d)
-                isempty(z) && (ft[:arrow] = h.ShowArrowHead == "on")
-                push!(out, (styles, ft, args))
+        showhead = h.ShowArrowHead in ("on", true)
+        if h.LineStyle != "none"
+            line = copy(d)
+            line[:linewidth] = 2 * h.LineWidth
+            line[:linestyle] = _PLOTS_LINESTYLES[h.LineStyle]
+            if !dim3 && showhead && h.Marker == "none" && h.LineStyle == "-"
+                f = Dict{Symbol,Any}(:seriestype => :quiver, :quiver => (u, v))
+                push!(out, (line, f, (x, y)))
+            elseif dim3
+                f = Dict{Symbol,Any}(:seriestype => :path3d)
+                push!(out, (line, f, _plots_quiverpaths(h, x, y, z, u, v, w)))
+            else
+                # Shafts are NaN-separated segments.
+                segments(p, dp) = vec(permutedims(hcat(p, p .+ dp, fill(NaN, length(p)))))
+                f = Dict{Symbol,Any}(:seriestype => :path, :arrow => showhead)
+                push!(out, (line, f, (segments(x, u), segments(y, v))))
             end
-            if h.Marker != "none"
-                d[:markershape] = _PLOTS_MARKERS[h.Marker]
-                d[:markersize] = h.MarkerSize / 1.5
-                f[:seriestype] = isempty(z) ? :scatter : :scatter3d
-                push!(out, (d, f, points))
-            end
+        end
+        if h.Marker != "none"
+            d[:markershape] = _PLOTS_MARKERS[h.Marker]
+            d[:markersize] = h.Marker == "." ? h.MarkerSize / 3 : h.MarkerSize / 1.5
+            f = Dict{Symbol,Any}(:seriestype => dim3 ? :scatter3d : :scatter)
+            push!(out, (d, f, dim3 ? (x, y, z) : (x, y)))
         end
     elseif t == "contour"
         # SURFC inserts a separate contour object beneath its surface.
@@ -719,6 +716,7 @@ RecipesBase.@recipe function _chebaxes_recipe(ax::ChebAxes)
     p.YScale == "log" && (yscale --> :log10)
     is3d && p.ZScale == "log" && (zscale --> :log10)
     isempty(p.Title) || (title --> p.Title)
+    isfield(p, :TitleFontSize) && (titlefontsize --> p.TitleFontSize)
     isempty(p.XLabel) || (xguide --> p.XLabel)
     isempty(p.YLabel) || (yguide --> p.YLabel)
     (is3d && !isempty(p.ZLabel)) && (zguide --> p.ZLabel)

@@ -371,6 +371,10 @@ function cellfun(op, A::AbstractChebMatrix, varargin...)
     end
     # Convert additional inputs to arrays of cells (i.e., just .blocks).
     others = [v.blocks for v in varargin]
+    if any(o -> size(o) != size(A.blocks), others)
+        cheb_error("MATLAB:cellfun:UnequalSize",
+                   "All of the input arguments must be of the same size and shape.")
+    end
     if !mtrue(uniOut)
         A = copy(A)
         A.blocks = _cm_cell([op(A.blocks[k], (o[k] for o in others)...) for k in CartesianIndices(A.blocks)])
@@ -469,6 +473,8 @@ end
 """Port of chebmatrix/times."""
 times(A::AbstractChebMatrix, b::Union{_CMNumT2,AbstractChebMatrix}) = _chebmatrix_times(A, b)
 times(A::_CMNumT2, b::AbstractChebMatrix) = _chebmatrix_times(A, b)
+times(A::AbstractChebMatrix, b::AbstractChebfun) = _chebmatrix_times(A, b)
+times(A::AbstractChebfun, b::AbstractChebMatrix) = _chebmatrix_times(A, b)
 function _chebmatrix_times(A, b)
     # Convert matrices to chebmatrices:
     if !(b isa Number)
@@ -1309,7 +1315,8 @@ Port of chebmatrix/deflationFun: the deflated residual
 `Nu*(1/prod(norm(u - r_k)^p) + alp)` for the deflation of the solutions in
 the CHEBMATRIX `r` (`type` "L2" (default) or "H1").
 """
-function deflationFun(Nu::AbstractChebMatrix, u, r, p, alp, type = "L2")
+function deflationFun(Nu::Union{AbstractChebfun,AbstractChebMatrix}, u,
+                      r::AbstractChebMatrix, p, alp, type = "L2")
     rBlocks = r.blocks
     normFun = 1.0
     if type == "L2"

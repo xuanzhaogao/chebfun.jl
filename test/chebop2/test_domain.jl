@@ -4,7 +4,6 @@ using Chebfun, Test, LinearAlgebra, Random
     # Check that boundary conditions are being imposed correctly.
     prefs = chebfunpref()
     tol = 1e4 * prefs.techPrefs.chebfuneps
-    have_chebop = isdefined(Chebfun, :chebop) && isdefined(Chebfun, :linearize)
 
     d = [-2, 2, -2, 2]
     N = chebop2(u -> diff(u, 2, 1) + diff(u, 2, 2), d)
@@ -45,15 +44,11 @@ using Chebfun, Test, LinearAlgebra, Random
     @test norm(exact - u) < 100 * tol
 
     # Check that Robin conditions are being dealt with correctly by AD:
-    if have_chebop
-        N = chebop2(u -> laplacian(u), [0, 1, 0, pi / 6])
-        N.ubc = 0; N.rbc = 0; N.lbc = 0
-        N.dbc = (x, u) -> u + 2.1 * diff(u) - sin(2 * pi * x)
-        u = N \ 0
-        dudx = u + 2.1 * diffy(u)
-        bc = chebfun(x -> sin(2 * pi * x), [0, 1])
-        @test norm(dudx(:, 0) - bc') < 10 * tol
-    else
-        @test_broken false   # needs chebop: linearize(chebop(bc, dom)) for the Robin condition (x, u) -> u + 2.1*diff(u) - sin(2*pi*x)
-    end
+    N = chebop2(u -> laplacian(u), [0, 1, 0, pi / 6])
+    N.ubc = 0; N.rbc = 0; N.lbc = 0
+    N.dbc = (x, u) -> u + 2.1 * diff(u) - sin(2 * pi * x)
+    u = N \ 0
+    dudx = u + 2.1 * diffy(u)
+    bc = chebfun(x -> sin(2 * pi * x), [0, 1])
+    @test norm(dudx(:, 0) - bc') < 10 * tol
 end

@@ -1,13 +1,8 @@
 # Port of tests/chebfun/test_kronOp.m
 # Test the chebfun/kron() command, resulting in OPERATORBLOCK objects.
 #
-# kron(f, g', "op") builds an OPERATORBLOCK and the discrete forms need
-# chebmatrix/matrix/cheboppref: all of this needs chebop (ported in a later
-# round), so tests 1-10 are @test_broken ("needs chebop").  Tests 11-13 only
-# check error identifiers of kron (calculus group).
 using Chebfun, Test, LinearAlgebra
 
-# The body of tests 1-10 (needs chebop); returns the vector of passes.
 function _test_kronOp_operators(pref)
     tol = 1000 * pref.chebfuneps
     d = [0, 1]
@@ -69,15 +64,8 @@ end
 @testset "chebfun/kronOp" begin
     pref = chebfunpref()
 
-    # needs chebop: kron(f, g', 'op') (OPERATORBLOCK), chebmatrix, matrix,
-    # cheboppref, chebcolloc1/2, trigcolloc.
-    passes = try
-        _test_kronOp_operators(pref)
-    catch
-        falses(10)
-    end
-    for j in 1:10
-        @test_broken passes[j]
+    for pass in _test_kronOp_operators(pref)
+        @test pass
     end
 
     ## Invalid calls to kron with op output:
