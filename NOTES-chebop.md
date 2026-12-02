@@ -60,9 +60,13 @@ All 57 MATLAB files have a Julia counterpart:
 * **Automatic vectorization.** `chebop_vectorizeOp` rewrites the lowered
   calls to `*`, `/` and `^` in single-method anonymous operators,
   boundary conditions, and anonymous functions defined inside them.
-  It preserves captured values, and ChebOp and TreeVar inspect the original
-  function for arity and block indexing. It caches the rewritten closure
-  for matching captures in the caller's method world.
+  It preserves captured values and resolves static parameters from the
+  original closure and the call arguments before compiling an opaque
+  closure. ChebOp and TreeVar inspect the original function for arity and
+  block indexing. The cache accounts for captures, the caller's method
+  world and argument types for parametric methods. Numeric powers use
+  `mpower`, including literal integer exponents. Chebfun, ADChebfun and
+  TreeVar operations continue through their elementwise dispatch.
   Set `N.vectorize = false` before assigning a function to keep its
   original operators. Named helpers retain their own operators. The tests
   check evaluation and handle identity in place of `func2str`.
@@ -216,7 +220,7 @@ The focused method-dispatch and nested-vectorization probes passed all
 calls in both older and newer method worlds, including a callback returned
 by an outer closure.
 
-Julia 1.13 verification used
+Review round 2 verification on Julia 1.13 used
 `OPENBLAS_NUM_THREADS=1 julia --project=. --startup-file=no -O0`.
 
 | Suite | Passed | Failed | Errors | Broken |
@@ -236,17 +240,42 @@ The ODE/PDE and kronOp run included `test/chebfun/test_ivp.jl` (8 passed,
 4 broken), `test_bvp4c.jl` (3), `test_bvp5c.jl` (3), `test_kronOp.jl`
 (13), `test/misc/test_pde15s.jl` (1) and `test_quantumstates.jl` (29).
 
+### Review round 3
+
+The lowered-closure probes passed on Julia 1.11.9, 1.12.7, and 1.13.0.
+They covered an outer closure capturing a type variable, nested generic
+callbacks, unbound parameters, variadic signatures and type arguments.
+The focused Julia 1.13 run passed all 16 checks, including the ambiguity
+scan for vectorization methods. MATLAB R2025a and Julia agree on the
+fractional-power operator and solve within `5eps()`. The results for
+`0.9^-2` and `7.0^-2` agree bit for bit.
+
+The numerical suites on Julia 1.13 used the same flags as round 2 and
+excluded the plotting checks. The 98 numerical ChebOp files passed.
+
+| Suite | Passed | Failed | Errors | Broken |
+|---|---:|---:|---:|---:|
+| chebop | 633 | 0 | 0 | 0 |
+| linop | 101 | 0 | 0 | 0 |
+| adchebfun | 379 | 0 | 0 | 0 |
+| treeVar | 201 | 0 | 0 | 0 |
+| stringParser | 123 | 0 | 0 | 0 |
+| odesolvers | 423 | 0 | 0 | 0 |
+| chebmatrix | 73 | 0 | 0 | 0 |
+| chebop2 | 250 | 0 | 0 | 0 |
+| ODE/PDE, kronOp, and quantumstates | 32 | 0 | 0 | 4 |
+
 ### ChebOp tests by file
 
-All 99 files passed. The counts below include the added plotting checks
-for `quiver` and `spy` in `test_quiver.jl` and the nested callback and
-late-method regressions in `test_vectorizeOp.jl`.
+All 99 files passed in round 2. The table includes the round 2 plotting
+checks for `quiver` and `spy` in `test_quiver.jl` and the round 3
+regressions in `test_autoVectorize.jl` and `test_vectorizeOp.jl`.
 
 | Julia test file | Passed |
 |---|---:|
 | `test_LorenzIVP.jl` | 1 |
 | `test_adjoint.jl` | 19 |
-| `test_autoVectorize.jl` | 7 |
+| `test_autoVectorize.jl` | 9 |
 | `test_basic_arithmetic.jl` | 9 |
 | `test_bc.jl` | 10 |
 | `test_bcVectorInput.jl` | 9 |
@@ -340,6 +369,6 @@ late-method regressions in `test_vectorizeOp.jl`.
 | `test_uminusOp.jl` | 4 |
 | `test_undampedNewton.jl` | 1 |
 | `test_vdpIVP.jl` | 2 |
-| `test_vectorizeOp.jl` | 31 |
+| `test_vectorizeOp.jl` | 44 |
 | `test_wronskian.jl` | 4 |
 | `test_zerothOrder.jl` | 3 |

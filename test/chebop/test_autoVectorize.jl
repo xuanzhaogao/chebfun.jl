@@ -75,4 +75,9 @@ using Chebfun, Test, LinearAlgebra
     Ndot = chebop((x, u) -> diff(u, 2) + x .* u .^ 2, d, 0, 0)
     u = N \ 1
     @test norm(u - (Ndot \ 1), Inf) < 1e-12
+
+    # MATLAB returns a complex coefficient for a negative fractional power.
+    N = chebop((x, u) -> (-4)^0.5 * u, d)
+    @test norm(N(chebfun(1, d)) - 2im, Inf) < 5eps()
+    @test norm((N \ (2im)) - 1, Inf) < 5eps()
 end

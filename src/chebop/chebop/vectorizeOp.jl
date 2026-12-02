@@ -4,7 +4,7 @@ mutable struct _ChebopVectorizedBody
     method::Method
     code::Core.CodeInfo
     lock::ReentrantLock
-    compiled::Union{Nothing,Tuple{UInt,Function,Core.OpaqueClosure}}
+    compiled::Union{Nothing,Tuple{UInt,Function,Union{Nothing,Type},Core.OpaqueClosure}}
 end
 
 struct _ChebopVectorized{F} <: Function
@@ -17,14 +17,29 @@ function (f::_ChebopVectorized)(args...)
     # Reuse it only in that world so user calls see the caller's methods.
     world = Base.tls_world_age()
     body = f.body
+    m = body.method
+    callTypes = m.sig isa UnionAll ? Base.typesof(f.original, args...) : nothing
     op = lock(body.lock) do
         cached = body.compiled
         # Closures created at the same nested site may have different captures.
-        if cached === nothing || cached[1] != world || cached[2] !== f.original
-            cached = (world, f.original, _chebop_compileVectorized(f))
+        if cached === nothing || cached[1] != world || cached[2] !== f.original ||
+                cached[3] !== callTypes
+            if callTypes === nothing
+                sig = Base.tuple_type_tail(m.sig)
+                sparams = Core.svec()
+            else
+                # Resolve where-parameters using both the closure type and its
+                # arguments. OpaqueClosure requires a tuple without free type
+                # variables and has no method static-parameter environment.
+                match = Base._which(callTypes; world, raise = false)
+                (match === nothing || match.method !== m) && return f.original
+                sig = Base.tuple_type_tail(callTypes)
+                sparams = match.sparams
+            end
+            cached = (world, f.original, callTypes, _chebop_compileVectorized(f, sig, sparams))
             body.compiled = cached
         end
-        return cached[3]
+        return cached[4]
     end
     return op(args...)
 end
@@ -41,8 +56,15 @@ _chebop_maxIndexUsed(f::_ChebopVectorized, argpos::Integer) =
 _chebop_vectorizedMultiply(a, b, rest...) =
     foldl((x, y) -> x .* y, rest; init = a .* b)
 _chebop_vectorizedDivide(a, b) = a ./ b
+
+const _ChebopNumericPowerOperand = Union{Number,AbstractArray{<:Number}}
 _chebop_vectorizedPower(a, b) = a .^ b
+_chebop_vectorizedPower(a::_ChebopNumericPowerOperand, b::_ChebopNumericPowerOperand) = mpower.(a, b)
+# Preserve the real-array helper's promotion of the entire result to complex.
+_chebop_vectorizedPower(a::AbstractArray{<:Real}, b::Real) = mpower(a, b)
 _chebop_vectorizedLiteralPower(op, a, p) = broadcast(Base.literal_pow, Ref(op), a, Ref(p))
+_chebop_vectorizedLiteralPower(::typeof(^), a::_ChebopNumericPowerOperand, ::Val{p}) where {p} =
+    _chebop_vectorizedPower(a, p)
 
 """
     funOut = chebop_vectorizeOp(funIn)
@@ -72,15 +94,24 @@ function _chebop_vectorizeBody(m::Method)
     return _ChebopVectorizedBody(m, ci, ReentrantLock(), nothing)
 end
 
-function _chebop_compileVectorized(f::_ChebopVectorized)
+function _chebop_compileVectorized(f::_ChebopVectorized, sig, sparams)
     # Julia stores the captures on #self#. An opaque closure stores the
     # same fields in a tuple, addressed by field number.
     F = typeof(f.original)
     ci = copy(f.body.code)
-    ci.code = [_chebop_vectorizeCaptures(stmt, F) for stmt in ci.code]
+    bindings = map(sparams) do param
+        if param isa TypeVar
+            # A signature such as Union{Nothing,T} may match without T.
+            # An unassigned slot preserves the behavior of an unbound T.
+            push!(ci.slotnames, param.name)
+            push!(ci.slotflags, 0x00)
+            return Core.SlotNumber(length(ci.slotnames))
+        end
+        return QuoteNode(param)
+    end
+    ci.code = [_chebop_vectorizeOperands(stmt, F, bindings) for stmt in ci.code]
     captures = ntuple(i -> getfield(f.original, i), fieldcount(F))
     m = f.body.method
-    sig = Base.tuple_type_tail(m.sig)
     nargs = m.nargs - 1
     if VERSION < v"1.12"
         # Julia 1.11's CodeInfo constructor requires inferred code. Use
@@ -164,13 +195,23 @@ end
     return :(_ChebopVectorized($original, body))
 end
 
-function _chebop_vectorizeCaptures(stmt, F)
+function _chebop_vectorizeOperands(stmt, F, bindings)
+    if stmt isa Core.ReturnNode && isdefined(stmt, :val)
+        return Core.ReturnNode(_chebop_vectorizeOperands(stmt.val, F, bindings))
+    elseif stmt isa Core.GotoIfNot
+        return Core.GotoIfNot(_chebop_vectorizeOperands(stmt.cond, F, bindings), stmt.dest)
+    end
     stmt isa Expr || return stmt
+    if stmt.head === :static_parameter
+        return bindings[only(stmt.args)]
+    elseif stmt.head === :isdefined && Meta.isexpr(only(stmt.args), :static_parameter)
+        return bindings[only(only(stmt.args).args)] isa QuoteNode
+    end
     if stmt.head === :call && length(stmt.args) == 3 &&
             stmt.args[1] == GlobalRef(Core, :getfield) &&
             stmt.args[2] == Core.SlotNumber(1) && stmt.args[3] isa QuoteNode
         field = Base.fieldindex(F, stmt.args[3].value)
         return Expr(:call, stmt.args[1], stmt.args[2], field)
     end
-    return Expr(stmt.head, map(arg -> _chebop_vectorizeCaptures(arg, F), stmt.args)...)
+    return Expr(stmt.head, map(arg -> _chebop_vectorizeOperands(arg, F, bindings), stmt.args)...)
 end

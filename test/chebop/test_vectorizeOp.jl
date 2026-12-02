@@ -137,6 +137,42 @@ const _chebop_test_productAlias = *
     @test chebop_vectorizeOp(fun)([[[1.0, 2.0]]]) == [[b .* [1.0, 4.0]]]
 end
 
+@testset "chebop/vectorizeOp static parameters" begin
+    A = [2 3; 4 5]
+    B = [1 2; 3 4]
+    build(a::T) where {T} = xs -> map((x::T) -> a * x, xs)
+    @test chebop_vectorizeOp(build(A))([B]) == [A .* B]
+
+    mapSquares = xs -> map(function (x::T) where {T<:AbstractMatrix}
+        T(x * x)
+    end, xs)
+    squares = chebop_vectorizeOp(mapSquares)
+    C = Float64.(B)
+    @test squares(Any[A, C, A]) == [A .* A, C .* C, A .* A]
+    @test map(typeof, squares(Any[A, C])) == [typeof(A), typeof(C)]
+    @test_throws MethodError squares([1])
+
+    optional = chebop_vectorizeOp(function (x::Union{Nothing,T}, a) where {T<:Real}
+        (a * a, @isdefined(T) ? T : nothing)
+    end)
+    @test optional(nothing, A) == (A .* A, nothing)
+    @test optional(1, A) == (A .* A, Int)
+end
+
+@testset "chebop/vectorizeOp numeric powers" begin
+    runtimePower = chebop_vectorizeOp((a, p) -> a^p)
+    @test runtimePower(2, -1) == 0.5
+    @test runtimePower([-4, 4], 0.5) == [2im, 2]
+    @test runtimePower(Number[-4, 4 + 0im], 0.5) == [2im, 2]
+    @test runtimePower([-4, 4], [0.5 -1]) == [2im -0.25; 2 0.25]
+    @test runtimePower(-4, [0.5, -1]) == [2im, -0.25]
+
+    # Julia's literal_pow computes the square of the reciprocal for ^-2.
+    literalPower = chebop_vectorizeOp(a -> a^-2)
+    @test literalPower(0.9) == Chebfun.mpower(0.9, -2)
+    @test literalPower([0.9, 7.0]) == Chebfun.mpower([0.9, 7.0], -2)
+end
+
 _chebop_test_lateCoefficient(x) = 1.0
 
 function _chebop_test_vectorizeLateMethod()
