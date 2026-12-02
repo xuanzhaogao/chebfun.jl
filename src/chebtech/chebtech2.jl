@@ -69,12 +69,13 @@ function vals2coeffs(::Type{ChebTech2}, values::AbstractMatrix)
     isEven = vec(mmaxdim(abs.(values .- flipud(values)), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
     tmp = [values[n:-1:2, :]; values[1:n-1, :]]
+    transform(x) = _fftcols(x; inverse = true, matlab_batch = true)
     if isreal(values)
-        coeffs = real.(_ifftcols(tmp))
+        coeffs = real.(transform(tmp))
     elseif isreal(im .* values)
-        coeffs = im .* real.(_ifftcols(imag.(tmp)))
+        coeffs = im .* real.(transform(imag.(tmp)))
     else
-        coeffs = _ifftcols(tmp)
+        coeffs = transform(tmp)
     end
     coeffs = coeffs[1:n, :]
     coeffs[2:n-1, :] = 2 .* coeffs[2:n-1, :]
@@ -100,12 +101,13 @@ function coeffs2vals(::Type{ChebTech2}, coeffs::AbstractMatrix)
     coeffs = copy(coeffs)
     coeffs[2:n-1, :] = coeffs[2:n-1, :] ./ 2
     tmp = [coeffs; coeffs[n-1:-1:2, :]]
+    transform(x) = _fftcols(x; matlab_batch = true)
     if isreal(coeffs)
-        values = real.(_fftcols(tmp))
+        values = real.(transform(tmp))
     elseif isreal(im .* coeffs)
-        values = im .* real.(_fftcols(imag.(tmp)))
+        values = im .* real.(transform(imag.(tmp)))
     else
-        values = _fftcols(tmp)
+        values = transform(tmp)
     end
     values = values[n:-1:1, :]
     values[:, isEven] = (values[:, isEven] .+ flipud(values[:, isEven])) ./ 2
