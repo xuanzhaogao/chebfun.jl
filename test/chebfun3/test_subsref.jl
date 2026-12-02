@@ -10,17 +10,16 @@ using Chebfun, Test, LinearAlgebra
     f = chebfun3(ff, dom)
     @test abs(f(pi / 4, pi / 6, pi / 3) - ff(pi / 4, pi / 6, pi / 3)) < tol
 
-    # needs chebfun2: chebfun2 constructor and slices f(:, :, z), f(x, :, :)
-    @test_broken begin
+    @test begin
         cross1 = chebfun2((x, y) -> sin(x * (y - 0.1) * (pi / 6 + 0.2)), dom[1:4])
         cross2 = chebfun2((x, y) -> sin(x * (y - 0.1) * (pi / 4 + 0.2)), dom[1:4])
         norm(f(:, :, pi / 6) - cross1) < tol && norm(f(:, :, pi / 4) - cross2) < tol
     end
-    @test_broken begin
+    @test begin
         cross1 = chebfun2((y, z) -> sin(pi / 4 * (y - 0.1) * (z + 0.2)), dom[3:6])
         norm(f(pi / 4, :, :) - cross1) < tol
     end
-    @test_broken begin
+    @test begin
         cross2 = chebfun2((y, z) -> sin(pi / 6 * (y - 0.1) * (z + 0.2)), dom[3:6])
         norm(f(pi / 6, :, :) - cross2) < tol
     end
@@ -54,15 +53,14 @@ using Chebfun, Test, LinearAlgebra
     end
     @test err isa ChebfunError && err.identifier == "CHEBFUN:CHEBFUN3:subsref:inputs"
 
-    # needs chebfun2: chebfun2v / chebfun2 constructors
-    @test_broken begin
+    @test begin
         g = chebfun3((x, y, z) -> x + y + z, [-1, 1, -1, 1, -2, 2])
         F = chebfun2v((x, y) -> x, (x, y) -> y, (x, y) -> x + y)
         h = g(F)
         h_true = chebfun2((x, y) -> 2x + 2y)
         norm(h - h_true) < tol
     end
-    @test_broken begin
+    @test begin
         g = chebfun3((x, y, z) -> x + y + z, [-1, 1, -1, 1, -2, 2])
         f1 = chebfun2((x, y) -> x)
         f2 = chebfun2((x, y) -> y)

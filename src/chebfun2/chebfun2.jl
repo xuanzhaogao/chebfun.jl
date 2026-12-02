@@ -487,7 +487,7 @@ function chebfun2_outerProduct(f, g)
     # Empty check:
     isempty(g) && return ChebFun2()
     # Check they are both chebfun objects
-    if !(f isa ChebFun) || !(g isa ChebFun)
+    if !(f isa Union{ChebFun,Quasimatrix}) || !(g isa Union{ChebFun,Quasimatrix})
         cheb_error("CHEBFUN:CHEBFUN2:outerProduct:badInputs",
                    "Outer product must involve two chebfun objects.")
     end

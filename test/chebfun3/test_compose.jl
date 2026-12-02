@@ -50,8 +50,7 @@ using Chebfun, Test, LinearAlgebra
     @test norm(h - [f; f .^ 2]) < tol
 
     ## Compose a complex-valued CHEBFUN3 f with a CHEBFUN2 g:
-    # needs chebfun2: chebfun2 constructor and feval
-    @test_broken begin
+    @test begin
         f = chebfun3((x, y, z) -> x + y + 1im * z)
         g = chebfun2((x, y) -> x^2 + y^2, [-2, 2, -1, 1])
         h_true = chebfun3((x, y, z) -> (x + y)^2 + z^2)
@@ -69,8 +68,7 @@ using Chebfun, Test, LinearAlgebra
     @test isPeriodicTech(H)
 
     ## Compose a periodic complex CHEBFUN3 f with a CHEBFUN2 or CHEBFUN2V g:
-    # needs chebfun2: chebfun2 / chebfun2v constructors and feval
-    @test_broken begin
+    @test begin
         f = chebfun3((x, y, z) -> exp(1im * pi * x), "trig")
         g = chebfun2((x, y) -> x + y, [-2, 2, -2, 2])
         h = compose(f, g)

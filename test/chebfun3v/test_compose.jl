@@ -25,8 +25,7 @@ using Chebfun, Test, LinearAlgebra
     @test norm(H - G) < tol
 
     ## Compose a CHEBFUN3V F (2 components) with a CHEBFUN2 g:
-    # needs chebfun2: chebfun2 constructor and feval
-    @test_broken begin
+    @test begin
         F = chebfun3v((x, y, z) -> x, (x, y, z) -> y)
         g = chebfun2((x, y) -> x + y)
         h = compose(F, g)
@@ -35,8 +34,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     ## Compose a CHEBFUN3V F (2 components) with a CHEBFUN2V G (2 components):
-    # needs chebfun2: chebfun2v constructor and feval
-    @test_broken begin
+    @test begin
         F = chebfun3v((x, y, z) -> x, (x, y, z) -> y)
         G = chebfun2v((x, y) -> x + y, (x, y) -> x - y)
         H = compose(F, G)
@@ -45,8 +43,7 @@ using Chebfun, Test, LinearAlgebra
     end
 
     ## Compose a CHEBFUN3V F (2 components) with a CHEBFUN2V G (3 components):
-    # needs chebfun2: chebfun2v constructor and feval
-    @test_broken begin
+    @test begin
         F = chebfun3v((x, y, z) -> x, (x, y, z) -> y)
         G = chebfun2v((x, y) -> x + y, (x, y) -> x - y, (x, y) -> x * y)
         H = compose(F, G)
@@ -58,15 +55,13 @@ using Chebfun, Test, LinearAlgebra
     f1 = chebfun3((x, y, z) -> cos(pi * x) * sin(pi * y), "trig")
     f2 = chebfun3((x, y, z) -> sin(pi * x) * sin(pi * y), "trig")
     F = [f1; f2]
-    # needs chebfun2: chebfun2 constructor and feval
-    @test_broken begin
+    @test begin
         g = chebfun2((x, y) -> x)
         h = compose(F, g)
         isPeriodicTech(h)
     end
 
-    # needs chebfun2: chebfun2v constructor and feval
-    @test_broken begin
+    @test begin
         G = chebfun2v((x, y) -> x, (x, y) -> y)
         H = compose(F, G)
         isPeriodicTech(H)

@@ -44,37 +44,24 @@ src/toplevel).
   extrema are `max3`/`min3` (also `maximum(f)` / `minimum(f)`).
 * `size(F::ChebFun3v)` is the tuple `(K, Inf, Inf, Inf)`.
 
-## Test results (main merged at 6d075ee; Julia 1.13, OPENBLAS_NUM_THREADS=1)
+## Test results (main merged at fbf3318, with chebfun2; Julia 1.13, OPENBLAS_NUM_THREADS=1)
 
 All 82 + 29 + 7 = 118 MATLAB test files are ported (one Julia file each).
 
 | directory | files | pass | fail | broken |
 |---|---|---|---|---|
-| test/chebfun3  | 82 | 791 | 0 | 48 |
-| test/chebfun3v | 29 | 149 | 0 | 10 |
-| test/chebfun3t |  7 |  91 | 0 |  0 |
+| test/chebfun3  | 82 | 838 | 0 | 1 |
+| test/chebfun3v | 29 | 158 | 0 | 1 |
+| test/chebfun3t |  7 |  91 | 0 | 0 |
 
-Every broken test needs a component that is not merged yet:
-
-* **chebfun2** (chebfun2/chebfun2v constructors, outer products, feval, norm,
-  arithmetic, sqrt, normal, dot, sum2): chebfun3/test_sum (13: `sum(f, dim)` is a
-  chebfun2), test_feval (12: slices `f(x,:,:)`), test_subsref (5), test_squeeze (3),
-  test_restrict (3), test_compose (2), test_mtimes (2), test_max, test_min,
-  test_mean, test_std, test_integral2, test_zerofunction, test_plotting (1 each:
-  `plotData(x,y,z,f)` uses chebfun2 slices); chebfun3v/test_compose (5),
-  test_subsref (3), test_integral2 (1).
-* **spherefun** (spherefunv, spherefun): chebfun3/test_subsref (1),
-  chebfun3v/test_subsref (1).
-
-The chebfun3 code already calls the MATLAB-mirroring chebfun2 API
-(`chebfun2(F::ChebFun outer product)`, `chebfun2(values, dom)`, `chebfun2(op,
-dom)`, `chebfun2()`, `chebfun2v(...)`, fields `.rows`, `.cols`, `.pivotValues`,
-`.domain`, `.components`, `.nComponents`, `simplify`, `transpose`, `/`, `times`,
-`minus`, `sqrt`, `feval(g, x, y)` with vectors, `diff(S, 1, k)`, `normal`, `sum2`;
-outer products go through `mtimes(colChebFun, transpose(colChebFun))` =
-`chebfun2_outerProduct`).  Types are tested by name (`_c3isa(x, :ChebFun2)`), so
-nothing needs changing when chebfun2 is merged: flip the `@test_broken` marked
-`# needs chebfun2` / `# needs spherefun`.
+With chebfun2 merged, all checks that needed chebfun2 (sum along one
+dimension, slices `f(x,:,:)`, squeeze/restrict to 2D, max/min/mean/std along a
+dimension, mtimes with chebfun/chebfun2, integral2, compose with
+chebfun2/chebfun2v, composition with chebfun2 / chebfun2v arguments) pass.  The
+two remaining broken checks need **spherefun** (spherefunv, spherefun):
+chebfun3/test_subsref and chebfun3v/test_subsref (marked `# needs spherefun`).
+The chebfun3 code tests chebfun2/spherefun types by name (`_c3isa(x, :SphereFunv)`),
+so nothing needs changing when spherefun is merged.
 
 Tests that use `cheb.xyz` / `cheb.gallery3` (cheb component) inline the
 corresponding chebfun3 constructions.
@@ -97,9 +84,14 @@ corresponding chebfun3 constructions.
   values and MATLAB's FFTW library, the chebfun3t coefficient sums agree bit for
   bit.
 * chebfun3t sizes: 14x14x14 vs 14x14x15 (cos(x+z)+sin(xyz)) and 14x15x14 vs
-  14x14x14 (exp(xyz)): same noise-level chop effect.  At n = 17 (FFT length 32)
-  vals2coeffs differs in the last bits from MATLAB even with MATLAB's FFTW
-  library loaded (at n = 23 it is bit-identical); a compat/fft issue, not chebfun3.
+  14x14x14 (exp(xyz)): same noise-level chop effect.  Traced bitwise against
+  MATLAB's chebfun3.vals2coeffs (17x17x17 samples): the samples and every
+  unfold/fold are bit-identical; the 1D transforms differ because MATLAB's
+  `fft`/`ifft` of a real matrix with k >= 4 columns transforms the first
+  4*floor(k/4) columns with one batched FFTW plan (results differ in the last
+  bits from single-column transforms) and only the remaining k mod 4 columns one
+  at a time; compat's mfft/mifft transform every column separately (see the
+  request below).
 
 ## Deviations from MATLAB and why
 
@@ -142,9 +134,16 @@ corresponding chebfun3 constructions.
   size as MATLAB) take ~110 s and 82 GiB of allocations vs 23 s in MATLAB.  Reusing
   one plan per column length inside `mfft`/`mifft` for a matrix (keeping the
   column-by-column transform) would fix it.
-* **compat/fft**: vals2coeffs at n = 17 (FFT length 32) is not bit-identical to
-  MATLAB even with MATLAB's FFTW library loaded (n = 23 is).
-* **chebfun2**: see the list of methods above.
+* **compat/fft (parity)**: MATLAB's `fft`/`ifft` of a real n x k matrix, k >= 4,
+  is bit-identical (with MATLAB's FFTW library) to one `fftw_plan_many_dft_r2c`
+  (or c2c) plan with howmany = 4*floor(k/4), stride 1, dist n, for the first
+  4*floor(k/4) columns, plus single-column transforms for the remaining
+  k mod 4 columns (checked for n = 32, k = 1..12 and k = 289: patterns
+  `k=4: bbbb`, `k=5: bbbbs`, `k=8: bbbbbbbb`, `k=11: bbbbbbbb=ss` (b: equals the batched plan only, s: equals the single-column transform only, =: both), ...; for
+  k < 4 every column is single).  mfft/mifft currently transform every column
+  separately, which differs in the last bits for k >= 4.  This is why
+  chebfun3/chebfun3t vals2coeffs (unfoldings with 289 columns) differ from
+  MATLAB at n = 17.
 
 ## Notes for users
 
