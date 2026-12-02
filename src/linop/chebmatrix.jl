@@ -1138,8 +1138,9 @@ function _chebmatrix_norm(A::AbstractChebMatrix, n)
     if isempty(A)
         return 0.0
     end
-    # The norm of a CHEBMATRIX with inf x inf block(s) is not supported.
-    if !all(b -> isfinite(min(_cm_size(b)...)), A.blocks)
+    # MATLAB also accepts CHEBFUN2 and CHEBFUN3 blocks, whose sizes are infinite.
+    if !all(b -> isfinite(min(_cm_size(b)...)), A.blocks) &&
+       !any(b -> b isa Union{ChebFun2,ChebFun3}, A.blocks)
         cheb_error("CHEBFUN:CHEBMATRIX:norm:notSupported",
                    "Norm of a chebmatrix with operator block(s) is not supported.")
     end
