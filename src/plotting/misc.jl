@@ -66,10 +66,11 @@ end
 Port of @chebfun/fill.m: filled 2-D region bounded by the curve `(f, g)`
 (CHEBFUNs or array-valued CHEBFUNs, one region per column), with colour `c`
 (a colour character or an RGB triple).  Several `f, g, c` triples and
-patch name-value pairs may be given.  `ax.output = (h,)`, the patch objects.
+patch name-value pairs may be given. Numeric coordinate triples can be
+mixed with CHEBFUN coordinate triples. `ax.output = (h,)`, the patch objects.
 """
-function fill(ax::ChebAxes, varargin...)
-    varargin = collect(Any, varargin)
+function fill(ax::ChebAxes, x, y, c, args...)
+    varargin = Any[x, y, c, args...]
     k = 1
 
     # Get discrete data from PLOTDATA():
@@ -100,7 +101,27 @@ function fill(ax::ChebAxes, varargin...)
     ax.output = (h,)
     return ax
 end
-fill(f::AbstractChebfun, varargin...) = fill(ChebAxes(), f, varargin...)
+
+# Preserve Base allocation for the positional dimensions that overlap plotting.
+const _chebfun_fill_dim = Union{Integer,AbstractUnitRange}
+fill(ax::ChebAxes, dims::_chebfun_fill_dim...) = fill(ax, dims)
+
+function fill(x::Union{Number,AbstractArray}, d1::_chebfun_fill_dim, d2::_chebfun_fill_dim,
+              d3::_chebfun_fill_dim, d4::_chebfun_fill_dim, d5::_chebfun_fill_dim,
+              dims::_chebfun_fill_dim...)
+    return fill(x, (d1, d2, d3, d4, d5, dims...))
+end
+
+fill(f::AbstractChebfun, g::AbstractChebfun, c, varargin...) =
+    fill(ChebAxes(), f, g, c, varargin...)
+
+# A numeric first polygon requires at least one more triple for Chebfun dispatch.
+function fill(x::Union{Number,AbstractArray}, y::Union{Number,AbstractArray}, c,
+              x2, y2, c2, args...)
+    varargin = (x, y, c, x2, y2, c2, args...)
+    any(arg -> arg isa AbstractChebfun, varargin) || throw(MethodError(fill, varargin))
+    return fill(ChebAxes(), varargin...)
+end
 
 """
     ax = spy([ax,] A)   /   spy([ax,] A, linespec)

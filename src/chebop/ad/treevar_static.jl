@@ -36,6 +36,7 @@ end
 # (MATLAB TREEVAR arrays are Julia arrays of TreeVars).
 _treeVar_elems(r::TreeVar) = TreeVar[r]
 _treeVar_elems(r::AbstractArray) = vec(r)
+_treeVar_elems(r::Tuple) = r
 
 # MATLAB num2str of a vector of integers (e.g. '1  0  2').
 function _treeVar_num2str(v)

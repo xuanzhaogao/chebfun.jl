@@ -794,7 +794,7 @@ function deflationFun(Nu::ADChebfun, u::ADChebfun, r, p, alp, type)
     end
     # Initialise a variable for the derivative of the deflated operator:
     defDeriv = 0
-    # Compute the norms between the function and the roots.
+    # Compute the reciprocal squared norms between the function and the roots.
     phiVec = zeros(length(r))
     if String(type) == "L2"
         # Deflate each root, as described on p. 168 in [1].
@@ -813,7 +813,7 @@ function deflationFun(Nu::ADChebfun, u::ADChebfun, r, p, alp, type)
         for rCounter in 1:length(r)
             ur = minus(u, r[rCounter])
             dur = diff(ur)
-            currNorm2 = norm(ur, "fro")^2 + norm(diff(ur), "fro")^2
+            currNorm2 = norm(ur, "fro")^2 + norm(dur, "fro")^2
             currRecipNorm = 1 / currNorm2
             phiVec[rCounter] = currRecipNorm
             defDeriv = _adchebfun_plus(_adchebfun_plus(defDeriv,
@@ -821,9 +821,8 @@ function deflationFun(Nu::ADChebfun, u::ADChebfun, r, p, alp, type)
                 mtimes(kron(ffunc, mtimes(currRecipNorm, adjoint(dur)), "op"), D))
         end
     end
-    # Multiply together all the deflation factors, and raise to the correct
-    # power.
-    phi = prod(phiVec)
+    # Multiply the deflation factors before raising them to the desired power.
+    phi = mprod(phiVec)
     normFun = mpower(phi, p / 2)
     # Derivative of the deflation part
     defDeriv = _adchebfun_mtimes(p * normFun, defDeriv)

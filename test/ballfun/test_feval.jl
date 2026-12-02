@@ -52,15 +52,14 @@ using Chebfun, Test, LinearAlgebra
     @test abs(-0.3 - F) < tol
 
     ## EXTRACT_SPHEREFUN EXAMPLES:
-    # needs spherefun: spherefun_coeffs2spherefun, spherefun (constructor), minus, norm
     # Example 8
     f = ballfun((r, lam, th) -> r * cos(lam) * sin(th), "spherical")
-    @test_broken (g = f(1, :, :, "spherical"); h = spherefun((lam, th) -> cos(lam) * sin(th));
+    @test (g = f(1, :, :, "spherical"); h = spherefun((lam, th) -> cos(lam) * sin(th));
                   norm(g - h) < tol)
 
     # Example 9
     f = ballfun((r, lam, th) -> r * cos(th), "spherical")
-    @test_broken (g = f(0.5, :, :, "spherical"); h = spherefun((lam, th) -> 0.5 * cos(th));
+    @test (g = f(0.5, :, :, "spherical"); h = spherefun((lam, th) -> 0.5 * cos(th));
                   norm(g - h) < tol)
 
     ## COMPLEX EVALUATION

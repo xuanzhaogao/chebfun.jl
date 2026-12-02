@@ -18,8 +18,7 @@ using Chebfun, Test, LinearAlgebra
         end
     end
     # Check that the Legendre polynomials is the same as in Spherefun
-    # needs spherefun: spherefun_coeffs2spherefun, spherefun_sphharm, minus, norm
-    @test_broken begin
+    @test begin
         Max_difference = 0.0
         for l in 0:n
             for m in -l:l

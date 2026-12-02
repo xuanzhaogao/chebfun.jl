@@ -51,3 +51,20 @@ using Chebfun: linspace
     f2 = chebfun3t((x, y, z) -> 1 / (1 + 25 * x^2))
     @test size(f2.coeffs, 2) < length(f) + 20
 end
+
+@testset "chebfun3t/happiness cutoff" begin
+    pref = chebfunpref()
+    pref.chebfuneps = 2.0^-51
+    A = zeros(33, 1089)
+    A[1, 1] = 1
+    A[1, 1025:end] .= eps() / 2
+    A[2:end, 1] .= 2.0^-34
+
+    # R2025a sums the last 65 columns separately, so the leading
+    # coefficient rounds to 1 + 32*eps() and the plateau is accepted.
+    for mode in 1:3
+        C = Chebfun.fold(ChebFun3t, A, [33, 33, 33], mode, setdiff(1:3, mode))
+        result = Chebfun._chebfun3t_happinessCheck3D(C, pref)
+        @test (result[mode], result[mode+3]) == (true, 1)
+    end
+end

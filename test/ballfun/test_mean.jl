@@ -4,11 +4,9 @@ using Chebfun, Test, LinearAlgebra
     pref = chebfunpref()
     tol = pref.techPrefs.chebfuneps
 
-    # needs spherefun: spherefun (constructor), spherefun_coeffs2spherefun, norm
-    # needs diskfun: diskfun (constructor), diskfun_coeffs2diskfun, norm
     # Example 1:
     f = ballfun((x, y, z) -> 1)
-    @test_broken (I = mean(f, 1); g = spherefun(1); norm(I - g) < tol)
+    @test (I = mean(f, 1); g = spherefun(1); norm(I - g) < tol)
 
     # Example 2:
     f = ballfun((x, y, z) -> 2)

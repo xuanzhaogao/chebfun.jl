@@ -24,6 +24,11 @@ using Chebfun, Test, LinearAlgebra, Random
     @test AB isa ChebMatrix && all(size(AB) .== size(A)) &&
           (norm(Float64.(AB.blocks) - R1 .* R2) == 0)
 
+    # The same block count with a different shape is also invalid.
+    unequal = ChebfunError("MATLAB:cellfun:UnequalSize",
+                           "All of the input arguments must be of the same size and shape.")
+    @test_throws unequal cellfun(+, chebmatrix([1 2]), chebmatrix([3; 4]), "UniformOutput", true)
+
     #% Test that a function of two variables with uniform output:
     A = chebmatrix(chebfun(R1))
     B = chebmatrix(chebfun(R2))

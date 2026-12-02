@@ -136,17 +136,12 @@ using Chebfun, Test, LinearAlgebra, Random
     H_true = [2 * t t]
     @test norm(H - H_true) < tol
 
-    if isdefined(Chebfun, :spherefun) && isdefined(Chebfun, :spherefunv)
-        # Test composition with a SPHEREFUN:
-        f = Chebfun.spherefun((x, y, z) -> x)
-        G = chebfun2v((x, y) -> x + y, (x, y) -> 2 * x, (x, y) -> y^2)
-        H = G(f)
-        H_true = Chebfun.spherefunv((x, y, z) -> x, (x, y, z) -> 2 * x, (x, y, z) -> 0 * x)
-        @test norm(H - H_true) < tol
-    else
-        # needs spherefun: spherefun, spherefunv (check 17)
-        @test_broken false
-    end
+    # Test composition with a SPHEREFUN:
+    f = Chebfun.spherefun((x, y, z) -> x)
+    G = chebfun2v((x, y) -> x + y, (x, y) -> 2 * x, (x, y) -> y^2)
+    H = G(f)
+    H_true = Chebfun.spherefunv((x, y, z) -> x, (x, y, z) -> 2 * x, (x, y, z) -> 0 * x)
+    @test norm(H - H_true) < tol
 
     if isdefined(Chebfun, :diskfun) && isdefined(Chebfun, :diskfunv)
         # Test composition with a DISKFUN:

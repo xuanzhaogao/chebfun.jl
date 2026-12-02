@@ -14,10 +14,8 @@ using Chebfun, Test, LinearAlgebra
     @test norm(f - exact) < tol
 
     # Example 2: check divergence theorem
-    # needs spherefun: spherefun_coeffs2spherefun, spherefunv (vertcat), spherefunv_unormal,
-    # dot, sum2
     v = ballfunv((x, y, z) -> sin(x), (x, y, z) -> x * z, (x, y, z) -> cos(z))
     lhs = sum3(div(v))
-    @test_broken (rhs = sum2(dot(v(1, :, :, "spherical"), spherefunv_unormal()));
+    @test (rhs = sum2(dot(v(1, :, :, "spherical"), spherefunv_unormal()));
                   abs(lhs - rhs) < tol)
 end

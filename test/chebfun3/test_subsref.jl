@@ -94,8 +94,7 @@ using Chebfun, Test, LinearAlgebra
     h_true = chebfun(t -> 3t)
     @test norm(h - h_true) < tol
 
-    # needs spherefun: spherefunv, spherefun
-    @test_broken begin
+    @test begin
         f = spherefunv((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
         g = chebfun3((x, y, z) -> x^2 + y^2 + z^2)
         h = g(f)

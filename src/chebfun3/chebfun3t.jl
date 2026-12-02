@@ -118,14 +118,30 @@ function _chebfun3t_constructor(f::ChebFun3t, op, varargin...)
     return f
 end
 
+function _chebfun3t_sumrows(A::AbstractMatrix)
+    m, n = size(A)
+    m == 1 && return fill(msum(A), 1, 1)
+    # Single-thread R2025a switches to 1024-column partial sums at
+    # 2048 columns, or above 20000 entries with at least 16 rows.
+    if n >= 2048 || (m >= 16 && length(A) > 20000 && n > 1024)
+        sums = zeros(eltype(A), m, 1)
+        for j in 1:1024:n
+            sums .+= msum(view(A, :, j:min(j+1023, n)), 2)
+        end
+        return sums
+    end
+    return msum(A, 2)
+end
+
 function _chebfun3t_happinessCheck3D(simple_3D_coeffs, pref)
-    colChebtech = sum(unfold(ChebFun3t, abs.(simple_3D_coeffs), 1); dims = 2)
+    absCoeffs = abs.(simple_3D_coeffs)
+    colChebtech = _chebfun3t_sumrows(unfold(ChebFun3t, absCoeffs, 1))
     fCol = chebtech2(ValsCoeffs(nothing, colChebtech))
     isHappyX, cutoffX2 = happinessCheck(fCol, nothing, nothing, nothing, pref)
-    rowChebtech = sum(unfold(ChebFun3t, abs.(simple_3D_coeffs), 2); dims = 2)
+    rowChebtech = _chebfun3t_sumrows(unfold(ChebFun3t, absCoeffs, 2))
     fRow = chebtech2(ValsCoeffs(nothing, rowChebtech))
     isHappyY, cutoffY2 = happinessCheck(fRow, nothing, nothing, nothing, pref)
-    tubeChebtech = sum(unfold(ChebFun3t, abs.(simple_3D_coeffs), 3); dims = 2)
+    tubeChebtech = _chebfun3t_sumrows(unfold(ChebFun3t, absCoeffs, 3))
     fTube = chebtech2(ValsCoeffs(nothing, tubeChebtech))
     isHappyZ, cutoffZ2 = happinessCheck(fTube, nothing, nothing, nothing, pref)
     return isHappyX, isHappyY, isHappyZ, Int(cutoffX2), Int(cutoffY2), Int(cutoffZ2)
