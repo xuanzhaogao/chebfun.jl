@@ -59,7 +59,22 @@ _chebop_vectorizedDivide(a, b) = a ./ b
 
 const _ChebopNumericPowerOperand = Union{Number,AbstractArray{<:Number}}
 _chebop_vectorizedPower(a, b) = a .^ b
-_chebop_vectorizedPower(a::_ChebopNumericPowerOperand, b::_ChebopNumericPowerOperand) = mpower.(a, b)
+_chebop_vectorizedPower(a::Number, b::Number) = mpower(a, b)
+_chebop_vectorizedPower(a::Complex{<:Integer}, b::Number) = mpower(float(a), b)
+
+function _chebop_vectorizedPower(a::_ChebopNumericPowerOperand, b::_ChebopNumericPowerOperand)
+    values = _chebop_vectorizedPower.(a, b)
+    # Broadcast can widen mixed real and complex values to Number.
+    # Promote them to a common complex type for numeric consumers such as SVD.
+    if !isconcretetype(eltype(values)) && !isempty(values)
+        T = mapreduce(typeof, promote_type, values)
+        if T <: Complex && isconcretetype(T)
+            return map(value -> convert(T, value), values)
+        end
+    end
+    return values
+end
+
 # Preserve the real-array helper's promotion of the entire result to complex.
 _chebop_vectorizedPower(a::AbstractArray{<:Real}, b::Real) = mpower(a, b)
 _chebop_vectorizedLiteralPower(op, a, p) = broadcast(Base.literal_pow, Ref(op), a, Ref(p))

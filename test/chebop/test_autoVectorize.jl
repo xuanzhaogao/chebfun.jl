@@ -80,4 +80,13 @@ using Chebfun, Test, LinearAlgebra
     N = chebop((x, u) -> (-4)^0.5 * u, d)
     @test norm(N(chebfun(1, d)) - 2im, Inf) < 5eps()
     @test norm((N \ (2im)) - 1, Inf) < 5eps()
+
+    # Literal negative powers of complex integer coefficients work in a solve.
+    N = chebop((x, u) -> (1 + im)^-1 * u, d)
+    @test norm(N(chebfun(1, d)) - (0.5 - 0.5im), Inf) < 5eps()
+    @test norm((N \ (0.5 - 0.5im)) - 1, Inf) < 5eps()
+
+    # A broadcast with real and complex values must be usable by LAPACK.
+    N = chebop((x, u) -> first(svdvals([-4, 4]^[0.5 -1])) * u, d)
+    @test norm(N(chebfun(1, d)) - 2.8395401478850966, Inf) < 5eps()
 end

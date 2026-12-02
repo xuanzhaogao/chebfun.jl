@@ -265,17 +265,36 @@ excluded the plotting checks. The 98 numerical ChebOp files passed.
 | chebop2 | 250 | 0 | 0 | 0 |
 | ODE/PDE, kronOp, and quantumstates | 32 | 0 | 0 | 4 |
 
+### Review round 4
+
+Numeric power vectorization converts complex integer bases to floating point
+before calling `mpower`, including for array elements. It promotes mixed
+real and complex results to a concrete complex element type with the same
+broadcast shape. Regressions cover scalar and array powers, a ChebOp
+evaluation and solve with a literal negative exponent, and an operator
+that applies `svdvals` to a mixed-power matrix.
+
+MATLAB R2025a passed the original `test_vectorizeOp` (20/20) and
+`test_autoVectorize` (6/6). It evaluated the complex reciprocal coefficient
+exactly and solved for the unit function within `5eps()`. The mixed-power
+operator applied to the unit function returned `2.8395401478850966`.
+
+The focused Julia 1.13 run passed all 13 checks. The numerical suite run
+used the round 3 flags and passed 2,221 checks, including 639 in ChebOp.
+The other suite counts match round 3. The four broken IVP checks require
+`ode78` and `ode89`. The modified power methods introduced no ambiguity.
+
 ### ChebOp tests by file
 
 All 99 files passed in round 2. The table includes the round 2 plotting
-checks for `quiver` and `spy` in `test_quiver.jl` and the round 3
+checks for `quiver` and `spy` in `test_quiver.jl` and the round 3 and 4
 regressions in `test_autoVectorize.jl` and `test_vectorizeOp.jl`.
 
 | Julia test file | Passed |
 |---|---:|
 | `test_LorenzIVP.jl` | 1 |
 | `test_adjoint.jl` | 19 |
-| `test_autoVectorize.jl` | 9 |
+| `test_autoVectorize.jl` | 12 |
 | `test_basic_arithmetic.jl` | 9 |
 | `test_bc.jl` | 10 |
 | `test_bcVectorInput.jl` | 9 |
@@ -369,6 +388,6 @@ regressions in `test_autoVectorize.jl` and `test_vectorizeOp.jl`.
 | `test_uminusOp.jl` | 4 |
 | `test_undampedNewton.jl` | 1 |
 | `test_vdpIVP.jl` | 2 |
-| `test_vectorizeOp.jl` | 44 |
+| `test_vectorizeOp.jl` | 47 |
 | `test_wronskian.jl` | 4 |
 | `test_zerothOrder.jl` | 3 |

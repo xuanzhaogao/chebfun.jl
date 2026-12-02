@@ -164,8 +164,12 @@ end
     @test runtimePower(2, -1) == 0.5
     @test runtimePower([-4, 4], 0.5) == [2im, 2]
     @test runtimePower(Number[-4, 4 + 0im], 0.5) == [2im, 2]
-    @test runtimePower([-4, 4], [0.5 -1]) == [2im -0.25; 2 0.25]
+    mixedPower = runtimePower([-4, 4], [0.5 -1])
+    @test mixedPower == [2im -0.25; 2 0.25]
+    @test eltype(mixedPower) === ComplexF64
     @test runtimePower(-4, [0.5, -1]) == [2im, -0.25]
+    @test runtimePower(1 + im, -1) == 0.5 - 0.5im
+    @test runtimePower([1 + im, 2im], -1) == [0.5 - 0.5im, -0.5im]
 
     # Julia's literal_pow computes the square of the reciprocal for ^-2.
     literalPower = chebop_vectorizeOp(a -> a^-2)
