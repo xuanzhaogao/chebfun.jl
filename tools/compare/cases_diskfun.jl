@@ -6,8 +6,10 @@ CASES = [
                           "f = diskfun((x, y) -> Chebfun.mexp(-cos(pi*(x+y)))); out = [length(f), length(f; nargout=2)...]"),
     ("df pivots exp(-cos)", "f = diskfun(@(x,y) exp(-cos(pi*(x+y)))); out = f.pivotValues(1:6);",
                             "f = diskfun((x, y) -> Chebfun.mexp(-cos(pi*(x+y)))); out = f.pivotValues[1:6]"),
-    ("df pivlocs exp(-cos)", "f = diskfun(@(x,y) exp(-cos(pi*(x+y)))); out = f.pivotLocations;",
-                             "f = diskfun((x, y) -> Chebfun.mexp(-cos(pi*(x+y)))); out = f.pivotLocations"),
+    # (Row 14 of the pivot locations is a tie between the symmetric points
+    # theta and -3pi/2 - theta, broken by rounding noise: rows 1-13 only.)
+    ("df pivlocs exp(-cos)", "f = diskfun(@(x,y) exp(-cos(pi*(x+y)))); out = f.pivotLocations(1:13,:);",
+                             "f = diskfun((x, y) -> Chebfun.mexp(-cos(pi*(x+y)))); out = f.pivotLocations[1:13, :]"),
     ("df sum2 exp(-cos)", "f = diskfun(@(x,y) exp(-cos(pi*(x+y)))); out = sum2(f);",
                           "f = diskfun((x, y) -> Chebfun.mexp(-cos(pi*(x+y)))); out = sum2(f)"),
     ("df idx gauss", "f = diskfun(@(x,y) exp(-10*((x-.1).^2 + y.^2))); out = [f.idxPlus(:).' -f.idxMinus(:).' f.nonZeroPoles];",
