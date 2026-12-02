@@ -20,12 +20,13 @@ The movie initialization and update methods are deferred with plotting.
 Use Julia closures for the operator handles. Nonlinear handles act on a
 grid of values during time stepping, so use dotted operations for pointwise
 algebra. The scalar 1D nonlinear differentiation order is taken from the
-`diff` call in the closure. Lowered-code substitution preserves captured
-parameters while extracting the part that acts on values. In higher
-dimensions the constant coefficients of the linear operator are obtained
-by applying the same harmonic substitutions as MATLAB to the closure.
-The probe carries the substituted scalar value through arithmetic inside
-harmonic calls, so `lap(0.25*u)` and `0.25*lap(u)` give the same coefficients.
+`diff` call in the closure, including `Base.diff` and `Chebfun.diff`.
+Lowered-code substitution preserves captured parameters while extracting
+the part that acts on values. In higher dimensions the constant coefficients
+of the linear operator are obtained by applying the same harmonic
+substitutions as MATLAB to the closure. The probe carries each substituted
+scalar value through linear arithmetic and nested harmonic calls, including
+`lap(0.25*u)`, `lap(u + u)` and `lap(lap(u))`.
 
 The solver keeps variables in blocks along the first dimension of the
 computational array. The sphere stores each variable's DFS coefficients
@@ -47,6 +48,10 @@ Against MATLAB R2025a, the 4,240 populated scalar entries of `A`, `B`,
 `3.54e-16` on real spectra and `4.03e-15` on complex spectra. These probes
 used `N=4`, `dt=0.0125` and `M=32` with `L=[-40,-3,-1,0]` and then with
 imaginary parts `[31,4,-1,0]` added to `L`.
+
+Review round 2 compared 168,720 coefficient entries across all 31 schemes
+on real and complex spectra in 1D, 2D and 3D. The maximum absolute
+difference from MATLAB R2025a was `4.04e-15`.
 
 With `N=8` and `dt=5e-4` on the sphere, one LIRK4 step and one IMEXBDF4
 step (including three LIRK4 startup steps) were compared to MATLAB
@@ -115,7 +120,7 @@ matched MATLAB R2025a exactly in 2D, 3D and on the sphere. With initial
 data `sin(x)*sin(y)` on `[0, 2π]^2`, `dt=0.01` and final time `0.04`,
 the Julia and MATLAB `spin2` results at `(0.5, 0.5)` differed by `5.55e-17`.
 
-The review reran the Julia demos against the saved MATLAB R2025a grids.
+Review round 2 reran the Julia demos against the saved MATLAB R2025a grids.
 The 3D Ginzburg–Landau case uses the same deterministic
 `0.1*sin(1:N^3)` input tensor in both implementations.
 
@@ -126,34 +131,49 @@ The 3D Ginzburg–Landau case uses the same deterministic
 | 2D Gray–Scott, PECEC736 | 64 | `0.01` | `0.1` | `1.22e-15` | `1.22e-15` |
 | 3D Ginzburg–Landau, ETDRK4 | 32 | `0.1` | `1` | `4.21e-14` | `2.33e-13` |
 
+At `N=16` on `[0, 2π]^d` for `d=2,3`, the full Fourier symbols for
+`lap(u + u)`, `lap(lap(u))` and `lap((u + u) - u)` matched MATLAB R2025a
+exactly. For the 1D problem with `L(u) = diff(u, 2)`, nonlinear term
+`diff(u.^2, 2)` and initial data `sin(x)`, both qualified Julia forms
+gave `Nc[2] = -1`. With `N=16`, `dt=0.01` and final time `0.04`,
+the maximum difference on the full Fourier grid was `4.44e-16`.
+
+Review round 2 checked the public helpers against MATLAB R2025a at `z = -5`.
+The phi values at indices `3.0`, `22` and `172`, and the gamma values at
+`(3.0, 5.0)` and `(3, 10^8)`, agreed exactly. Phi accumulates the factorial
+in double precision, including its rounding and overflow to infinity.
+Gamma computes the binomial in arbitrary-precision integers before
+converting the constant to double precision.
+
 ## Test results
 
-Review round 1 used Julia 1.13.0 with `OPENBLAS_NUM_THREADS=1`.
+Review round 2 used Julia 1.13.0 with `OPENBLAS_NUM_THREADS=1`.
 
 | Suite | Pass | Fail | Error | Broken |
 |---|---:|---:|---:|---:|
-| spinop | 6 | 0 | 0 | 0 |
-| spinop2 | 8 | 0 | 0 | 0 |
+| spinop | 10 | 0 | 0 | 0 |
+| spinop2 | 11 | 0 | 0 | 0 |
 | spinop3 | 7 | 0 | 0 | 0 |
 | spinopsphere | 3 | 0 | 0 | 3 |
 | spinpref | 8 | 0 | 0 | 0 |
 | spinpref2 | 9 | 0 | 0 | 0 |
 | spinpref3 | 9 | 0 | 0 | 0 |
 | spinprefsphere | 7 | 0 | 0 | 0 |
-| spinscheme | 6 | 0 | 0 | 1 |
+| spinscheme | 11 | 0 | 0 | 1 |
 | chebop | 639 | 0 | 0 | 0 |
 | linop | 101 | 0 | 0 | 0 |
-| Total | 803 | 0 | 0 | 4 |
+| Total | 815 | 0 | 0 | 4 |
 
 The four broken checks are limited to cases that construct or evaluate
 `SphereFun` objects. This worktree predates the `spherefun` merge.
 
-MATLAB R2025a passed all 60 upstream checks. A scratch-only load of the
+MATLAB R2025a passed all 60 upstream checks in round 2. A scratch-only load of the
 pending `spherefun` component at `a1d2431` enabled the spherical comparisons
 above and passed the four dependency-gated checks at their original
 tolerances. The spherical multistep discrepancy was `1.62e-11` in Julia
 versus `1.06e-11` in MATLAB, both below the `1e-10` threshold.
-The review round 1 scratch run passed all four dependency-gated checks again.
+The review round 2 scratch run with `spherefun` passed 9 checks, including
+all four dependency-gated checks at their original tolerances.
 
 The scheme probes ran 493 additional checks, including every exponential
 scheme on two-variable coefficient arrays in all three periodic dimensions.
@@ -163,3 +183,4 @@ scheme on two-variable coefficient arrays in all three periodic dimensions.
 `src/linop/chebmatrix.jl` restores MATLAB's norm exception for ChebFun2 and
 ChebFun3 blocks. The 2D Gray–Scott multistep comparison returns a
 ChebMatrix of ChebFun2 blocks whose nominal sizes are infinite.
+Review round 2 changes are confined to the SPIN source, tests and notes.

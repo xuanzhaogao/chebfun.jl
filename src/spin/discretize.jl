@@ -36,7 +36,7 @@ end
 # in Julia without rewriting closures or losing their captured values.
 function _spinop_harmonic(probe::_SpinOpHarmonicProbe, order)
     push!(probe.used, order)
-    return Float64(probe.active[order]) * probe.value
+    return _spinop_withvalue(probe, Float64(probe.active[order]) * probe.value)
 end
 
 laplacian(probe::_SpinOpHarmonicProbe) = _spinop_harmonic(probe, 1)
@@ -57,8 +57,11 @@ Base.broadcastable(p::_SpinOpHarmonicProbe) = Ref(p)
 Base.:*(a::Number, p::_SpinOpHarmonicProbe) = _spinop_withvalue(p, a * p.value)
 Base.:*(p::_SpinOpHarmonicProbe, a::Number) = _spinop_withvalue(p, p.value * a)
 Base.:/(p::_SpinOpHarmonicProbe, a::Number) = _spinop_withvalue(p, p.value / a)
+Base.:+(p::_SpinOpHarmonicProbe) = p
+Base.:+(p::_SpinOpHarmonicProbe, q::_SpinOpHarmonicProbe) = _spinop_withvalue(p, p.value + q.value)
 Base.:+(a::Number, p::_SpinOpHarmonicProbe) = _spinop_withvalue(p, a + p.value)
 Base.:+(p::_SpinOpHarmonicProbe, a::Number) = _spinop_withvalue(p, p.value + a)
+Base.:-(p::_SpinOpHarmonicProbe, q::_SpinOpHarmonicProbe) = _spinop_withvalue(p, p.value - q.value)
 Base.:-(a::Number, p::_SpinOpHarmonicProbe) = _spinop_withvalue(p, a - p.value)
 Base.:-(p::_SpinOpHarmonicProbe, a::Number) = _spinop_withvalue(p, p.value - a)
 Base.:-(p::_SpinOpHarmonicProbe) = _spinop_withvalue(p, -p.value)

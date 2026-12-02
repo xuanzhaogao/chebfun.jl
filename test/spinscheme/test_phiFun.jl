@@ -15,3 +15,16 @@ using Chebfun, Test
         @test maximum(abs, phi(zz) - exact(zz)) < tol
     end
 end
+
+@testset "spinscheme/phiFun index range" begin
+    # MATLAB R2025a at z = -5.
+    @test expinteg_phiFun(3.0)(-5.0) ≈ 0.067946096424007313 rtol=10eps()
+    @test expinteg_phiFun(22)(-5.0) ≈ 7.2981181964158253e-22 rtol=10eps()
+    @test expinteg_phiFun(172)(-5.0) ≈ 6.4056072669472087e-136 rtol=10eps()
+end
+
+@testset "spinscheme/gammaFun index range" begin
+    # MATLAB R2025a at z = -5.
+    @test expinteg_gammaFun(3.0, 5.0)(-5.0) ≈ 1.7170666666669852 rtol=10eps()
+    @test expinteg_gammaFun(3, 10^8)(-5.0) ≈ 3.333333213333334e22 rtol=10eps()
+end

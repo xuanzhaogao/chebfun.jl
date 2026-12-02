@@ -85,9 +85,18 @@ Return a function for evaluating the phi-function of index `l`, using
 See also [`expinteg_phiEval`](@ref).
 """
 function expinteg_phiFun(l)
-    l == 0 && return mexp
-    f = expinteg_phiFun(l - 1)
-    return z -> (f(z) .- 1 / factorial(l - 1)) ./ z
+    l = Int(l)
+    l >= 0 || throw(DomainError(l, "The phi-function index must be nonnegative."))
+    phi = mexp
+    fact = 1.0
+    # MATLAB accumulates the factorial in double precision.
+    for n in 1:l
+        phi = let f = phi, coeff = 1 / fact
+            z -> (f(z) .- coeff) ./ z
+        end
+        fact *= n
+    end
+    return phi
 end
 
 # Average over the quadrature nodes then restore the original spatial shape.
@@ -119,7 +128,7 @@ function expinteg_psiEval(l, C, LR, N, dim, nVars)
 end
 
 function _expinteg_gammaScalar(j, k)
-    j == 0 && return z -> (mexp(k*z) - 1) / z
+    j == 0 && return z -> (mexp(float(k)*z) - 1) / z
     g = z -> 0*z
     for m in 1:j
         gm = _expinteg_gammaScalar(j - m, k)
@@ -128,7 +137,7 @@ function _expinteg_gammaScalar(j, k)
         end
     end
     if j <= k
-        return let g = g, coeff = binomial(k, j)
+        return let g = g, coeff = Float64(binomial(BigInt(k), j))
             z -> (g(z) - coeff) / z
         end
     end
@@ -144,7 +153,7 @@ Return a function for evaluating gamma-function `(j, k)` recursively.
 See also [`expinteg_gammaEval`](@ref).
 """
 function expinteg_gammaFun(j, k)
-    g = _expinteg_gammaScalar(j, k)
+    g = _expinteg_gammaScalar(Int(j), k)
     return z -> g.(z)
 end
 

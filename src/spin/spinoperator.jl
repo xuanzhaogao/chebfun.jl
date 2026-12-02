@@ -39,6 +39,21 @@ _spinoperator_call(f::VecOp, args...) = f.f(args...)
 _spinoperator_value(u, _) = u
 _spinoperator_value(u) = u
 
+# Qualified names lower to getproperty calls, potentially through several
+# modules. Resolve module bindings without evaluating other expressions.
+function _spinoperator_resolveBinding(target, code)
+    target isa Core.SSAValue && return _spinoperator_resolveBinding(code[target.id], code)
+    if target isa GlobalRef && isdefined(target.mod, target.name)
+        return getglobal(target.mod, target.name)
+    elseif target isa Expr && target.head === :call && length(target.args) == 3 &&
+            target.args[1] == GlobalRef(Base, :getproperty) && target.args[3] isa QuoteNode
+        mod = _spinoperator_resolveBinding(target.args[2], code)
+        name = target.args[3].value
+        mod isa Module && name isa Symbol && isdefined(mod, name) && return getglobal(mod, name)
+    end
+    return target
+end
+
 function _spinoperator_splitDiff(N)
     N isa VecOp && return _spinoperator_splitDiff(N.f)
     N === diff && return (1, identity)
@@ -53,10 +68,7 @@ function _spinoperator_splitDiff(N)
     for k in eachindex(code.code)
         stmt = code.code[k]
         stmt isa Expr && stmt.head === :call || continue
-        target = stmt.args[1]
-        target isa Core.SSAValue && (target = code.code[target.id])
-        target isa GlobalRef && isdefined(target.mod, target.name) &&
-            getglobal(target.mod, target.name) === diff || continue
+        _spinoperator_resolveBinding(stmt.args[1], code.code) === diff || continue
         m = length(stmt.args) == 2 ? 1 : stmt.args[3]
         m isa Integer && m >= 0 ||
             cheb_error("SPINOP:nonlin:diffOrder", "Use a nonnegative integer literal for the nonlinear differentiation order.")
