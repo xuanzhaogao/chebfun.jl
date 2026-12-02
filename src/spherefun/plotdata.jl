@@ -312,30 +312,19 @@ function _spherefun_contourArgs(varargin; pivots::Bool = true)
     return minplotnum, doPivotPlot, argin
 end
 
-# The contour lines (in (lambda, theta)) of the samples of f; levels from the
-# first numeric argument (MATLAB contour(x, y, Z, n) or contour(x, y, Z, v)),
-# otherwise 10 automatic levels.
+# The contour lines (in (lambda, theta)) of the samples of f. Like MATLAB's
+# plot methods, use the contour object to parse levels and line properties.
 function _spherefun_contourLines(f::SphereFun, minplotnum, argin)
     dom = f.domain
     x = linspace(dom[1], dom[2], minplotnum)
     y = linspace(dom[3], dom[4], minplotnum)
     vals = sample(f, minplotnum - 1, minplotnum)
     vals = [vals vals[:, 1]]
+    style = _mcontour!(ChebAxes(), "contour", x, y, vals, argin...)
+    Cm = _chebfun2_contourc(x, y, vals, style.LevelList)
     positional = !isempty(argin) && _sa_isnumericarg(first(argin))
-    levels = positional ? first(argin) : 10
     rest = positional ? argin[2:end] : argin
-    # After the optional line specification, the remaining arguments are
-    # name-value pairs. A LevelList property overrides the positional levels.
-    start = !isempty(rest) && _isstr(first(rest)) &&
-            _parseLineSpec(first(rest)) !== nothing ? 2 : 1
-    for k in start:2:length(rest)-1
-        if _sa_streq(rest[k], "levellist")
-            levels = vec(collect(rest[k+1]))
-            length(levels) == 1 && (levels = repeat(levels, 2))
-        end
-    end
-    Cm = _chebfun2_contourc(x, y, vals, levels)
-    return x, y, vals, Cm, rest
+    return x, y, vals, Cm, style, rest
 end
 
 """
@@ -347,14 +336,15 @@ end
 Data of CONTOUR(F) for a SPHEREFUN (port of the data part of
 @spherefun/contour.m): the sample grid `lam`, `th` and values `vals`, the
 contour matrix `C` (in (lambda, theta)) and the contour lines on the unit
-sphere `lines` (a vector of 3 x k matrices) with their `levels`; the
+sphere `lines` (a vector of 3 x k matrices) with their `levels`; the full
+`levelList` (including levels with no curves); the
 remaining plotting arguments `args`; with "pivots" the pivot plot data
 (`plotData(f, S)`).
 """
 function contourData(f::SphereFun, varargin...)
     if isempty(f)
         return MStruct(lam = Float64[], th = Float64[], vals = Float64[], lines = Matrix{Float64}[],
-                       levels = Float64[], args = Any[])
+                       levels = Float64[], levelList = Float64[], args = Any[])
     end
     minplotnum, doPivotPlot, argin = _spherefun_contourArgs(varargin)
     pivotData = nothing
@@ -364,7 +354,7 @@ function contourData(f::SphereFun, varargin...)
             argin = argin[2:end]
         end
     end
-    x, y, vals, Cm, rest = _spherefun_contourLines(f, minplotnum, argin)
+    x, y, vals, Cm, style, rest = _spherefun_contourLines(f, minplotnum, argin)
 
     # Map the contour lines to the sphere:
     if iscolat(f)
@@ -388,7 +378,8 @@ function contourData(f::SphereFun, varargin...)
         k = k + kl + 1
     end
     return MStruct(lam = x, th = y, vals = vals, C = Cm, lines = lines, levels = levels,
-                   args = rest, pivots = pivotData, lim = [-1.0, 1.0])
+                   levelList = style.LevelList, style = style, args = rest,
+                   pivots = pivotData, lim = [-1.0, 1.0])
 end
 
 """
@@ -401,10 +392,10 @@ Data of CONTOUR3(F) for a SPHEREFUN (port of the data part of
 function contour3Data(f::SphereFun, varargin...)
     if isempty(f)
         return MStruct(lam = Float64[], th = Float64[], vals = Float64[], lines = Matrix{Float64}[],
-                       levels = Float64[], args = Any[])
+                       levels = Float64[], levelList = Float64[], args = Any[])
     end
     minplotnum, _, argin = _spherefun_contourArgs(varargin; pivots = false)
-    x, y, vals, Cm, rest = _spherefun_contourLines(f, minplotnum, argin)
+    x, y, vals, Cm, style, rest = _spherefun_contourLines(f, minplotnum, argin)
 
     if iscolat(f)
         xc = (ll, tt, rr) -> rr .* cos.(ll) .* sin.(tt)
@@ -433,7 +424,7 @@ function contour3Data(f::SphereFun, varargin...)
         k = k + kl + 1
     end
     return MStruct(lam = x, th = y, vals = vals, C = Cm, lines = lines, levels = levels,
-                   args = rest, lim = lim)
+                   levelList = style.LevelList, style = style, args = rest, lim = lim)
 end
 
 """

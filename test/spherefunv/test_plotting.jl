@@ -4,14 +4,10 @@ using Chebfun: quiver
 @testset "spherefunv/plotting" begin
     # Check that the basic plotting commands run.
     F = grad(spherefun((x, y, z) -> x * cos(y * z)))
-    pass = try
-        quiver(F)
-        quiver3(F)
-        true
-    catch
-        false
-    end
-    @test pass
+    ax = ChebAxes()
+    quiver(ax, F)
+    quiver3(ax, F)
+    @test !ishold(ax)
 
     # (Not in MATLAB: the arrows are at the 10*4^4 + 2 icosahedral nodes on
     # the unit sphere, with the values of the components there.)

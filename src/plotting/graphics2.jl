@@ -80,7 +80,7 @@ end
 function _mcontour!(ax::ChebAxes, kind::AbstractString, X, Y, Z, args...)
     args = collect(Any, args)
     levels = Float64[]
-    nlev = 0
+    nlev = nothing
     if !isempty(args) && _isnumarg(args[1])
         a = args[1]
         if a isa Number || length(a) == 1
@@ -102,7 +102,9 @@ function _mcontour!(ax::ChebAxes, kind::AbstractString, X, Y, Z, args...)
     Zr = _mreal(_numarr(Z))
     if isempty(levels)
         zf = filter(isfinite, vec(Zr))
-        if nlev == 0
+        if isempty(zf)
+            levels = Float64[]
+        elseif nlev === nothing
             levels = _mcontour_autolevels(minimum(zf), maximum(zf))
         else
             levels = collect(linspace(minimum(zf), maximum(zf), nlev + 2))[2:end-1]
@@ -117,18 +119,28 @@ function _mcontour!(ax::ChebAxes, kind::AbstractString, X, Y, Z, args...)
                  Fill = kind == "contourf" ? "on" : "off", DisplayName = "",
                  Visible = "on", HandleVisibility = "on")
     isempty(args) || _mset!(h, args...)
+    h.LevelList = sort!(unique!(Float64.(vec([h.LevelList;]))))
     _addchildren!(ax, [h])
     kind == "contour3" && ax.props.NextPlot == "replace" && (ax.props.View = [-37.5, 30.0])
     return h
 end
 
 function _mcontour_autolevels(zmin, zmax)
-    zmax > zmin || return [zmin]
-    raw = (zmax - zmin) / 10
+    zmax > zmin || return Float64[]
+    # From MATLAB LevelList/LevelStep probes: the 1-2-5 step changes
+    # when the data span reaches twelve times the current step.
+    raw = (zmax - zmin) / 12
     p = 10.0^floor(log10(raw))
-    step = raw / p <= 1 ? p : raw / p <= 2 ? 2p : raw / p <= 5 ? 5p : 10p
-    lev = collect((ceil(zmin / step) * step):step:zmax)
-    return filter(l -> zmin < l < zmax, lev)
+    isfinite(p) && p > 0 || return Float64[]
+    scaled = raw / p
+    scaled += 2eps(scaled)
+    step = scaled < 1 ? p : scaled < 2 ? 2p : scaled < 5 ? 5p : 10p
+    lo, hi = zmin / step, zmax / step
+    # The automatic list retains zero when the field extends below it,
+    # and retains the upper endpoint when it lies on the contour grid.
+    first = lo < 0 ? ceil(lo - 2eps(lo)) : floor(lo + 2eps(lo)) + 1
+    last = floor(hi + 2eps(hi))
+    return [k * step for k in first:last]
 end
 
 # MATLAB slice(X, Y, Z, V, xs, ys, zs) for meshgrid data: one surface per

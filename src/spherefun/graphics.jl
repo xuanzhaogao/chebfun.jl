@@ -65,8 +65,8 @@ end
 function _spherefun_drawpivots!(ax::ChebAxes, data)
     holdState = ishold(ax)
     if !holdState
-        _spherefun_drawbackground!(ax, [1.0, 1.0, 0.8])
         hold(ax, true)
+        _spherefun_drawbackground!(ax, [1.0, 1.0, 0.8])
     end
     P = data.pivots
     h = _mplot!(ax, P[:, 1], P[:, 2], P[:, 3], "Marker", data.marker,
@@ -107,7 +107,7 @@ function plot(ax::ChebAxes, f::SphereFun, varargin...)
     end
     _spherefun_drawsurface!(ax, data)
     if isfield(data, :zebra)
-        cl = maximum(abs, filter(isfinite, vec(data.C)); init = 0.0)
+        cl = maximum(abs, get(ax, "CLim"))
         _axset!(ax, "CLim", [-cl, cl])
         ax.props.Colormap = [0 0 0; 1 1 1]
     elseif isempty(varargin)
@@ -125,9 +125,7 @@ function _spherefun_drawcontour!(ax::ChebAxes, f::SphereFun, raised, varargin)
         return ax
     end
 
-    # Parse MATLAB's contour line properties using the shared contour model.
-    style = _mcontour!(ChebAxes(), "contour", data.lam, data.th, data.vals,
-                       [0.0, 0.0], data.args...)
+    style = data.style
     withPivots = !raised && data.pivots !== nothing
     if withPivots
         _spherefun_drawpivots!(ax, data.pivots)
@@ -147,13 +145,10 @@ function _spherefun_drawcontour!(ax::ChebAxes, f::SphereFun, raised, varargin)
     end
     raised && (ax.props.View = [-37.5, 30.0])
 
-    levels = sort(unique(data.levels))
+    palette = _spherefun_parula(length(data.levelList))
     for (L, level) in zip(data.lines, data.levels)
-        # MATLAB's default colors are assigned by level. Use the axes' color
-        # order for the default palette in the graphics model.
-        color = style.LineColor == "flat" ?
-            _MATLAB_COLORORDER[mod1(searchsortedfirst(levels, level), size(_MATLAB_COLORORDER, 1)), :] :
-            style.LineColor
+        color = style.LineColor isa AbstractVector ? style.LineColor :
+            palette[searchsortedfirst(data.levelList, level), :]
         _mplot!(ax, L[1, :], L[2, :], L[3, :], "LineWidth", style.LineWidth,
                 "Color", color, "LineStyle", style.LineStyle; dim3 = true)
     end
@@ -207,7 +202,7 @@ function plotcoeffs2(ax::ChebAxes, f::SphereFun)
     return ax
 end
 
-function _spherefun_drawquiver!(ax::ChebAxes, data)
+function _spherefun_drawquiver!(ax::ChebAxes, data; holdBeforeBackground::Bool = false)
     if isempty(data)
         empty = Float64[]
         ax.output = (_mquiver!(ax, empty, empty, empty, empty),)
@@ -215,6 +210,7 @@ function _spherefun_drawquiver!(ax::ChebAxes, data)
     end
     holdState = ishold(ax)
     if !holdState
+        holdBeforeBackground && hold(ax, true)
         _msurface!(ax, "surf", data.sphereX, data.sphereY, data.sphereZ,
                    ones(size(data.sphereX)), "EdgeColor", "none", "FaceColor", data.sphereColor)
         hold(ax, true)
@@ -241,7 +237,7 @@ For a SPHEREFUNV, `quiver3` is equivalent to `quiver`.
 """
 quiver(ax::ChebAxes, F::SphereFunv) = _spherefun_drawquiver!(ax, quiverData(F))
 quiver(ax::ChebAxes, fx::SphereFun, fy::SphereFun, fz::SphereFun) =
-    _spherefun_drawquiver!(ax, quiverData(fx, fy, fz))
+    _spherefun_drawquiver!(ax, quiverData(fx, fy, fz); holdBeforeBackground = true)
 quiver3(ax::ChebAxes, F::SphereFunv, varargin...) = quiver(ax, F, varargin...)
 quiver3(ax::ChebAxes, f::SphereFun, varargin...) = quiver3Data(f, varargin...)
 

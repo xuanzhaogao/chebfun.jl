@@ -238,6 +238,24 @@ function _axautolim(ax::ChebAxes, d::Symbol)
     return [lo, hi]
 end
 
+# Automatic color limits use all visible objects with scaled color data.
+function _axautoclim(ax::ChebAxes)
+    lo, hi = Inf, -Inf
+    for h in ax.children
+        isfield(h, :Visible) && h.Visible == "off" && continue
+        isfield(h, :CDataMapping) && h.CDataMapping == "direct" && continue
+        C = h.Type == "contour" ? h.ZData : getfield_default(h, :CData, nothing)
+        C === nothing && continue
+        for c in C
+            isfinite(c) || continue
+            lo = min(lo, c)
+            hi = max(hi, c)
+        end
+    end
+    lo > hi && return [0.0, 1.0]
+    return lo == hi ? [lo - 1, hi + 1] : [lo, hi]
+end
+
 """
     get(ax::ChebAxes, name)
 
@@ -254,6 +272,8 @@ function get(ax::ChebAxes, name::Union{Symbol,AbstractString})
         d = Symbol(p[1:1])
         mode = getproperty(ax.props, Symbol(p * "Mode"))
         return mode == "manual" ? copy(getproperty(ax.props, Symbol(p))) : _axautolim(ax, d)
+    elseif p == "CLim"
+        return ax.props.CLimMode == "manual" ? copy(ax.props.CLim) : _axautoclim(ax)
     elseif p == "ColorOrderIndex"
         return mod(ax.props.ColorOrderIndex - 1, size(_MATLAB_COLORORDER, 1)) + 1
     end

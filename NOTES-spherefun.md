@@ -21,6 +21,7 @@ are MATLAB infrastructure, not ported (test/runtests.jl plays their role).
 | spherefunv.jl | Constructor, empty objects, and vertical concatenation |
 | spherefunv_methods.jl | Coefficient transforms, composition, arithmetic, vector calculus, Helmholtz decomposition, evaluation, indexing, display, and icosahedral quiver nodes |
 | graphics.jl | `ChebAxes` methods for sphere and map surfaces, phase portraits, pivot plots, level curves, Fourier coefficient plots, vector fields, and `spherefun_plotEarth` (`plotEarth`) |
+| parula.jl | RGB samples from MATLAB R2025a's documented `parula(256)` output and linear resampling for contour palettes |
 | CoastData.bin, CoastData.LICENSE | The 8,553-by-3 `coast` array from upstream Chebfun's `CoastData.mat`, bundled with its BSD license. The bytes are column-major little-endian Float64 values. |
 
 Inherited methods (abs, sqrt, log, exp, sin, cos, tan, tand, sinh, cosh,
@@ -155,32 +156,36 @@ the end-to-end difference to a different product.
 
 | Julia suite | Pass | Fail | Error | Broken |
 |---|---:|---:|---:|---:|
-| `test/spherefun` | 533 | 0 | 0 | 0 |
+| `test/spherefun` | 552 | 0 | 0 | 0 |
 | `test/spherefunv` | 114 | 0 | 0 | 0 |
-| `test/chebfun2` | 586 | 0 | 0 | 5 |
+| `test/chebfun2` | 587 | 0 | 0 | 4 |
 | `test/chebfun2v` | 244 | 0 | 0 | 1 |
+| `test/plotting` | 177 | 0 | 0 | 0 |
+| `test/spherefun/test_render_gr.jl` (Plots/GR) | 5 | 0 | 0 | 0 |
 
 Poisson, Helmholtz, Gaussian filtering and vector Helmholtz decomposition
 use the merged linop matrices `trigspec_diffmat` and `trigspec_multmat`.
 The plotting tests exercise the public plotting entry points, hold state and
-limits through `ChebAxes`. The focused Julia plotting run passed 19 checks.
+limits through `ChebAxes`. With Plots on the load path, the headless GR test
+checks pixels for independent sphere colors and for the Hammer map's
+orientation, aspect ratio, and grid alignment. It also runs on its own with
+`OPENBLAS_NUM_THREADS=1 julia --project=. test/spherefun/test_render_gr.jl`.
 MATLAB R2025a also passed the original seven plotting checks across both
 classes, and returned the 8,553 coast points with the requested line style.
 
-## Needed from / notes for other components
+## Shared plotting and composition
 
-* `test/chebfun2/test_subsref.jl` check 25 still has a placeholder for the
-  scalar spherefun composition. The Julia equivalent,
-  `chebfun2((x,y) -> x + y, [-2,2,-2,2])(spherefun((x,y,z) -> x+y+z))`,
-  was previously verified with error 0.0. The spherefun check in
-  `test/chebfun2v/test_subsref.jl` uses the merged methods.
-* The other broken shared-suite checks cover diskfun and diskfunv
+* The original scalar spherefun composition check is enabled in
+  `test/chebfun2/test_subsref.jl` at its MATLAB tolerance.
+* The remaining broken shared-suite checks cover diskfun and diskfunv
   compositions (three checks) and the MATLAB built-in `quad2d` for plain
   function handles (two checks).
-* The shared plotting recipe now emits matrix-coordinate surfaces for the
-  sphere and map projections. Rendering depends on the backend's support for
-  parametric surfaces and independent surface color data. The recorded
-  `ChebAxes` surface contains the full coordinates and color data.
+* GR uses explicit face colors from `CData` on parametric meshes. For
+  interpolated shading each face uses its mean corner value. Top-down
+  nonrectangular maps use planar polygons in the same coordinate system as
+  their grid. The graphics model keeps the full coordinates and color data.
+* Pivot plots and scalar `quiver(fx, fy, fz)` keep existing axes children
+  and restore hold. Zebra plots use the effective axes color limits.
 
 ## Deviations from MATLAB and why
 
@@ -197,10 +202,12 @@ classes, and returned the 8,553 coast points with the requested line style.
   (atan2/hypot from the documentation), `legendre(n, x, 'norm')` (standard
   normalized recurrences; MATLAB's version is not used bit for bit, the
   random coefficients differ anyway), `rescale`, `unique(...,'rows')`;
-  contour lines use the clean-room contourc of chebfun2.  For contourData
-  without levels the port uses 10 equally spaced levels (MATLAB's automatic
-  "nice" level choice is undocumented). Default contour line colors use the
-  shared plotting color order by level. Explicit colors use the given style.
+  contour lines use the clean-room contourc of chebfun2. The automatic
+  level rule uses decimal 1–2–5 steps inferred from MATLAB R2025a
+  `LevelList` and `LevelStep` outputs. Endpoint rounding can differ when the
+  field spans only one floating-point increment. Both sphere contours
+  assign colors from `parula` using the complete level list, including
+  levels with no curves. Explicit colors use the given style.
 * rotate with 2 or 3 arguments: MATLAB errors (METHOD is only set when
   nargin == 4); the port uses the documented default "nufft".
 * get(f, "blockDiag") raises an error (MATLAB lists the case, but the

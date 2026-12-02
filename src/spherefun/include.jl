@@ -8,6 +8,7 @@ include("solvers.jl")
 include("plotdata.jl")
 include("spherefunv.jl")
 include("spherefunv_methods.jl")
+include("parula.jl")
 include("graphics.jl")
 
 export SphereFun, SphereFunv

@@ -74,6 +74,52 @@ _is3d(h::MStruct) = h.Type in ("surface", "stem", "scatter", "isosurface") ||
                     (h.Type == "contour" ? h.ZLocation == "data" :
                      (isfield(h, :ZData) && !isempty(h.ZData)))
 
+# A flat surface viewed from above shares the 2D coordinates of its overlays.
+_plots_planarsurface(h::MStruct, ax::ChebAxes) =
+    h.Type == "surface" && ax.props.View == [0.0, 90.0] &&
+    all(z -> iszero(z) || isnan(z), h.ZData)
+
+# GR colors matrix-coordinate :surface series by Z. Supply explicit colors
+# on the mesh faces so CData can vary independently of the surface geometry.
+function _plots_surfacefaces(h::MStruct, ax::ChebAxes, X, Y, Z, C)
+    cmap = ax.props.Colormap
+    if h.FaceColor isa AbstractVector
+        palette = [_plots_color(h.FaceColor)]
+    elseif cmap isa AbstractMatrix
+        palette = _plots_cmap(cmap)
+    elseif cmap == "hsv"
+        palette = _plots_cmap(_matlab_hsv(256))
+    elseif cmap == "winter"
+        t = linspace(0, 1, 256)
+        palette = _plots_cmap(hcat(zeros(256), t, 1 .- t ./ 2))
+    else
+        palette = _plots_cmap(_SPHEREFUN_PARULA)
+    end
+    lo, hi = get(ax, "CLim")
+    direct = getfield_default(h, :CDataMapping, "scaled") == "direct"
+    faces = NTuple{4,Int}[]
+    colors = String[]
+    m, n = size(Z)
+    for j in 1:n-1, i in 1:m-1
+        k = i + (j - 1) * m
+        face = (k, k + m, k + m + 1, k + 1)
+        all(v -> isfinite(X[v]) && isfinite(Y[v]) && isfinite(Z[v]), face) || continue
+        c = h.FaceColor == "interp" ? sum(v -> C[v], face) / 4 : C[k]
+        isfinite(c) || length(palette) == 1 || continue
+        index = if length(palette) == 1 || hi == lo
+            1
+        elseif direct
+            floor(Int, clamp(c, 1, length(palette)))
+        else
+            t = clamp((c - lo) / (hi - lo), 0, 1)
+            min(floor(Int, t * length(palette)) + 1, length(palette))
+        end
+        push!(faces, face)
+        push!(colors, palette[index])
+    end
+    return faces, colors
+end
+
 # The Plots series of one graphics object: a vector of
 # (defaults, forced attributes, data args) triples.
 function _plots_series(h::MStruct, ax::ChebAxes)
@@ -127,6 +173,7 @@ function _plots_series(h::MStruct, ax::ChebAxes)
         C = _pmat(h.CData)
         fcol = h.FaceColor
         cmap = _plots_cmap(ax.props.Colormap)
+        planar = _plots_planarsurface(h, ax)
         if fcol != "none" && !(fcol isa AbstractVector && h.EdgeColor == "flat" && fcol == [1, 1, 1] &&
                                h.FaceAlpha == 1)
             # Faces:
@@ -152,26 +199,34 @@ function _plots_series(h::MStruct, ax::ChebAxes)
                 h.FaceAlpha isa Real && (d[:fillalpha] = h.FaceAlpha)
                 d[:colorbar] = false
                 push!(out, (d, f, (x, y, Z[rows, cols])))
-            elseif !isempty(Z) && size(X) == size(Y) == size(Z)
-                # Parametric surfaces, including the sphere and map projections.
-                f[:seriestype] = :surface
-                if fcol isa AbstractVector
-                    c = _plots_color(fcol)
-                    d[:seriescolor] = [c, c]
-                else
-                    d[:fill_z] = C
-                    cmap === nothing || (d[:seriescolor] = cmap)
-                end
-                ax.props.CLimMode == "manual" && (d[:clims] = Tuple(ax.props.CLim))
-                h.FaceAlpha isa Real && (d[:fillalpha] = h.FaceAlpha)
+            elseif !isempty(Z) && size(X) == size(Y) == size(Z) == size(C)
+                faces, colors = _plots_surfacefaces(h, ax, X, Y, Z, C)
+                d[:fillcolor] = colors
+                d[:linewidth] = 0
                 d[:colorbar] = false
-                push!(out, (d, f, (X, Y, Z)))
+                h.FaceAlpha isa Real && (d[:fillalpha] = h.FaceAlpha)
+                if planar
+                    f[:seriestype] = :shape
+                    d[:linecolor] = colors
+                    xs = Float64[]; ys = Float64[]
+                    for face in faces
+                        for vertex in face
+                            push!(xs, X[vertex]); push!(ys, Y[vertex])
+                        end
+                        push!(xs, NaN); push!(ys, NaN)
+                    end
+                    push!(out, (d, f, (xs, ys)))
+                else
+                    f[:seriestype] = :mesh3d
+                    f[:connections] = faces
+                    push!(out, (d, f, (vec(X), vec(Y), vec(Z))))
+                end
             end
         end
         if h.EdgeColor != "none" && !(h.EdgeAlpha isa Real && h.EdgeAlpha == 0)
             # Edges (MATLAB mesh lines):
             xs, ys, zs = _plots_meshlines(X, Y, Z)
-            d = Dict{Symbol,Any}(); f = Dict{Symbol,Any}(:seriestype => :path3d)
+            d = Dict{Symbol,Any}(); f = Dict{Symbol,Any}(:seriestype => planar ? :path : :path3d)
             if h.EdgeColor isa AbstractVector
                 d[:seriescolor] = _plots_color(h.EdgeColor)
             else
@@ -181,7 +236,7 @@ function _plots_series(h::MStruct, ax::ChebAxes)
             d[:linewidth] = 2 * h.LineWidth
             h.EdgeAlpha isa Real && (d[:linealpha] = h.EdgeAlpha)
             d[:colorbar] = false
-            push!(out, (d, f, (xs, ys, zs)))
+            push!(out, (d, f, planar ? (xs, ys) : (xs, ys, zs)))
         end
     elseif t == "arrowshape"
         h.Visible == "off" && return out
@@ -315,7 +370,7 @@ end
 
 RecipesBase.@recipe function _chebaxes_recipe(ax::ChebAxes)
     p = ax.props
-    is3d = any(_is3d, ax.children)
+    is3d = any(h -> _is3d(h) && !_plots_planarsurface(h, ax), ax.children)
     if p.XLimMode == "manual"
         xlims --> Tuple(p.XLim)
     end
@@ -347,7 +402,7 @@ RecipesBase.@recipe function _chebaxes_recipe(ax::ChebAxes)
         # (axis square with equal ranges)
         aspect_ratio --> :equal
     end
-    if is3d && p.View != [0.0, 90.0]
+    if is3d
         # MATLAB measures the azimuth from the negative y-axis, Plots from the
         # positive x-axis.
         camera --> (p.View[1] + 90, p.View[2])
