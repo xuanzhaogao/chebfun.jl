@@ -137,6 +137,11 @@ Top-level: chebpolyplot phaseplot chebsnake cheblogo scribble ...; tests: tests/
   `(vals, pos)`.
 * `feval(f, x)` -> `feval(f, x)` **and** call syntax `f(x)`.
 
+MATLAB package `+cheb` maps to the exported Julia submodule `cheb`, so
+`cheb.gallery("sinefun1")` uses the same qualified name in both languages.
+The coordinate helpers return their values directly or as tuples, such as
+`x, y = cheb.xy()`.
+
 ## 3. Data model
 
 * All class types are `mutable struct`s.  **MATLAB objects have value
