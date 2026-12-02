@@ -1,7 +1,8 @@
 # Port of tests/diskfun/test_coeffs2vals_vals2coeffs.m
-using Chebfun, Test, LinearAlgebra, Random
+using Chebfun, Test, LinearAlgebra
 using Chebfun: mpower
 using Chebfun: _sa_meshgrid as meshgrid
+include("coeffs_roundtrip_matlab_draws.jl")
 @testset "diskfun/coeffs2vals_vals2coeffs" begin
     pref = chebfunpref()
     tol = 1e2 * pref.techPrefs.chebfuneps
@@ -28,9 +29,15 @@ using Chebfun: _sa_meshgrid as meshgrid
     r = chebpts(m)
     tt, rr = meshgrid(t, r)
     @test opnorm(g(tt, rr) - vals, Inf) < 1e2 * tol
-    # test low rank stuff:
-    Random.seed!(7)
-    f = randnfundisk(0.3)
+    # Test low-rank conversions with MATLAB's rng(17) RANDNFUNDISK(0.3) draws.
+    # This check exceeds the original tolerance for some draws in MATLAB.
+    kx, ky = meshgrid(-8:8, -8:8)
+    mask = kx .^ 2 .+ ky .^ 2 .<= 8^2
+    coeffs = zeros(ComplexF64, 17, 17)
+    coeffs[mask] = complex.(DISKFUN_ROUNDTRIP_REAL, DISKFUN_ROUNDTRIP_IMAG)
+    coeffs ./= sqrt(count(mask))
+    fsquare = real(chebfun2(coeffs, [-1.25, 1.25, -1.25, 1.25], "coeffs", "trig"))
+    f = Chebfun._randnfundisk_sample(fsquare)
     c, d, r = cdr(f; nargout = 3)
     c = Chebfun.get(c, "coeffs")
     r = Chebfun.get(r, "coeffs")

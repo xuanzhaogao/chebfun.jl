@@ -19,19 +19,15 @@ using Chebfun: _sa_meshgrid as meshgrid
         approx = fevalm(g, x, y)
         return norm(vec(F) - vec(approx), Inf)
     end
-    if isdefined(Chebfun, :ultraS_multmat)
-        # Test some cylindrical harmonics
-        for ell in [1, 2, 3]
-            for m in 1:abs(ell)
-                # find eigenvalues
-                jzero = roots(chebfun(x -> besselj(ell, x), [sqrt((3 / 4)^2 * pi^2 + ell^2), (m + ell / 2) * pi]))
-                jzero = jzero[m]
-                f = diskfun_harmonic(ell, m)
-                lap2 = biharm(f)
-                @test SampleError(mpower(jzero, 4) * f, lap2) < 2 * mpower(jzero, 4) * tol
-            end
+    # Test some cylindrical harmonics
+    for ell in [1, 2, 3]
+        for m in 1:abs(ell)
+            # find eigenvalues
+            jzero = roots(chebfun(x -> besselj(ell, x), [sqrt((3 / 4)^2 * pi^2 + ell^2), (m + ell / 2) * pi]))
+            jzero = jzero[m]
+            f = diskfun_harmonic(ell, m)
+            lap2 = biharm(f)
+            @test SampleError(mpower(jzero, 4) * f, lap2) < 2 * mpower(jzero, 4) * tol
         end
-    else
-        @test_broken false  # needs linop: ultraS_multmat (diskfun diff)
     end
 end

@@ -16,7 +16,8 @@ files), tests/diskfunv (24 files) and tests/misc/test_randnfundisk.m.
 | linalg.jl | svd (weighted diskQR), svdvals, BMCsvd, norm (2/"fro", Inf/"max", even p), lu (error), chol, minandmax2, max2, min2, roots (zero contours; common zeros of two diskfuns), restrict (error), circshift, rotate, flipxy, fliplr, flipud, flipdim, vertcat (-> DISKFUNV) |
 | poisson.jl | static methods `diskfun_poisson`, `diskfun_helmholtz` (ultraspherical/Fourier, Sherman-Morrison per wave number), `diskfun_harmonic` (Dirichlet and Neumann) |
 | diskfunv.jl | @diskfunv: constructor `diskfunv(...)`, statics `diskfunv_coeffs2diskfunv`, `diskfunv_coeffs2vals`, `diskfunv_vals2coeffs`, coeffs2, compose, conj/real/imag, uminus/uplus, cross, curl, diff/diffx/diffy, divergence/div, divgrad, dot, jacobian, laplacian, feval/call/subsref/get, horzcat (error), isempty, isequal, minandmax2est, norm, roots, size, transpose/ctranspose, vscale, plus/minus/times/mtimes/rdivide/ldivide/mldivide/mrdivide/power and the Julia operators, show |
-| plotdata.jl | plot DATA (no graphics, as for chebfun2): plotData (pivot plot in Cartesian coordinates with column slices and row circles / surface / zebra), surfData (polar grid mapped to the disk), contourData (contour, contourf, contour3), plotcoeffs2Data, waterfallData, quiverData (DISKFUN pairs and DISKFUNV, arrow locations on concentric circles), quiver3Data (error) |
+| plotdata.jl | `plotData` (pivots, radial slices, row circles, surface and zebra), `surfData` and `contourData` (polar grids mapped to the disk), `plotcoeffs2Data`, `waterfallData`, `quiverData` (DISKFUN pairs and DISKFUNV on concentric circles), `quiver3Data` (unsupported) |
+| graphics.jl | Disk-specific `ChebAxes` methods for `plot`, `contour`, `contourf`, `contour3`, `quiver`, `waterfall` and `plotcoeffs2`. Shared surface, pivot and coefficient plotting methods are inherited. |
 | randnfundisk.jl | top-level `randnfundisk` (split into the RANDNFUN2 call and `_randnfundisk_sample`, the polar sampling part, so the test can feed MATLAB's random draws) |
 
 MATLAB static methods are named `diskfun_<meth>` / `diskfunv_<meth>`.  The
@@ -30,23 +31,104 @@ singleSignTest, horzcat, mesh, pivotplot, plotcoeffs, surface) are the
 generic `SeparableApprox` methods of src/chebfun2, which dispatch to the
 DISKFUN sample, compose, plus, times, sum, ... above.
 
+## MATLAB inventory
+
+### `@diskfun` (130 files)
+
+`BMCsvd.m` `abs.m` `biharm.m` `biharmonic.m` `cart2pol.m` `cdr.m` `chebcoeffs2.m` `chol.m`
+`circshift.m` `coeffs2.m` `coeffs2diskfun.m` `coeffs2vals.m` `combine.m` `complex.m`
+`compose.m` `conj.m` `constructor.m` `contour.m` `contour3.m` `contourf.m` `cos.m` `cosh.m`
+`cumprod.m` `cumsum.m` `cumsum2.m` `curl.m` `diag.m` `diff.m` `diffx.m` `diffy.m` `diskfun.m`
+`disp.m` `display.m` `domainarea.m` `exp.m` `extractPole.m` `feval.m` `fevalm.m` `flipdim.m`
+`fliplr.m` `flipud.m` `flipxy.m` `get.m` `grad.m` `gradient.m` `harmonic.m` `helmholtz.m`
+`horzcat.m` `imag.m` `integral.m` `integral2.m` `isempty.m` `isequal.m` `isreal.m` `iszero.m`
+`lap.m` `laplacian.m` `ldivide.m` `length.m` `log.m` `lu.m` `max.m` `max2.m` `mean.m`
+`mean2.m` `median.m` `mesh.m` `min.m` `min2.m` `minandmax2.m` `minandmax2est.m` `minus.m`
+`mldivide.m` `mrdivide.m` `mtimes.m` `norm.m` `normalizePivots.m` `normalizeRowsAndCols.m`
+`partition.m` `pivotplot.m` `pivots.m` `plot.m` `plotcoeffs.m` `plotcoeffs2.m` `plus.m`
+`poisson.m` `pol2cartf.m` `power.m` `prod.m` `projectOntoBMCII.m` `qr.m` `quad2d.m` `quiver.m`
+`quiver3.m` `rank.m` `rdivide.m` `real.m` `restrict.m` `roots.m` `rotate.m` `sample.m`
+`sampleTest.m` `simplify.m` `sin.m` `singleSignTest.m` `sinh.m` `size.m` `sqrt.m` `squeeze.m`
+`std.m` `std2.m` `subsref.m` `sum.m` `sum2.m` `surf.m` `surface.m` `surfacearea.m` `svd.m`
+`tan.m` `tand.m` `tanh.m` `times.m` `trace.m` `transpose.m` `uminus.m` `uplus.m`
+`vals2coeffs.m` `vertcat.m` `vscale.m` `waterfall.m`
+
+### `@diskfunv` (46 files)
+
+`coeffs2.m` `coeffs2diskfunv.m` `coeffs2vals.m` `compose.m` `conj.m` `cross.m` `ctranspose.m`
+`curl.m` `diff.m` `diffx.m` `diffy.m` `diskfunv.m` `disp.m` `display.m` `div.m` `divergence.m`
+`divgrad.m` `dot.m` `feval.m` `get.m` `horzcat.m` `imag.m` `isempty.m` `jacobian.m`
+`laplacian.m` `ldivide.m` `minandmax2est.m` `minus.m` `mldivide.m` `mrdivide.m` `mtimes.m`
+`norm.m` `plus.m` `power.m` `quiver.m` `rdivide.m` `real.m` `roots.m` `size.m` `subsref.m`
+`times.m` `transpose.m` `uminus.m` `uplus.m` `vals2coeffs.m` `vscale.m`
+
+### `tests/diskfun` (47 files)
+
+`test_BMCsvd.m` `test_Poisson.m` `test_abs.m` `test_biharm.m` `test_cdr.m` `test_coeffs2.m`
+`test_coeffs2diskfun.m` `test_coeffs2vals_vals2coeffs.m` `test_composition_operators.m`
+`test_constructor.m` `test_contour3.m` `test_curl.m` `test_diag.m` `test_diff.m`
+`test_emptyObjects.m` `test_feval.m` `test_fevalm.m` `test_flipshiftrotate.m` `test_get.m`
+`test_grad.m` `test_harmonic.m` `test_helmholtz.m` `test_inherited.m` `test_integral.m`
+`test_integral2.m` `test_isempty.m` `test_iszero.m` `test_laplacian.m` `test_mean.m`
+`test_median.m` `test_minandmax2est.m` `test_norm.m` `test_optimization.m`
+`test_partitionCombine.m` `test_plotting.m` `test_plus.m` `test_power.m` `test_projection.m`
+`test_rank.m` `test_roots.m` `test_sample.m` `test_subsref.m` `test_sum.m` `test_sum2.m`
+`test_svd.m` `test_times.m` `test_vertcat.m`
+
+### `tests/diskfunv` (24 files)
+
+`test_arithmetic.m` `test_coeffs_vals.m` `test_compose.m` `test_conj_imag_real.m`
+`test_constructor.m` `test_cross.m` `test_curl.m` `test_diff.m` `test_div.m` `test_dot.m`
+`test_empty.m` `test_feval.m` `test_get.m` `test_jacobian.m` `test_minandmax2est.m`
+`test_plotting.m` `test_size.m` `test_subsref.m` `test_syntax.m` `test_times_divide.m`
+`test_transpose.m` `test_vectorRelations.m` `test_vertcat.m` `test_vscale.m`
+
 ## Tests
 
-(Fresh julia, `OPENBLAS_NUM_THREADS=1 julia --project=. test/<dir>/runtests.jl`.)
+Julia 1.13, `OPENBLAS_NUM_THREADS=1`, using the four component runners.
 
-RESULTS_PLACEHOLDER
+| Suite | Passed | Failed | Errored | Broken |
+|---|---:|---:|---:|---:|
+| `diskfun` | 310 | 0 | 0 | 0 |
+| `diskfunv` | 109 | 0 | 0 | 0 |
+| `chebfun2` | 586 | 0 | 0 | 5 |
+| `chebfun2v` | 245 | 0 | 0 | 1 |
+
+The shared suites retain their existing broken checks. In `chebfun2`, two
+require the MATLAB function-handle `quad2d`, one requires spherefun and two
+disk composition checks are disabled in `test_subsref.jl`. Both disk
+composition checks passed when run directly. The `chebfun2v` broken check
+requires spherefun and spherefunv.
+
+MATLAB R2025a ran all 71 disk test files successfully with `rng(17)`
+before `chebtest('diskfun', 'diskfunv')`. With the default RNG state,
+`test_coeffs2vals_vals2coeffs.m` was the one failing file.
 
 ## Agreement with MATLAB
 
-AGREEMENT_PLACEHOLDER
+The R2025a comparison harness uses 35 cases with a relative tolerance of
+`1e-13`. With Julia's default FFTW, 34 cases passed and the polar length
+case differed. Its `[rank, angular length, radial length]` was `[2, 7, 35]`
+with FFTW.jl and `[2, 7, 39]` with MATLAB's FFTW. A targeted run using
+`use_fftw_library` with MATLAB's `libmwfftw3.so` reproduced all three
+numbers and the pivot data. This is the FFTW cutoff sensitivity described
+in DESIGN.md. The largest relative discrepancy among the other cases was
+`8.62e-14` for the Laplacian value.
+
+The full harness with MATLAB's FFTW also passed 34 of 35 cases. The
+Gaussian y-derivative retained two extra pivots in Julia (rank 22 vs 20)
+with identical slice lengths and agreement at the evaluation point to
+`5e-16` absolute. The two derivative samples are added before a new
+diskfun construction. That sum differed from MATLAB's by at most
+`1.85e-14`, and feeding the MATLAB samples to the Julia constructor
+reproduced rank 20 and both lengths. The rank difference comes from the
+rounding-sensitive reconstruction on the two sets of samples.
 
 ## Needed from other components
 
-Nothing is missing any more: the ultraS statics of linop (`ultraS_multmat`,
-`ultraS_diffmat`, `ultraS_convertmat`, used by diff and the Poisson /
-Helmholtz solvers) are on main.  The tests that use them are guarded with
-`isdefined(Chebfun, :ultraS_multmat)` (they were `@test_broken` before linop
-was merged; they now run and pass).
+The linop ultraspherical statics `ultraS_multmat`, `ultraS_diffmat` and
+`ultraS_convertmat` support the derivative, Poisson and Helmholtz methods.
+The disk suites run these checks directly.
 
 For the integrator (other components' tests that can now be switched on):
 
@@ -61,9 +143,8 @@ For the integrator (other components' tests that can now be switched on):
   g = chebfun2((x, y) -> x + y)
   @test norm(g(F) - diskfun((x, y) -> x + y)) < tol
   ```
-* test/chebfun2v/test_subsref.jl: its diskfun block (guarded by
-  `isdefined(Chebfun, :diskfun)`) now runs and passes (chebfun2v suite:
-  235 passed, 6 broken).
+* The `test/chebfun2v/test_subsref.jl` diskfun checks run through the normal
+  suite.
 * test/chebfun/test_subsref.jl: the diskfun checks of its last block (g(f)
   with a chebfun g and a diskfun f, 1 and 2 columns) pass; that block also
   needs chebfun3 and spherefun.
@@ -105,12 +186,16 @@ For the integrator (other components' tests that can now be switched on):
   function, rejected with the same error.
 * Empty objects: `sum(diskfun())` etc. return `Float64[]`, `coeffs2` returns
   `nothing`, `size(diskfunv())` returns `()` (MATLAB `[]`).
-* Plotting: only the data parts are ported (plotdata.jl, see the table);
-  the graphical methods (plot, surf, surface, contour, contourf, contour3,
-  quiver, waterfall, plotcoeffs, plotcoeffs2, pivotplot) belong to the
-  plotting component, which can use these data functions.  The diskfun
-  plotting tests check the data functions (and the [-1 1 -1 1] axis
-  limits).
+* Plotting records MATLAB graphics in `ChebAxes`. The disk tests exercise
+  the public plotting methods and check axis limits and hold state. The
+  shared graphics backend approximates automatic quiver scaling and
+  contour levels. The Plots adapter in `src/plotting/recipes.jl` requires a
+  Cartesian tensor grid to render surface faces and contours. `ChebAxes`
+  retains the disk's mapped polar grid for these plots. MATLAB R2025a
+  `surface(f)` raises the disk evaluation
+  domain error for a nonempty diskfun, since the upstream wrapper evaluates
+  Cartesian points on the polar bounding rectangle. The inherited Julia
+  method follows the same path.
 * Tests:
   * MATLAB tests that store `norm(...)` in `pass(j)` (test_diag pass(2-11),
     test_coeffs2diskfun pass(4), diskfunv/test_coeffs_vals pass(8-9)) pass
@@ -127,6 +212,11 @@ For the integrator (other components' tests that can now be switched on):
     diskfunv/test_diff an extra noise-level term).
   * diskfunv/test_feval: MATLAB's draws after rng(9) are embedded for the
     point (th, rad) (other draws may put rad off the disk).
+  * `test_coeffs2vals_vals2coeffs` uses MATLAB R2025a's `rng(17)` draws
+    for the low-rank `randnfundisk(0.3)` round trip. In MATLAB the fourth
+    check gives `6.80e-14` at this seed and `4.06e-13` at `rng(0)`, at
+    the original `10*tol = 2.22e-13`. The port retains both low-rank checks
+    and their original tolerances.
   * misc/test_randnfundisk: the statistical checks hold for MATLAB's draws
     after rng(0) (they fail for about one seed in five, in MATLAB as in
     Julia); MATLAB's random RANDNFUN2 coefficients are embedded

@@ -1,8 +1,7 @@
 # Plot data of DISKFUN and DISKFUNV objects: the data parts of @diskfun/plot.m,
 # surf.m, surface.m, contour.m, contourf.m, contour3.m, plotcoeffs.m,
 # plotcoeffs2.m, pivotplot.m, waterfall.m, quiver.m, quiver3.m and
-# @diskfunv/quiver.m.  The graphics themselves belong to the plotting
-# component; these functions return MStructs with the arrays MATLAB would
+# @diskfunv/quiver.m. These functions return MStructs with the arrays MATLAB would
 # pass to its plotting commands (Cartesian coordinates of the disk).
 
 # The unit circle drawn around the disk (MATLAB plots it with '--' or 'k-').
@@ -27,13 +26,12 @@ square", view(2)).
 """
 function plotData(f::DiskFun, varargin...)
     if !isempty(varargin)
-        s = varargin[1]
+        s = varargin[1] isa Symbol ? String(varargin[1]) : varargin[1]
         if s isa AbstractString && length(s) < 5
             dom = f.domain
             # (MATLAB draws the dashed unit circle when hold is off.)
             cx, cy = _diskfun_circle(200)
-            N = 100 # Used to generate solid disk as well as plot slicing lines
-            th = vcat(trigpts(N, dom[1:2]), dom[2])
+            th = vcat(trigpts(200, dom[1:2]), dom[2])
 
             ll = [m.match for m in eachmatch(r"[-:.]+", s)]
             cc = [m.match for m in eachmatch(r"[bgrcmykw]", s)]       # color
@@ -93,8 +91,7 @@ function plotData(f::DiskFun, varargin...)
             end
         end
     else
-        # (MATLAB: plot@separableApprox(f), a surface plot for real f.)
-        return surfData(f)
+        return invoke(plotData, Tuple{SeparableApprox}, f)
     end
 end
 
@@ -137,7 +134,7 @@ function surfData(f::DiskFun, varargin...)
 
         xx = rr .* cos.(tt)
         yy = rr .* sin.(tt)
-        if mnorm(vec(C .- C[1, 1]), Inf) < 1e-10
+        if mnorm(C .- C[1, 1], Inf) < 1e-10
             C = fill(C[1, 1], size(C))
         end
         return MStruct(x = xx, y = yy, z = C, C = C, options = vcat(defaultOpts, argin),
@@ -168,7 +165,7 @@ end
 contourData(xx::AbstractArray{<:Number}, yy::AbstractArray{<:Number}, f::DiskFun, varargin...) =
     _diskfun_contourData(xx, yy, f, varargin...)
 
-function _diskfun_contourData(f, varargin...)
+function _diskfun_contourData(f, varargin...; kind = "contour")
     if f isa DiskFun && isempty(f)
         return MStruct(x = Float64[], y = Float64[], z = Float64[], args = Any[])
     end
@@ -185,9 +182,11 @@ function _diskfun_contourData(f, varargin...)
         elseif _sa_streq(args[1], "pivots") # If the pivots are to be plotted
             doPivotPlot = true
             if length(args) < 2
-                cheb_error("CHEBFUN:DISKFUN:contour:pivotStyle", "Pivot style undefined.")
+                cheb_error("CHEBFUN:DISKFUN:$kind:pivotStyle", "Pivot style undefined.")
             end
-            push!(argin, args[2])
+            kind == "contourf" && cheb_error("CHEBFUN:DISKFUN:contourf:pivotstyle",
+                "Pivots cannot be plotted with 'contourf'. Use 'contour' instead.")
+            push!(argin, args[2] isa Symbol ? String(args[2]) : args[2])
             deleteat!(args, 1:2)
         else
             push!(argin, popfirst!(args))
@@ -198,7 +197,7 @@ function _diskfun_contourData(f, varargin...)
     pivotData = nothing
     if doPivotPlot && f isa DiskFun   # Do pivot plot.
         if !isempty(argin) && argin[1] isa AbstractString && length(argin[1]) < 5
-            pivotData = plotData(f, argin[1])
+            pivotData = plotData(f, argin...)
             argin = argin[2:end]
             numargs = length(argin)
         end
@@ -212,7 +211,7 @@ function _diskfun_contourData(f, varargin...)
             argin = argin[3:end]
             vals = feval(f, xx, yy, "polar")
         else
-            cheb_error("CHEBFUN:DISKFUN:contour:badInputs", "Unrecognised input arguments.")
+            cheb_error("CHEBFUN:DISKFUN:$kind:badInputs", "Unrecognised input arguments.")
         end
     elseif f isa DiskFun
         dom = f.domain
@@ -223,7 +222,7 @@ function _diskfun_contourData(f, varargin...)
             argin = argin[3:end]
 
             if !domainCheck(xx, yy)
-                cheb_error("CHEBFUN:DISKFUN:contour:domains",
+                cheb_error("CHEBFUN:DISKFUN:$kind:domains",
                            "Domains of DISKFUN objects are not consistent.")
             end
 
@@ -245,10 +244,10 @@ function _diskfun_contourData(f, varargin...)
             xx, yy = _sa_meshgrid(x, y)
             vals = feval(f, xx, yy, "polar")
         else
-            cheb_error("CHEBFUN:DISKFUN:contour:inputs1", "Unrecognised input arguments.")
+            cheb_error("CHEBFUN:DISKFUN:$kind:inputs1", "Unrecognised input arguments.")
         end
     else
-        cheb_error("CHEBFUN:DISKFUN:contour:inputs2", "Unrecognised input arguments.")
+        cheb_error("CHEBFUN:DISKFUN:$kind:inputs2", "Unrecognised input arguments.")
     end
 
     # [X, Y] = pol2cart(xx, yy)
@@ -327,7 +326,7 @@ quiverData(xx::AbstractArray{<:Number}, yy::AbstractArray{<:Number}, F::DiskFun,
 quiverData(F::DiskFunv, varargin...) =
     isempty(F) ? MStruct() : _diskfun_quiverData(nothing, nothing, F.components[1], F.components[2], varargin...)
 quiverData(xx::AbstractArray{<:Number}, yy::AbstractArray{<:Number}, F::DiskFunv, varargin...) =
-    _diskfun_quiverData(xx, yy, F.components[1], F.components[2], varargin...)
+    isempty(F) ? MStruct() : _diskfun_quiverData(xx, yy, F.components[1], F.components[2], varargin...)
 
 function _diskfun_quiverData(xx, yy, F::DiskFun, G::DiskFun, varargin...)
     numpts = 30

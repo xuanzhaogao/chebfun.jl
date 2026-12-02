@@ -20,6 +20,7 @@ CASES = [
                          "f = diskfun((x, y) -> sin(pi*x)); out = [length(f), length(f; nargout=2)..., f.pivotValues[1:3]...]"),
     ("df rank sech", "f = diskfun(@(x,y) sech(cos(9*y)+sin(7*(x-1)))); [m,n] = length(f); out = [length(f) m n];",
                      "f = diskfun((x, y) -> sech(cos(9*y)+sin(7*(x-1)))); out = [length(f), length(f; nargout=2)...]"),
+    # The radial cutoff is noise-sensitive: 35 with FFTW.jl, 39 with MATLAB's FFTW.
     ("df polar lengths", "f = diskfun(@(t,r) r.^3.*sin(3*t)+cos(4*r.^2), 'polar'); [m,n] = length(f); out = [length(f) m n];",
                          "f = diskfun((t, r) -> Chebfun.mpower(r, 3)*sin(3t) + cos(4r^2), \"polar\"); out = [length(f), length(f; nargout=2)...]"),
     ("df feval cart", "f = diskfun(@(x,y) x.*sin(x.*y) + 1); out = f([0.1 -0.3 0.5], [0.2 0.4 -0.6]);",
@@ -48,6 +49,7 @@ CASES = [
                             "f = diskfun((x, y) -> 1 + x + y); out = integral2(f, -pi/3, pi/3, .5, 1)"),
     ("df diff x", "g = diskfun(@(x,y) 4/pi*exp(-4*((x-.3).^2+(y+.4).^2))); h = diff(g, 1); [m,n] = length(h); out = [length(h) m n h(0.1,0.2)];",
                   "g = diskfun((x, y) -> 4/pi*Chebfun.mexp(-4*((x-.3)^2+(y+.4)^2))); h = diff(g, 1); out = [length(h), length(h; nargout=2)..., h(0.1, 0.2)]"),
+    # With MATLAB's FFTW and Julia's arithmetic, two noise-level pivots may be retained.
     ("df diff y", "g = diskfun(@(x,y) 4/pi*exp(-4*((x-.3).^2+(y+.4).^2))); h = diff(g, 2); [m,n] = length(h); out = [length(h) m n h(0.1,0.2)];",
                   "g = diskfun((x, y) -> 4/pi*Chebfun.mexp(-4*((x-.3)^2+(y+.4)^2))); h = diff(g, 2); out = [length(h), length(h; nargout=2)..., h(0.1, 0.2)]"),
     ("df laplacian value", "g = diskfun(@(x,y) 4/pi*exp(-4*((x-.3).^2+(y+.4).^2))); h = laplacian(g); out = h(0.1,0.2);",
