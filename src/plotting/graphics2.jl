@@ -43,7 +43,8 @@ function _mquiver!(ax::ChebAxes, args...; dim3::Bool = false)
                  ZData = dim3 ? nums[3] : Float64[], UData = nums[dim3 ? 4 : 3],
                  VData = nums[dim3 ? 5 : 4], WData = dim3 ? nums[6] : Float64[],
                  Color = color, LineStyle = ls === nothing ? "-" : ls, LineWidth = 0.5,
-                 Marker = mk === nothing ? "none" : mk, MarkerSize = 6.0, AutoScale = "on",
+                 Marker = mk === nothing || mk == "." ? "none" : mk,
+                 MarkerSize = 6.0, AutoScale = "on",
                  AutoScaleFactor = 0.9, MaxHeadSize = 0.2,
                  ShowArrowHead = mk === nothing ? "on" : "off",
                  DisplayName = "", Visible = "on", HandleVisibility = "on",
@@ -54,39 +55,67 @@ function _mquiver!(ax::ChebAxes, args...; dim3::Bool = false)
     return h
 end
 
-# The arrows of a quiver object, scaled (AutoScale) so that the longest arrow,
-# measured relative to the average grid spacing, has length AutoScaleFactor.
+# AutoScale uses the lengths of the coordinate spans in units of grid spacing.
 function _quiver_scaled(h::MStruct)
     x = vec(h.XData); y = vec(h.YData); u = vec(h.UData); v = vec(h.VData)
     dim3 = !isempty(h.ZData)
     z = dim3 ? vec(h.ZData) : Float64[]
     w = dim3 ? vec(h.WData) : Float64[]
     if h.AutoScale == "on" && !isempty(u)
-        n = dim3 ? cbrt(length(x)) : sqrt(length(x))
-        delx = (maximum(x) - minimum(x)) / n
-        dely = (maximum(y) - minimum(y)) / n
-        delz = dim3 ? (maximum(z) - minimum(z)) / n : 0.0
-        del = dim3 ? delx^2 + dely^2 + delz^2 : delx^2 + dely^2
-        len = dim3 ? (u .^ 2 .+ v .^ 2 .+ w .^ 2) : (u .^ 2 .+ v .^ 2)
-        m = maximum(filter(isfinite, sqrt.(len ./ max(del, eps()))); init = 0.0)
-        s = m > 0 ? h.AutoScaleFactor / m : 1.0
+        n = sqrt(length(x))
+        if dim3
+            # quiver3 uses sqrt(N) for vector positions and the column/row
+            # counts for gridded positions (observed via MATLAB ScaleFactor).
+            rows, cols = if _misvector(h.XData)
+                n, n
+            else
+                size(h.XData, 1), length(x) ÷ size(h.XData, 1)
+            end
+            del = hypot(_quiver_span(x) / cols, _quiver_span(y) / rows,
+                        _quiver_span(z) / cols)
+            len = maximum(filter(isfinite, hypot.(u, v, w)); init = 0.0)
+            s = h.AutoScaleFactor * (del > 0 && len > 0 ? del / len : 1.0)
+        else
+            delx = (maximum(x) - minimum(x)) / n
+            dely = (maximum(y) - minimum(y)) / n
+            del = delx^2 + dely^2
+            s = h.AutoScaleFactor
+            if del > 0
+                len = maximum(filter(isfinite, sqrt.((u .^ 2 .+ v .^ 2) ./ del));
+                              init = 0.0)
+                s = len > 0 ? s / len : 1.0
+            end
+        end
         u = u .* s; v = v .* s
         dim3 && (w = w .* s)
     end
     return x, y, z, u, v, w
 end
 
+function _quiver_span(arrays...)
+    lo, hi = Inf, -Inf
+    for a in arrays, v in a
+        isfinite(v) || continue
+        lo = min(lo, v)
+        hi = max(hi, v)
+    end
+    return lo <= hi ? hi - lo : 0.0
+end
+
 # MATLAB contour / contourf / contour3 (X, Y, Z[, n or levels][, LineSpec],
 # ...): one "contour" object.  (Automatic levels: about 10 "nice" values.)
 function _mcontour!(ax::ChebAxes, kind::AbstractString, X, Y, Z, args...)
     args = collect(Any, args)
-    levels = Float64[]
-    nlev = 0
+    levels = nothing
+    nlev = nothing
     if !isempty(args) && _isnumarg(args[1])
         a = args[1]
         if a isa Number || length(a) == 1
-            nlev = Int(a isa Number ? a : a[1])
-        else
+            count = a isa Number ? a : only(a)
+            count >= 0 || cheb_error("MATLAB:contour:NMustNotBeNegative",
+                                     "Number of contour levels must not be negative.")
+            nlev = trunc(Int, count)
+        elseif !isempty(a)
             levels = Float64.(vec(collect(a)))
         end
         args = args[2:end]
@@ -101,16 +130,8 @@ function _mcontour!(ax::ChebAxes, kind::AbstractString, X, Y, Z, args...)
     end
     _newplot!(ax)
     Zr = _mreal(_numarr(Z))
-    if isempty(levels)
-        zf = filter(isfinite, vec(Zr))
-        if nlev == 0
-            levels = _mcontour_autolevels(minimum(zf), maximum(zf))
-        else
-            levels = collect(linspace(minimum(zf), maximum(zf), nlev + 2))[2:end-1]
-        end
-    end
     h = _gobject("contour"; XData = _mreal(_numarr(X)), YData = _mreal(_numarr(Y)),
-                 ZData = Zr, LevelList = levels,
+                 ZData = Zr, LevelList = levels, LevelStep = nothing,
                  LineStyle = (spec === nothing || spec[1] === nothing) ? "-" : spec[1],
                  LineWidth = 0.5,
                  LineColor = (spec === nothing || spec[3] === nothing) ? "flat" : spec[3],
@@ -118,18 +139,154 @@ function _mcontour!(ax::ChebAxes, kind::AbstractString, X, Y, Z, args...)
                  Fill = kind == "contourf" ? "on" : "off", DisplayName = "",
                  Visible = "on", HandleVisibility = "on")
     isempty(args) || _mset!(h, args...)
+    zf = filter(isfinite, vec(h.ZData))
+    zmin, zmax = isempty(zf) ? (0.0, 0.0) : extrema(zf)
+    if h.LevelStep === nothing
+        h.LevelStep = _mcontour_autostep(zmin, zmax)
+    else
+        h.LevelStep isa Real && h.LevelStep >= 0 ||
+            cheb_error("MATLAB:contour:DataMustBeNonNegative", "LevelStep must be nonnegative.")
+        h.LevelStep = Float64(h.LevelStep)
+    end
+    h._AutoLevels = h.LevelList === nothing && nlev === nothing
+    if h.LevelList === nothing
+        if zmax <= zmin
+            h.LevelList = Float64[]
+        elseif nlev === nothing
+            h.LevelList = _mcontour_steplevels(zmin, zmax, h.LevelStep)
+        else
+            h.LevelList = linspace(zmin, zmax, nlev + 2)[2:end-1]
+        end
+        if kind == "contourf" && !isempty(h.LevelList) && first(h.LevelList) > zmin
+            pushfirst!(h.LevelList, zmin)
+        end
+    end
+    h.LevelList = sort!(unique!(Float64.(vec([h.LevelList;]))))
     _addchildren!(ax, [h])
     kind == "contour3" && ax.props.NextPlot == "replace" && (ax.props.View = [-37.5, 30.0])
     return h
 end
 
-function _mcontour_autolevels(zmin, zmax)
-    zmax > zmin || return [zmin]
-    raw = (zmax - zmin) / 10
-    p = 10.0^floor(log10(raw))
-    step = raw / p <= 1 ? p : raw / p <= 2 ? 2p : raw / p <= 5 ? 5p : 10p
-    lev = collect((ceil(zmin / step) * step):step:zmax)
-    return filter(l -> zmin < l < zmax, lev)
+function _mcontour_autostep(zmin, zmax)
+    zmax > zmin || return 0.0
+    # From MATLAB LevelList/LevelStep probes: the 1-2-5 step changes
+    # when the data span reaches twelve times the current step.
+    span = zmax - zmin
+    raw = isfinite(span) ? span / 12 : zmax / 12 - zmin / 12
+    p = max(mpower(10.0, floor(log10(raw))), nextfloat(0.0))
+    isfinite(p) && p > 0 || return 0.0
+    scaled = raw / p
+    scaled += 2eps(scaled)
+    return scaled < 1 ? p : scaled < 2 ? 2p : scaled < 5 ? 5p : 10p
+end
+
+function _mcontour_steplevels(zmin, zmax, step)
+    isfinite(step) && step > 0 || return Float64[]
+    lo, hi = zmin / step, zmax / step
+    # The automatic list retains zero when the field extends below it,
+    # and retains the upper endpoint when it lies on the contour grid.
+    first = lo < 0 ? ceil(lo - 2eps(lo)) : floor(lo + 2eps(lo)) + 1
+    last = floor(hi + 2eps(hi))
+    levels = [k * step for k in first:last]
+    isempty(levels) && return levels
+    # Rounding a grid-aligned extremum away from the data can create a lower
+    # endpoint curve or suppress an upper one. MATLAB uses the sampled endpoint.
+    abs(levels[1] - zmin) <= 4eps(zmin) && (levels[1] = zmin)
+    abs(levels[end] - zmax) <= 4eps(zmax) && (levels[end] = zmax)
+    return levels
+end
+
+# Trace contours in grid-index coordinates and interpolate the mapped X and
+# Y on the crossed edges. The contour matrix stores Cartesian coordinates.
+function _mcontour_matrix(h::MStruct)
+    X, Y, Z = h.XData, h.YData, _pmat(h.ZData)
+    m, n = size(Z)
+    C = _chebfun2_contourc(Z, h.LevelList)
+    isempty(C) && return C
+    collapsed = _mcontour_collapsed_vertices(X, Y, Z)
+    curves = Matrix{Float64}[]
+    endpoints = Tuple{Bool,Bool}[]
+
+    function oncollapsedvertex(p, level)
+        j, i = C[1, p], C[2, p]
+        isinteger(i) && isinteger(j) || return false
+        v = CartesianIndex(Int(i), Int(j))
+        return v in collapsed && Z[v] == level
+    end
+
+    k = 1
+    while k <= size(C, 2)
+        next = k + Int(C[2, k]) + 1
+        isopen = !isempty(collapsed) && view(C, :, k+1) != view(C, :, next-1)
+        ends = (isopen && oncollapsedvertex(k+1, C[1, k]),
+                isopen && oncollapsedvertex(next-1, C[1, k]))
+        for p in k+1:next-1
+            j = min(floor(Int, C[1, p]), n - 1)
+            i = min(floor(Int, C[2, p]), m - 1)
+            u, v = C[1, p] - j, C[2, p] - i
+            C[1, p] = _mcontour_coord(X, i, j, u, v, 2)
+            C[2, p] = _mcontour_coord(Y, i, j, u, v, 1)
+        end
+        if !isempty(collapsed)
+            _mcontour_append!(curves, endpoints, C[:, k:next-1], ends)
+        end
+        k = next
+    end
+    return isempty(collapsed) ? C : reduce(hcat, curves)
+end
+
+# A mapped boundary edge may collapse to a single point at a contour level,
+# for example at the disk pole. The traces ending on that edge meet there.
+function _mcontour_collapsed_vertices(X, Y, Z)
+    vertices = Set{CartesianIndex{2}}()
+    size(X) == size(Y) == size(Z) || return vertices
+    m, n = size(Z)
+    edges = (CartesianIndex.(1, 1:n), CartesianIndex.(m, 1:n),
+             CartesianIndex.(1:m, 1), CartesianIndex.(1:m, n))
+    for edge in edges, (a, b) in zip(edge, Iterators.drop(edge, 1))
+        if X[a] == X[b] && Y[a] == Y[b] && Z[a] == Z[b]
+            push!(vertices, a, b)
+        end
+    end
+    return vertices
+end
+
+function _mcontour_append!(curves, endpoints, curve, ends)
+    level = curve[1, 1]
+    for i in reverse(eachindex(curves))
+        any(ends) || break
+        previous = curves[i]
+        previous[1, 1] == level || break
+        for a in 1:2, b in 1:2
+            endpoints[i][a] && ends[b] || continue
+            pa = a == 1 ? 2 : size(previous, 2)
+            pb = b == 1 ? 2 : size(curve, 2)
+            view(previous, :, pa) == view(curve, :, pb) || continue
+            left = a == 1 ? view(previous, :, size(previous, 2):-1:2) : view(previous, :, 2:size(previous, 2))
+            right = b == 1 ? view(curve, :, 3:size(curve, 2)) : view(curve, :, size(curve, 2)-1:-1:2)
+            joined = hcat([level, size(left, 2) + size(right, 2)], left, right)
+            remaining = (endpoints[i][3-a], ends[3-b])
+            deleteat!(curves, i)
+            deleteat!(endpoints, i)
+            return _mcontour_append!(curves, endpoints, joined, remaining)
+        end
+    end
+    push!(curves, curve)
+    push!(endpoints, ends)
+    return nothing
+end
+
+function _mcontour_coord(A, i, j, u, v, dim)
+    if _misvector(A)
+        k, t = dim == 1 ? (i, v) : (j, u)
+        return A[k] + t * (A[k + 1] - A[k])
+    end
+    if v == 0 || v == 1
+        i += Int(v)
+        return A[i, j] + u * (A[i, j + 1] - A[i, j])
+    end
+    j += Int(u)
+    return A[i, j] + v * (A[i + 1, j] - A[i, j])
 end
 
 # MATLAB slice(X, Y, Z, V, xs, ys, zs) for meshgrid data: one surface per

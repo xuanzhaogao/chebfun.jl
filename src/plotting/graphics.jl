@@ -55,7 +55,7 @@ const _GPROPS = Dict(
                 "FaceAlpha", "EdgeAlpha", "LineStyle", "LineWidth", "Marker",
                 "MarkerSize", "DisplayName", "Visible", "HandleVisibility", "Tag",
                 "UserData", "Parent"],
-    "contour" => ["XData", "YData", "ZData", "LevelList", "LineStyle", "LineWidth",
+    "contour" => ["XData", "YData", "ZData", "LevelList", "LevelStep", "LineStyle", "LineWidth",
                   "LineColor", "ZLocation", "Fill", "DisplayName", "Visible",
                   "HandleVisibility", "Tag", "Parent"],
     "text" => ["Position", "String", "FontSize", "FontName", "FontWeight",
@@ -84,6 +84,7 @@ _misvector(x::AbstractVector) = true
 _misvector(x::AbstractMatrix) = size(x, 1) == 1 || size(x, 2) == 1
 _misvector(x) = false
 _mreal(x) = real.(x)
+_isrgbdata(x) = x isa AbstractArray{<:Real,3} && size(x, 3) == 3
 
 """Graphics object (MStruct) of type `kind` with the given properties."""
 _gobject(kind::AbstractString; kw...) = MStruct(:Type => String(kind), kw...)
@@ -213,7 +214,7 @@ function _axdatavalues(ax::ChebAxes, d::Symbol)
         isfield(h, key) || continue
         v = getproperty(h, key)
         (v === nothing || isempty(v)) && continue
-        for x in v
+        for x in Iterators.flatten((v, getfield_default(h, :_AutoLimits, ())))
             x = real(x)
             isfinite(x) || continue
             logscale && x <= 0 && continue
@@ -238,6 +239,28 @@ function _axautolim(ax::ChebAxes, d::Symbol)
     return [lo, hi]
 end
 
+# Automatic color limits use all visible objects with scaled color data.
+function _axautoclim(ax::ChebAxes)
+    lo, hi = Inf, -Inf
+    for h in ax.children
+        isfield(h, :Visible) && h.Visible == "off" && continue
+        isfield(h, :CDataMapping) && h.CDataMapping == "direct" && continue
+        C = if h.Type == "contour"
+            getfield_default(h, :_FromSphereFun, false) ? h.ZData : h.LevelList
+        else
+            getfield_default(h, :CData, nothing)
+        end
+        (C === nothing || _isrgbdata(C)) && continue
+        for c in C
+            isfinite(c) || continue
+            lo = min(lo, c)
+            hi = max(hi, c)
+        end
+    end
+    lo > hi && return [0.0, 1.0]
+    return lo == hi ? [lo - 1, hi + 1] : [lo, hi]
+end
+
 """
     get(ax::ChebAxes, name)
 
@@ -254,6 +277,8 @@ function get(ax::ChebAxes, name::Union{Symbol,AbstractString})
         d = Symbol(p[1:1])
         mode = getproperty(ax.props, Symbol(p * "Mode"))
         return mode == "manual" ? copy(getproperty(ax.props, Symbol(p))) : _axautolim(ax, d)
+    elseif p == "CLim"
+        return ax.props.CLimMode == "manual" ? copy(ax.props.CLim) : _axautoclim(ax)
     elseif p == "ColorOrderIndex"
         return mod(ax.props.ColorOrderIndex - 1, size(_MATLAB_COLORORDER, 1)) + 1
     end
@@ -339,9 +364,11 @@ function _gpropvalue(p::AbstractString, v)
         return Float64(v)
     elseif p in ("FaceAlpha", "EdgeAlpha")
         return v isa Real ? Float64(v) : lowercase(_mstr(v))
-    elseif p in ("Visible", "HandleVisibility", "MeshStyle")
+    elseif p in ("Visible", "HandleVisibility", "MeshStyle", "AutoScale", "ShowArrowHead")
         v isa Bool && return v ? "on" : "off"
         return lowercase(_mstr(v))
+    elseif p == "CData" && _isrgbdata(v)
+        return collect(v)
     elseif p in ("XData", "YData", "ZData", "CData", "Position")
         return v isa Number ? [float(v)] : float.(collect(v))
     elseif p == "HorizontalAlignment"
@@ -601,7 +628,8 @@ function _msurface!(ax::ChebAxes, kind::AbstractString, args...; lowlevel::Bool 
         X, Y, Z = _numarr.(nums); C = Z
         _msurfcheck(X, Y, Z)
     elseif nnum == 4
-        X, Y, Z, C = _numarr.(nums)
+        X, Y, Z = _numarr.(nums[1:3])
+        C = _isrgbdata(nums[4]) ? collect(nums[4]) : _numarr(nums[4])
         _msurfcheck(X, Y, Z)
     else
         cheb_error("MATLAB:surf:InvalidInputs", "Invalid number of numeric inputs to $kind.")
@@ -665,7 +693,7 @@ function _msurfc!(ax::ChebAxes, args...)
     c = _gobject("contour"; XData = h.XData, YData = h.YData, ZData = h.ZData,
                  LevelList = Float64[], LineStyle = "-", LineWidth = 0.5,
                  LineColor = "flat", ZLocation = "zmin", DisplayName = "",
-                 Visible = "on", HandleVisibility = "on")
+                 Visible = "on", HandleVisibility = "on", _FromSurfc = true)
     _addchildren!(ax, [c])
     return [h, c]
 end

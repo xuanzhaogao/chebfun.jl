@@ -84,10 +84,47 @@ end
     @test_throws ChebfunError surf(fqr1, [1, 2])
 
     # ---- fill ----
-    ax = fill(chebfun(cos, [0, 2pi]), chebfun(sin, [0, 2pi]), "r")
+    fcircle = chebfun(cos, [0, 2pi])
+    gcircle = chebfun(sin, [0, 2pi])
+    ax = fill(fcircle, gcircle, "r")
     h = ax.output[1][1]
     @test h.Type == "patch" && h.FaceColor == [1.0, 0.0, 0.0] && !any(isnan, h.XData)
     @test_throws ChebfunError fill(fqr1, fqr1, "r")
+
+    emptyax = ChebAxes()
+    for dims in ((2,), (2, 1, 3), ((2, 1),), (Base.OneTo(2),))
+        expected = fill(nothing, dims...)
+        axes = Base.fill(emptyax, dims...)
+        @test size(axes) == size(expected) && all(a -> a === emptyax, axes)
+    end
+
+    numeric = ([1 2 3], [1 3 1], "b")
+    curve = (fcircle, gcircle, "r")
+    for (args, i) in (((numeric..., curve...), 1), ((curve..., numeric...), 2))
+        @test begin
+            patches = fill(args...).output[1]
+            length(patches) == 2 && all(p -> p.Type == "patch", patches) &&
+                patches[i].FaceColor == [0.0, 0.0, 1.0] &&
+                patches[i].XData == vec(numeric[1]) && patches[i].YData == vec(numeric[2]) &&
+                patches[3-i].FaceColor == [1.0, 0.0, 0.0]
+        end
+    end
+
+    second_numeric = ([4 5 6], [2 4 2], "g")
+    @test begin
+        patches = fill(numeric..., second_numeric..., curve...).output[1]
+        [p.Type for p in patches] == ["patch", "patch", "patch"] &&
+            [p.FaceColor for p in patches] == [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]] &&
+            patches[1].XData == vec(numeric[1]) && patches[1].YData == vec(numeric[2]) &&
+            patches[2].XData == vec(second_numeric[1]) && patches[2].YData == vec(second_numeric[2]) &&
+            patches[3].XData == h.XData && patches[3].YData == h.YData
+    end
+
+    dims = (2, 1, Base.OneTo(2), 1, 2)
+    for value in (3, numeric[1])
+        allocated = Base.fill(value, dims...)
+        @test size(allocated) == (2, 1, 2, 1, 2) && all(a -> a === value, allocated)
+    end
 
     # ---- spy ----
     ax = Chebfun.spy(far1)

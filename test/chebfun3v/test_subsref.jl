@@ -85,8 +85,7 @@ using Chebfun, Test, LinearAlgebra
     @test norm(H - H_true) < tol
 
     # Test composition with a SPHEREFUNV:
-    # needs spherefun: spherefunv constructor, compose and norm
-    @test_broken begin
+    @test begin
         f = spherefunv((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
         g = chebfun3v((x, y, z) -> x, (x, y, z) -> 2 * y, (x, y, z) -> z)
         h_true = spherefunv((x, y, z) -> x, (x, y, z) -> 2 * y, (x, y, z) -> z)
