@@ -17,9 +17,9 @@ using Chebfun, Test, LinearAlgebra, Random
 
     ## Test quasimatrix:
     x1 = x
+    x2 = x .^ 2
+    xx = [x1 x2]
     @test begin
-        x2 = x .^ 2
-        xx = [x1 x2]
         f2 = polyval(c, xx)
         g1 = c[1] * x1 .^ 2 + c[2] * x1 + c[3]
         g2 = c[1] * x2 .^ 2 + c[2] * x2 + c[3]
@@ -42,16 +42,11 @@ using Chebfun, Test, LinearAlgebra, Random
     end
 
     ## Test matrix and quasimatrix:
-    # (Passes already now, but only because x .^ 2 and [x1 x2] are missing;
-    # the intended error is CHEBFUN:CHEBFUN:polyval:dimMismatch.)
-    @test begin
-        threw = try
-            xx = [x1 x .^ 2]
-            polyval(cc, xx)
-            false
-        catch
-            true
-        end
-        threw
+    err = try
+        polyval(cc, xx)
+        nothing
+    catch err
+        err
     end
+    @test err isa ChebfunError && err.identifier == "CHEBFUN:CHEBFUN:polyval:dimMismatch"
 end
