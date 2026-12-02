@@ -44,29 +44,31 @@ src/toplevel).
   extrema are `max3`/`min3` (also `maximum(f)` / `minimum(f)`).
 * `size(F::ChebFun3v)` is the tuple `(K, Inf, Inf, Inf)`.
 
-## Test results (main merged at fbf3318, with chebfun2; Julia 1.13, OPENBLAS_NUM_THREADS=1)
+## Test results (Julia 1.13, OPENBLAS_NUM_THREADS=1)
 
 All 82 + 29 + 7 = 118 MATLAB test files are ported (one Julia file each).
 
-| directory | files | pass | fail | broken |
-|---|---|---|---|---|
-| test/chebfun3  | 82 | 838 | 0 | 1 |
-| test/chebfun3v | 29 | 158 | 0 | 1 |
-| test/chebfun3t |  7 |  91 | 0 | 0 |
+| Suite | Files | Pass | Fail | Error | Broken |
+|---|---:|---:|---:|---:|---:|
+| test/chebfun3 | 82 | 838 | 0 | 0 | 1 |
+| test/chebfun3v | 29 | 158 | 0 | 0 | 1 |
+| test/chebfun3t | 7 | 91 | 0 | 0 | 0 |
+| test/chebfun/test_compose_chebfuns.jl | 1 | 29 | 0 | 0 | 1 |
+| test/chebtech | 55 | 832 | 0 | 0 | 0 |
 
 With chebfun2 merged, all checks that needed chebfun2 (sum along one
 dimension, slices `f(x,:,:)`, squeeze/restrict to 2D, max/min/mean/std along a
 dimension, mtimes with chebfun/chebfun2, integral2, compose with
-chebfun2/chebfun2v, composition with chebfun2 / chebfun2v arguments) pass.  The
-two remaining broken checks need **spherefun** (spherefunv, spherefun):
-chebfun3/test_subsref and chebfun3v/test_subsref (marked `# needs spherefun`).
+chebfun2/chebfun2v, composition with chebfun2 / chebfun2v arguments) pass. The
+broken checks in chebfun3/test_subsref and chebfun3v/test_subsref need
+**spherefun** (spherefunv, spherefun).
 The chebfun3 code tests chebfun2/spherefun types by name (`_c3isa(x, :SphereFunv)`),
 so nothing needs changing when spherefun is merged.
 
 Tests that use `cheb.xyz` / `cheb.gallery3` (cheb component) inline the
 corresponding chebfun3 constructions.
 
-## Comparison with MATLAB (tools/compare/cases_chebfun3.jl, 53 cases)
+## Initial comparison with MATLAB (tools/compare/cases_chebfun3.jl, 53 cases)
 
 39 cases agree to 1e-13.  The others:
 
@@ -83,15 +85,78 @@ corresponding chebfun3 constructions.
   exactly MATLAB's ranks and lengths [51 54 53 74 74 74]; with identical sample
   values and MATLAB's FFTW library, the chebfun3t coefficient sums agree bit for
   bit.
-* chebfun3t sizes: 14x14x14 vs 14x14x15 (cos(x+z)+sin(xyz)) and 14x15x14 vs
-  14x14x14 (exp(xyz)): same noise-level chop effect.  Traced bitwise against
-  MATLAB's chebfun3.vals2coeffs (17x17x17 samples): the samples and every
-  unfold/fold are bit-identical; the 1D transforms differ because MATLAB's
-  `fft`/`ifft` of a real matrix with k >= 4 columns transforms the first
-  4*floor(k/4) columns with one batched FFTW plan (results differ in the last
-  bits from single-column transforms) and only the remaining k mod 4 columns one
-  at a time; compat's mfft/mifft transform every column separately (see the
-  request below).
+
+## R2025a parity re-check
+
+### Tensor transforms
+
+The FFT compatibility layer already batches the first 288 of 289 columns
+with MATLAB's FFTW library and transforms the last separately. The
+`ChebTech2` conversions bypassed this path through `_fftcols` and
+`_ifftcols`. They now call matrix `mfft` and `mifft` directly. This applies
+to both `chebfun3.vals2coeffs` and `chebfun3t.vals2coeffs` and their inverses.
+
+For the 17×17×17 tensor sampled from `exp(x*y*z)`, the Chebyshev points and
+samples (`mexp` in Julia) agree with R2025a. Using MATLAB's FFTW via
+`use_fftw_library`, the old inverse FFT path differed in 3101, 752, and 357
+of 4913 coefficients on modes 1–3 when each mode received the matching
+MATLAB unfolding. The matrix inverse FFT agrees on every coefficient in
+each mode. The mode sums used by the happiness check also agree exactly
+on the reference coefficient tensor. The full forward and inverse tensor
+conversions match all 4913 reference entries. Default FFTW still differs
+by up to 1.11e-16 in the forward tensor and 8.88e-16 in the inverse.
+
+Compared the default and classic Chebfun3 constructors with Chebfun3t for
+`x^2+y^2+z^2`, `exp(x*y*z)`, `cos(x+z)+sin(x*y*z)`,
+`1/(1+x^2+y^2+z^2)`, and `tanh(3*(x+y+z))`. The Julia handles used
+`mexp` and `mtanh`. Tucker ranks and lengths matched for all five
+functions in both constructors. With MATLAB's FFTW, Chebfun3t sizes
+also matched all five single-thread R2025a constructions. All 15
+evaluations at `(0.1,-0.3,0.7)` agreed within 1.3e-15 absolute.
+
+The exponential constructor samples grids of size 17, 23, and 33 in
+each direction. Points and values agree exactly at each size. The 17-
+and 23-point transforms agree. At 33 points, all 35937 entries of the
+first unfolding transform in the 16-thread MATLAB run can be reproduced
+by splitting the 1089 columns into 64 groups of 17 and one extra column.
+Each group uses one batch of 16 and one single transform. MATLAB started
+with `-singleCompThread` instead matches Julia's 1088-column batch plus
+one single transform exactly.
+The resulting Chebfun3t size is 14×15×14 in both, compared with 14×14×14
+in the 16-thread run. The extra coefficient comes from the noise-level
+tail.
+
+### Periodic compose check
+
+The periodic `compose(F, g)` check is MATLAB `pass(28)`. Both implementations
+produce lengths 5, 9, and 9 for `F`, `h`, and `h_true`. The norm of
+`h - h_true` was 9.99097572755932e-16 in MATLAB, 3.37027915943248e-15 in
+Julia with default FFTW, and 3.49561087236952e-15 in Julia using MATLAB's
+FFTW, against the unchanged tolerance of `10*eps()`.
+
+The 17-point input samples, the stored Fourier coefficients of `F`, and
+the evaluated curve on the 16- and 17-point grids agree exactly. The
+coefficients of `h_true` agree exactly with MATLAB's FFTW. The first
+difference is in the construction of the Tucker factors of
+`g = chebfun3((x,y,z) -> x^2+y^2+z^2)`. The three 17×2 input fiber
+matrices `Uf`, `Vf`, and `Wf` agree element for element.
+Julia's thin QR factors differ in 33, 33, and 28 of 34 entries
+respectively, by up to 7.8e-16. OpenBLAS `geqrf`/`orgqr` also differs.
+A diagnostic run of the same two LAPACK routines from MATLAB's MKL with those
+exact inputs reproduces all 102 entries. The first DEIM pivot is the index
+of the largest absolute value in the first column of Q. For the x mode,
+the endpoint values have hex words `bfd2394d27497b90` and
+`bfd2394d27497b91` in MATLAB, and `bfd2394d27497b94` and
+`bfd2394d27497b93` in Julia. The first pivot changes from 17 to 1 in all
+three modes. The selected tensor values are identical by symmetry. The
+solves yield different cores (maximum difference 1.95e-18), and the
+scaled factor coefficients differ by up to
+4.97e-14. The paired Tucker contractions then differ by up to 3.33e-15 at
+the 16-point grid used by the periodic constructor. Replacing only the QR
+calls in the diagnostic constructor with MATLAB's MKL QR restores all
+three sets of DEIM pivots and brings the compose norm to 8.09e-16 with
+default FFTW and 6.43e-16 with MATLAB's FFTW. The test marks just this
+assertion broken at the original tolerance.
 
 ## Deviations from MATLAB and why
 
@@ -125,25 +190,6 @@ corresponding chebfun3 constructions.
   positions MATLAB passes to its graphics primitives; GUI sliders are not ported
   (the GUI variants return the initial state).
 * Not ported: `compressed_plus` / `hosv` (an unused subfunction of plus.m).
-
-## Requests to other components / integrator
-
-* **compat/fft (performance)**: `vals2coeffs(ChebTech2, matrix)` -> `mifft`
-  creates and destroys an FFTW plan per column; large chebfun3t constructions
-  (e.g. `chebfun3t(1/(1+x^2y^2z^2), [-2,2]^3)`, 261x265x263 coefficients, same
-  size as MATLAB) take ~110 s and 82 GiB of allocations vs 23 s in MATLAB.  Reusing
-  one plan per column length inside `mfft`/`mifft` for a matrix (keeping the
-  column-by-column transform) would fix it.
-* **compat/fft (parity)**: MATLAB's `fft`/`ifft` of a real n x k matrix, k >= 4,
-  is bit-identical (with MATLAB's FFTW library) to one `fftw_plan_many_dft_r2c`
-  (or c2c) plan with howmany = 4*floor(k/4), stride 1, dist n, for the first
-  4*floor(k/4) columns, plus single-column transforms for the remaining
-  k mod 4 columns (checked for n = 32, k = 1..12 and k = 289: patterns
-  `k=4: bbbb`, `k=5: bbbbs`, `k=8: bbbbbbbb`, `k=11: bbbbbbbb=ss` (b: equals the batched plan only, s: equals the single-column transform only, =: both), ...; for
-  k < 4 every column is single).  mfft/mifft currently transform every column
-  separately, which differs in the last bits for k >= 4.  This is why
-  chebfun3/chebfun3t vals2coeffs (unfoldings with 289 columns) differ from
-  MATLAB at n = 17.
 
 ## Notes for users
 

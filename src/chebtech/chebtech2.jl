@@ -70,11 +70,11 @@ function vals2coeffs(::Type{ChebTech2}, values::AbstractMatrix)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
     tmp = [values[n:-1:2, :]; values[1:n-1, :]]
     if isreal(values)
-        coeffs = real.(_ifftcols(tmp))
+        coeffs = real.(mifft(tmp, nothing, 1))
     elseif isreal(im .* values)
-        coeffs = im .* real.(_ifftcols(imag.(tmp)))
+        coeffs = im .* real.(mifft(imag.(tmp), nothing, 1))
     else
-        coeffs = _ifftcols(tmp)
+        coeffs = mifft(tmp, nothing, 1)
     end
     coeffs = coeffs[1:n, :]
     coeffs[2:n-1, :] = 2 .* coeffs[2:n-1, :]
@@ -101,11 +101,11 @@ function coeffs2vals(::Type{ChebTech2}, coeffs::AbstractMatrix)
     coeffs[2:n-1, :] = coeffs[2:n-1, :] ./ 2
     tmp = [coeffs; coeffs[n-1:-1:2, :]]
     if isreal(coeffs)
-        values = real.(_fftcols(tmp))
+        values = real.(mfft(tmp, nothing, 1))
     elseif isreal(im .* coeffs)
-        values = im .* real.(_fftcols(imag.(tmp)))
+        values = im .* real.(mfft(imag.(tmp), nothing, 1))
     else
-        values = _fftcols(tmp)
+        values = mfft(tmp, nothing, 1)
     end
     values = values[n:-1:1, :]
     values[:, isEven] = (values[:, isEven] .+ flipud(values[:, isEven])) ./ 2
