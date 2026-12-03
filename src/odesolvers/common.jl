@@ -140,18 +140,13 @@ function _ode_arguments(solver::String, odefun, tspan, y0, options, extras;
     end
 
     # Mass matrix (explicit solvers solve M y' = f as y' = M \ f).
-    mass = odeget(options, "Mass", nothing)
+    Mfun = odeget(options, "Mass", nothing)
     mstate = lowercase(String(odeget(options, "MStateDependence", "weak")))
     Mtype = 0       # 0: none, 1: constant, 2: M(t), 3: M(t,y)
-    Mfun = nothing
-    if mass !== nothing
-        if mass isa Function
-            Mtype = mstate == "none" ? 2 : 3
-            Mfun = mass
-        else
-            Mtype = 1
-            Mfun = mass isa Number ? fill(Float64(mass), 1, 1) : mass
-        end
+    if Mfun isa Function
+        Mtype = mstate == "none" ? 2 : 3
+    elseif Mfun !== nothing
+        Mtype = 1
     end
     if explicit_mass && Mtype > 0
         if Mtype == 1

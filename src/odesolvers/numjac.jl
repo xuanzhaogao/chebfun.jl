@@ -182,7 +182,7 @@ function _ode_mass(a, t, y)
     a.Mtype == 2 && return _ode_fullmat(a.Mfun(t))
     return _ode_fullmat(a.Mfun(t, y))
 end
-_ode_fullmat(M::Number) = fill(Float64(M), 1, 1)
+_ode_fullmat(M::Number) = fill(M isa Complex ? ComplexF64(M) : Float64(M), 1, 1)
 _ode_fullmat(M::AbstractMatrix) = M
 
 # Is the problem a DAE (singular mass matrix)?

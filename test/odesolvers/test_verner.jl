@@ -105,6 +105,37 @@ end
             @test override.x[2] == 0.1
         end
 
+        @testset "$solver minimum step ($label)" for (label, tfinal, opts) in (
+            ("adjacent endpoints", nextfloat(1.0), nothing),
+            ("sub-spacing MaxStep", nextfloat(1.0, 64), odeset("MaxStep", eps(1.0) / 4)),
+        )
+            calls = Ref(0)
+            rhs = (t, y) -> begin
+                calls[] += 1
+                calls[] <= 100 || error("Solver failed to advance in time")
+                return 1.0
+            end
+            sol = solver(rhs, [1.0, tfinal], 0.0, opts)
+            @test all(diff(vec(sol.x)) .> 0)
+            @test sol.x[end] == tfinal
+            @test sol.y[end] ≈ tfinal - 1.0 rtol = 1e-14
+        end
+
+        @testset "$solver complex scalar mass ($label)" for (label, mass, dependence) in (
+            ("constant", 1im, "weak"),
+            ("time-dependent", t -> 1im, "none"),
+            ("state-dependent", (t, y) -> 1im, "weak"),
+        )
+            rhs = (t, y) -> y
+            opts = odeset("RelTol", 1e-10, "AbsTol", 1e-12)
+            matrix_sol = solver(rhs, [0, 1], 1, odeset(opts, "Mass", fill(1im, 1, 1)))
+            sol = solver(rhs, [0, 1], 1, odeset(opts, "Mass", mass,
+                         "MStateDependence", dependence))
+            @test sol.x[end] == 1
+            @test sol.y[end] ≈ exp(-im) atol = 1e-10 rtol = 0
+            @test sol.y[end] ≈ matrix_sol.y[end] atol = 1e-14 rtol = 0
+        end
+
         @testset "$solver late complex RHS" begin
             rhs = (t, y) -> t <= 0.5 ? 1.0 : 1 + im * (t - 0.5)^3
             exact(t) = t + im * max(t - 0.5, 0)^4 / 4

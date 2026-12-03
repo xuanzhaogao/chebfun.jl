@@ -113,3 +113,17 @@ gave the following Julia / MATLAB results.
 The regressions also check interpolation, an RHS that first becomes complex
 at an interpolation stage, and event and output callbacks across the
 transition to complex values.
+
+### Review round 2
+
+For `y' = 1`, both Julia and R2025a took one step on `[1, nextfloat(1.0)]`
+with default options and four steps over 64 ulps with `MaxStep = eps(1.0)/4`.
+The accepted time points advanced strictly and reached the requested endpoint
+in both cases. The relative endpoint solution error was at most `2.22e-16`.
+
+Both implementations took 11 steps for `im*y' = y` on `[0, 1]` with
+`y(0) = 1`, `RelTol = 1e-10`, and `AbsTol = 1e-12`, using a constant scalar
+mass, a time-dependent callback, or a state-dependent callback. The absolute
+endpoint errors from `exp(-im)` were `1.21e-14` for `ode78` and `3.14e-16` for
+`ode89` in both implementations. The 14 calibration runs above reproduced
+the recorded step counts and solution differences.

@@ -172,7 +172,6 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
     normy = a.normy
 
     # Initial step size
-    hmin = 16 * eps(t)
     if a.htry === nothing
         # The first output interval sets the scale for the automatic step.
         absh = min(hmax, abs(a.tspan[2] - t0))
@@ -185,9 +184,8 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
         if absh * rh > 1
             absh = 1 / rh
         end
-        absh = max(absh, hmin)
     else
-        absh = min(hmax, max(hmin, a.htry))
+        absh = a.htry
     end
 
     work = _RKWorkspace(zeros(T, neq, nst), similar(y), similar(y))
@@ -203,7 +201,8 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
 
     while !done
         hmin = 16 * eps(t)
-        absh = min(hmax, max(hmin, absh))
+        # MaxStep can be smaller than the spacing between floating-point times.
+        absh = max(hmin, min(hmax, absh))
         h = tdir * absh
         if 1.1 * absh >= abs(tfinal - t)
             h = tfinal - t
@@ -212,6 +211,9 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
         end
         nofailed = true
         while true
+            tnew = done ? tfinal : t + h
+            tnew == t && cheb_error("MATLAB:$(m.name):IntegrationTolNotMet",
+                "Step size is too small to advance from t=$(t).")
             # stages 2 .. (s-1 for FSAL, s otherwise)
             nlast = m.fsal ? m.s - 1 : m.s
             # R2025a's Verner stages apply h after summing the increments.
@@ -220,10 +222,6 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
                 _rk_comb!(work.inc, work.F, view(m.A, j, :), j - 1, coeff_scale)
                 work.ytmp .= y .+ state_scale .* work.inc
                 _rk_store_stage!(work, j, fcn(t + h * m.c[j], work.ytmp))
-            end
-            tnew = t + h
-            if done
-                tnew = tfinal
             end
             h = tnew - t           # purify h
             _rk_comb!(work.inc, work.F, m.b, nlast, coeff_scale)
