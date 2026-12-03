@@ -151,3 +151,24 @@ absolute endpoint error of 1.096e-5 against `-log(11)`. For `ode89` at
 step 10, each takes 4 steps, rejects 3, and reaches an error of 6.136e-8.
 With the previous retry weights and the same robust tableau, `ode89`
 accepted the first retry and took 3 steps with 1 rejection.
+
+### Review round 4
+
+For `y' = -exp(y)` from zero on `[0, 10000]` with
+`InitialStep = MaxStep = 10000`, both Julia solvers and R2025a accepted
+12 steps and rejected 11 trials with either value of `NormControl`.
+The RHS evaluation counts matched at 336 for `ode78` and 417 for
+`ode89`. The endpoint values differed by 2.65e-12 and 0, respectively.
+
+For `y' = -1` from 1 on `[0, 2]` with `NonNegative = 1` and
+`NormControl = "on"`, both implementations returned zero at the endpoint.
+`ode78` accepted 24 steps and rejected 17, and `ode89` accepted 29 and
+rejected 15. R2025a made one additional RHS call at the initial point for
+each constrained solve.
+
+For `y' = -1` from 0.2 on `[0, 1]` with `NonNegative = 1`,
+`AbsTol = 2`, and `InitialStep = MaxStep = 1`, two-output `deval`
+returned exactly zero for both the value and derivative at 0.75 and 1
+in Julia and R2025a. With an unconstrained component added and selected
+alongside the constrained component, its derivative remained approximately
+−1 at 0.75.

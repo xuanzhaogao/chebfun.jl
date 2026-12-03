@@ -92,6 +92,43 @@ end
     end
 
     for solver in (ode78, ode89)
+        @testset "$solver non-finite trial (NormControl=$mode)" for mode in ("off", "on")
+            rhs = (t, y) -> -Chebfun.mexp(y[1])
+            opts = odeset("InitialStep", 1e4, "MaxStep", 1e4, "NormControl", mode)
+            sol = solver(rhs, [0, 1e4], 0, opts)
+            # R2025a rejects the overflowing trials and reaches the final time.
+            @test sol.stats.nsteps == 12
+            @test sol.stats.nfailed == 11
+            @test sol.stats.nfevals == (solver === ode78 ? 336 : 417)
+            @test sol.x[end] == 1e4
+            @test all(isfinite, sol.y)
+        end
+
+        @testset "$solver norm-controlled nonnegativity" begin
+            opts = odeset("NormControl", "on", "NonNegative", 1)
+            sol = solver((t, y) -> -1.0, [0, 2], 1, opts)
+            # Step and rejection counts from R2025a.
+            @test (sol.stats.nsteps, sol.stats.nfailed) == (solver === ode78 ? (24, 17) : (29, 15))
+            @test sol.x[end] == 2
+            @test all(>=(0), sol.y)
+            @test sol.y[end] == 0
+        end
+
+        @testset "$solver nonnegative dense derivative" begin
+            opts = odeset("NonNegative", 1, "AbsTol", 2, "InitialStep", 1, "MaxStep", 1)
+            sol = solver((t, y) -> -1.0, [0, 1], 0.2, opts)
+            v, vp = deval(sol, [0, 0.75, 1]; nargout = 2)
+            @test vec(v) == [0.2, 0.0, 0.0]
+            @test vec(vp) == [-1.0, 0.0, 0.0]
+
+            # With selected components, only the projected component loses its slope.
+            sol = solver((t, y) -> [-1.0, -1.0], [0, 1], [0.2, 0.2], opts)
+            v, vp = deval(sol, 0.75, [2, 1]; nargout = 2)
+            @test v[1] ≈ -0.55 atol = 1e-10 rtol = 0
+            @test vp[1] ≈ -1.0 atol = 1e-10 rtol = 0
+            @test v[2] == vp[2] == 0
+        end
+
         @testset "$solver rejected step (NormControl=$mode)" for mode in ("off", "on")
             # An oversized first step forces retries from y = 0, so AbsTol
             # determines the scale even when a trial ends far from zero.

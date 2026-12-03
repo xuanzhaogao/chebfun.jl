@@ -93,9 +93,7 @@ function _deval_step(solver::String, sol::MStruct, i::Int, tt::Real, wantyp::Boo
         h = isfield(id, :h) ? id.h[i] : x[i+1] - x[i]
         F = id.f3d[:, :, i]
         idxNN = isfield(id, :idxNonNegative) ? id.idxNonNegative : Int[]
-        yi = _rk_ntrp(m, tt, x[i], sol.y[:, i], h, F, idxNN)
-        yp = wantyp ? _rk_ntrp_deriv(m, tt, x[i], h, F) : yi
-        return yi, yp
+        return _rk_ntrp(m, tt, x[i], sol.y[:, i], h, F, idxNN, wantyp)
     elseif solver == "ode113"
         return _ode113_deval(sol, i, tt, wantyp)
     elseif solver == "ode15s"

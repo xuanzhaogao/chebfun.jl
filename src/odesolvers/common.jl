@@ -174,12 +174,12 @@ function _ode_arguments(solver::String, odefun, tspan, y0, options, extras;
 end
 
 # Non-negativity constraints (Shampine, Thompson, Kierzenka & Byrne 2005).
-function _ode_nonnegative(a, options)
+function _ode_nonnegative(a, options; allow_normcontrol::Bool = false)
     nn = odeget(options, "NonNegative", nothing)
     nn === nothing && return Int[]
     idx = Int.(vec(collect(nn)))
     isempty(idx) && return Int[]
-    a.normcontrol && cheb_error("MATLAB:odenonnegative:NonNegativeWithNormControl",
+    a.normcontrol && !allow_normcontrol && cheb_error("MATLAB:odenonnegative:NonNegativeWithNormControl",
         "NonNegative option cannot be used with NormControl on.")
     return idx
 end

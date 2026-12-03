@@ -65,9 +65,9 @@ const _RK_BS3 = _rk_bs3()
 
 # ------------------------------------------------------------ interpolation --
 
-# Continuous extension: y(tt) for tt in the step [t, t+h] with stages F.
+# Continuous extension: y(tt) and optionally y'(tt) on [t, t+h] with stages F.
 function _rk_ntrp(m::_RKMethod, tt::Real, t::Real, y::AbstractVector, h::Real,
-                  F::AbstractMatrix, idxNN::Vector{Int} = Int[])
+                  F::AbstractMatrix, idxNN::Vector{Int}, wantyp::Bool = false)
     s = (tt - t) / h
     p = size(m.BI, 2)
     w = zeros(size(m.BI, 1))
@@ -79,8 +79,15 @@ function _rk_ntrp(m::_RKMethod, tt::Real, t::Real, y::AbstractVector, h::Real,
         end
     end
     yi = y + _rk_comb!(similar(y, promote_type(eltype(F), Float64)), F, w, length(w))
-    isempty(idxNN) || (yi[idxNN] = max.(real.(yi[idxNN]), 0))
-    return yi
+    yp = wantyp ? _rk_ntrp_deriv(m, tt, t, h, F) : yi
+    for j in idxNN
+        v = real(yi[j])
+        yi[j] = max(v, 0)
+        if wantyp && v < 0
+            yp[j] = 0
+        end
+    end
+    return yi, yp
 end
 
 # Derivative of the continuous extension.
@@ -141,7 +148,7 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
     hmax = a.hmax
     pow = m.pow
     step_power = m.fsal ? (^) : mpower
-    idxNN = _ode_nonnegative(a, a.options)
+    idxNN = _ode_nonnegative(a, a.options; allow_normcontrol = m.name in ("ode78", "ode89"))
     nonNegative = !isempty(idxNN)
     thrNN = nonNegative ? (length(threshold) == 1 ? fill(threshold[1], length(idxNN)) :
                            threshold[idxNN]) : Float64[]
@@ -257,7 +264,8 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
                     end
                 end
             end
-            if err > rtol
+            finite_trial = isfinite(err) && all(isfinite, ynew)
+            if !finite_trial || err > rtol
                 nfailed += 1
                 if absh <= hmin
                     cheb_warn("MATLAB:$(m.name):IntegrationTolNotMet",
@@ -271,10 +279,11 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
                 end
                 if nofailed
                     nofailed = false
-                    if NNreject
+                    if NNreject && finite_trial
                         absh = max(hmin, 0.5 * absh)
                     else
-                        absh = max(hmin, absh * max(m.failfac, 0.8 * step_power(rtol / err, pow)))
+                        ratio = finite_trial ? rtol / err : 0.0
+                        absh = max(hmin, absh * max(m.failfac, 0.8 * step_power(ratio, pow)))
                     end
                 else
                     absh = max(hmin, 0.5 * absh)
@@ -318,7 +327,7 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
         ntrp = tt -> begin
             # Array output needs extra stages only for an interior point.
             extend_step!()
-            _rk_ntrp(m, tt, tstep, ystep, hstp, work.F, idxNN)
+            return first(_rk_ntrp(m, tt, tstep, ystep, hstp, work.F, idxNN))
         end
 
         stop = false
