@@ -11,7 +11,6 @@ export adchebfun, seed, isLinear, getElement, deflationFun, pow2, heaviside, jum
     innerProduct
 export adchebfun_taylorTesting, adchebfun_taylorTestingBinary, adchebfun_testUnary,
     adchebfun_valueTesting, adchebfun_valueTestingBinary
-export treeVar, treeVar_toFirstOrder, treeVar_sortConditions, treeVar_printTree,
-    treeVar_plotTree, TreeVarPlot
+export treeVar, treeVar_toFirstOrder, treeVar_sortConditions, treeVar_printTree
 export stringParser, stringParser_str2anon, stringParser_parSimp, stringParser_anon2fun,
     stringParser_str2fun

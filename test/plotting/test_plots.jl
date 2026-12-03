@@ -1,10 +1,11 @@
 # Tests of the plotting data functions not covered by the ported MATLAB tests
-# (tech-level plots, fill, spy, plotregion, arrowplot, movie, sound,
+# (tech-level plots, fill, spy, plotregion, arrowplot, movie,
 # phaseplot, logos, scribble2, chebsnake helpers) and of the RecipesBase
 # recipes.  The data of these calls agree with MATLAB R2025a (see
 # NOTES-plotting.md); the checks below pin down their structure.
 using Chebfun, Test, LinearAlgebra
-import RecipesBase
+include("setup.jl")
+using .ChebfunPlotsExt: RecipesBase
 using Chebfun: ChebAxes, plotData
 
 function _series(obj, args...; kw...)
@@ -34,8 +35,18 @@ end
     @test size(data.yLine) == (1004, 3)
     data = plotData(chebfun(sin), chebfun(cos), chebfun(exp))
     @test size(data.zLine, 1) == size(data.xLine, 1) && all(isnan, data.zJumps)
-    # area() (calculus component) uses plotData:
-    @test Chebfun.area(chebfun(sin)) !== nothing
+    # Filled-area samples retain the original line data with jump gaps filled.
+    smooth = plotData(f)
+    x, y = area(f)
+    @test x == vec(smooth.xLine[[2; 2:end], :])
+    @test y == smooth.yLine[[2; 2:end], :]
+    parametric = plotData(f, chebfun(cos))
+    x, y = area(f, chebfun(cos))
+    @test x == vec(parametric.xLine[[2; 2:end], :])
+    @test y == parametric.yLine[[2; 2:end], :]
+    x, y = area(chebfun([t -> 0.0, t -> 2.0], [-1, 0, 1]))
+    @test x[503] == x[504] == 0 && y[503, 1] == 1
+    @test area(ChebFun()) === nothing
 
     # ---- Tech-level plots ----
     t = f.funs[1].onefun
@@ -100,9 +111,10 @@ end
 
     numeric = ([1 2 3], [1 3 1], "b")
     curve = (fcircle, gcircle, "r")
-    for (args, i) in (((numeric..., curve...), 1), ((curve..., numeric...), 2))
+    for (fillfn, args, i) in ((Chebfun.fillplot, (numeric..., curve...), 1),
+                              (Base.fill, (curve..., numeric...), 2))
         @test begin
-            patches = fill(args...).output[1]
+            patches = fillfn(args...).output[1]
             length(patches) == 2 && all(p -> p.Type == "patch", patches) &&
                 patches[i].FaceColor == [0.0, 0.0, 1.0] &&
                 patches[i].XData == vec(numeric[1]) && patches[i].YData == vec(numeric[2]) &&
@@ -112,7 +124,7 @@ end
 
     second_numeric = ([4 5 6], [2 4 2], "g")
     @test begin
-        patches = fill(numeric..., second_numeric..., curve...).output[1]
+        patches = Chebfun.fillplot(numeric..., second_numeric..., curve...).output[1]
         [p.Type for p in patches] == ["patch", "patch", "patch"] &&
             [p.FaceColor for p in patches] == [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]] &&
             patches[1].XData == vec(numeric[1]) && patches[1].YData == vec(numeric[2]) &&
@@ -159,16 +171,13 @@ end
     ax = arrowplot(A, "multi", 3)
     @test count(x -> x.Type == "arrowshape", ax.children) == 6
 
-    # ---- movie, sound ----
+    # ---- movie ----
     F = Chebfun.cheb2quasi(chebfun(x -> [sin(x), sin(2x), sin(3x)]))
     M = movie(F, [0.1, 0.2, 0.3], "ylim", [-1.1, 1.1], "linewidth", 2)
     @test length(M) == 3 && M[2].props.Title == "Time = 0.200"
     @test get(M[1], "ylim") == [-1.1, 1.1] && M[1].output[1][1].LineWidth == 2
     M = movie(F, "timefmt", "Frequency = %2i")
     @test M[3].props.Title == "Frequency =  3"
-    y, Fs = sound(chebfun(sin, [0, 0.01]))
-    @test Fs == 8192 && length(y) == 81 && y ≈ sin.(Chebfun.linspace(0, 0.01, 81))
-    @test_throws ChebfunError sound(far1)
 
     # ---- phaseplot ----
     ax = phaseplot(z -> z^2)
@@ -184,16 +193,14 @@ end
     # ---- logos, scribble2, chebsnake ----
     ax = cheblogo()
     @test count(x -> x.Type == "text", ax.children) == 7 && ax.props.Visible == "off"
-    lg = cheblogo(nargout = 1)
-    @test lg isa ChebFun && Chebfun.domain(lg)[[1, end]] == [-1, 0.957]
     ax = cheb2logo()
     @test count(x -> x.Type == "surface", ax.children) == 1
     @test count(x -> x.Type == "line", ax.children) == 4
-    S = Chebfun._scribble2_bitmap("HAPPY BIRTHDAY LNT!")   # (= MATLAB's bitmap)
-    @test size(S) == (68, 309) && sum(S) == 780
-    @test_throws ChebfunError Chebfun._scribble2_bitmap("A.")
-    @test Chebfun._chebsnake_fhweights(6, 2) == [1, -3, 4, -4, 4, -3, 1]
-    snake = Chebfun._chebsnake_snake([0, 0.1, 0.2 + 0.1im, 0.3], 1)
+    frames = scribble2("A", 2; nargout = 0)
+    @test length(frames) == 2 && all(ax -> only(ax.children).Type == "contour", frames)
+    @test frames[end].props.Title == "Rank = 2"
+    @test ChebfunPlotsExt._chebsnake_fhweights(6, 2) == [1, -3, 4, -4, 4, -3, 1]
+    snake = ChebfunPlotsExt._chebsnake_snake([0, 0.1, 0.2 + 0.1im, 0.3], 1)
     @test abs(snake(-1)) < 1e-14 && snake(1) ≈ 0.3
     @test_throws ChebfunError chebsnake()
     @test_throws ChebfunError chebsnake2()

@@ -89,8 +89,7 @@ function toCoeff(A::LinBlock, varargin...)
     return chebmatrix(reshape(Any[B.coeffs...], 1, :))
 end
 
-"""Port of linBlock/spy (via CHEBMATRIX/SPY)."""
-spy(A::LinBlock, varargin...) = spy(chebmatrix(Any[A]), varargin...)
+
 
 """`iszero(A::LinBlock)`: TRUE for a zero operator/functional block."""
 Base.iszero(A::LinBlock) = A.iszero

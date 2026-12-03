@@ -1,5 +1,5 @@
 # Port of @ballfun/solharm.m, rotate.m, diskfun.m, spherefun.m,
-# projectOntoBMCIII.m and scan.m.
+# and projectOntoBMCIII.m.
 
 # ---------------------------------------------------------------- solharm ---
 """
@@ -484,12 +484,3 @@ function _ballfun_basicsolve(A::AbstractMatrix, B::AbstractVecOrMat)
     end
     return B isa AbstractVector ? vec(Xs) : Xs
 end
-
-# -------------------------------------------------------------------- scan ---
-"""
-    scan(f::BallFun)
-
-Not supported for ballfuns (port of @ballfun/scan.m).
-"""
-scan(f::BallFun, varargin...) =
-    cheb_error("CHEBFUN:BALLFUN:SLICE:fail", "Scan is not supported for ballfuns.")

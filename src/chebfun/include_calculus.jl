@@ -20,5 +20,5 @@ include("calculus/top_gridsample.jl")
 
 export roots, cumsum, diff, sum, chebcoeffs, chebpoly, trigcoeffs, legcoeffs, jaccoeffs
 export norm, normest, innerProduct, mean, std, var, cov, prod, cumprod, integral, quad
-export conv, circconv, fracDiff, fracInt, arcLength, area, fred, volt
+export conv, circconv, fracDiff, fracInt, arcLength, fred, volt
 export poly, polyval, polyfit, polyfitL1, residue, find, kron, diag, fzero, normal

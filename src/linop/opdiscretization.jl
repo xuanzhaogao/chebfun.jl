@@ -288,7 +288,8 @@ end
 Port of opDiscretization/merge: give all discretizations the merged domain
 and the maximal dimension, dimAdjust and projOrder.  Returns a tuple.
 """
-function Base.merge(discs::OpDiscretization...)
+function Base.merge(firstDisc::OpDiscretization, otherDiscs::OpDiscretization...)
+    discs = (firstDisc, otherDiscs...)
     dom = Float64[]
     dimension = [0]
     dimAdjust = 0
@@ -341,10 +342,7 @@ function partition(disc::OpDiscretization, values)
     return _linop_mat2cell(values, m)
 end
 
-"""Port of opDiscretization/spy: not supported."""
-spy(disc::OpDiscretization, varargin...) =
-    cheb_error("CHEBFUN:OPDISCRETIZATION:spy:noSupported",
-               "OPDISCRETIZATION currently does not support spy().")
+
 
 # -------------------------------------------------------- testConvergence --
 """

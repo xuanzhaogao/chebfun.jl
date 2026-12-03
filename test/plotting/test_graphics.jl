@@ -2,7 +2,8 @@
 # hold, LineSpecs) and of chebfun_parsePlotStyle.  Expected values are
 # MATLAB R2025a results.
 using Chebfun, Test
-using Chebfun: _mplot!, _mset!, _mget, _parseLineSpec, _axset!
+include("setup.jl")
+using .ChebfunPlotsExt: _mplot!, _mset!, _mget, _parseLineSpec, _axset!
 
 @testset "plotting/graphics" begin
     # LineSpecs:

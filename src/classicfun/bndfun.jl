@@ -288,55 +288,6 @@ Base.:/(A::_CFNum, B::BndFun) = mrdivide(A, B)
 Base.:/(A::BndFun, B::BndFun) = mrdivide(A, B)
 
 """
-    plotData(f::BndFun, g=nothing, h=nothing)
-
-Port of @bndfun/plotData.m: data (an MStruct) for plotting `f` (or `f`
-against `g`, or a 3D plot of `f`, `g`, `h`).
-"""
-function plotData(f::BndFun, g = nothing, h = nothing)
-    if g === nothing || (g isa AbstractArray && isempty(g))
-        # PLOT(F):
-        data = plotData(f.onefun)
-        # Map the 'x' data using the BNDFUN map
-        data.xLine = f.mapping.For(data.xLine)
-        data.xPoints = f.mapping.For(data.xPoints)
-        # Get the jump data
-        data.xJumps = [f.domain[1]; NaN; f.domain[2]]
-        data.yJumps = _classicfun_getJumps(f, data.yLine)
-        data.xLim = copy(f.domain)
-    elseif h === nothing
-        # PLOT(F, G):
-        data = plotData(f.onefun, g.onefun)
-        data.xJumps = _classicfun_getJumps(f, data.xLine)
-        data.yJumps = _classicfun_getJumps(g, data.yLine)
-    else
-        # PLOT3(F, G, H):
-        data = plotData(f.onefun, g.onefun, h.onefun)
-        data.xJumps = _classicfun_getJumps(f, data.xLine)
-        data.yJumps = _classicfun_getJumps(g, data.yLine)
-        data.zJumps = _classicfun_getJumps(h, data.zLine)
-    end
-    return data
-end
-
-# Get the jumps in a FUN; jumps at infinite end values are replaced by the
-# neighbouring line values.
-function _classicfun_getJumps(f, fLine)
-    lvalF = copy(Matrix(rowmat(get(f, :lval))))
-    rvalF = copy(Matrix(rowmat(get(f, :rval))))
-    fLine = floatmat(fLine)
-    T = promote_type(eltype(lvalF), eltype(rvalF), eltype(fLine))
-    lvalF = Matrix{T}(lvalF)
-    rvalF = Matrix{T}(rvalF)
-    ind = vec(isinf.(lvalF))
-    lvalF[1, ind] = fLine[2, ind]
-    ind = vec(isinf.(rvalF))
-    rvalF[1, ind] = fLine[end-1, ind]
-    myNaN = fill(NaN, size(lvalF))
-    return [lvalF; myNaN; rvalF]
-end
-
-"""
     poly(f::BndFun)
 
 Port of @bndfun/poly.m: polynomial coefficients (descending powers; one row

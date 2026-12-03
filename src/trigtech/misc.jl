@@ -3,7 +3,7 @@
 # (Ported from @trigtech/{roots,minandmax,max,min,chebcoeffs,trigcoeffs,
 #  legcoeffs,jaccoeffs,poly,truncCoeffs,mat2cell,cell2mat,horzcat,
 #  assignColumns,extractColumns,fliplr,flipud,domainCheck,conv,fracInt,
-#  transpose,ctranspose,dispData,plotData,plotregionData}.m)
+#  transpose,ctranspose,dispData}.m)
 
 """A chebtech1 interpolant of f (used by roots, minandmax, chebcoeffs)."""
 _tt_tochebtech1(f::TrigTech) = chebtech1(VecOp(x -> _tt_fevalmat(f, x)))
@@ -399,83 +399,5 @@ Base.transpose(f::TrigTech) =
 Base.adjoint(f::TrigTech) =
     cheb_error("CHEBFUN:TRIGTECH:ctranspose:notpossible", "TRIGTECH objects are not transposable.")
 
-# -------------------------------------------------------------- plotting -----
-
 """Port of @trigtech/dispData.m."""
 dispData(f::TrigTech) = [MStruct(name = "trig", data = Float64[])]
-
-"""
-    plotData(f::TrigTech, g=nothing, h=nothing)
-
-Port of @trigtech/plotData.m: the data used to plot f (or f against g, and
-h).  Returns an MStruct with fields xLine, yLine, xPoints, yPoints, yLim,
-defaultXLim, defaultYLim (and xLim, fGrid, gGrid, zLine, ... for curves).
-"""
-function plotData(f::TrigTech, g = nothing, h = nothing)
-    len = maximum([length(f), g isa TrigTech ? length(g) : 0, h isa TrigTech ? length(h) : 0])
-    npts = min(max(501, Int(mround(4 * pi * len))), techPref(TrigTech).maxLength)
-    data = MStruct(xLine = Float64[], yLine = Float64[], xPoints = Float64[], yPoints = Float64[],
-                   yLim = Float64[], defaultXLim = 1, defaultYLim = 1)
-    if g === nothing || (g isa AbstractArray && isempty(g))
-        data.xLine = trigpts(npts)
-        tmp = prolong(f, npts)
-        data.yLine = tmp.values
-        data.xPoints = points(f)
-        data.yPoints = f.values
-        if isreal(f)
-            data.yLine = real.(data.yLine)
-            data.yPoints = real.(data.yPoints)
-        end
-        data.yLim = [mminimum(vec(data.yLine)), mmaximum(vec(data.yLine))]
-    elseif g isa TrigTech
-        data.fGrid = MStruct(xLine = trigpts(TrigTech, size(f.values, 1)), xPoints = trigpts(TrigTech, len))
-        data.gGrid = MStruct(xLine = trigpts(npts), xPoints = trigpts(len))
-        data.xLine = get(prolong(f, npts), :values)
-        data.yLine = get(prolong(g, npts), :values)
-        data.xPoints = get(prolong(f, len), :values)
-        data.yPoints = get(prolong(g, len), :values)
-        if isreal(f)
-            data.xLine = real.(data.xLine)
-            data.xPoints = real.(data.xPoints)
-        end
-        if isreal(g)
-            data.yLine = real.(data.yLine)
-            data.yPoints = real.(data.yPoints)
-        end
-        xdata = [rowmat(get(f, :lval)); data.xLine; rowmat(get(f, :rval))]
-        data.xLim = [mminimum(vec(xdata)), mmaximum(vec(xdata))]
-        ydata = [rowmat(get(g, :lval)); data.yLine; rowmat(get(g, :rval))]
-        data.yLim = [mminimum(vec(ydata)), mmaximum(vec(ydata))]
-        data.xLine = xdata
-        data.yLine = ydata
-        if h isa TrigTech
-            data.hGrid = MStruct(xLine = trigpts(npts), xPoints = trigpts(len))
-            data.zLine = get(prolong(h, npts), :values)
-            data.zPoints = get(prolong(h, len), :values)
-            if isreal(h)
-                data.zLine = real.(data.zLine)
-                data.zPoints = real.(data.zPoints)
-            end
-        end
-    else
-        cheb_error("CHEBFUN:TRIGTECH:plotData:DataType", "Invalid data types.")
-    end
-    return data
-end
-
-"""
-    plotregionData(u::TrigTech, userEps=eps)
-
-Port of @trigtech/plotregionData.m: the strip of analyticity implied by the
-length of u (boundary, xlim, ylim, auxiliary).
-"""
-function plotregionData(u::TrigTech, userEps = eps(), ignored = nothing)
-    u = simplify(u)
-    M = length(u)
-    N = isodd(M) ? (M - 1) ÷ 2 : M ÷ 2 - 1
-    a = im * mlog(1 / userEps) / (pi * N)
-    return MStruct(boundary = [-1 + a; 1 + a; NaN; -1 - a; 1 - a],
-                   xlim = [-1.1, 1.1],
-                   ylim = [-1.1 * imag(a), 1.1 * imag(a)],
-                   auxiliary = [-1 + a; -1 - a; NaN; 1 + a; 1 - a])
-end

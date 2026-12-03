@@ -800,11 +800,6 @@ _spherefun_complex_error() =
     cheb_error("CHEBFUN:SPHEREFUN:COMPLEX:notSupported",
                "Complex-valued spherefuns are not supported.")
 
-"""quiver3 is not supported for SPHEREFUN (port of @spherefun/quiver3.m)."""
-quiver3Data(f::SphereFun, varargin...) =
-    cheb_error("CHEBFUN:SPHEREFUN:QUIVER3:notSupported",
-               "quiver3 is not yet supported for SPHEREFUN.")
-
 """Complex conjugate of a (real) SPHEREFUN: f itself (port of @spherefun/conj.m)."""
 Base.conj(f::SphereFun) = f
 

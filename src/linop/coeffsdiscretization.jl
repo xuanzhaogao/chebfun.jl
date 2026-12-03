@@ -284,7 +284,7 @@ end
 
 """Port of coeffsDiscretization/merge (also the output spaces)."""
 function Base.merge(A::CoeffsDiscretization, B::CoeffsDiscretization)
-    A, B = invoke(merge, Tuple{Vararg{OpDiscretization}}, A, B)
+    A, B = invoke(merge, Tuple{OpDiscretization,OpDiscretization}, A, B)
     outputSpace = max.(A.outputSpace, B.outputSpace)
     A.outputSpace = outputSpace
     B.outputSpace = outputSpace

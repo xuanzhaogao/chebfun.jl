@@ -734,16 +734,6 @@ horzcat(f::SeparableApprox, args...) =
                "Horizontal concatenation of SEPARABLEAPPROX objects is not supported.")
 Base.hcat(f::SeparableApprox, args...) = horzcat(f, args...)
 
-"""
-    mesh(f)
-
-MESH is not supported for SEPARABLEAPPROX objects (port of
-@separableApprox/mesh.m).
-"""
-mesh(f::SeparableApprox, args...) =
-    cheb_error("CHEBFUN:SEPARABLEAPPROX:mesh:noSupport",
-               "MESH for SEPARABLEAPPROX objects is not supported.")
-
 # ------------------------------------------------------- normalizations ------
 """
     F = normalizeRowsAndCols(F, p = 2)
