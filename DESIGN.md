@@ -412,6 +412,10 @@ algorithm (papers, documentation) and match MATLAB's behaviour by comparing
 outputs (Section 9).  Do not obtain code or tables by any route that a tool
 or permission check has blocked.
 
+* `quad2d` for function handles implements Shampine's TwoD algorithm
+  (Applied Mathematics and Computation 202, 2008, pp. 266–274) using the
+  public MATLAB interface documentation and R2025a black-box comparisons.
+
 ## 10. Julia
 
 Use the juliaup-managed `julia` (1.13) on PATH; never `module load julia`.

@@ -8,6 +8,7 @@ include("colloc.jl")
 include("legpts.jl")
 include("jacpts.jl")
 include("quadmisc.jl")
+include("quad2d.jl")
 include("lagpts.jl")
 include("hermpts.jl")
 include("ultrapts.jl")
@@ -27,6 +28,7 @@ export chebpts, chebpts3, trigpts, paduapts, chebkind, chebfuneps
 export besselroots, gammaratio
 export barymat, baryWeights
 export legpts, jacpts, lobpts, radaupts, lagpts, hermpts, ultrapts, pswfpts, pswf
+export quad2d
 export chebfun_dct, chebfun_idct, chebfun_dst, chebfun_idst, chebfun_ndct,
     chebfun_dlt, chebfun_idlt
 export chebfun_nufft, chebfun_inufft, chebfun_nufft2
