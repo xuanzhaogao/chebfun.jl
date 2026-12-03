@@ -2,8 +2,10 @@
 
 ## Design
 
-Chebfun.jl depends on RecipesBase only.  Every MATLAB plotting function is a
-**data function** that records *what MATLAB draws* in a `ChebAxes` (a small
+The methods and recipes in `ext/ChebfunPlotsExt/` activate when RecipesBase
+and PlotUtils are loaded. `using Plots` loads both. `using Chebfun` alone
+loads the core numerical package. Plotting methods are **data functions**
+that record *what MATLAB draws* in a `ChebAxes` (a small
 model of a MATLAB axes: `ax.children` are MATLAB graphics objects as
 `MStruct`s with MATLAB property names -- `Type`, `XData`, `YData`, `ZData`,
 `Color`, `LineStyle`, `Marker`, `LineWidth`, `MarkerSize`, `FaceColor`, ... --
@@ -13,7 +15,7 @@ RecipesBase recipes turn a `ChebAxes` into Plots series, and `plot(f, args...)`
 for CHEBFUN objects (and FUN/tech objects, CHEBMATRIX, ADCHEBFUN, CHEBFUN2,
 CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`.
 
-* `src/plotting/graphics.jl`, `graphics2.jl`: emulation of the MATLAB
+* `ext/ChebfunPlotsExt/graphics.jl`, `graphics2.jl`: emulation of the MATLAB
   built-ins that Chebfun calls (`plot`/`plot3` argument parsing and line
   splitting, LineSpecs, `set`/`get` with MATLAB's case-insensitive abbreviated
   property names, `hold`/`newplot`, ColorOrder (R2025a colours), axis limits,
@@ -21,9 +23,14 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
   `comet`, `semilogy`, `quiver`, `contour`, `slice`, `spy`, `line`,
   `rectangle`, `stem3`, `scatter3`).  Written from the MATLAB documentation and
   checked against MATLAB R2025a outputs (no MathWorks code).
-* `parsePlotStyle.jl`, `plotData.jl`, `plot.jl`, `techplot.jl`, `misc.jl`,
-  `surf.jl`, `toplevel.jl`, `classes.jl`: line-by-line ports of the Chebfun
-  plotting code.  `recipes.jl`: the RecipesBase recipes.
+* The extension houses the Chebfun plotting methods, specialized sampling
+  methods, axis and syntax-tree layouts, and RecipesBase recipes. Its
+  BallFun surface recipes use PlotUtils for color mapping. The SphereFun
+  coastline data and license live alongside the extension's graphics code.
+* Core retains `src/chebfun2/contourc.jl` for zero-curve extraction,
+  the shared `plotData` methods for `area`, `scribble` for gallery and
+  measurement code, and the `quantumstates` eigensolver. The eigenstate
+  plot uses the optional extension.
 * Every data function takes an optional first argument `ax::ChebAxes` (MATLAB
   `gca`; `hold(ax, true)` = `hold on`) and returns the axes, e.g.
   `ax = Chebfun.plot(f, "r--", "LineWidth", 2)`; `h1, h2, h3, h4, hd = ax.output`.
@@ -39,14 +46,9 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
   `plot(f); plot!(g)` cycles colours like MATLAB's `hold on`, and
   `label = "f"` gives one legend entry per column.  Explicit MATLAB colours
   (`'r'`, `[.6 0 0]`, ...) are passed as hex strings.
-* Exports: `ChebAxes, hold, ishold, plot3, loglog, semilogx, semilogy,
-  plotcoeffs, chebpolyplot, comet, comet3, arrowplot, plotregion,
-  chebellipseplot, surf, surfc, waterfall, cylinder, movie, sound, phaseplot,
-  cheblogo, cheb2logo, scribble, scribble2, chebsnake, chebsnake2,
-  chebfun_parsePlotStyle, contour3, pivotplot, plotcoeffs2, quiver3, slice,
-  isosurface, scan, coreplot`.  Not exported (Plots.jl / Makie export these
-  names): `Chebfun.plot`, `Chebfun.spy`, `Chebfun.surface`, `Chebfun.mesh`,
-  `Chebfun.contour`, `Chebfun.contourf`, `Chebfun.quiver`.
+* The plotting exports are listed in `src/plotting_api.jl`. Use
+  `Chebfun.plot` for recorded axes and `Plots.plot` for rendering.
+  See DESIGN.md for other names shared with backends.
 
 ## Ported
 
@@ -74,24 +76,29 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
   axes); @chebfun3v quiver3 -- all on top of the data functions of those
   components (surfData, contourData, waterfallData, quiverData, sliceData, ...).
   Recipes for all these classes; a recipe for `Vector{ChebAxes}` (subplots).
-  The treeVar recipe of the chebop/ad group is untouched.
+  The extension also includes the treeVar recipes and ChebOp graphics.
 
 ## Tests
 
 * Ported: tests/chebfun/test_{plot,plotcoeffs,plot_xylim,comet,comet3,waterfall}.m
-  -> test/chebfun/, tests/misc/test_scribble.m -> test/misc/.  MATLAB's
+  -> test/plotting/chebfun/, tests/misc/test_scribble.m -> test/misc/.  MATLAB's
   "does not crash" checks run the data function and the recipe
   (`RecipesBase.apply_recipe`, no backend); extra checks of the plotted data
   were added.  test_plot_xylim uses one `ChebAxes` as `gca` with `hold`.
-* Flipped (integrator request): test/chebmatrix/test_{plot,plotcoeffs,waterfall}.jl
+* Flipped (integrator request): test/plotting/chebmatrix/test_{plot,plotcoeffs,waterfall}.jl
   are full ports now; only the `eigs(chebop)` item stays `@test_broken`
   (chebop component).
 * test/plotting/: test_graphics (built-in emulation, LineSpecs, ColorOrder,
   hold, limits, parsePlotStyle), test_plots (all data functions and recipes
   of the 1D port), test_classes (2D/3D/AD classes).  "plotting" was added to
-  `TEST_COMPONENTS` in test/runtests.jl.
-* Results: plotting 1D tests 190/190 pass (cylinder now passes with chebfun2);
-  classes + chebmatrix 63 pass, 1 broken (chebop eigs).
+  `TEST_COMPONENTS` in test/runtests.jl. The plotting runner loads the two
+  test triggers and includes plotting tests from each component. The GR
+  render scripts report a skip if Plots is unavailable.
+* On Julia 1.13, cold-cache `Pkg.precompile(["Chebfun"])` took 56.30 s before
+  the move and 32.43 s after it. Dependencies and artifacts were already
+  installed. The median of five interleaved fresh-process
+  `@time using Chebfun` runs with warm caches was 0.585 s before and 0.568 s
+  after.
 * MATLAB comparison (scratch harness dumping all axes children with
   `allchild` in MATLAB R2025a and comparing every property): 60 plot / plot3 /
   loglog / semilogx / semilogy cases (all calls of test_plot.m and more: deltas,
@@ -102,6 +109,9 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
   / singfun / trigtech plots) match except the plotcoeffs x-limit (below).
   `scribble('Chebfun 2025!')` matches MATLAB to 1e-16 (57 strokes).
 * Visual check: all recipes render with Plots/GR in a scratch environment.
+  With Plots 1.41.9 and GR 0.73.27, the SphereFun Hammer projection's
+  exact-color pixel check counted 86 against a threshold above 100 in both
+  the baseline and extension runs.
 
 ## Deviations
 
@@ -133,14 +143,49 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
   @trigtech/plot3 errors (plotData sizes); arrowplot 'multi' with
   array-valued input uses MATLAB's row layout of `feval`.
 
-## Changes outside the component (please review)
+## Extension migration outside the plotting directories
 
-* `src/linop/chebmatrix.jl`: removed the "SPY is not supported" stub
-  `spy(A::AbstractChebMatrix, ...)` (chebmatrix/spy is ported in
-  src/plotting/classes.jl).  `spy(::LinOp)` (MATLAB @linop/spy.m) is still the
-  linop stub: not ported.
-* `test/runtests.jl`: "plotting" added to `TEST_COMPONENTS`.
-* `test/chebmatrix/test_{plot,plotcoeffs,waterfall}.jl`: ported fully.
+* `Project.toml`, `Manifest.toml`, and `tools/compare/Manifest.toml` record
+  the weak dependencies and extension. `src/Chebfun.jl` and
+  `src/plotting_api.jl` load the core plotting bindings.
+* `src/chebfun/include_calculus.jl` and `src/chebfun/calculus/plotData.jl`
+  retain the sampling used by `area`. `src/toplevel/{include,scribble}.jl`
+  retain the numerical text constructor. `src/singfun/{include,plot,plotData}.jl`
+  keep the singular sampling method and move `plotregionData` into the extension.
+* `src/chebfun/{include_struct,struct/explain}.jl` move the plotting
+  diagnostic. `src/chebfun/ode/quantumstates.jl` calls the optional
+  extension plot after computing the eigenstates.
+* `src/ballfun/{include,misc,plotdata,plotting,recipes}.jl`,
+  `src/chebfun2/{include,chebfun2v_methods,plotdata,separableApprox}.jl`,
+  `src/chebfun3/{include,chebfun3t,chebfun3v,plotdata}.jl`, and
+  `src/diskfun/{include,graphics,plotdata}.jl` relocate graphics, plotting
+  data, and the corresponding includes and exports.
+* `src/spherefun/{include,graphics,parula,plotdata,spherefun,spherefunv_methods}.jl`
+  and `src/spherefun/CoastData.{bin,LICENSE}` relocate the graphics and
+  accompanying data. `src/chebop/{include_ad,ad/treevar_static,chebop/display}.jl`
+  move the syntax-tree layout and operator plots.
+* `src/{chebtech,trigtech}/misc.jl` and `src/classicfun/classicfun.jl` move
+  the analyticity-region methods. `src/linop/{linblock,linop,opdiscretization}.jl`
+  move the `spy` methods and `src/linop/chebmatrix.jl` updates the source
+  reference for its `spy` method.
+* The following tests moved from their component directories into
+  `test/plotting/`.
+  - `test/ballfun/test_plotting.jl` and `test/ballfunv/test_quiver.jl`
+  - `test/chebfun/test_{comet,comet3,plot,plot_xylim,plotcoeffs,waterfall}.jl`
+  - `test/chebfun2/test_{contour,contour3,plotting,surf}.jl`,
+    `test/chebfun2v/test_plotting.jl`, `test/chebfun3/test_plotting.jl`,
+    and `test/chebfun3v/test_quiver3.jl`
+  - `test/chebmatrix/test_{plot,plotcoeffs,waterfall}.jl` and
+    `test/chebop/test_quiver.jl`
+  - `test/diskfun/test_{contour3,plotting}.jl` and
+    `test/diskfunv/test_plotting.jl`
+  - `test/misc/test_explain.jl` and the plot checks from
+    `test/misc/test_quantumstates.jl`
+  - `test/spherefun/test_{contour3,graphics_parity,plotting}.jl`,
+    `test/spherefunv/test_plotting.jl`, and `test/treeVar/test_plotTree.jl`
+* `test/ballfun/render_gr.jl` and `test/spherefun/test_render_gr.jl` report
+  skips when Plots is unavailable. `test/spherefun/runtests.jl` leaves its
+  renderer check to the plotting runner.
 
 ## Observed differences in other components (not plotting)
 
@@ -148,6 +193,3 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
   `cos(chebfun('t', [0 6]))` have length 21 (MATLAB 32), `sin(t)` 21 (MATLAB
   22).  (Julia's `cos`/`cot` differ from MATLAB's in the last bit; pitfall 28.)
   Plots of such functions therefore differ in the number of points.
-* test/chebfun3/test_plotting.jl has a `@test_broken` "needs chebfun2"
-  (`plotData(x, y, z, density)`); chebfun2 is merged now, so the chebfun3 owner
-  may want to flip it (`Chebfun.plot(x, y, z, density)` works here).

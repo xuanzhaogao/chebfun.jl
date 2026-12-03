@@ -11,7 +11,6 @@
 # `hold on`, and labels (`label = "f"`) end up in the legend once per column.
 # Explicit MATLAB colours are passed as hex strings.
 
-import PlotUtils
 
 const _PLOTS_LINESTYLES = Dict("-" => :solid, "--" => :dash, ":" => :dot, "-." => :dashdot)
 const _PLOTS_MARKERS = Dict("o" => :circle, "+" => :cross, "*" => :star6, "." => :circle,

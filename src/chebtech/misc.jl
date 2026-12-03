@@ -3,7 +3,7 @@
 # isequal, fliplr, flipud, (c)transpose, restrict, mat2cell, cell2mat,
 # horzcat, extractColumns, assignColumns, coefficient conversions (chebcoeffs,
 # legcoeffs, jaccoeffs, trigcoeffs, poly, polyfit, chebTcoeffs2chebUcoeffs),
-# sample, normest, cancelExponents, dispData, plotData, plotregionData.
+# sample, normest, cancelExponents, dispData, plotData.
 
 const _ARBITRARY_POINT = 0.1273881594
 
@@ -588,25 +588,5 @@ function plotData(f::ChebTech, g = nothing, h = nothing)
     else
         cheb_error("CHEBFUN:CHEBTECH:plotData:dataType", "Invalid data types.")
     end
-    return data
-end
-
-"""
-    data = plotregionData(u, userEps=eps, numpts=500)
-
-Port of @chebtech/plotregionData.m: the Chebyshev ellipse of analyticity
-implied by the length of `u` (fields boundary, xlim, ylim, auxiliary).
-"""
-function plotregionData(u::ChebTech, userEps = eps(), numpts::Integer = 500)
-    u = simplify(u)
-    c = exp.(2 * pi * im .* linspace(0, 1, numpts))
-    rho = mexp(abs(mlog(userEps)) / length(u))
-    data = MStruct()
-    data.boundary = 0.5 .* (rho .* c .+ 1 ./ (rho .* c))
-    a = rho + 1 / rho
-    b = rho - 1 / rho
-    data.xlim = [-1.1 * a, 1.1 * a]
-    data.ylim = [-1.1 * b, 1.1 * b]
-    data.auxiliary = zeros(0, 0)
     return data
 end

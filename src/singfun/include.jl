@@ -7,7 +7,7 @@ include("calculus.jl")
 include("roots.jl")
 include("coeffs.jl")
 include("misc.jl")
-include("plot.jl")
+include("plotData.jl")
 
 export singfun, issmooth, singFun2SmoothFun, cancelExponents, simplifyExponents,
     extractBoundaryRoots, replaceBoundaryRoots, fracInt, innerProduct,

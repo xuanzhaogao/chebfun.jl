@@ -277,7 +277,10 @@ function spherefun_plotEarth(ax::ChebAxes, linespec::Union{AbstractString,Symbol
     ax.output = (h,)
     return ax
 end
-const plotEarth = spherefun_plotEarth
-
 RecipesBase.@recipe _spherefun_recipe(f::SphereFun, args...) = plot(ChebAxes(), f, args...)
 RecipesBase.@recipe _spherefunv_recipe(F::SphereFunv) = quiver(ChebAxes(), F)
+
+"""quiver3 is not supported for SPHEREFUN (port of @spherefun/quiver3.m)."""
+quiver3Data(f::SphereFun, varargin...) =
+    cheb_error("CHEBFUN:SPHEREFUN:QUIVER3:notSupported",
+               "quiver3 is not yet supported for SPHEREFUN.")

@@ -1,5 +1,11 @@
 # Types of the plotting component.
 
+mutable struct _ChebAxes <: ChebAxes
+    children::Vector{MStruct}
+    props::MStruct
+    output::Any
+end
+
 """
     ChebAxes()
 
@@ -28,8 +34,4 @@ previous children, as `hold on`) and returns the axes.  With Plots.jl
 loaded, `plot(ax)` renders it, and `plot(f, args...)` for a CHEBFUN `f` is a
 recipe for `plot(Chebfun.plot(f, args...))`.
 """
-mutable struct ChebAxes
-    children::Vector{MStruct}
-    props::MStruct
-    output::Any
-end
+ChebAxes(children, props, output) = _ChebAxes(children, props, output)

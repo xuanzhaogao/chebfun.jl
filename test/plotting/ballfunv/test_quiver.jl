@@ -11,8 +11,8 @@ using Chebfun, Test
     @test q.Magnitude ≈ sqrt.(q.UData .^ 2 + q.VData .^ 2 + q.WData .^ 2)
     @test ax.props.CLim ≈ [0, 1]
 
-    x, y, z, u, vscaled, w = Chebfun._ballfun_quiver_scaled(q)
-    d, f, (xs, ys, zs) = only(Chebfun._ballfun_quiver_series(q, ax))
+    x, y, z, u, vscaled, w = ChebfunPlotsExt._ballfun_quiver_scaled(q)
+    d, f, (xs, ys, zs) = only(ChebfunPlotsExt._ballfun_quiver_series(q, ax))
     @test f[:seriestype] == :path3d
     @test length(xs) == 7length(x)
     @test (xs[1:7:end], ys[1:7:end], zs[1:7:end]) == (x, y, z)
@@ -23,7 +23,7 @@ using Chebfun, Test
 
     ax = Chebfun.quiver(v, "--o", "numpts", 5)
     q = only(ax.children)
-    (tail, markers) = Chebfun._ballfun_quiver_series(q, ax)
+    (tail, markers) = ChebfunPlotsExt._ballfun_quiver_series(q, ax)
     @test q.ShowArrowHead == "off"
     @test tail[1][:linestyle] == :dash
     @test tail[1][:linewidth] == 1
@@ -34,7 +34,7 @@ using Chebfun, Test
     ax = Chebfun.quiver(v, ".", "numpts", 5)
     q = only(ax.children)
     @test q.ShowArrowHead == "off" && q.Marker == "none"
-    @test length(only(Chebfun._ballfun_quiver_series(q, ax))[3][1]) == 3length(x)
+    @test length(only(ChebfunPlotsExt._ballfun_quiver_series(q, ax))[3][1]) == 3length(x)
 
     ax = quiver3(v, 0, "r", "numpts", 5)
     q = only(ax.children)
@@ -46,7 +46,7 @@ using Chebfun, Test
     q = only(ax.children)
     @test q.Color == [1, 0, 0]
     @test q.LineStyle == "--" && q.Marker == "o"
-    tail, markers = Chebfun._ballfun_quiver_series(q, ax)
+    tail, markers = ChebfunPlotsExt._ballfun_quiver_series(q, ax)
     @test tail[1][:linestyle] == :dash
     @test tail[1][:line_z] == repeat(q.Magnitude; inner = 3)
     @test tail[1][:clims] == Tuple(ax.props.CLim)
@@ -93,7 +93,7 @@ end
         ax = Chebfun.quiver(v, "numpts", 5, scale, ".")
         q = only(ax.children)
         @test q.AutoScale == (scale > 0 ? "on" : "off")
-        _, _, (xs, ys, zs) = only(Chebfun._ballfun_quiver_series(q, ax))
+        _, _, (xs, ys, zs) = only(ChebfunPlotsExt._ballfun_quiver_series(q, ax))
         for (coords, delta) in zip((xs, ys, zs), (q.UData, q.VData, q.WData))
             @test coords[2:3:end] - coords[1:3:end] ≈ multiplier .* delta
         end

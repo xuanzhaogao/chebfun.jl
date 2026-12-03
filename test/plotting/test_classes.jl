@@ -10,7 +10,7 @@ function _cls_series(obj, args...)
     for rd in RecipesBase.apply_recipe(Dict{Symbol,Any}(), obj, args...)
         if length(rd.args) == 1 && rd.args[1] isa ChebAxes
             append!(out, RecipesBase.apply_recipe(rd.plotattributes, rd.args[1]))
-        elseif length(rd.args) == 1 && rd.args[1] isa AbstractVector{ChebAxes}
+        elseif length(rd.args) == 1 && rd.args[1] isa AbstractVector{<:ChebAxes}
             append!(out, RecipesBase.apply_recipe(rd.plotattributes, rd.args[1]))
         else
             push!(out, rd)
@@ -106,6 +106,9 @@ end
     @test loglog(Chebfun.adchebfun(chebfun(exp, [1, 2]))).props.XScale == "log"
 
     # ---- Recipes ----
+    ax = ChebAxes()
+    subplots = RecipesBase.apply_recipe(Dict{Symbol,Any}(), [ax, ax])
+    @test [rd.plotattributes[:subplot] for rd in subplots] == [1, 2]
     @test any(rd -> rd.plotattributes[:seriestype] == :surface, _cls_series(f))
     @test any(rd -> rd.plotattributes[:seriestype] == :contour, _cls_series(Chebfun.contour(f)))
     @test any(rd -> rd.plotattributes[:seriestype] == :quiver,

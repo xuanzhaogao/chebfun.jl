@@ -69,4 +69,6 @@ if Base.find_package("Plots") !== nothing
             end
         end
     end
+else
+    @info "Skipping SphereFun GR rendering tests. Plots.jl is required."
 end

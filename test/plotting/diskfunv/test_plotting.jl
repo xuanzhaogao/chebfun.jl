@@ -12,7 +12,7 @@ import RecipesBase
     for ax in (quiver(0.5, 0.5, F), quiver([0.5], [0.5], F),
                quiver(0.5, 0.5, f, g), quiver([0.5], [0.5], f, g))
         h = only(ax.output)
-        x, y, _, u, v, _ = Chebfun._quiver_scaled(h)
+        x, y, _, u, v, _ = ChebfunPlotsExt._quiver_scaled(h)
         @test [only(x), only(y), only(u), only(v)] ≈ [0.5, 0.5, 0.45, 0.45]
     end
     ax = quiver(F, 0, "o", "numpts", 5)

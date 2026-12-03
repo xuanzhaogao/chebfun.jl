@@ -316,9 +316,7 @@ end
 """Port of linop/disp."""
 disp(L::LinOp) = (show(stdout, L); println())
 
-"""Port of linop/spy: not supported in the Julia port (plotting)."""
-spy(L::LinOp, varargin...) =
-    cheb_error("CHEBFUN:LINOP:spy:notSupported", "SPY is not supported in the Julia port.")
+
 
 # ---------------------------------------------------------------- fitBCs --
 """

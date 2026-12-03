@@ -189,11 +189,11 @@ end
     ax = cheb2logo()
     @test count(x -> x.Type == "surface", ax.children) == 1
     @test count(x -> x.Type == "line", ax.children) == 4
-    S = Chebfun._scribble2_bitmap("HAPPY BIRTHDAY LNT!")   # (= MATLAB's bitmap)
+    S = ChebfunPlotsExt._scribble2_bitmap("HAPPY BIRTHDAY LNT!")   # (= MATLAB's bitmap)
     @test size(S) == (68, 309) && sum(S) == 780
-    @test_throws ChebfunError Chebfun._scribble2_bitmap("A.")
-    @test Chebfun._chebsnake_fhweights(6, 2) == [1, -3, 4, -4, 4, -3, 1]
-    snake = Chebfun._chebsnake_snake([0, 0.1, 0.2 + 0.1im, 0.3], 1)
+    @test_throws ChebfunError ChebfunPlotsExt._scribble2_bitmap("A.")
+    @test ChebfunPlotsExt._chebsnake_fhweights(6, 2) == [1, -3, 4, -4, 4, -3, 1]
+    snake = ChebfunPlotsExt._chebsnake_snake([0, 0.1, 0.2 + 0.1im, 0.3], 1)
     @test abs(snake(-1)) < 1e-14 && snake(1) ≈ 0.3
     @test_throws ChebfunError chebsnake()
     @test_throws ChebfunError chebsnake2()

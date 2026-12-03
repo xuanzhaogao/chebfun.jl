@@ -17,30 +17,30 @@ using Chebfun, Test
         ax = Chebfun.contourf(f, "pivots", ".")
         @test any(h -> h.Type == "surface", ax.children)
         h = only(ax.output)
-        @test h.Fill == "on" && !isempty(Chebfun._plots_series(h, ax))
+        @test h.Fill == "on" && !isempty(ChebfunPlotsExt._plots_series(h, ax))
     end
 
     @testset "quiver scale and heads" begin
         for (ax, scale) in ((Chebfun.quiver(f, f, f), 0.079026077969359954),
                             (Chebfun.quiver(spherefunv(f, f, f)), 0.035561735086211979))
             h = only(ax.output)
-            x, y, z, u, v, w = Chebfun._quiver_scaled(h)
+            x, y, z, u, v, w = ChebfunPlotsExt._quiver_scaled(h)
             @test u ≈ h.UData .* scale
             @test v ≈ h.VData .* scale
             @test w ≈ h.WData .* scale
         end
 
         ax = ChebAxes()
-        h = Chebfun._mquiver!(ax, [0.0], [0.0], [0.0], [1.0], [1.0], [1.0],
+        h = ChebfunPlotsExt._mquiver!(ax, [0.0], [0.0], [0.0], [1.0], [1.0], [1.0],
                              "AutoScale", "off"; dim3 = true)
-        paths = only(Chebfun._plots_series(h, ax))[3]
+        paths = only(ChebfunPlotsExt._plots_series(h, ax))[3]
         @test count(isfinite, paths[1]) == 5
         @test count(i -> all(p -> p[i] == 1, paths), eachindex(paths[1])) == 2
         # MATLAB's Head.VertexData is single precision.
         @test collect(getindex.(paths, 4)) ≈ [0.95022762, 0.97356212, 0.96189487] atol=1e-7
         @test collect(getindex.(paths, 6)) ≈ [0.97356212, 0.95022762, 0.96189487] atol=1e-7
-        Chebfun._mset!(h, "ShowArrowHead", "off")
-        paths = only(Chebfun._plots_series(h, ax))[3]
+        ChebfunPlotsExt._mset!(h, "ShowArrowHead", "off")
+        paths = only(ChebfunPlotsExt._plots_series(h, ax))[3]
         @test all(p -> isequal(p, [0, 1, NaN]), paths)
     end
 
@@ -76,7 +76,7 @@ using Chebfun, Test
         @test get(ax, "XLimMode") == get(ax, "YLimMode") == get(ax, "ZLimMode") == "auto"
         @test get(ax, "XLim") == [-1, 1]
         hold(ax, true)
-        Chebfun._mplot!(ax, [10.0], [0.0], [0.0], "."; dim3 = true)
+        ChebfunPlotsExt._mplot!(ax, [10.0], [0.0], [0.0], "."; dim3 = true)
         @test get(ax, "XLim") == [-1, 10]
         ax = Chebfun.contour3(f)
         @test get(ax, "XLimMode") == get(ax, "YLimMode") == get(ax, "ZLimMode") == "manual"
@@ -91,9 +91,9 @@ using Chebfun, Test
         @test h.CData == rgb
         @test get(ax, "CLim") == [0, 1]
         @test any(s -> get(s[1], :fillcolor, nothing) == fill("#00ffff", 49),
-                  Chebfun._plots_series(h, ax))
+                  ChebfunPlotsExt._plots_series(h, ax))
         hold(ax, true)
-        Chebfun._msurface!(ax, "surf", [2.0 3.0; 2.0 3.0])
+        ChebfunPlotsExt._msurface!(ax, "surf", [2.0 3.0; 2.0 3.0])
         @test get(ax, "CLim") == [2, 3]
     end
 end

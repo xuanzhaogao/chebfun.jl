@@ -25,7 +25,7 @@ using Chebfun: contour, mexp, plot, plotEarth
     data = plotData(f, ".-")
     @test size(data.pivots, 2) == 3 && Chebfun.isfield(data, :colCircs)
     ax = ChebAxes()
-    old = only(Chebfun._mplot!(ax, [0], [0]))
+    old = only(ChebfunPlotsExt._mplot!(ax, [0], [0]))
     plot(ax, f, ".-")
     @test any(h -> h === old, ax.children)
     @test !ishold(ax)
@@ -39,14 +39,14 @@ using Chebfun: contour, mexp, plot, plotEarth
 
     z = spherefun((x, y, z) -> z)
     ax = ChebAxes()
-    old = only(Chebfun._mplot!(ax, [0], [0]))
+    old = only(ChebfunPlotsExt._mplot!(ax, [0], [0]))
     Chebfun.quiver(ax, z, z, z)
     @test any(h -> h === old, ax.children)
     @test !ishold(ax)
 
     ax = ChebAxes()
     hold(ax, true)
-    Chebfun._axset!(ax, "CLim", [-5, 10])
+    ChebfunPlotsExt._axset!(ax, "CLim", [-5, 10])
     plot(ax, z, "zebra")
     @test get(ax, "CLim") == [-10, 10]
     @test ishold(ax)

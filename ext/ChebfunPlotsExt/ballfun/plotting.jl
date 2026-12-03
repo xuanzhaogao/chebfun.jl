@@ -116,3 +116,12 @@ quiver3(ax::ChebAxes, v::BallFunv, varargin...) = quiver(ax, v, varargin...)
 
 RecipesBase.@recipe _ballfun_recipe(f::BallFun, args...) = plot(ChebAxes(), f, args...)
 RecipesBase.@recipe _ballfunv_recipe(f::BallFunv, args...) = quiver(ChebAxes(), f, args...)
+
+# -------------------------------------------------------------------- scan ---
+"""
+    scan(f::BallFun)
+
+Not supported for ballfuns (port of @ballfun/scan.m).
+"""
+scan(f::BallFun, varargin...) =
+    cheb_error("CHEBFUN:BALLFUN:SLICE:fail", "Scan is not supported for ballfuns.")

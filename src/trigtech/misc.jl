@@ -3,7 +3,7 @@
 # (Ported from @trigtech/{roots,minandmax,max,min,chebcoeffs,trigcoeffs,
 #  legcoeffs,jaccoeffs,poly,truncCoeffs,mat2cell,cell2mat,horzcat,
 #  assignColumns,extractColumns,fliplr,flipud,domainCheck,conv,fracInt,
-#  transpose,ctranspose,dispData,plotData,plotregionData}.m)
+#  transpose,ctranspose,dispData,plotData}.m)
 
 """A chebtech1 interpolant of f (used by roots, minandmax, chebcoeffs)."""
 _tt_tochebtech1(f::TrigTech) = chebtech1(VecOp(x -> _tt_fevalmat(f, x)))
@@ -461,21 +461,4 @@ function plotData(f::TrigTech, g = nothing, h = nothing)
         cheb_error("CHEBFUN:TRIGTECH:plotData:DataType", "Invalid data types.")
     end
     return data
-end
-
-"""
-    plotregionData(u::TrigTech, userEps=eps)
-
-Port of @trigtech/plotregionData.m: the strip of analyticity implied by the
-length of u (boundary, xlim, ylim, auxiliary).
-"""
-function plotregionData(u::TrigTech, userEps = eps(), ignored = nothing)
-    u = simplify(u)
-    M = length(u)
-    N = isodd(M) ? (M - 1) ÷ 2 : M ÷ 2 - 1
-    a = im * mlog(1 / userEps) / (pi * N)
-    return MStruct(boundary = [-1 + a; 1 + a; NaN; -1 - a; 1 - a],
-                   xlim = [-1.1, 1.1],
-                   ylim = [-1.1 * imag(a), 1.1 * imag(a)],
-                   auxiliary = [-1 + a; -1 - a; NaN; 1 + a; 1 - a])
 end

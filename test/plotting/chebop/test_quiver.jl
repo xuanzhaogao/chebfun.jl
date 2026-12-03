@@ -36,14 +36,14 @@ using Chebfun, Test, LinearAlgebra
         ax = quiver(N, "scale", scale)
         h = only(ax.output)
         @test h.AutoScale == "off" && h.AutoScaleFactor == 0.9
-        _, _, _, u, v, _ = Chebfun._quiver_scaled(h)
+        _, _, _, u, v, _ = ChebfunPlotsExt._quiver_scaled(h)
         @test u == vec(h.UData) && v == vec(h.VData)
     end
 
     ax = quiver(N, "ro")
     h = only(ax.output)
     @test h.Marker == "o" && h.LineStyle == "-" && h.ShowArrowHead == "off"
-    shafts, markers = Chebfun._plots_series(h, ax)
+    shafts, markers = ChebfunPlotsExt._plots_series(h, ax)
     @test shafts[2][:seriestype] == :path
     @test markers[1][:markershape] == :circle
     @test markers[3] == (vec(h.XData), vec(h.YData))

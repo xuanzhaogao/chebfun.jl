@@ -18,6 +18,7 @@ src/types_core.jl         core struct definitions (OneFun ... ChebFun)
 src/pref/                 ChebfunPref
 src/<component>/types.jl  (optional) struct definitions of the component
 src/<component>/include.jl  list of the component's source files + exports
+ext/ChebfunPlotsExt/      MATLAB-style graphics, plotting data, and recipes
 test/runtests.jl          runs test/<component>/runtests.jl for all components
 test/<component>/test_<name>.jl   one file per MATLAB test file
 ```
@@ -43,7 +44,7 @@ Components (directory, MATLAB sources):
 | spin       | @spinoperator, @spinop, @spinop2, @spinop3, @spinopsphere, @spinpref*, @spinscheme, @expinteg, @imex, spin*.m |
 | chebop2    | @chebop2 |
 | cheb       | +cheb package (cheb.gallery, ...) |
-| plotting   | plot methods (RecipesBase recipes) |
+| plotting   | Plotting methods and recipes in `ext/ChebfunPlotsExt/` |
 
 GUI code (@chebgui*, chebguiDemos) is not ported.
 
@@ -80,7 +81,7 @@ Top-level: splitting sing blowup resampling trigdouble chebfunroot; the rest of 
 
 **struct** — @chebfun: dimCheck, numColumns, length, size, isempty, ishappy, hscale, vscale, isequal, isfinite, isinf, isnan, isreal, issing, iszero, isdelta, isQuasi, isPeriodicTech, transpose, ctranspose, extractColumns, assignColumns, mat2cell, num2cell, cheb2cell, cell2quasi, cheb2quasi, quasi2cheb, repmat, permute, display, disp, dispData, fliplr, flipud, jump, removeDeltas, dirac, logical, deriv, why, chebtune, measure.
 Extra chebfun tests: deltaOps points.
-Top-level: quasimatrix chebvar isSubset explain; @domain; tests: tests/domain/*, tests/misc/test_{isSubset,chebvar}.
+Top-level: quasimatrix chebvar isSubset; @domain; tests: tests/domain/*, tests/misc/test_{isSubset,chebvar}.
 
 **arith** — @chebfun: abs, acos, acosd, acosh, acot, acotd, acoth, acsc, acscd, acsch, asec, asecd, asech, asin, asind, asinh, atan, atand, atanh, atan2, atan2d, cos, cosd, cosh, cot, cotd, coth, csc, cscd, csch, sec, secd, sech, sin, sind, sinh, tan, tand, tanh, sinc, exp, expm1, log, log10, log1p, log2, reallog, realpow, realsqrt, sqrt, power, mpower, pow2, nextpow2, plus, minus, uminus, uplus, times, mtimes, rdivide, ldivide, compose, sign, ceil, floor, fix, round, mod, rem, angle, real, imag, conj, complex, hypot, besselh, besseli, besselj, besselk, bessely, airy, erf, erfc, erfcinv, erfcx, erfinv, gamma, ellipj, ellipke, heaviside, nchoosek, max, min, minandmax, cummax, cummin, and, or, not, xor, eq, ne, lt, le, gt, ge, any, all, unwrap.
 Extra chebfun tests: besselyk compose_binary compose_chebfuns compose_unary erfX splitting_abs trig.
@@ -103,7 +104,38 @@ Top-level: pdeset (with the chebop round: quantumstates, pde15s); tests: tests/m
 
 **plotting** — @chebfun: plot, plot3, plotData, plotcoeffs, arrowplot, chebellipseplot, comet, comet3, cylinder, fill, loglog, mesh, movie, parsePlotStyle, plotregion, semilogx, semilogy, spy, surf, surface, surfc, waterfall, sound.
 Extra chebfun tests: plot_xylim.
-Top-level: chebpolyplot phaseplot chebsnake cheblogo scribble ...; tests: tests/misc/test_scribble.
+Top-level: chebpolyplot phaseplot chebsnake cheblogo explain and related functions.
+Plotting tests live under `test/plotting/`. The numerical constructor `scribble`
+is tested in `test/misc/`.
+
+## 1c. Plotting extension
+
+`using Chebfun` loads the numerical package. `using Plots` also activates
+`ChebfunPlotsExt` by loading its two weak dependencies, RecipesBase and
+PlotUtils. Load both weak dependencies directly to work with the graphics
+data and recipes without a renderer. The BallFun surface recipes use
+PlotUtils to apply the active color gradient.
+
+`Chebfun.plot(f)` builds MATLAB-style axes. `Plots.plot(f)` uses a recipe to
+render the same graphics, and `Plots.plot(Chebfun.plot(f))` renders the
+recorded axes. Chebfun declares its plotting generics in
+`src/plotting_api.jl`, and the extension imports and adds their methods.
+`plot`, `surface`, `contour`, `contourf`, `quiver`, and `spy` are qualified
+as `Chebfun.<name>` for data or `Plots.<name>` for rendering where the backend
+provides the corresponding function. Qualify other shared names when
+importing multiple plotting packages. `ChebAxes` and `TreeVarPlot` are public
+abstract types with concrete data representations and constructors in the
+extension.
+
+Core retains contour extraction for numerical roots, the one- and two-input
+`plotData` sampling used by `area`, and `scribble` for numerical callers.
+`quantumstates` computes eigenstates in core and calls the extension when
+plotting is available.
+
+Run the recipe and graphics tests with
+`julia --project=. -e 'using Pkg; Pkg.test(; test_args=["plotting"])'`.
+The plotting runner reports a skip when either weak dependency is absent.
+The optional GR pixel checks also require Plots on the test load path.
 
 ## 2. Naming
 
@@ -434,8 +466,9 @@ or permission check has blocked.
 
 Use the juliaup-managed `julia` (1.13) on PATH; never `module load julia`.
 Run with `julia --project=/mnt/home/xgao1/project/chebfun_jl/chebfun.jl`.
-Dependencies available: LinearAlgebra, SparseArrays, FFTW, SpecialFunctions,
-Random, Printf, Statistics, RecipesBase.  Do not add dependencies without a
+Core dependencies: LinearAlgebra, SparseArrays, FFTW, SpecialFunctions,
+Random, Printf, and Statistics. RecipesBase and PlotUtils are weak
+dependencies of the plotting extension. Do not add dependencies without a
 strong reason (note it in your report).
 
 ## 11. MATLAB comparison harness

@@ -1,6 +1,4 @@
-# Plotting data of SINGFUNs.  Ports of @singfun/plotData.m and
-# plotregionData.m.  (plot.m, plot3.m and plotcoeffs.m are purely graphical
-# and belong to the plotting component.)
+# Sampling data of SINGFUNs. Port of @singfun/plotData.m.
 
 """
     plotData(f::SingFun, g=nothing, h=nothing)
@@ -103,8 +101,3 @@ function _singfun_getYLimits(vals, exps)
     top = min(maximum(vals), maximum(masked) + sd)
     return [bot, top]
 end
-
-"""Port of @singfun/plotregionData.m (not supported)."""
-plotregionData(f::SingFun, varargin...) =
-    cheb_error("CHEBFUN:SINGFUN:plotregionData:notSupported",
-               "SINGFUN does notsupport PLOTREGIONDATA")

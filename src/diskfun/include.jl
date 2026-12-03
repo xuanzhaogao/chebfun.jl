@@ -7,8 +7,6 @@ include("calculus.jl")
 include("linalg.jl")
 include("poisson.jl")
 include("diskfunv.jl")
-include("plotdata.jl")
-include("graphics.jl")
 include("randnfundisk.jl")
 
 export DiskFun, DiskFunv

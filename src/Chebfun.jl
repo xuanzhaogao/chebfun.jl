@@ -13,7 +13,6 @@ using SpecialFunctions
 using Random
 using Printf
 using Statistics
-import RecipesBase
 
 # Base / stdlib functions that components extend with methods for Chebfun
 # types.  To extend a function not listed here, define it qualified, e.g.
@@ -56,7 +55,7 @@ const _COMPONENTS = [
     "odesolvers",
     "chebtech", "trigtech", "singfun", "classicfun", "deltafun",
     "chebfun", "linop", "chebop", "chebfun2", "chebfun3", "spherefun", "diskfun",
-    "ballfun", "spin", "chebop2", "cheb", "plotting",
+    "ballfun", "spin", "chebop2", "cheb",
 ]
 # The optional includes depend on which directories and files exist. Track
 # those directory listings so adding a component invalidates the cache.
@@ -76,6 +75,7 @@ for _c in _COMPONENTS
     isfile(_f) && include(_f)
 end
 
+include("plotting_api.jl")
 include("exports.jl")
 
 function __init__()

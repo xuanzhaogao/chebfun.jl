@@ -493,9 +493,7 @@ trigcoeffs(f::ClassicFun, N = length(f)) = trigcoeffs(f.onefun, N)
 """Port of @classicfun/truncCoeffs.m."""
 truncCoeffs(f::ClassicFun, N) = truncCoeffs(f.onefun, N)
 
-"""Port of @classicfun/plotregionData.m (data only)."""
-plotregionData(u::ClassicFun, userEps = eps(), numpts = 500) =
-    plotregionData(u.onefun, userEps, numpts)
+
 
 """Port of @classicfun/removeDeltas.m (a CLASSICFUN has no deltas)."""
 removeDeltas(F::ClassicFun) = F

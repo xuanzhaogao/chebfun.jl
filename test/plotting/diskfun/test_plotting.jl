@@ -67,7 +67,7 @@ import RecipesBase
     @test series.args[3] == surface.ZData && !iszero(series.args[3])
     @test get(series.plotattributes, :fill_z, nothing) == colors
     @test get(series.plotattributes, :clims, nothing) == (-1.0, 1.0)
-    Chebfun._axset!(ax, "CLim", [-4, 8])
+    ChebfunPlotsExt._axset!(ax, "CLim", [-4, 8])
     series = only(filter(r -> r.plotattributes[:seriestype] == :surface, recipes(ax)))
     @test get(series.plotattributes, :clims, nothing) == (-4.0, 8.0)
 
@@ -79,7 +79,7 @@ import RecipesBase
     ax = surf(diskfun(5))
     hold(ax, true)
     @test get(plot(ax, f, "zebra"), "CLim") == [-5, 5]
-    Chebfun._axset!(ax, "CLim", [-4, 8])
+    ChebfunPlotsExt._axset!(ax, "CLim", [-4, 8])
     @test get(plot(ax, f, "zebra"), "CLim") == [-8, 8]
     hold(ax, false)
     @test get(plot(ax, diskfun(0), "zebra"), "CLim") == [-1, 1]

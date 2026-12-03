@@ -5,6 +5,8 @@
 # in `ax.output`.  `Chebfun.plot` is not exported (with Plots.jl loaded,
 # `plot(f, ...)` is a recipe that calls it).
 
+_pfieldor(s::MStruct, k::Symbol, default) = isfield(s, k) ? getproperty(s, k) : default
+
 """
     ax = Chebfun.plot(f, args...)
     ax = Chebfun.plot(ax::ChebAxes, f, args...)

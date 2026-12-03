@@ -729,7 +729,7 @@ RecipesBase.@recipe _chebfun3_recipe(f::ChebFun3, args...) = plot(ChebAxes(), f,
 RecipesBase.@recipe _chebfun3v_recipe(F::ChebFun3v, args...) = quiver3(ChebAxes(), F, args...)
 
 # Several axes (MATLAB subplots / frames): one subplot each.
-RecipesBase.@recipe function _chebaxesvec_recipe(axs::AbstractVector{ChebAxes})
+RecipesBase.@recipe function _chebaxesvec_recipe(axs::AbstractVector{<:ChebAxes})
     layout --> length(axs)
     for (k, ax) in enumerate(axs)
         RecipesBase.@series begin
@@ -738,3 +738,13 @@ RecipesBase.@recipe function _chebaxesvec_recipe(axs::AbstractVector{ChebAxes})
         end
     end
 end
+
+"""
+    mesh(f)
+
+MESH is not supported for SEPARABLEAPPROX objects (port of
+@separableApprox/mesh.m).
+"""
+mesh(f::SeparableApprox, args...) =
+    cheb_error("CHEBFUN:SEPARABLEAPPROX:mesh:noSupport",
+               "MESH for SEPARABLEAPPROX objects is not supported.")

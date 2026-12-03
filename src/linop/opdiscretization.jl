@@ -341,10 +341,7 @@ function partition(disc::OpDiscretization, values)
     return _linop_mat2cell(values, m)
 end
 
-"""Port of opDiscretization/spy: not supported."""
-spy(disc::OpDiscretization, varargin...) =
-    cheb_error("CHEBFUN:OPDISCRETIZATION:spy:noSupported",
-               "OPDISCRETIZATION currently does not support spy().")
+
 
 # -------------------------------------------------------- testConvergence --
 """
