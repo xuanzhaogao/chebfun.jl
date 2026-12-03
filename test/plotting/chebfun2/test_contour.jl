@@ -1,25 +1,38 @@
-using Chebfun, Test, LinearAlgebra, Random
+using Chebfun, Test
 include("../setup.jl")
-using Chebfun: linspace, _sa_meshgrid as meshgrid
-# Port of tests/chebfun2/test_contour.m (plot data only: the graphics belong
-# to the plotting component).
+using Chebfun: _sa_meshgrid as meshgrid
+# Port of tests/chebfun2/test_contour.m.
 @testset "chebfun2/contour" begin
     f = chebfun2((x, y) -> cos(x * y))
     x = collect(-1:0.1:1)
     xx, yy = meshgrid(x)
-    pass = true
-    try
-        contourData(f)
-        contourData(f, 5)
-        contourData(f, [0, 0])
-        contourData(f, "numpts", 100)
-        contourData(f, "pivots", "r.-")
-        contourData(xx, yy, f)
-        contourData(f, "pivots", ".")
-    catch ME
-        pass = false
+    @test Chebfun.contour(f) isa ChebAxes
+    @test Chebfun.contour(f, 5) isa ChebAxes
+    @test Chebfun.contour(f, [0, 0]) isa ChebAxes
+    @test Chebfun.contour(f, "numpts", 100) isa ChebAxes
+    @test Chebfun.contour(f, "pivots", "r.-") isa ChebAxes
+    @test Chebfun.contour(xx, yy, f) isa ChebAxes
+    @test Chebfun.contourf(f) isa ChebAxes
+    @test Chebfun.contourf(f, 5) isa ChebAxes
+    @test Chebfun.contourf(f, [0, 0]) isa ChebAxes
+    @test Chebfun.contourf(f, "numpts", 100) isa ChebAxes
+    @test Chebfun.contourf(f, "pivots", ".") isa ChebAxes
+    @test Chebfun.contourf(xx, yy, f) isa ChebAxes
+end
+
+@testset "chebfun2/contours on a supplied grid" begin
+    f = chebfun2((x, y) -> x)
+    xx, yy = meshgrid([-0.5, 0.0, 0.5], [-0.75, -0.25, 0.25, 0.75])
+    for (draw, fill_mode, location) in ((Chebfun.contour, "off", "zmin"),
+                                        (Chebfun.contourf, "on", "zmin"),
+                                        (Chebfun.contour3, "off", "data"))
+        ax = ChebAxes()
+        @test draw(ax, xx, yy, f, [0.25, 0.25], "LineWidth", 2) === ax
+        h = only(ax.output)
+        @test h.XData == xx && h.YData == yy && h.ZData == xx
+        @test h.LevelList == [0.25] && h.LineWidth == 2
+        @test h.Fill == fill_mode && h.ZLocation == location
     end
-    @test pass
 end
 
 @testset "chebfun2/mapped contour samples" begin

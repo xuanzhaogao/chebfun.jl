@@ -33,12 +33,20 @@ function _mquiver!(ax::ChebAxes, args...; dim3::Bool = false, scale = nothing)
     nnum = dim3 ? 6 : 4
     nums = [_mreal(_numarr(a)) for a in args[1:nnum]]
     rest = args[nnum+1:end]
+    # The standalone flag may precede or follow the LineSpec. Once the
+    # name-value pairs begin, "filled" can be an ordinary property value.
+    filled = !isempty(rest) && _mstrcmpi(rest[1], "filled")
+    filled && popfirst!(rest)
     spec = nothing
     if !isempty(rest) && _isstr(rest[1])
         sp = _quiver_linespec(rest[1])
         if sp !== nothing
             spec = sp
-            rest = rest[2:end]
+            popfirst!(rest)
+            if !filled && !isempty(rest) && _mstrcmpi(rest[1], "filled")
+                filled = true
+                popfirst!(rest)
+            end
         end
     end
     if scale !== nothing && isodd(length(rest))
@@ -55,7 +63,8 @@ function _mquiver!(ax::ChebAxes, args...; dim3::Bool = false, scale = nothing)
                  VData = nums[dim3 ? 5 : 4], WData = dim3 ? nums[6] : Float64[],
                  Color = color, LineStyle = ls === nothing ? "-" : ls, LineWidth = 0.5,
                  Marker = mk === nothing || mk == "." ? "none" : mk,
-                 MarkerSize = 6.0, MarkerFaceColor = "none", MarkerEdgeColor = "auto",
+                 MarkerSize = 6.0, MarkerFaceColor = filled ? "auto" : "none",
+                 MarkerEdgeColor = "auto",
                  Clipping = "on", AutoScale = "on",
                  AutoScaleFactor = 0.9, MaxHeadSize = 0.2,
                  ShowArrowHead = mk === nothing ? "on" : "off",

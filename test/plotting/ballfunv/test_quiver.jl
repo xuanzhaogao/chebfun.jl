@@ -90,6 +90,29 @@ end
         "Uneven parameter-value pairs.") Chebfun.quiver(v, "numpts", 5, "LineWidth", 2)
 end
 
+@testset "ballfunv quiver filled markers" begin
+    v = ballfunv((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
+    ax = Chebfun.quiver(v, "numpts", 5, "r--o", "filled")
+    q = only(ax.output)
+    @test q.Marker == "o" && q.MarkerFaceColor == "auto"
+    @test q.LineStyle == "--" && q.ShowArrowHead == "off"
+    tail, markers = ChebfunPlotsExt._ballfun_quiver_series(q, ax)
+    @test tail[1][:line_z] == repeat(q.Magnitude; inner = 3)
+    @test markers[1][:seriescolor] == "#ff0000"
+    @test ax.props.CLim ≈ [0, 1]
+
+    q = only(Chebfun.quiver(v, "numpts", 5, "r--o", "DisplayName", "filled").output)
+    @test q.DisplayName == "filled" && q.MarkerFaceColor == "none"
+    q = only(Chebfun.quiver(v, "numpts", 5, "r--o", "filled",
+                           "DisplayName", "filled").output)
+    @test q.DisplayName == "filled" && q.MarkerFaceColor == "auto"
+    q = only(Chebfun.quiver(v, "numpts", 5, "FILLED", "r--o").output)
+    @test q.Marker == "o" && q.MarkerFaceColor == "auto"
+    q = only(Chebfun.quiver(v, "numpts", 5, "r--o", "filled",
+                           "MarkerFaceColor", "blue").output)
+    @test q.MarkerFaceColor == [0, 0, 1]
+end
+
 @testset "ballfunv quiver degenerate color limits" begin
     v = ballfunv(0, 0, 0)
     @test_throws Chebfun.ChebfunError("MATLAB:rulerFunctions:InvalidNumericLimits",

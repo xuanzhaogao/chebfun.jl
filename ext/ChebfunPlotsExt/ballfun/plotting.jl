@@ -77,6 +77,7 @@ Plot arrows of a vector field on the unit ball. Use `"numpts", n` to
 set the grid resolution (default 25), or pass a scale factor (default 2.5,
 nonpositive values disable automatic scaling). A standalone color
 specifier or the `"Color"` property overrides magnitude coloring.
+Use `"filled"` with a marker LineSpec to fill the markers.
 """
 function quiver(ax::ChebAxes, v::BallFunv, varargin...)
     data = quiverData(v, varargin...)
