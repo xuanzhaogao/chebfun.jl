@@ -59,6 +59,9 @@ Start with the [getting started guide](docs/src/getting_started.md). Common
 - Multiple outputs selected with `nargout` where needed. Coordinate helpers
   such as `cheb.xy()` return tuples directly.
 
+For bit-for-bit FFT comparisons with MATLAB R2025a, configure
+[FFTW 3.3.8 through `FFTW_jll` preferences](docs/src/matlab_differences.md#bit-for-bit-fft-parity-with-matlab).
+
 The test suite contains roughly 12,300 checks. The MATLAB `chebgui` is omitted
 by design. See [validation](docs/src/dev/validation.md) for coverage and known
 exceptions.

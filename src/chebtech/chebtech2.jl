@@ -70,15 +70,20 @@ function vals2coeffs(::Type{ChebTech2}, values::AbstractMatrix)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
     tmp = [values[n:-1:2, :]; values[1:n-1, :]]
     transform(x) = _fftcols(x; inverse = true, matlab_batch = true)
-    if isreal(values)
+    real_input = isreal(values)
+    imaginary_input = !real_input && isreal(im .* values)
+    if real_input
         coeffs = real.(transform(tmp))
-    elseif isreal(im .* values)
-        coeffs = im .* real.(transform(imag.(tmp)))
+    elseif imaginary_input
+        c = real.(transform(imag.(tmp)))
+        coeffs = complex.(0.0 .* c, c .+ 0.0)
     else
         coeffs = transform(tmp)
     end
     coeffs = coeffs[1:n, :]
-    coeffs[2:n-1, :] = 2 .* coeffs[2:n-1, :]
+    # Keep the cross term of MATLAB's scalar multiplication on imaginary data.
+    scale = imaginary_input ? ComplexF64(2) : 2
+    coeffs[2:n-1, :] = scale .* coeffs[2:n-1, :]
     coeffs[2:2:end, isEven] .= 0
     coeffs[1:2:end, isOdd] .= 0
     return floatmat(coeffs)

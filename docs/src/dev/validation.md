@@ -9,10 +9,8 @@ From the repository root, select one or more components or omit
 OPENBLAS_NUM_THREADS=1 julia --project=. -e 'using Pkg; Pkg.test(; test_args=["chebfun", "chebop"])'
 ```
 
-The `chebfun3t` FFTW batching regression uses a standalone FFTW 3 shared
-library if the system loader can find one. Set `CHEBFUN_TEST_FFTW_LIBRARY`
-to test with a specific standalone library. This setting applies only
-to the regression.
+The `chebfun3t` FFT parity checks run when FFTW 3.3.8 is active and
+are skipped with the bundled FFTW. See [the FFTW preference setup](../matlab_differences.md#Bit-for-bit-FFT-parity-with-MATLAB).
 
 Port each upstream `tests/<component>/test_<name>.m` file to its matching
 Julia test file and preserve its checks and tolerance expressions. Reuse

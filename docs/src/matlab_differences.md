@@ -41,9 +41,7 @@ The MATLAB `chebgui` and its demos are intentionally omitted.
 
 MATLAB's `sin`, `cos`, `log2`, `log10`, and `gamma` can differ
 from the libraries used by Julia by an ulp or more. Tiny sampling
-differences can change adaptive truncation lengths. Bundled FFTW versions
-also differ (3.3.11 in the Julia comparison and 3.3.8 in MATLAB R2025a),
-which can change the length by a few coefficients.
+differences can change adaptive truncation lengths.
 
 MKL and OpenBLAS can give different last bits in QR factorizations. The
 periodic ChebFun3 composition check remains broken at its original tolerance
@@ -54,4 +52,51 @@ See [porting notes](dev/porting_notes.md) for details.
 
 ## Bit-for-bit FFT parity with MATLAB
 
-Setup instructions: see below (to be completed)
+MATLAB R2025a on Linux x86-64 uses FFTW 3.3.8 with SSE2/AVX kernels.
+Julia's bundled `FFTW_jll` ships a newer FFTW. Differences in FFT
+rounding can change the adaptive chop length by a few coefficients
+while preserving approximation accuracy.
+
+To reproduce single-threaded MATLAB FFT results, use an FFTW 3.3.8
+SSE2/AVX build with threading support. Select the `*_threads` shared
+library (for example, a Linux distribution's `libfftw3_threads.so.3`).
+FFTW.jl calls `fftw_init_threads` even with one Julia thread.
+
+From a Chebfun.jl checkout, create an environment for the parity check.
+Adding `FFTW_jll` directly lets the environment configure its preferences,
+and `SHA` is used by the test fixtures.
+
+```sh
+parity_env=$(mktemp -d)
+julia --project="$parity_env" -e 'using Pkg; Pkg.develop(path="."); Pkg.add(["FFTW_jll", "SHA"])'
+```
+
+Set the following in that environment's `LocalPreferences.toml`,
+substituting the path to your library.
+
+```toml
+[FFTW_jll]
+libfftw3_path = "/usr/lib64/libfftw3_threads.so.3"
+```
+
+Start a fresh Julia process with one Julia thread after changing the
+preference. FFTW 3.3.8 lacks the callback that FFTW.jl uses with multiple
+Julia threads. From the checkout, verify the active version and library
+path and run the parity test.
+
+```sh
+OPENBLAS_NUM_THREADS=1 julia --project="$parity_env" --startup-file=no --threads=1 -e '
+    using Chebfun, FFTW_jll
+    @show Chebfun.FFTW.version FFTW_jll.get_libfftw3_path()
+    @assert Chebfun.FFTW.version == v"3.3.8"
+    include("test/chebfun3t/test_fftw_backend.jl")
+'
+```
+
+To restore the bundled library, remove `libfftw3_path` from the
+environment's `LocalPreferences.toml` and restart Julia.
+
+For a matrix with `k` columns, single-threaded MATLAB transforms the
+first `4 * (k ÷ 4)` columns in one batch and the remaining columns
+individually. Chebfun.jl follows that grouping with FFTW 3.3.8 because
+batched and individual plans can round differently.

@@ -79,9 +79,12 @@ on Chebfun objects evaluate eagerly through the MATLAB-named methods
 
 ## Numeric compatibility
 
-- Use `mfft` and `mifft` for transforms. These preserve MATLAB's default
-  dimension, length handling, and real or conjugate-symmetric transform
-  paths. Keep real input real before the transform.
+- Use `mfft` and `mifft` in `src/compat/fft.jl` for transforms. They wrap
+  FFTW.jl plans and preserve MATLAB's default dimension, length handling,
+  and real or conjugate-symmetric transform paths. Keep real input real
+  before the transform. Select the library for
+  [bit-for-bit FFT parity](../matlab_differences.md#Bit-for-bit-FFT-parity-with-MATLAB)
+  through `FFTW_jll` preferences.
 - Use `msum`, `mmean`, `mprod`, `mmax`, `mmin`, `many`, `mall`,
   and `mcumsum` for MATLAB's default-dimension reductions. `msum`
   also follows MATLAB's summation order. Use `mnorm` for matrix operator

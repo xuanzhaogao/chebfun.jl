@@ -43,14 +43,6 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.julia }}
-      - name: Install standalone FFTW for the batching regression
-        if: matrix.group.name == 'Boxes'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libfftw3-double3
-          fftw_path=$(dpkg-query -L libfftw3-double3 | sed -n '/\/libfftw3\.so\.3$/p')
-          test -f "$fftw_path"
-          echo "CHEBFUN_TEST_FFTW_LIBRARY=$fftw_path" >> "$GITHUB_ENV"
       - name: Run component tests
         env:
           CHEBFUN_TEST_COMPONENTS: ${{ matrix.group.components }}
