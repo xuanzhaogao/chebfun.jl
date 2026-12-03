@@ -100,7 +100,9 @@ function chebfun(args...; kw...)
 
         # Remove unnecessary breaks (but not those that were given):
         index = findall(x -> !(x in dom), f.domain)
-        f = merge(f, index, pref)
+        if !isempty(index)
+            f = merge(f, index, pref)
+        end
     end
 
     if mtrue(flags.trunc)

@@ -77,6 +77,22 @@ undotted operators follow MATLAB's matrix operations. Dotted operations
 on Chebfun objects evaluate eagerly through the MATLAB-named methods
 `times`, `rdivide`, `ldivide`, `power`, and related functions.
 
+## Latency and type stability
+
+Keep option parsing and representation selection outside numerical kernels.
+An `MStruct` lookup can return any type. Use concrete types for normalized
+values and dispatch on the selected representation before doing array
+arithmetic. Reuse constructor setup across callback types and specialize
+where a callback is evaluated on sample points. Chebfun limits speculative
+inference when argument types are unknown and specializes dispatch when
+the types are known.
+
+`src/precompile.jl` exercises the quick-start constructors, calculus and
+arithmetic, the local polynomial, trigonometric and singular technologies,
+and a linear boundary value problem. Keep workload inputs small and check
+fresh-session latency and warmed runtime with Julia's default flags when
+changing a hot path.
+
 ## Numeric compatibility
 
 - Use `mfft` and `mifft` in `src/compat/fft.jl` for transforms. They wrap

@@ -242,10 +242,10 @@ function _constructor_getFun(op, dom, data, pref)
     data.domain = Float64.(collect(dom))
 
     # Call the FUN constructor:
-    g = fun_constructor(op, data, pref)
+    g = fun_constructor(op, data, pref)::Fun
 
     # See if the construction was happy:
-    ishappy = get(g, :ishappy)
+    ishappy = get(g, :ishappy)::Bool
 
     # Update the vertical scale:
     if ishappy
