@@ -3,13 +3,12 @@
 # coefficients are checked).
 using Chebfun, Test, LinearAlgebra
 include("../setup.jl")
-using .ChebfunPlotsExt: RecipesBase
 using Chebfun: ChebAxes
 
 function _pc_doesNotCrash(fn)
     try
         ax = fn()
-        RecipesBase.apply_recipe(Dict{Symbol,Any}(), ax)
+        CairoMakie.plot(ax)
         return true
     catch
         return false
@@ -24,28 +23,28 @@ end
     Q = Chebfun.cheb2quasi(F)
 
     pass = falses(11)
-    pass[1] = _pc_doesNotCrash(() -> plotcoeffs(f))
-    pass[2] = _pc_doesNotCrash(() -> plotcoeffs(g))
-    pass[3] = _pc_doesNotCrash(() -> plotcoeffs(F))
-    pass[4] = _pc_doesNotCrash(() -> plotcoeffs(G))
-    pass[5] = _pc_doesNotCrash(() -> plotcoeffs(Q))
+    pass[1] = _pc_doesNotCrash(() -> plotcoeffs(ChebAxes(), f))
+    pass[2] = _pc_doesNotCrash(() -> plotcoeffs(ChebAxes(), g))
+    pass[3] = _pc_doesNotCrash(() -> plotcoeffs(ChebAxes(), F))
+    pass[4] = _pc_doesNotCrash(() -> plotcoeffs(ChebAxes(), G))
+    pass[5] = _pc_doesNotCrash(() -> plotcoeffs(ChebAxes(), Q))
 
     # Check plot flags and other options.
-    pass[6] = _pc_doesNotCrash(() -> plotcoeffs(g, "loglog"))
-    pass[7] = _pc_doesNotCrash(() -> plotcoeffs(g, ".--"))
+    pass[6] = _pc_doesNotCrash(() -> plotcoeffs(ChebAxes(), g, "loglog"))
+    pass[7] = _pc_doesNotCrash(() -> plotcoeffs(ChebAxes(), g, ".--"))
 
     # Check behavior with trigtech.
     ft = chebfun(x -> sin(pi * x), "trig")
     Ft = chebfun(x -> [sin(pi * x), cos(pi * x)], "trig")
-    pass[8] = _pc_doesNotCrash(() -> plotcoeffs(ft))
-    pass[9] = _pc_doesNotCrash(() -> plotcoeffs(Ft))
-    pass[10] = _pc_doesNotCrash(() -> plotcoeffs(ft, "loglog"))
-    pass[11] = _pc_doesNotCrash(() -> plotcoeffs(ft, ".--"))
+    pass[8] = _pc_doesNotCrash(() -> plotcoeffs(ChebAxes(), ft))
+    pass[9] = _pc_doesNotCrash(() -> plotcoeffs(ChebAxes(), Ft))
+    pass[10] = _pc_doesNotCrash(() -> plotcoeffs(ChebAxes(), ft, "loglog"))
+    pass[11] = _pc_doesNotCrash(() -> plotcoeffs(ChebAxes(), ft, ".--"))
 
     @test all(pass)
 
     # ---- Checks of the plotted data. ----
-    ax = plotcoeffs(f)
+    ax = plotcoeffs(ChebAxes(), f)
     h = ax.output[1]
     @test length(h) == 1
     @test h[1].XData == collect(0.0:length(f)-1)
@@ -57,19 +56,19 @@ end
     @test get(ax, "xlim") == [0.0, length(f)]
 
     # One curve per fun and column, coloured by column:
-    ax = plotcoeffs(G)
+    ax = plotcoeffs(ChebAxes(), G)
     h = ax.output[1]
     @test length(h) == 6
     @test h[1].Color == h[2].Color && h[1].Color != h[3].Color
 
     # Loglog scale and a LineSpec:
-    ax = plotcoeffs(g, "loglog")
+    ax = plotcoeffs(ChebAxes(), g, "loglog")
     @test ax.props.XScale == "log"
-    ax = plotcoeffs(g, ".--")
+    ax = plotcoeffs(ChebAxes(), g, ".--")
     @test all(x -> x.LineStyle == "--" && x.Marker == ".", ax.output[1])
 
     # Fourier coefficients against the wave number:
-    ax = plotcoeffs(ft)
+    ax = plotcoeffs(ChebAxes(), ft)
     h = ax.output[1][1]
     n = length(ft)
     @test h.XData ≈ collect(-(n - 1) / 2:(n - 1) / 2) .* pi

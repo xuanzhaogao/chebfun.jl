@@ -2,8 +2,7 @@
 # CHEBFUN2V, CHEBFUN3 and CHEBFUN3V classes: ports of the graphics parts of
 # their MATLAB plot methods, built on the data functions of those components
 # (surfData, contourData, waterfallData, quiverData, sliceData, ...).  Each
-# returns a ChebAxes (see plot.jl); the RecipesBase recipes at the end make
-# `plot(f)` work with Plots.jl.
+# records graphics on a ChebAxes before rendering.
 
 # ------------------------------------------------------------- CHEBMATRIX --
 
@@ -228,12 +227,12 @@ semilogy(ax::ChebAxes, f::ADChebfun, varargin...) = semilogy(ax, f.func, varargi
 for fn in (:contour, :contour3, :pivotplot, :plotcoeffs2, :quiver, :quiver3,
            :slice, :isosurface, :scan, :coreplot)
     @eval begin
-        $fn(f, varargin...) = $fn(ChebAxes(), f, varargin...)
+        $fn(f, varargin...) = _makie_render($fn(ChebAxes(), f, varargin...))
         $fn(ax::ChebAxes, f, varargin...) = throw(MethodError($fn, (ax, f, varargin...)))
     end
 end
 
-contourf(f, varargin...; kwargs...) = contourf(ChebAxes(), f, varargin...; kwargs...)
+contourf(f, varargin...; kwargs...) = _makie_render(contourf(ChebAxes(), f, varargin...; kwargs...))
 contourf(ax::ChebAxes, f, varargin...) = throw(MethodError(contourf, (ax, f, varargin...)))
 
 # Draw the data of a SEPARABLEAPPROX surface plot (surfData MStruct).
@@ -473,8 +472,8 @@ end
 Port of @separableApprox/plotcoeffs.m: two axes (MATLAB subplots), the
 coefficients of the column slices and of the row slices.
 """
-function plotcoeffs(f::SeparableApprox, varargin...)
-    ax1 = plotcoeffs(ChebAxes(), f.cols, varargin...)
+function plotcoeffs(ax::ChebAxes, f::SeparableApprox, varargin...)
+    ax1 = plotcoeffs(ax, f.cols, varargin...)
     _mtitle!(ax1, "Column slices")
     ax2 = plotcoeffs(ChebAxes(), f.rows, varargin...)
     _mtitle!(ax2, "Row slices")
@@ -615,9 +614,7 @@ end
     ax = isosurface([ax,] f::ChebFun3, args...)
 
 Port of @chebfun3/isosurface.m (without the GUI): the level surface(s) of
-`f` (three levels with `"noslider"`).  The `"isosurface"` objects hold the
-volume data and the level; the surfaces are not triangulated (the Plots.jl
-recipe does not draw them).
+`f` (three levels with `"noslider"`).  The graphics objects hold the sampled volume and isovalues.
 """
 function isosurface(ax::ChebAxes, f::ChebFun3, varargin...)
     holdState = ishold(ax)
@@ -640,12 +637,11 @@ end
 Port of @chebfun3/scan.m: the slices of `f` in direction `dim` shown one
 after the other (9 frames, or 3 slices held in one axes with `"hold"`).
 """
-function scan(f::ChebFun3, varargin...)
+function scan(ax::ChebAxes, f::ChebFun3, varargin...)
     d = scanData(f, varargin...)
     frames = ChebAxes[]
-    ax = ChebAxes()
     for s in d.slices
-        if !d.isHold
+        if !d.isHold && !isempty(frames)
             ax = ChebAxes()
         end
         xs = d.dim == 1 ? [s] : Float64[]
@@ -662,7 +658,7 @@ function scan(f::ChebFun3, varargin...)
     d.isHold && push!(frames, ax)
     return frames
 end
-scan(ax::ChebAxes, f::ChebFun3, varargin...) = scan(f, varargin...)
+scan(f::ChebFun3, varargin...) = _makie_render.(scan(ChebAxes(), f, varargin...))
 
 """
     axs = surf(f::ChebFun3)
@@ -703,13 +699,13 @@ end
 Port of @chebfun3/plotcoeffs.m: three axes (MATLAB subplots) with the
 coefficients of the columns, rows and tubes.
 """
-function plotcoeffs(f::ChebFun3, varargin...)
+function plotcoeffs(ax::ChebAxes, f::ChebFun3, varargin...)
     _, fCols, fRows, fTubes = tucker(f; nargout = 4)
     axs = ChebAxes[]
     for (F, t) in ((fCols, "Cols"), (fRows, "Rows"), (fTubes, "Tubes"))
-        ax = plotcoeffs(ChebAxes(), F, varargin...)
-        _mtitle!(ax, t)
-        push!(axs, ax)
+        a = plotcoeffs(isempty(axs) ? ax : ChebAxes(), F, varargin...)
+        _mtitle!(a, t)
+        push!(axs, a)
     end
     axs[1].props.XLabel = ""
     axs[3].props.XLabel = " "
@@ -729,26 +725,6 @@ function quiver3(ax::ChebAxes, F::ChebFun3v, varargin...)
     h = _mquiver!(ax, xx, yy, zz, v1, v2, v3; dim3 = true)
     ax.output = (h,)
     return ax
-end
-
-# ------------------------------------------------------------------ recipes --
-
-RecipesBase.@recipe _chebmatrix_recipe(A::AbstractChebMatrix, args...) = plot(ChebAxes(), A, args...)
-RecipesBase.@recipe _adchebfun_recipe(f::ADChebfun, args...) = plot(ChebAxes(), f, args...)
-RecipesBase.@recipe _sepapprox_recipe(f::SeparableApprox, args...) = plot(ChebAxes(), f, args...)
-RecipesBase.@recipe _chebfun2v_recipe(F::ChebFun2v, args...) = quiver(ChebAxes(), F, args...)
-RecipesBase.@recipe _chebfun3_recipe(f::ChebFun3, args...) = plot(ChebAxes(), f, args...)
-RecipesBase.@recipe _chebfun3v_recipe(F::ChebFun3v, args...) = quiver3(ChebAxes(), F, args...)
-
-# Several axes (MATLAB subplots / frames): one subplot each.
-RecipesBase.@recipe function _chebaxesvec_recipe(axs::AbstractVector{<:ChebAxes})
-    layout --> length(axs)
-    for (k, ax) in enumerate(axs)
-        RecipesBase.@series begin
-            subplot := k
-            ax
-        end
-    end
 end
 
 """

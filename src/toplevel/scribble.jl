@@ -7,7 +7,7 @@ upper case, numerals, punctuation and some symbols), parameterised on `[-1, 1]`
 One linear piece per pen stroke.  Unsupported characters are skipped with the
 warning `CHEBFUN:scribble:unknownChar`.
 
-Example: `f = scribble("The quick brown fox"); plot(f)` (with Plots.jl).
+Example: `f = scribble("The quick brown fox"); CairoMakie.plot(f)` (with CairoMakie.jl).
 """
 function scribble(s::AbstractString, dom = nothing)
     chars = collect(s)

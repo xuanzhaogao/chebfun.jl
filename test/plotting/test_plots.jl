@@ -1,24 +1,10 @@
 # Tests of the plotting data functions not covered by the ported MATLAB tests
 # (tech-level plots, fill, spy, plotregion, arrowplot, movie,
-# phaseplot, logos, scribble2, chebsnake helpers) and of the RecipesBase
-# recipes.  The data of these calls agree with MATLAB R2025a (see
-# NOTES-plotting.md); the checks below pin down their structure.
+# phaseplot, logos, scribble2, chebsnake helpers) and their Makie rendering.
+# The data checks below use MATLAB R2025a as a reference.
 using Chebfun, Test, LinearAlgebra
 include("setup.jl")
-using .ChebfunPlotsExt: RecipesBase
 using Chebfun: ChebAxes, plotData
-
-function _series(obj, args...; kw...)
-    out = RecipesBase.RecipeData[]
-    for rd in RecipesBase.apply_recipe(Dict{Symbol,Any}(kw...), obj, args...)
-        if length(rd.args) == 1 && rd.args[1] isa ChebAxes
-            append!(out, RecipesBase.apply_recipe(rd.plotattributes, rd.args[1]))
-        else
-            push!(out, rd)
-        end
-    end
-    return out
-end
 
 @testset "plotting/plots" begin
     f = chebfun(sin)
@@ -50,54 +36,54 @@ end
 
     # ---- Tech-level plots ----
     t = f.funs[1].onefun
-    ax = Chebfun.plot(t)
+    ax = Chebfun.plot(ChebAxes(), t)
     h1, h2 = ax.output
     @test h2[1].Marker == "o" && h2[1].LineStyle == "none"   # 'o' when length < 257
     @test h2[1].XData == Chebfun.chebpts(length(t))
     @test h2[1].Color != h1[1].Color                          # (no ColorOrderIndex reset)
-    ax = Chebfun.plot(t, "r--x")
+    ax = Chebfun.plot(ChebAxes(), t, "r--x")
     @test ax.output[2][1].Marker == "x" && ax.output[1][1].LineStyle == "--"
-    ax = Chebfun.plot(f.funs[1])
+    ax = Chebfun.plot(ChebAxes(), f.funs[1])
     @test get(ax, "xlim") == [-1, 1] && ax.props.YLimMode == "manual"
     s = chebfun(x -> 1 / (1 + x), "exps", [-1, 0])
-    ax = Chebfun.plot(s.funs[1].onefun)
+    ax = Chebfun.plot(ChebAxes(), s.funs[1].onefun)
     @test get(ax, "ylim") == [-10, 10]
-    ax = plot3(t, t, t)
+    ax = plot3(ChebAxes(), t, t, t)
     @test !isempty(ax.output[1][1].ZData)
     xd = chebfun(x -> x)
     fd = xd + Chebfun.dirac(xd) + 2 * Chebfun.dirac(xd - 0.5)
-    ax = Chebfun.plot(fd.funs[1])
+    ax = Chebfun.plot(ChebAxes(), fd.funs[1])
     @test length(ax.children) == 2 + 2 * 2
     @test ax.children[5].YData == [0, 2] && ax.children[6].Marker == "^"
     # (As in MATLAB, @classicfun/plot of a constant sets equal y-limits: an error.)
-    @test_throws ChebfunError Chebfun.plot((Chebfun.dirac(xd)).funs[1])
-    ax = plotcoeffs(fd.funs[1])
+    @test_throws ChebfunError Chebfun.plot(ChebAxes(), (Chebfun.dirac(xd)).funs[1])
+    ax = plotcoeffs(ChebAxes(), fd.funs[1])
     @test ax.props.Title == "Chebyshev coefficients"
-    @test_throws ChebfunError plotcoeffs(f, "b", f, "r")
+    @test_throws ChebfunError plotcoeffs(ChebAxes(), f, "b", f, "r")
 
     # chebpolyplot (deprecated) = plotcoeffs:
     Chebfun.warning_off("CHEBFUN:chebpolyplot:deprecated")
-    @test chebpolyplot(f).output[1][1].YData == plotcoeffs(f).output[1][1].YData
+    @test chebpolyplot(ChebAxes(), f).output[1][1].YData == plotcoeffs(ChebAxes(), f).output[1][1].YData
 
     # ---- surf, surfc, mesh ----
-    ax = surf(far1, [0, 1, 3])
+    ax = surf(ChebAxes(), far1, [0, 1, 3])
     h = ax.output[1]
     @test h.Type == "surface" && size(h.ZData) == (3, 1004)
     @test h.YData[:, 1] == [0, 1, 3] && h.FaceColor == "interp" && h.EdgeColor == "none"
     @test ax.props.View == [-37.5, 30.0]
-    ax = surfc(fqr1)
+    ax = surfc(ChebAxes(), fqr1)
     @test [x.Type for x in ax.output[1]] == ["surface", "contour"]
-    ax = Chebfun.mesh(far1)
+    ax = Chebfun.mesh(ChebAxes(), far1)
     @test ax.output[1].FaceColor == [1.0, 1.0, 1.0] && ax.output[1].EdgeColor == "flat"
     @test size(ax.output[1].ZData, 2) == length(plotData(far1).xPoints)
     # One column: SURF is a WATERFALL.
-    @test length(surf(f).output[1]) == 2
-    @test_throws ChebfunError surf(fqr1, [1, 2])
+    @test length(surf(ChebAxes(), f).output[1]) == 2
+    @test_throws ChebfunError surf(ChebAxes(), fqr1, [1, 2])
 
     # ---- fill ----
     fcircle = chebfun(cos, [0, 2pi])
     gcircle = chebfun(sin, [0, 2pi])
-    ax = fill(fcircle, gcircle, "r")
+    ax = fill(ChebAxes(), fcircle, gcircle, "r")
     h = ax.output[1][1]
     @test h.Type == "patch" && h.FaceColor == [1.0, 0.0, 0.0] && !any(isnan, h.XData)
     @test_throws ChebfunError fill(fqr1, fqr1, "r")
@@ -114,7 +100,7 @@ end
     for (fillfn, args, i) in ((Chebfun.fillplot, (numeric..., curve...), 1),
                               (Base.fill, (curve..., numeric...), 2))
         @test begin
-            patches = fillfn(args...).output[1]
+            patches = fillfn(ChebAxes(), args...).output[1]
             length(patches) == 2 && all(p -> p.Type == "patch", patches) &&
                 patches[i].FaceColor == [0.0, 0.0, 1.0] &&
                 patches[i].XData == vec(numeric[1]) && patches[i].YData == vec(numeric[2]) &&
@@ -124,7 +110,7 @@ end
 
     second_numeric = ([4 5 6], [2 4 2], "g")
     @test begin
-        patches = Chebfun.fillplot(numeric..., second_numeric..., curve...).output[1]
+        patches = Chebfun.fillplot(ChebAxes(), numeric..., second_numeric..., curve...).output[1]
         [p.Type for p in patches] == ["patch", "patch", "patch"] &&
             [p.FaceColor for p in patches] == [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]] &&
             patches[1].XData == vec(numeric[1]) && patches[1].YData == vec(numeric[2]) &&
@@ -139,56 +125,56 @@ end
     end
 
     # ---- spy ----
-    ax = Chebfun.spy(far1)
+    ax = Chebfun.spy(ChebAxes(), far1)
     @test length(ax.children) == 3 && ax.props.YDir == "reverse"
     @test get(ax, "xlim") == [0, 4] && ax.props.XTick == [1, 2, 3]
     @test isequal(ax.children[1].YData, [-1, -0.02, NaN, 0.02, 1])
-    ax = Chebfun.spy(fqr1, "ro")
+    ax = Chebfun.spy(ChebAxes(), fqr1, "ro")
     @test length(ax.children) == 4            # 3 lines, and the root of sin
 
     # ---- plotregion ----
     u = chebfun([sin, cos, exp], [-2, -1, 0, 1])
-    ax = plotregion(u)
+    ax = plotregion(ChebAxes(), u)
     h = ax.output[1]
     @test length(h) == 4 && h[end].Marker == "+" && h[end].XData == [-2, -1, 0, 1]
     @test ax.props.Legend == ["1", "2", "3"]
-    ax = plotregion(u, 1e-10, [1, 3], "numpts", 50, "legends", 0)
+    ax = plotregion(ChebAxes(), u, 1e-10, [1, 3], "numpts", 50, "legends", 0)
     @test length(ax.output[1]) == 3 && length(ax.output[1][1].XData) == 50
     @test ax.props.Legend === nothing
     Chebfun.warning_off("CHEBFUN:CHEBFUN:chebellipseplot:deprecated")
-    @test length(chebellipseplot(u).output[1]) == 4
-    @test_throws ChebfunError plotregion(far1)
+    @test length(chebellipseplot(ChebAxes(), u).output[1]) == 4
+    @test_throws ChebfunError plotregion(ChebAxes(), far1)
 
     # ---- arrowplot ----
     tt = chebfun(t -> t, [0, 6])
-    ax = arrowplot(exp((-0.2 + 3im) * tt), "markersize", 4)
+    ax = arrowplot(ChebAxes(), exp((-0.2 + 3im) * tt), "markersize", 4)
     arrows = filter(x -> x.Type == "arrowshape", ax.children)
     @test length(arrows) == 1 && arrows[1].HeadLength == 4
     p = arrows[1].Position
     @test p[1] + im * p[2] ≈ exp((-0.2 + 3im) * 6)
     @test abs(p[3] + im * p[4]) ≈ 0.001
     A = [exp((-0.1 + 1im) * tt) exp((-0.2 + 1im) * tt)]
-    ax = arrowplot(A, "multi", 3)
+    ax = arrowplot(ChebAxes(), A, "multi", 3)
     @test count(x -> x.Type == "arrowshape", ax.children) == 6
 
     # ---- movie ----
     F = Chebfun.cheb2quasi(chebfun(x -> [sin(x), sin(2x), sin(3x)]))
-    M = movie(F, [0.1, 0.2, 0.3], "ylim", [-1.1, 1.1], "linewidth", 2)
+    M = movie(ChebAxes(), F, [0.1, 0.2, 0.3], "ylim", [-1.1, 1.1], "linewidth", 2)
     @test length(M) == 3 && M[2].props.Title == "Time = 0.200"
     @test get(M[1], "ylim") == [-1.1, 1.1] && M[1].output[1][1].LineWidth == 2
-    M = movie(F, "timefmt", "Frequency = %2i")
+    M = movie(ChebAxes(), F, "timefmt", "Frequency = %2i")
     @test M[3].props.Title == "Frequency =  3"
 
     # ---- phaseplot ----
-    ax = phaseplot(z -> z^2)
+    ax = phaseplot(ChebAxes(), z -> z^2)
     h = ax.output[1]
     @test size(h.CData) == (500, 500) && ax.props.View == [0.0, 90.0]
     @test size(ax.props.Colormap) == (600, 3) && ax.props.CLim ≈ [-pi, pi]
     @test h.FaceAlpha == 0.8 && h.EdgeColor == "none"
     @test all(-pi .<= h.CData .<= pi)
-    ax = phaseplot(z -> z, [-2, 2, -1, 1], "classic", "caxis", [0, 2pi])
+    ax = phaseplot(ChebAxes(), z -> z, [-2, 2, -1, 1], "classic", "caxis", [0, 2pi])
     @test ax.props.CLim ≈ [0, 2pi] && ax.output[1].FaceAlpha == 1
-    @test_throws ChebfunError phaseplot(z -> z, "bogus")
+    @test_throws ChebfunError phaseplot(ChebAxes(), z -> z, "bogus")
 
     # ---- logos, scribble2, chebsnake ----
     ax = cheblogo()
@@ -199,8 +185,8 @@ end
     frames = scribble2("A", 2; nargout = 0)
     @test length(frames) == 2 && all(ax -> only(ax.children).Type == "contour", frames)
     @test frames[end].props.Title == "Rank = 2"
-    @test ChebfunPlotsExt._chebsnake_fhweights(6, 2) == [1, -3, 4, -4, 4, -3, 1]
-    snake = ChebfunPlotsExt._chebsnake_snake([0, 0.1, 0.2 + 0.1im, 0.3], 1)
+    @test ChebfunMakieExt._chebsnake_fhweights(6, 2) == [1, -3, 4, -4, 4, -3, 1]
+    snake = ChebfunMakieExt._chebsnake_snake([0, 0.1, 0.2 + 0.1im, 0.3], 1)
     @test abs(snake(-1)) < 1e-14 && snake(1) ≈ 0.3
     @test_throws ChebfunError chebsnake()
     @test_throws ChebfunError chebsnake2()
@@ -210,37 +196,23 @@ end
     @test F isa Chebfun.ChebFun2v
     X, Y, Z = cylinder(r; nargout = 3)
     @test X(0.5, 0.3) ≈ (2 + sin(0.5)) * sin(0.3) && Z(0.5, 0.3) ≈ 0.5
-    @test cylinder(r; nargout = 0) isa ChebAxes
+    @test cylinder(r; nargout = 0) isa CairoMakie.Makie.FigureAxisPlot
 
-    # ---- Recipes ----
-    sr = _series(chebfun(sin, [-1, 0, 1]))
-    @test all(rd -> haskey(rd.plotattributes, :seriestype), sr)
-    @test count(rd -> rd.plotattributes[:primary] == true, sr) == 1
-    @test sr[1].plotattributes[:primary] == true   # the group starts with its primary
-    @test sr[1].plotattributes[:xlims] == (-1.0, 1.0)
-    sr = _series(far1, "-o")
-    @test count(rd -> rd.plotattributes[:primary] == true, sr) == 3
-    @test any(rd -> rd.plotattributes[:seriestype] == :scatter &&
-                    rd.plotattributes[:markershape] == :circle, sr)
-    # Plots keyword attributes override the recipe defaults:
-    sr = _series(chebfun(sin), "r", linewidth = 7)
-    @test all(rd -> rd.plotattributes[:linewidth] == 7, sr)
-    @test all(rd -> rd.plotattributes[:seriescolor] == "#ff0000", sr)
-    # Lower-level objects, plotcoeffs, surfaces, patches, arrows:
-    @test !isempty(_series(f.funs[1].onefun))
-    @test !isempty(_series(f.funs[1]))
-    sr = _series(plotcoeffs(f))
-    @test sr[1].plotattributes[:yscale] == :log10
-    sr = _series(surf(far1))
-    @test any(rd -> rd.plotattributes[:seriestype] == :surface, sr)
-    sr = _series(waterfall(far1))
-    @test any(rd -> rd.plotattributes[:seriestype] == :path3d, sr)
-    sr = _series(phaseplot(z -> z))
-    @test sr[1].plotattributes[:seriestype] == :heatmap
-    sr = _series(fill(chebfun(cos, [0, 2pi]), chebfun(sin, [0, 2pi]), "r"))
-    @test sr[1].plotattributes[:seriestype] == :shape
-    sr = _series(arrowplot(exp((-0.2 + 3im) * tt)))
-    @test any(rd -> get(rd.plotattributes, :arrow, false) == true, sr)
-    sr = _series(cheblogo())
-    @test length(sr[1].plotattributes[:annotations]) == 7
+    # Makie forwards styles to lines, markers and axes.
+    fig = CairoMakie.plot(chebfun(sin, [-1, 0, 1]))
+    @test all(p -> p isa CairoMakie.Lines, fig.plot.plots)
+    @test fig.axis.limits[][1] == (-1.0, 1.0)
+    fig = CairoMakie.plot(far1, "-o")
+    @test count(p -> p isa CairoMakie.Scatter && p.marker[] == CairoMakie.Makie.to_spritemarker(:circle), fig.plot.plots) == 3
+    fig = CairoMakie.plot(f, "r"; linewidth = 7)
+    @test all(p -> p.linewidth[] == 7 && p.color[] == CairoMakie.RGBAf(1, 0, 0, 1), fig.plot.plots)
+    @test !isempty(CairoMakie.plot(f.funs[1].onefun).plot.plots)
+    @test !isempty(CairoMakie.plot(f.funs[1]).plot.plots)
+    @test plotcoeffs(f).axis.yscale[] === log10
+    @test any(p -> p isa CairoMakie.Surface, surf(far1).plot.plots)
+    @test any(p -> p isa CairoMakie.Lines, waterfall(far1).plot.plots)
+    @test only(phaseplot(z -> z).plot.plots) isa CairoMakie.Heatmap
+    @test only(fill(chebfun(cos, [0, 2pi]), chebfun(sin, [0, 2pi]), "r").plot.plots) isa CairoMakie.Poly
+    @test any(p -> p isa CairoMakie.Arrows2D, arrowplot(exp((-0.2 + 3im) * tt)).plot.plots)
+    @test count(p -> p isa CairoMakie.Text, CairoMakie.plot(cheblogo()).plot.plots) == 7
 end

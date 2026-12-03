@@ -4,8 +4,8 @@ quantumstates(ax::ChebAxes, varargin...; nargout::Int = 1) =
 function _quantumstates_plot(ax::Union{Nothing,ChebAxes}, V, n, h, xmin, xmax, istrig, U, d, nargout)
     axes = ax === nothing ? ChebAxes() : ax
     _quantumstates_plot!(axes, V, n, h, xmin, xmax, istrig, U, d)
-    if nargout != 0 && ax === nothing && applicable(RecipesBase.plot, axes)
-        display(RecipesBase.plot(axes))
+    if nargout != 0 && ax === nothing
+        display(_makie_render(axes))
     end
     return axes
 end

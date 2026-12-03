@@ -5,12 +5,9 @@ module FillDispatchTest
     Base.fill(value, ::Axis, ::Axis, ::Axis, ::Axis, ::Axis) = :downstream
 end
 
-if Base.find_package("Plots") !== nothing
-    import Plots
-end
 include("setup.jl")
 
-if isdefined(@__MODULE__, :ChebfunPlotsExt)
+if isdefined(@__MODULE__, :ChebfunMakieExt)
     @testset "plotting/fill dispatch" begin
         axis = FillDispatchTest.Axis()
         @test Base.fill(0, axis, axis, axis, axis, axis) === :downstream

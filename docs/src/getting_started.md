@@ -37,5 +37,5 @@ u = N \ (-2)
 u(0.25)
 ```
 
-For graphics, add Plots to your environment and follow the
+For graphics, add CairoMakie to your environment and follow the
 [plotting guide](guide/plotting.md).

@@ -5,7 +5,7 @@
 # infinite recursion for unsupported argument types.
 for fn in (:comet, :comet3, :spy, :arrowplot, :plotregion, :chebellipseplot)
     @eval begin
-        $fn(f, varargin...) = $fn(ChebAxes(), f, varargin...)
+        $fn(f, varargin...) = _makie_render($fn(ChebAxes(), f, varargin...))
         $fn(ax::ChebAxes, f, varargin...) = throw(MethodError($fn, (ax, f, varargin...)))
     end
 end
@@ -102,7 +102,7 @@ function fillplot(ax::ChebAxes, x, y, c, args...)
     return ax
 end
 
-fillplot(x, y, c, args...) = fillplot(ChebAxes(), x, y, c, args...)
+fillplot(x, y, c, args...) = _makie_render(fillplot(ChebAxes(), x, y, c, args...))
 
 fill(ax::ChebAxes, x, y, c, args...) = fillplot(ax, x, y, c, args...)
 
@@ -118,8 +118,7 @@ fill(f::AbstractChebfun, g::AbstractChebfun, c, varargin...) =
 
 Port of @chebfun/spy.m: a visualisation of the CHEBFUN (or quasimatrix) `A`:
 one vertical line per column, with gaps at the breakpoints.  With a marker in
-`linespec`, the roots of each column are marked.  Not exported (Plots.jl
-exports `spy`): use `Chebfun.spy`.
+`linespec`, the roots of each column are marked.  Use `Chebfun.spy`.
 """
 function spy(ax::ChebAxes, A::AbstractChebfun, varargin...)
     nargin = 1 + length(varargin)
@@ -221,14 +220,15 @@ end
     frames = movie(F, args...)   /   movie(F, t, args...)
 
 Port of @chebfun/movie.m: MATLAB animates the columns of the quasimatrix
-`F`; here the frames are returned as a vector of `ChebAxes` (one PLOT of each
-column).  `t` gives a time per column (title `'Time = %#5.3g'`).  Options
+`F`; the Julia method returns a Makie plot for each column. Pass a
+`ChebAxes` first to collect the recorded graphics for each frame.  `t` gives a time per column (title `'Time = %#5.3g'`).  Options
 `"xlim"` (default: the domain), `"ylim"`, `"xlabel"`, `"ylabel"`,
 `"timefmt"` (a Printf format), `"pause"` and `"figure"` (ignored); any
-other name-value pair is passed to PLOT.  With Plots.jl:
-`@animate for ax in movie(F); plot(ax); end`.
+other name-value pair is passed to PLOT.
 """
-function movie(F::AbstractChebfun, varargin...)
+movie(F::AbstractChebfun, varargin...) = _makie_render.(movie(ChebAxes(), F, varargin...))
+
+function movie(ax::ChebAxes, F::AbstractChebfun, varargin...)
     varargin = collect(Any, varargin)
     nargin = 1 + length(varargin)
     if _plotcolumn(F, 1).isTransposed
@@ -278,16 +278,16 @@ function movie(F::AbstractChebfun, varargin...)
     # Plotting loop.
     M = ChebAxes[]
     for n in eachindex(Fc)
-        ax = ChebAxes()
-        plot(ax, Fc[n], plotargs...)
-        _axset!(ax, "XLim", opt["xlim"])
+        a = n == firstindex(Fc) ? ax : ChebAxes()
+        plot(a, Fc[n], plotargs...)
+        _axset!(a, "XLim", opt["xlim"])
         if _mstrcmpi(opt["ylim"], "auto")
-            ax.props.YLimMode = "auto"
+            a.props.YLimMode = "auto"
         else
-            _axset!(ax, "YLim", opt["ylim"])
+            _axset!(a, "YLim", opt["ylim"])
         end
-        _mxlabel!(ax, opt["xlabel"])
-        _mylabel!(ax, opt["ylabel"])
+        _mxlabel!(a, opt["xlabel"])
+        _mylabel!(a, opt["ylabel"])
         if !isempty(opt["timefmt"])  # will there be a title?
             fmt = Printf.Format(_mstr(opt["timefmt"]))
             if t === nothing || isempty(t)
@@ -295,9 +295,9 @@ function movie(F::AbstractChebfun, varargin...)
             else
                 tstr = Printf.format(fmt, t[n])
             end
-            _mtitle!(ax, tstr)
+            _mtitle!(a, tstr)
         end
-        push!(M, ax)
+        push!(M, a)
     end
     return M
 end

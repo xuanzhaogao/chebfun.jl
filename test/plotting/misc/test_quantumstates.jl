@@ -1,6 +1,5 @@
 using Chebfun, Test, LinearAlgebra
 include("../setup.jl")
-using .ChebfunPlotsExt: RecipesBase
 
 @testset "misc/quantumstates plot" begin
     V = chebfun(zero, [-1, 1])
@@ -13,8 +12,7 @@ using .ChebfunPlotsExt: RecipesBase
     if ax isa ChebAxes
         @test get(ax, "Title") == "h =  0.1      2 eigenstates"
         @test get(ax, "TitleFontSize") == 12
-        series = RecipesBase.apply_recipe(Dict{Symbol,Any}(), ax)
-        @test all(s -> s.plotattributes[:titlefontsize] == 12, series)
+        @test CairoMakie.plot(ax).axis.titlesize[] == 12
         @test get(ax, "XLim") == [-1.1, 1.1]
         @test get(ax, "YLim") ≈ expected[2] .* [-0.05, 1.2]
         curves = activeLines(ax)
@@ -28,7 +26,7 @@ using .ChebfunPlotsExt: RecipesBase
         @test !ishold(ax)
     end
 
-    ax = Chebfun.plot([-1, 1], [1, 1])
+    ax = Chebfun.plot(ChebAxes(), [-1, 1], [1, 1])
     hold(ax)
     initialChildren = copy(ax.children)
     @test quantumstates(ax, V, 2, "noplot") ≈ expected

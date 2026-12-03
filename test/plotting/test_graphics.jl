@@ -3,7 +3,7 @@
 # MATLAB R2025a results.
 using Chebfun, Test
 include("setup.jl")
-using .ChebfunPlotsExt: _mplot!, _mset!, _mget, _parseLineSpec, _axset!
+using .ChebfunMakieExt: _mplot!, _mset!, _mget, _parseLineSpec, _axset!
 
 @testset "plotting/graphics" begin
     # LineSpecs:

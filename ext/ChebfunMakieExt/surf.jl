@@ -3,7 +3,7 @@
 
 for fn in (:surf, :surface, :surfc, :mesh, :waterfall)
     @eval begin
-        $fn(u, varargin...) = $fn(ChebAxes(), u, varargin...)
+        $fn(u, varargin...) = _makie_render($fn(ChebAxes(), u, varargin...))
         $fn(ax::ChebAxes, u, varargin...) = throw(MethodError($fn, (ax, u, varargin...)))
     end
 end
@@ -94,8 +94,7 @@ end
 """
     ax = Chebfun.surface([ax,] U, args...)
 
-Port of @chebfun/surface.m: same as [`surf`](@ref).  (Not exported: Plots.jl
-exports `surface`.)
+Port of @chebfun/surface.m: same as [`surf`](@ref). Use `Chebfun.surface`.
 """
 surface(ax::ChebAxes, u::AbstractChebfun, varargin...) = surf(ax, u, varargin...)
 

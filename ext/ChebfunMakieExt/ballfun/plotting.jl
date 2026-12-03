@@ -29,7 +29,7 @@ function _ballfun_drawsurfaces!(ax::ChebAxes, data::MStruct)
     for s in data.surfaces
         h = _msurface!(ax, "surf", s.x, s.y, s.z, s.C, data.options...,
                        "FaceLighting", "phong")
-        h._PlotSeries = _ballfun_surface_series
+        h._BallFunSurface = true
         push!(hs, h)
         hold(ax, true)
     end
@@ -87,7 +87,7 @@ function quiver(ax::ChebAxes, v::BallFunv, varargin...)
                                  "Scale argument must be a scalar double or 'off'.")
     q = _mquiver!(ax, data.x, data.y, data.z, data.u, data.v, data.w,
                   data.options...; dim3 = true, scale)
-    q._PlotSeries = _ballfun_quiver_series
+    q._BallFunQuiver = true
     if data.color
         upper = isempty(data.mags) ? NaN : mmaximum(data.mags)
         upper > 0 || cheb_error("MATLAB:rulerFunctions:InvalidNumericLimits",
@@ -104,8 +104,6 @@ end
 """`quiver3([ax,] v::BallFunv, args...)` plots the vector field in three dimensions."""
 quiver3(ax::ChebAxes, v::BallFunv, varargin...) = quiver(ax, v, varargin...)
 
-RecipesBase.@recipe _ballfun_recipe(f::BallFun, args...) = plot(ChebAxes(), f, args...)
-RecipesBase.@recipe _ballfunv_recipe(f::BallFunv, args...) = quiver(ChebAxes(), f, args...)
 
 # -------------------------------------------------------------------- scan ---
 """

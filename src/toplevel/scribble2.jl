@@ -272,7 +272,7 @@ end
 
 Port of scribble2.m. Return a CHEBFUN2 writing the text `s` (letters, numerals,
 `' '` and `'!'`), built from a 0/1 bitmap of the text (rank `rk` if given).
-Load Plots.jl to use `nargout=0`, which returns the contour plots of the
+Load CairoMakie.jl to use `nargout=0`, which returns the contour plots of the
 rank-1, 2, ... approximations as a vector of `ChebAxes` frames.
 """
 function scribble2(s::AbstractString = "HAPPY BIRTHDAY LNT!", rk = nothing; nargout::Int = 1)
@@ -283,7 +283,7 @@ function scribble2(s::AbstractString = "HAPPY BIRTHDAY LNT!", rk = nothing; narg
         f = chebfun2(flipud(Str))
     end
     nargout == 0 || return f
-    applicable(_scribble2_plot, f) || throw(ArgumentError("Load Plots.jl to enable scribble2 plotting."))
+    applicable(_scribble2_plot, f) || throw(ArgumentError("Load CairoMakie.jl to enable scribble2 plotting."))
     return _scribble2_plot(f)
 end
 

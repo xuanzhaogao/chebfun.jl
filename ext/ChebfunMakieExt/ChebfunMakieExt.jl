@@ -1,9 +1,8 @@
-module ChebfunPlotsExt
+module ChebfunMakieExt
 
 using LinearAlgebra
 using Printf
-import PlotUtils
-import RecipesBase
+import Makie
 import Base: fill, get
 
 import Chebfun: ChebAxes, TreeVarPlot, area, arrowplot, cheb2logo, chebellipseplot,
@@ -73,11 +72,12 @@ include("spherefun/spherefunv.jl")
 include("spherefun/parula.jl")
 include("spherefun/graphics.jl")
 include("ballfun/plotdata.jl")
-include("ballfun/recipes.jl")
 include("ballfun/plotting.jl")
 include("chebop/treevar.jl")
 include("chebop/display.jl")
 include("chebop/quantumstates.jl")
-include("recipes.jl")
+include("renderdata.jl")
+include("render.jl")
+include("makie.jl")
 
 end # module

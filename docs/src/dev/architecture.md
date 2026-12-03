@@ -22,12 +22,27 @@ component type files before the component method entry points. Each
 | `src/linop/`, `src/chebop/`, `src/chebop2/` | Operator blocks and discretizations, automatic differentiation, and differential equations |
 | `src/chebfun2/`, `src/chebfun3/`, `src/spherefun/`, `src/diskfun/`, `src/ballfun/` | Multivariate representations |
 | `src/spin/`, `src/cheb/` | Time stepping for stiff PDEs, galleries and coordinate helpers |
-| `ext/ChebfunPlotsExt/` | Plotting data, MATLAB-style graphics properties, and recipes |
+| `ext/ChebfunMakieExt/` | Plotting data, MATLAB-style graphics properties, and Makie rendering |
 
 The 1D `chebfun` component has separate entry points for construction,
 structure, arithmetic, calculus, linear algebra, approximation, and ODEs.
 The `chebop` component separates `ad/` (automatic differentiation, syntax
 trees, and parser) from `chebop/` (operators and solvers).
+
+## Plotting extension
+
+Chebfun declares Makie as a weak dependency. A Makie backend loads Makie
+and activates `ChebfunMakieExt`. CairoMakie is a test dependency and runs
+the headless plotting suite. The numerical package has no plotting
+imports. Makie supplies the axes, layouts, recipe interface, and drawing
+primitives used by the extension.
+
+The extension's `ChebAxes` methods record MATLAB graphics properties and
+sampled data. Keep sampling, contour matrices, and quiver scaling
+independent of the renderer. `makie.jl` connects Chebfun objects to Makie's
+conversion and recipe APIs. `render.jl` turns recorded graphics into
+Makie primitives. Numerical contour algorithms used by rootfinding
+remain in the core.
 
 ## Core data model
 

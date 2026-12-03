@@ -13,7 +13,7 @@ conditions if `V` is periodic).  Defaults: `n = 10` states, `h = 0.1`
 (`quantumstates(V, n)` with integer `n`, `quantumstates(V, h)` with
 non-integer `h`).
 
-Load Plots.jl to display the potential and eigenstates by default. With the
+Load CairoMakie.jl to display the potential and eigenstates by default. With the
 plotting extension active, supply a `ChebAxes` as the first argument to draw
 on it while returning the eigenvalues or eigenpairs. With `nargout = 0`,
 returns the axes for inspection or rendering. Pass `"noplot"` to skip plotting.
@@ -68,7 +68,7 @@ function _quantumstates(ax, varargin, nargout)
             axes = _quantumstates_plot(ax, V, n, h, xmin, xmax, istrig, U, d, nargout)
             nargout == 0 && return axes
         elseif nargout == 0
-            throw(ArgumentError("Load Plots.jl to enable quantumstates plotting."))
+            throw(ArgumentError("Load CairoMakie.jl to enable quantumstates plotting."))
         end
     end
 

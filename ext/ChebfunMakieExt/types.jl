@@ -30,8 +30,7 @@ record *what MATLAB would draw*, without a plotting backend.
 Every Chebfun plotting data function (`Chebfun.plot`, `plot3`,
 `plotcoeffs`, `surf`, `waterfall`, ...) takes an optional first argument
 `ax::ChebAxes` (like MATLAB's current axes `gca`; `hold(ax, true)` keeps
-previous children, as `hold on`) and returns the axes.  With Plots.jl
-loaded, `plot(ax)` renders it, and `plot(f, args...)` for a CHEBFUN `f` is a
-recipe for `plot(Chebfun.plot(f, args...))`.
+previous children, as `hold on`) and returns the axes.  Use `Makie.plot(ax)` to render it. Calls without an explicit
+`ChebAxes` create and return the Makie plot.
 """
 ChebAxes(children, props, output) = _ChebAxes(children, props, output)

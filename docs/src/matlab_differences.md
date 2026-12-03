@@ -34,8 +34,18 @@ a nested array or struct before modifying it through a shallow copy.
 
 ## Graphics and GUI
 
-Load `Plots` to activate the [plotting extension](guide/plotting.md).
-The MATLAB `chebgui` and its demos are intentionally omitted.
+Load a Makie backend such as `CairoMakie` to activate the
+[plotting extension](guide/plotting.md). Chebfun plotting calls create
+a Makie figure and axis. Pass a `ChebAxes` first to collect MATLAB-style
+graphics handles and reproduce `hold` behavior. Contour methods that
+support `nargout=2` return the contour matrix and recorded handle.
+
+Makie chooses automatic ticks and limits. Lighting, fonts, interpolation,
+and marker appearance can differ from MATLAB. Filled bands on mapped
+grids and isosurfaces are triangulated for display. Makie uses transformed
+heights for logarithmic 3D coefficient plots. `scan` and `movie` return
+individual frames, and `comet` and `comet3` render their final states.
+The interactive MATLAB sliders, `chebgui`, and its demos are omitted.
 
 ## Floating-point parity
 

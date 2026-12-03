@@ -4,10 +4,10 @@ include("../setup.jl")
 @testset "spherefun/contour3" begin
     f = spherefun_sphharm(4, 3)
     pass = try
-        contour3(f)
-        contour3(f, 5)
-        contour3(f, [0.3, 0.3])
-        contour3(f, "numpts", 100)
+        contour3(ChebAxes(), f)
+        contour3(ChebAxes(), f, 5)
+        contour3(ChebAxes(), f, [0.3, 0.3])
+        contour3(ChebAxes(), f, "numpts", 100)
         true
     catch err
         @info "spherefun/contour3" err

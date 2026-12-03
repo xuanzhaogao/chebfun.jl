@@ -261,7 +261,7 @@ Plot the outlines of Earth's landmasses on a sphere. The optional line
 specification controls the style of the outlines.
 """
 spherefun_plotEarth(linespec::Union{AbstractString,Symbol} = "k-") =
-    spherefun_plotEarth(ChebAxes(), linespec)
+    _makie_render(spherefun_plotEarth(ChebAxes(), linespec))
 function spherefun_plotEarth(ax::ChebAxes, linespec::Union{AbstractString,Symbol} = "k-")
     # Chebfun's CoastData.mat `coast` array in column-major, little-endian Float64.
     file = joinpath(@__DIR__, "CoastData.bin")
@@ -282,8 +282,6 @@ function spherefun_plotEarth(ax::ChebAxes, linespec::Union{AbstractString,Symbol
     ax.output = (h,)
     return ax
 end
-RecipesBase.@recipe _spherefun_recipe(f::SphereFun, args...) = plot(ChebAxes(), f, args...)
-RecipesBase.@recipe _spherefunv_recipe(F::SphereFunv) = quiver(ChebAxes(), F)
 
 """quiver3 is not supported for SPHEREFUN (port of @spherefun/quiver3.m)."""
 quiver3Data(f::SphereFun, varargin...) =

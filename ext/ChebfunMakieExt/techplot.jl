@@ -819,7 +819,7 @@ function chebpolyplot(varargin...)
 end
 
 # Without an axes: draw into a new ChebAxes.
-plotcoeffs(f, varargin...) = plotcoeffs(ChebAxes(), f, varargin...)
+plotcoeffs(f, varargin...) = _makie_render(plotcoeffs(ChebAxes(), f, varargin...))
 plotcoeffs(ax::ChebAxes, f, varargin...) =
     throw(MethodError(plotcoeffs, (ax, f, varargin...)))
 plot3(ax::ChebAxes, f, g, h, varargin...) =
