@@ -24,13 +24,15 @@ include("diffmat.jl")
 include("barytrig.jl")
 include("misc.jl")
 include("scribble.jl")
+include("scribble2.jl")
+include("cheblogo.jl")
 
 export chebpts, chebpts3, trigpts, paduapts, chebkind, chebfuneps
 export besselroots, gammaratio
 export barymat, baryWeights
 export legpts, jacpts, lobpts, radaupts, lagpts, hermpts, ultrapts, pswfpts, pswf
 export quad2d
-export scribble
+export scribble, scribble2, cheblogo
 export chebfun_dct, chebfun_idct, chebfun_dst, chebfun_idst, chebfun_ndct,
     chebfun_dlt, chebfun_idlt
 export chebfun_nufft, chebfun_inufft, chebfun_nufft2

@@ -82,6 +82,7 @@ Top-level: splitting sing blowup resampling trigdouble chebfunroot; the rest of 
 **struct** — @chebfun: dimCheck, numColumns, length, size, isempty, ishappy, hscale, vscale, isequal, isfinite, isinf, isnan, isreal, issing, iszero, isdelta, isQuasi, isPeriodicTech, transpose, ctranspose, extractColumns, assignColumns, mat2cell, num2cell, cheb2cell, cell2quasi, cheb2quasi, quasi2cheb, repmat, permute, display, disp, dispData, fliplr, flipud, jump, removeDeltas, dirac, logical, deriv, why, chebtune, measure.
 Extra chebfun tests: deltaOps points.
 Top-level: quasimatrix chebvar isSubset; @domain; tests: tests/domain/*, tests/misc/test_{isSubset,chebvar}.
+Audio sampling with `sound` also lives in this group.
 
 **arith** — @chebfun: abs, acos, acosd, acosh, acot, acotd, acoth, acsc, acscd, acsch, asec, asecd, asech, asin, asind, asinh, atan, atand, atanh, atan2, atan2d, cos, cosd, cosh, cot, cotd, coth, csc, cscd, csch, sec, secd, sech, sin, sind, sinh, tan, tand, tanh, sinc, exp, expm1, log, log10, log1p, log2, reallog, realpow, realsqrt, sqrt, power, mpower, pow2, nextpow2, plus, minus, uminus, uplus, times, mtimes, rdivide, ldivide, compose, sign, ceil, floor, fix, round, mod, rem, angle, real, imag, conj, complex, hypot, besselh, besseli, besselj, besselk, bessely, airy, erf, erfc, erfcinv, erfcx, erfinv, gamma, ellipj, ellipke, heaviside, nchoosek, max, min, minandmax, cummax, cummin, and, or, not, xor, eq, ne, lt, le, gt, ge, any, all, unwrap.
 Extra chebfun tests: besselyk compose_binary compose_chebfuns compose_unary erfX splitting_abs trig.
@@ -102,11 +103,12 @@ Top-level: aaa aaatrig minimax ratinterp trigratinterp; tests: tests/misc/test_{
 Extra chebfun tests: ivp.
 Top-level: pdeset (with the chebop round: quantumstates, pde15s); tests: tests/misc/test_{pde15s,quantumstates}.
 
-**plotting** — @chebfun: area, plot, plot3, plotData, plotcoeffs, arrowplot, chebellipseplot, comet, comet3, cylinder, fill, loglog, mesh, movie, parsePlotStyle, plotregion, semilogx, semilogy, spy, surf, surface, surfc, waterfall, sound.
+**plotting** — @chebfun: area, plot, plot3, plotData, plotcoeffs, arrowplot, chebellipseplot, comet, comet3, cylinder, fill, loglog, mesh, movie, parsePlotStyle, plotregion, semilogx, semilogy, spy, surf, surface, surfc, waterfall.
 Extra chebfun tests: plot_xylim.
-Top-level: chebpolyplot phaseplot chebsnake cheblogo explain and related functions.
-Plotting tests live under `test/plotting/`. The numerical constructor `scribble`
-is tested in `test/misc/`.
+Top-level: chebpolyplot, phaseplot, chebsnake, the drawing forms of cheblogo and
+scribble2, explain, and related functions. Plotting tests live under
+`test/plotting/`. `test/misc/` covers the numerical constructors `scribble`,
+`scribble2`, and `cheblogo`.
 
 ## 1c. Plotting extension
 
@@ -129,8 +131,9 @@ extension.
 
 The extension implements filled-area sampling. `Chebfun.area(f)` and
 `Chebfun.area(f, g)` return the existing `(x, y)` plot samples. Core
-retains contour extraction for numerical roots and `scribble` for
-numerical callers.
+retains contour extraction for numerical roots, the numerical returns of
+`scribble`, `scribble2`, and `cheblogo`, and `sound` audio sampling. With
+`nargout=0`, `scribble2` and `cheblogo` delegate drawing to the extension.
 `quantumstates` computes eigenstates in core and calls the extension when
 plotting is available.
 

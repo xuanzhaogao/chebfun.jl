@@ -29,7 +29,10 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
   coastline data and license live alongside the extension's graphics code.
 * Core retains `src/chebfun2/contourc.jl` for zero-curve extraction,
   `scribble` for gallery and measurement code, and the `quantumstates`
-  eigensolver. The eigenstate plot uses the optional extension.
+  eigensolver. The numerical returns of `scribble2` and `cheblogo` and the
+  sample vector and rate from `sound` are also available in core. The
+  eigenstate plot and the `nargout=0` forms of `scribble2` and `cheblogo`
+  use the extension.
 * Graphics-recording methods take an optional first argument `ax::ChebAxes` (MATLAB
   `gca`; `hold(ax, true)` = `hold on`) and returns the axes, e.g.
   `ax = Chebfun.plot(f, "r--", "LineWidth", 2)`; `h1, h2, h3, h4, hd = ax.output`.
@@ -96,11 +99,13 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
   loads the two test triggers. Recipe tests use RecipesBase from the extension,
   including when Plots loads the triggers transitively. The GR render scripts
   report a skip if Plots is unavailable.
-* On Julia 1.13, cold-cache `Pkg.precompile(["Chebfun"])` took 53.13 s on
-  the pre-extension baseline and 31.86 s with the extension. Dependencies
+* The numerical suites cover `scribble2` and `cheblogo` in `test/misc/` and
+  `sound` in `test/chebfun/`. The plotting suite covers both drawing forms.
+* On Julia 1.13, cold-cache `Pkg.precompile(["Chebfun"])` took 53.47 s on
+  the pre-extension baseline and 31.46 s with the extension. Dependencies
   and artifacts were already installed. The median of five interleaved
-  fresh-process `@time using Chebfun` runs with warm caches was 0.579 s
-  on the baseline and 0.582 s with the extension.
+  fresh-process `@time using Chebfun` runs with warm caches was 0.559 s
+  on the baseline and 0.572 s with the extension.
 * MATLAB comparison (scratch harness dumping all axes children with
   `allchild` in MATLAB R2025a and comparing every property): 60 plot / plot3 /
   loglog / semilogx / semilogy cases (all calls of test_plot.m and more: deltas,
@@ -156,8 +161,9 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
   `src/classicfun/{include,bndfun,unbndfun}.jl`,
   `src/deltafun/{include,plotData}.jl`, and `src/singfun/{include,plotData}.jl`
   move the remaining `plotData` methods. `src/singfun/plot.jl` moves
-  `plotregionData`. `src/toplevel/{include,scribble}.jl` retain the
-  numerical text constructor.
+  `plotregionData`. `src/toplevel/{include,scribble,scribble2,cheblogo}.jl`
+  provide the numerical text and logo constructors. `src/chebfun/include_struct.jl`
+  loads `src/chebfun/struct/sound.jl` for audio sampling.
 * `src/chebfun/{include_struct,struct/explain}.jl` move the plotting
   diagnostic. `src/chebfun/ode/quantumstates.jl` calls the optional
   extension plot after computing the eigenstates.

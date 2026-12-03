@@ -1,5 +1,5 @@
 # Tests of the plotting data functions not covered by the ported MATLAB tests
-# (tech-level plots, fill, spy, plotregion, arrowplot, movie, sound,
+# (tech-level plots, fill, spy, plotregion, arrowplot, movie,
 # phaseplot, logos, scribble2, chebsnake helpers) and of the RecipesBase
 # recipes.  The data of these calls agree with MATLAB R2025a (see
 # NOTES-plotting.md); the checks below pin down their structure.
@@ -170,16 +170,13 @@ end
     ax = arrowplot(A, "multi", 3)
     @test count(x -> x.Type == "arrowshape", ax.children) == 6
 
-    # ---- movie, sound ----
+    # ---- movie ----
     F = Chebfun.cheb2quasi(chebfun(x -> [sin(x), sin(2x), sin(3x)]))
     M = movie(F, [0.1, 0.2, 0.3], "ylim", [-1.1, 1.1], "linewidth", 2)
     @test length(M) == 3 && M[2].props.Title == "Time = 0.200"
     @test get(M[1], "ylim") == [-1.1, 1.1] && M[1].output[1][1].LineWidth == 2
     M = movie(F, "timefmt", "Frequency = %2i")
     @test M[3].props.Title == "Frequency =  3"
-    y, Fs = sound(chebfun(sin, [0, 0.01]))
-    @test Fs == 8192 && length(y) == 81 && y ≈ sin.(Chebfun.linspace(0, 0.01, 81))
-    @test_throws ChebfunError sound(far1)
 
     # ---- phaseplot ----
     ax = phaseplot(z -> z^2)
@@ -195,14 +192,12 @@ end
     # ---- logos, scribble2, chebsnake ----
     ax = cheblogo()
     @test count(x -> x.Type == "text", ax.children) == 7 && ax.props.Visible == "off"
-    lg = cheblogo(nargout = 1)
-    @test lg isa ChebFun && Chebfun.domain(lg)[[1, end]] == [-1, 0.957]
     ax = cheb2logo()
     @test count(x -> x.Type == "surface", ax.children) == 1
     @test count(x -> x.Type == "line", ax.children) == 4
-    S = ChebfunPlotsExt._scribble2_bitmap("HAPPY BIRTHDAY LNT!")   # (= MATLAB's bitmap)
-    @test size(S) == (68, 309) && sum(S) == 780
-    @test_throws ChebfunError ChebfunPlotsExt._scribble2_bitmap("A.")
+    frames = scribble2("A", 2; nargout = 0)
+    @test length(frames) == 2 && all(ax -> only(ax.children).Type == "contour", frames)
+    @test frames[end].props.Title == "Rank = 2"
     @test ChebfunPlotsExt._chebsnake_fhweights(6, 2) == [1, -3, 4, -4, 4, -3, 1]
     snake = ChebfunPlotsExt._chebsnake_snake([0, 0.1, 0.2 + 0.1im, 0.3], 1)
     @test abs(snake(-1)) < 1e-14 && snake(1) ≈ 0.3

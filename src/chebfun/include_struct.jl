@@ -10,6 +10,7 @@ include("struct/columns.jl")
 include("struct/display.jl")
 include("struct/flip.jl")
 include("struct/misc.jl")
+include("struct/sound.jl")
 include("struct/measure.jl")
 include("struct/chebvar.jl")
 include("struct/isSubset.jl")
@@ -18,7 +19,7 @@ export numel, numColumns, dimCheck, ishappy, issing, isdelta, isQuasi,
     isPeriodicTech, ctranspose, permute, extractColumns, assignColumns,
     mat2cell, num2cell, cheb2cell, cell2quasi, chebfun_cell2quasi, cheb2quasi,
     quasi2cheb, repmat, disp, dispData, fliplr, flipud, jump, removeDeltas,
-    dirac, logical, deriv, why, chebtune, measure
+    dirac, logical, deriv, why, chebtune, sound, measure
 export quasimatrix, chebvar, @chebvar, isSubset
 export Domain, domain_merge, domain_toDouble
 # (Methods of @domain for these MATLAB names; the @chebfun methods are owned by

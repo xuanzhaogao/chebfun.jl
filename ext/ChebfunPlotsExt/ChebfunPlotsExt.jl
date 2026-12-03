@@ -7,18 +7,19 @@ import RecipesBase
 import Base: fill, get
 
 import Chebfun: ChebAxes, TreeVarPlot, area, arrowplot, cheb2logo, chebellipseplot,
-    chebfun_parsePlotStyle, cheblogo, chebpolyplot, chebsnake, chebsnake2, comet,
+    chebfun_parsePlotStyle, chebpolyplot, chebsnake, chebsnake2, comet,
     comet3, contour, contour3, contour3Data, contourData, contourf, coreplot,
     coreplotData, cylinder, explain, hold, ishold, isosurface, isosurfaceData,
     loglog, mesh, movie, phaseplot, pivotplot, pivotplotData, plot, plot3,
     plotData, plotcoeffs, plotcoeffs2, plotcoeffs2Data, plotcoeffsData, plotregion,
     plotregionData, quantumstates, quiver, quiver3, quiver3Data, quiverData, scan,
-    scanData, scribble2, semilogx, semilogy, slice, sliceData, sound,
+    scanData, semilogx, semilogy, slice, sliceData,
     spherefun_plotEarth, spy, surf, surfData, surface, surfaceData, surfc,
-    treeVar_plotTree, waterfall, waterfallData, _quantumstates_plot
+    treeVar_plotTree, waterfall, waterfallData, _cheblogo_plot, _quantumstates_plot,
+    _scribble2_plot
 
 using Chebfun: ADChebfun, AbstractChebMatrix, AbstractChebfun, BallFun, BallFunv, BndFun,
-    ChebFun, ChebFun2v, ChebFun3, ChebFun3t, ChebFun3v, ChebOp, ChebopPref,
+    ChebFun, ChebFun2, ChebFun2v, ChebFun3, ChebFun3t, ChebFun3v, ChebOp, ChebopPref,
     ChebTech, ChebTech2, ClassicFun, DeltaFun, DiskFun, DiskFunv, Fun, LinBlock,
     LinOp, MStruct, OneFun, OpDiscretization, Quasimatrix, SeparableApprox,
     SingFun, SphereFun, SphereFunv, TreeVar, TrigTech, UnbndFun, VecOp, _SANum
@@ -26,7 +27,7 @@ using Chebfun: bary, blockSizes, cart2pol, cdr, cheb2cell, cheb_error, cheb_warn
     chebcoeffs, chebcolloc2, chebfun, chebfun2, chebfunpref, chebfuneps, chebmatrix,
     chebmatrix_mergeDomains, cheboppref, chebpoly, chebpts, coeffs2, coeffs2vals,
     coeffs3, deltafun_mergeColumns, domain, domainCheck, evalop, extractColumns,
-    fdpow, feval, fevalm, fliplr, flipud, floatmat, getfield_default, horzcat,
+    fdpow, feval, fevalm, fliplr, floatmat, getfield_default, horzcat,
     iscolat, isfield, isnumeric_op, linop, linspace, ltoh, macos, mat2cell, matrix,
     mexp, mfindmin, minandmax, minandmax2, mlog, mmax, mmaximum, mmin, mminimum,
     mnorm, mpower, mround, msqrt, mtrue, munique, num2cell,
