@@ -135,7 +135,7 @@ end
 MATLAB `fft(x)`, `fft(x, n)`, `fft(x, n, dim)` (n = `nothing` for MATLAB `[]`).
 Vectors (and 1xm rows when `dim` is not given) are transformed as vectors;
 matrices are transformed along the requested dimension. Real input -> r2c
-(MATLAB's choice).
+(MATLAB's choice). The result is real if all imaginary parts are zero.
 """
 function mfft(x::AbstractVecOrMat, n = nothing, dim = nothing)
     x = _fft_prep(x)
@@ -143,7 +143,7 @@ function mfft(x::AbstractVecOrMat, n = nothing, dim = nothing)
     dim == 2 && return permutedims(mfft(permutedims(x), n, 1))
     x = _fft_pad(x, n)
     if x isa AbstractVector
-        return _mfft_col(x)
+        return narrowreal(_mfft_col(x))
     end
     out = Matrix{ComplexF64}(undef, size(x))
     N, k = size(x)
@@ -163,7 +163,7 @@ function mfft(x::AbstractVecOrMat, n = nothing, dim = nothing)
     for j in kb+1:k
         out[:, j] = _mfft_col(view(x, :, j))
     end
-    return out
+    return narrowreal(out)
 end
 
 """
@@ -221,8 +221,7 @@ function mifft(x::AbstractVecOrMat, args...)
     return out
 end
 
-# Float64 / ComplexF64 storage; complex data with zero imaginary part stays
-# complex (MATLAB keeps the complex attribute of an explicitly complex array).
+# Keep the input's real or complex storage when choosing the FFT plan.
 _fft_prep(x::AbstractVecOrMat{<:Real}) = Float64.(x)
 _fft_prep(x::AbstractVecOrMat{<:Complex}) = ComplexF64.(x)
 _fft_prep(x::AbstractVecOrMat) = all(v -> v isa Real, x) ? Float64.(x) : ComplexF64.(x)

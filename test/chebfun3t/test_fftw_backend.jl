@@ -11,6 +11,19 @@ using Chebfun: ChebTech1, ChebTech2, TrigTech, ChebFun3, ChebFun3t,
     @test mfft([1.0 2.0 3.0; 4.0 5.0 6.0], 2, 2) == [3.0 -1.0; 9.0 -1.0]
 end
 
+@testset "MATLAB FFT real output and signed zeros" begin
+    for x in (ones(5), zeros(5), complex.(ones(5)))
+        y = mfft(x)
+        @test eltype(y) === Float64
+        @test isequal(imag.(y), zeros(5))
+    end
+
+    x = hcat(ones(5), 1.0:5.0, zeros(5), 2.0:6.0)
+    y = mfft(x)
+    @test eltype(y) === ComplexF64
+    @test isequal(imag.(y[:, [1, 3]]), repeat([0.0, 0.0, 0.0, -0.0, -0.0], 1, 2))
+end
+
 function _fft_parity_samples(n, k)
     x = [mod(i*j + i^2*j^2, 101)/19 + mod(i + 2*j, 17)/11 for i in 1:n, j in 1:k]
     z = [complex(x[i, j], mod(i*(i + 19*j), 127)/31 - 1) for i in 1:n, j in 1:k]
@@ -107,16 +120,14 @@ end
                 end
             end
         end
-        # ChebTech1 also evaluates complex exponential weights. Compare each
-        # direction at sizes where those weights agree with MATLAB.
         cases = (
-            (ChebTech1, ((16, 17, 32, 33, 64), (16, 17)),
-                "db3b8d93a2c0a8d672e8dcbac53fb9ba61da4a2656e8acac97de6a04105ccb68",
-                "9b88dec10b8680bc788742eda6b959a412defdbad35de913f7322e7db978b72a"),
-            (ChebTech2, ((16, 17, 32, 33, 63, 64), (16, 17, 32, 33, 63, 64)),
+            (ChebTech1, (16, 17, 32, 33, 63, 64, 65),
+                "728ed5525de00431186fffc33fccdbd916c173a3835451bf9fe768f3e55468c6",
+                "66bea42bfda5fab359c6c91e1148672b072b3c276e50658cff5751e77cf8b23c"),
+            (ChebTech2, (16, 17, 32, 33, 63, 64),
                 "608f66b65e6d5e3cb66ce17057cfc7f7e159c8d2ffd71682216cb6a3be47da89",
                 "d36ec289828eb39fd82a1f26616cfdeafa34178ba18c06e26f1b1f5ad3810542"),
-            (TrigTech, ((16, 17, 32, 33, 63, 64), (16, 17, 32, 33, 63, 64)),
+            (TrigTech, (16, 17, 32, 33, 63, 64),
                 "bc4671e13fdafaf9463e594e9c061f082a034e0409dfd9e7f44cf286f237ba78",
                 "2bd175a00b2229f5464239bb42f34114b31ab0b67678c112a2993231b0483af4"),
         )
@@ -126,8 +137,8 @@ end
                     "vals2coeffs" => a -> vals2coeffs(tech, a),
                     "coeffs2vals" => a -> coeffs2vals(tech, a),
                 )
-                for (transform, expected, sizes) in zip(transforms, (forward, backward), lengths)
-                    inputs = ((a,) for n in sizes for k in (1, 9) for a in _fft_parity_samples(n, k))
+                for (transform, expected) in zip(transforms, (forward, backward))
+                    inputs = ((a,) for n in lengths for k in (1, 9) for a in _fft_parity_samples(n, k))
                     _fft_parity_check((transform,), (expected,), inputs)
                 end
             end

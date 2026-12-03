@@ -54,6 +54,61 @@ function quadwts(::Type{ChebTech1}, n::Integer)
     return real.(_ifftvec(c))
 end
 
+# Rotation weights use the original fdlibm sine and cosine kernels.
+# Their rounding matches MATLAB R2025a's exp(im * theta) for these angles.
+# https://netlib.org/fdlibm/k_sin.c and https://netlib.org/fdlibm/k_cos.c
+#
+# Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+#
+# Developed at SunSoft, a Sun Microsystems, Inc. business.
+# Permission to use, copy, modify, and distribute this
+# software is freely granted, provided that this notice
+# is preserved.
+function _chebtech1_rotation(theta::Float64)
+    high = UInt32(reinterpret(UInt64, abs(theta)) >> 32)
+    if high <= 0x3fe921fb  # |theta| is approximately pi/4 or less.
+        quadrant, x, tail = 0, theta, 0.0
+    else
+        quadrant, reduced = Base.Math.rem_pio2_kernel(theta)
+        x, tail = reduced.hi, reduced.lo
+        high = UInt32(reinterpret(UInt64, abs(x)) >> 32)
+    end
+
+    # Horner evaluation with separate multiplies and adds preserves rounding.
+    z = x * x
+    v = z * x
+    s1 = -1.66666666666666324348e-01
+    sr = 8.33333333332248946124e-03 + z * (-1.98412698298579493134e-04 +
+         z * (2.75573137070700676789e-06 + z * (-2.50507602534068634195e-08 +
+         z * 1.58969099521155010221e-10)))
+    s = if abs(x) < 0x1p-27
+        x
+    elseif quadrant == 0
+        x + v * (s1 + z * sr)
+    else
+        x - ((z * (0.5 * tail - v * sr) - tail) - v * s1)
+    end
+
+    cr = z * (4.16666666666666019037e-02 + z * (-1.38888888888741095749e-03 +
+         z * (2.48015872894767294178e-05 + z * (-2.75573143513906633035e-07 +
+         z * (2.08757232129817482790e-09 - z * 1.13596475577881948265e-11)))))
+    correction = z * cr - x * tail
+    half = 0.5 * z
+    c = if high < 0x3fd33333  # |x| is approximately 0.3 or less.
+        1.0 - (half - correction)
+    else
+        # Subtract a truncated quarter of |x| to make both subtractions exact.
+        qx = high > 0x3fe90000 ? 0.28125 : reinterpret(Float64, UInt64(high - 0x00200000) << 32)
+        (1.0 - qx) - ((half - qx) - correction)
+    end
+
+    q = mod(quadrant, 4)
+    q == 0 && return complex(c, s)
+    q == 1 && return complex(-s, c)
+    q == 2 && return complex(-c, -s)
+    return complex(s, -c)
+end
+
 """
     coeffs = vals2coeffs(ChebTech1, values)
 
@@ -66,7 +121,7 @@ function vals2coeffs(::Type{ChebTech1}, values::AbstractMatrix)
     values = floatmat(values)
     isEven = vec(mmaxdim(abs.(values .- flipud(values)), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
-    w = 2 .* exp.(im .* (collect(0:n-1) .* pi ./ (2 * n)))
+    w = 2 .* _chebtech1_rotation.(collect(0:n-1) .* pi ./ (2 * n))
     tmp = [values[n:-1:1, :]; values]
     coeffs = _fftcols(tmp; inverse = true, matlab_batch = true)
     coeffs = w .* coeffs[1:n, :]
@@ -95,7 +150,8 @@ function coeffs2vals(::Type{ChebTech1}, coeffs::AbstractMatrix)
     coeffs = floatmat(coeffs)
     isEven = vec(mmaxdim(abs.(coeffs[2:2:end, :]), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(coeffs[1:2:end, :]), 1) .== 0)
-    w = exp.(im .* (-(collect(0:2n-1) .* pi ./ (2 * n)))) ./ 2
+    # The zero phase is positive in MATLAB's negative rotation vector.
+    w = _chebtech1_rotation.(collect(0:-1:(1-2n)) .* pi ./ (2 * n)) ./ 2
     w[1] = 2 * w[1]
     w[n+1] = 0
     w[n+2:end] = -w[n+2:end]
