@@ -55,6 +55,16 @@ using Chebfun: mpower
         (complex(0.0, 1e-300), -2, Inf),
         (-1e-300, -1.5, -Inf),
         (-1e160, -1.99, 0.0),
+        (-Inf, 400im, complex(NaN, NaN)),
+        (1e-300im, complex(1e308, 1e308), 0.0),
+        (complex(-1e-300, 1e-300), -1.5, -Inf),
+        (complex(-1e-300, 1e-300), 5.5, -0.0),
+        (complex(-1.0, 1e308), -1, complex(-0.0, -1e-308)),
+        (complex(-floatmax(), 1e308), -1, -0.0),
+        (0.5im, complex(1024.0, 0.25),
+         complex(0x0.2a91502c903b8p-1022, -0x0.07737de1e12bcp-1022)),
+        (-4.0, complex(1e308, 1e308), complex(NaN, NaN)),
+        (nextfloat(0.0), complex(1e308, Inf), 0.0),
     ]
     for (x, p, expected) in cases
         result = mpower(x, p)
@@ -64,6 +74,14 @@ using Chebfun: mpower
             @test eltype(result) === typeof(expected)
             @test all(y -> isequal(y, expected), result)
         end
+    end
+
+    # The magnitude overflows in R2025a, but the imaginary component does not.
+    p = complex(-1024.0, -0.25)
+    for y in (mpower(0.5im, p), mpower([0.5im, 0.5im], p)...,
+              mpower(0.5im, [p p])..., mpower([0.5im, 0.5im], [p p])...)
+        @test real(y) === Inf
+        @test imag(y) ≈ 4.590419463590712e307 rtol = 5eps()
     end
 
     x = [-4.0, -1.0, -0.25]

@@ -258,7 +258,15 @@ real base use the upper side of the branch cut. Real powers use openlibm
 function mpower(x::Real, p::Real)
     a, b = Float64(x), Float64(p)
     if a < 0 && isfinite(b) && !isinteger(b)
-        magnitude = isinteger(2b) ? _libmpow(-a, b) : mexp(b * mlog(-a))
+        if isinteger(2b)
+            magnitude = _libmpow(-a, b)
+        elseif abs(b) > 1 && isfinite(a)
+            b < 0 && return _mpower_narrow(inv(mpower(a, -b)))
+            whole = trunc(b)
+            magnitude = _libmpow(-a, whole) * mexp((b - whole) * mlog(-a))
+        else
+            magnitude = mexp(b * mlog(-a))
+        end
         isinf(a) && iszero(magnitude) && return 0.0
         if b < 0 && (isinf(magnitude) || magnitude <= inv(floatmax(Float64)))
             # A negative fractional power can saturate in either the
@@ -312,7 +320,7 @@ function _mpower_integer(z, n)
         n != 2half && (w = _mpower_multiply(w, z))
         n = half
         if n >= 1
-            z = _mpower_multiply(z, z)
+            z = iszero(z) ? zero(z) : _mpower_multiply(z, z)
             iszero(imag(z)) && real(z) > 0 && (z = complex(real(z)))
         end
     end
@@ -327,14 +335,47 @@ function _mpower_polar(magnitude, phase)
     return _mpower_narrow(complex(re, im))
 end
 
+function _mpower_exp(logamp, phase)
+    logamp == -Inf && return 0.0
+    (!isfinite(phase) || isnan(logamp)) && return complex(NaN, NaN)
+    magnitude = mexp(logamp)
+    if isinf(magnitude) && isfinite(logamp)
+        s, c = sincos(phase)
+        # Apply the phase before multiplying the factors of exp(logamp).
+        scale = mexp(logamp / 2)
+        if isfinite(scale)
+            return _mpower_narrow(complex((c * scale) * scale, (s * scale) * scale))
+        end
+        # Even the smallest subnormal component overflows above this cap.
+        scale = mexp(min(logamp, 1500.0) / 3)
+        return _mpower_narrow(complex(((c * scale) * scale) * scale,
+                                      ((s * scale) * scale) * scale))
+    end
+    return _mpower_polar(magnitude, phase)
+end
+
 function _mpower_logabs(z)
     radius = abs(z)
-    if isfinite(z) && !isreal(z) && (radius == 1 || isinf(radius))
-        # Complex log resolves the radius near one and avoids overflow
-        # when a finite complex number has an unrepresentable magnitude.
-        return real(mlog(z))
+    if isfinite(z) && !isreal(z)
+        small, large = minmax(abs(real(z)), abs(imag(z)))
+        if isinf(radius)
+            return mlog(large) + mlog1p((small / large)^2) / 2
+        elseif 0.75 < radius < 1.25
+            return mlog1p((large - 1) * (large + 1) + small^2) / 2
+        end
     end
     return mlog(radius)
+end
+
+function _mpower_angle(z)
+    x, y = reim(z)
+    iszero(y) && return x < 0 ? Float64(pi) : 0.0
+    (!isfinite(z) || iszero(x)) && return atan(y, x)
+    theta = matan(abs(y / x))
+    # Use the low part of π in the second and third quadrants, where
+    # subtracting from the rounded π can put the phase on the wrong side.
+    x < 0 && (theta = Float64(pi) - (theta - 1.2246467991473532e-16))
+    return copysign(theta, y)
 end
 
 function _mpower_complex_real(z, p)
@@ -343,7 +384,7 @@ function _mpower_complex_real(z, p)
         return complex(iszero(x) && abs(p) == 1 ? 0.0 : NaN, NaN)
     end
     iszero(p) && return 1.0
-    theta = atan(y, x)
+    theta = _mpower_angle(z)
     if !isfinite(p)
         iszero(theta) && return _mpower_real(abs(z), p)
         isinf(p) && p * _mpower_logabs(z) < 0 && return 0.0
@@ -362,10 +403,19 @@ function _mpower_complex_real(z, p)
     end
     !isfinite(w) && (w = complex(real(w) + 0.0, imag(w)))
     p > 0 && return _mpower_narrow(w)
-    iszero(w) && return inv(real(w) + 0.0)
-    reciprocal = inv(w)
-    iszero(reciprocal) && return real(reciprocal)
-    return _mpower_narrow(complex(real(reciprocal) + 0.0, imag(reciprocal)))
+    # Here z has a nonzero imaginary part. A zero w came from underflow,
+    # and the sign of its real component determines the sign of the pole.
+    iszero(w) && return inv(real(w))
+    x, y = reim(w)
+    if isfinite(w)
+        iszero(x) && return complex(0.0, -inv(y))
+        small, large = minmax(abs(x), abs(y))
+        # In the unequal-component division, the denominator can overflow.
+        if small != large && isinf(large + small * (small / large))
+            return copysign(0.0, x)
+        end
+    end
+    return _mpower_narrow(inv(w))
 end
 
 function mpower(x::Complex, p::Complex)
@@ -376,9 +426,19 @@ function mpower(x::Complex, p::Complex)
     end
     (isnan(z) || isnan(w)) && return complex(NaN, NaN)
     logmag = _mpower_logabs(z)
-    theta = isreal(z) ? (real(z) < 0 ? Float64(pi) : 0.0) : angle(z)
+    theta = _mpower_angle(z)
     if isfinite(z) && !iszero(z) && isfinite(w)
-        return _mpower_polar(mexp(a * logmag - b * theta), a * theta + b * logmag)
+        logpower = w * complex(logmag, theta)
+        if !isfinite(logpower)
+            # A difference of overflowing products can still be finite.
+            scale = max(abs(a), abs(b))
+            scaled = complex(a / scale, b / scale) * complex(logmag, theta)
+            logamp, phase = reim(logpower)
+            !isfinite(logamp) && (logamp = scale * real(scaled))
+            !isfinite(phase) && (phase = scale * imag(scaled))
+            return _mpower_exp(logamp, phase)
+        end
+        return _mpower_exp(reim(logpower)...)
     end
 
     # Principal power exp(w*log(z)). Evaluate the log magnitude and phase
@@ -396,14 +456,27 @@ function mpower(x::Complex, p::Complex)
         return complex(NaN, NaN)
     end
     isinf(b) && iszero(theta) && logmag == Inf && a < 0 && return 0.0
+    isinf(b) && isfinite(logmag) && angular == -Inf && return 0.0
+    if isinf(logmag) && iszero(a) && angular != -Inf
+        return complex(NaN, NaN)
+    end
     logamp = radial + angular
-    magnitude = mexp(logamp)
-    iszero(magnitude) && return 0.0
+    if isnan(logamp) && !(isinf(logmag) && isinf(b)) &&
+       (!iszero(theta) || isfinite(logmag) && !iszero(logmag))
+        # Separate true infinities from products of finite factors that
+        # overflowed. Scale finite exponents before resolving cancellation.
+        scale = isfinite(w) ? max(abs(a), abs(b)) : 1.0
+        logamp = scale * _mpower_sum_products(a / scale, logmag, -b / scale, theta)
+    end
     from_angle = iszero(theta) ? 0.0 : a * theta
     from_magnitude = iszero(logmag) ? 0.0 : b * logmag
-    phase = isinf(logmag) && isfinite(b) && isinf(from_angle) && from_angle == -from_magnitude ?
-            0.0 : from_angle + from_magnitude
-    return _mpower_polar(magnitude, phase)
+    phase = from_angle + from_magnitude
+    if isnan(phase) && isinf(logmag) && isfinite(b) && iszero(b / abs(a))
+        # The opposing infinite phases cancel when the imaginary exponent
+        # vanishes after scaling by the real exponent.
+        phase = 0.0
+    end
+    return _mpower_exp(logamp, phase)
 end
 
 mpower(x::Real, p::Complex) = mpower(complex(x), p)

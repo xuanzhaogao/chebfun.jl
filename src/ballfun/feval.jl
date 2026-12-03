@@ -362,7 +362,10 @@ function subsref(f::BallFun, index::AbstractVector)
     ind = first(index)
     out = subsref(f, String(ind.type), _ballfun_subsref_args(ind)...)
     # Only the property branch of @ballfun/subsref.m recurses.
-    return ind.type == "." ? _ballfun_subsref_chain(out, index[2:end]) : out
+    ind.type != "." && return out
+    # BallFun stores the domain as a vector, but MATLAB indexes it as a row.
+    String(ind.subs) == "domain" && (out = rowmat(out))
+    return _ballfun_subsref_chain(out, index[2:end])
 end
 
 function _ballfun_subsref_chain(out, index)
@@ -376,12 +379,17 @@ function _ballfun_subsref_chain(out, index)
     if ind.type == "()" || (ind.type == "{}" && iscell)
         subscripts = _ballfun_subsref_args(ind)
         args = map(enumerate(subscripts)) do (k, s)
-            # A single false subscript selects a 0-by-0 cell array.
-            iscell && length(subscripts) == 1 && s === false && return zeros(Int, 0, 0)
+            # A scalar false mask selects a 0-by-0 array.
+            length(subscripts) == 1 && s === false && return falses(0, 0)
             _ballfun_array_subscript(s, k)
         end
         selected = try
-            iscell ? _ballfun_cell_index(out, args) : getindex(out, args...)
+            if out isa AbstractArray || out isa Number
+                array = iscell && out isa AbstractVector ? rowmat(out) : out
+                _ballfun_array_index(array isa Number ? fill(array, 1, 1) : array, args, iscell)
+            else
+                getindex(out, args...)
+            end
         catch err
             err isa BoundsError || rethrow()
             cheb_error("MATLAB:badsubscript", "Index exceeds the number of array elements.")
@@ -402,36 +410,61 @@ function _ballfun_subsref_chain(out, index)
             end
             out = selected
         end
+    elseif ind.type == "." && (out isa Number || out isa AbstractArray{<:Number})
+        cheb_error("MATLAB:structRefFromNonStruct",
+                   "Dot indexing is not supported for variables of this type.")
     else
         out = _subsref_chain(out, (ind,))
     end
     return _ballfun_subsref_chain(out, rest)
 end
 
-function _ballfun_cell_index(out, args)
-    # The component vector represents a MATLAB row cell array.
-    cells = out isa AbstractVector ? rowmat(out) : out
+function _ballfun_array_index(array, args, iscell)
+    isempty(args) && return getindex(array)
     if length(args) == 1
         s = only(args)
-        s isa Integer && return fill(cells[s], 1, 1)
-        s isa Colon && return colmat(cells[:])
-        size(s) == (0, 0) && return reshape(cells[1:0], 0, 0)
+        if s isa Integer
+            value = array[s]
+            return iscell ? fill(value, 1, 1) : value
+        end
+        s isa Colon && return colmat(array[:])
+        size(s) == (0, 0) && return reshape(array[1:0], 0, 0)
         logical = s isa AbstractArray{Bool}
-        selected = cells[logical ? findall(vec(s)) : s]
+        selected = array[logical ? findall(vec(s)) : s]
         # Logical masks index a vector in its original orientation, even
         # when the mask is a matrix. Numeric indices keep their matrix shape.
-        if 1 in size(cells) && (logical || s isa AbstractVector || count(!isone, size(s)) <= 1)
-            return size(cells, 1) == 1 ? rowmat(vec(selected)) : colmat(vec(selected))
+        dims = size(array)
+        indexdims = size(s)
+        if count(!isone, dims) == 1 && (logical || count(!isone, indexdims) <= 1)
+            d = findfirst(!isone, dims)
+        elseif logical
+            # A vector-shaped mask on a nonvector sets the orientation.
+            # Masks with two or more nonsingleton axes select a column.
+            d = count(!isone, indexdims) == 1 ? findfirst(!isone, indexdims) : 1
+        else
+            return selected
         end
-        return logical ? colmat(selected) : selected
+        n = length(selected)
+        return reshape(selected, ntuple(k -> k == d ? n : 1, n == 1 ? 2 : max(2, d)))
+    end
+    # MATLAB folds any trailing dimensions into the last supplied subscript.
+    # Subscripts beyond the array's dimensions index implicit singleton axes.
+    n = length(args)
+    dims = ntuple(k -> k == n && n < ndims(array) ?
+                      prod(size(array)[k:end]) : size(array, k), n)
+    indexed = reshape(array, dims)
+    if !iscell && all(s -> s isa Integer, args)
+        for k in eachindex(args)
+            args[k] <= dims[k] || cheb_error("MATLAB:badsubscript",
+                "Index in position $k exceeds array bounds. Index must not exceed $(dims[k]).")
+        end
+        return indexed[args...]
     end
     indices = map(args) do s
         s isa Integer && return s:s
         s isa AbstractArray{Bool} && return findall(vec(s))
         return s isa AbstractArray ? vec(s) : s
     end
-    # A MATLAB row cell has implicit singleton dimensions after the second.
-    indexed = reshape(cells, ntuple(k -> size(cells, k), max(2, length(indices))))
     selected = indexed[indices...]
     nd = max(2, something(findlast(!isone, size(selected)), 2))
     return reshape(selected, size(selected)[1:nd])
@@ -440,7 +473,7 @@ end
 function _ballfun_array_subscript(s, k)
     s isa Colon && return s
     s isa AbstractArray{Bool} && return s
-    s isa Bool && return s ? [1] : Int[]
+    s isa Bool && return s ? 1 : Int[]
     s isa AbstractArray && return map(i -> _ballfun_array_subscript(i, k), s)
     if s isa Real && isinteger(s) && 0 < s <= typemax(Int)
         return Int(s)
