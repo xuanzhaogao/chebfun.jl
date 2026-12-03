@@ -65,11 +65,30 @@ _chebop_vectorizedLiteralPower(op, a, p) = broadcast(Base.literal_pow, Ref(op), 
 _chebop_vectorizedLiteralPower(::typeof(^), a::_ChebopNumericPowerOperand, ::Val{p}) where {p} =
     _chebop_vectorizedPower(a, p)
 
+# Evaluate numeric powers on the complete operands so mpower can choose the
+# result's real or complex storage for the whole array.
+function _chebop_vectorizedBroadcastPower(op, a, b)
+    x, p = _cb_materialize(a), _cb_materialize(b)
+    if op === (^) && x isa _ChebopNumericPowerOperand && p isa _ChebopNumericPowerOperand
+        return _chebop_vectorizedPower(x, p)
+    end
+    return Base.broadcasted(op, x, p)
+end
+
+function _chebop_vectorizedBroadcastPower(literalOp, op, a, p)
+    x = _cb_materialize(a)
+    if literalOp === Base.literal_pow && op === (^) && x isa _ChebopNumericPowerOperand && p isa Val
+        return _chebop_vectorizedLiteralPower(op, x, p)
+    end
+    return Base.broadcasted(literalOp, op, x, p)
+end
+
 """
     funOut = chebop_vectorizeOp(funIn)
 
 Vectorize the `*`, `/` and `^` operations in an anonymous CHEBOP function
 and in anonymous functions defined inside it, preserving captured parameters.
+Numeric powers, including `.^`, use MATLAB-compatible values.
 Named function handles and anonymous functions with no operations to vectorize
 are returned unchanged.
 """
@@ -155,7 +174,7 @@ function _chebop_vectorizeCalls(stmt, code)
     elseif stmt.head === :call
         target = stmt.args[1]
         # Newer Julia versions lower the operator reference to its own SSA
-        # statement. Rewrite the call site so dotted calls stay untouched.
+        # statement. Resolve it at the call site, including for dotted powers.
         target isa Core.SSAValue && (target = code[target.id])
         if target isa GlobalRef && isdefined(target.mod, target.name)
             op = getglobal(target.mod, target.name)
@@ -165,6 +184,17 @@ function _chebop_vectorizeCalls(stmt, code)
                     name === :^ && op === (^) ? :_chebop_vectorizedPower :
                     name === :literal_pow && op === Base.literal_pow ? :_chebop_vectorizedLiteralPower :
                     nothing
+            if op === Base.broadcasted && length(stmt.args) in (4, 5)
+                broadcastTarget = stmt.args[2]
+                broadcastTarget isa Core.SSAValue && (broadcastTarget = code[broadcastTarget.id])
+                if broadcastTarget isa GlobalRef && isdefined(broadcastTarget.mod, broadcastTarget.name)
+                    broadcastOp = getglobal(broadcastTarget.mod, broadcastTarget.name)
+                    if (broadcastOp === (^) && length(stmt.args) == 4) ||
+                            (broadcastOp === Base.literal_pow && length(stmt.args) == 5)
+                        newOp = :_chebop_vectorizedBroadcastPower
+                    end
+                end
+            end
             if newOp !== nothing
                 args = [_chebop_vectorizeCalls(arg, code) for arg in stmt.args[2:end]]
                 return Expr(:call, GlobalRef(@__MODULE__, newOp), args...)

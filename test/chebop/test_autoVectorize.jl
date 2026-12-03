@@ -86,9 +86,10 @@ using Chebfun, Test, LinearAlgebra
     @test norm(N(chebfun(1, d)) - (0.5 - 0.5im), Inf) < 5eps()
     @test norm((N \ (0.5 - 0.5im)) - 1, Inf) < 5eps()
 
-    # Both coefficients evaluate to one in MATLAB R2025a.
+    # These coefficients evaluate to one in MATLAB R2025a.
     for op in ((x, u) -> (1 + 1 / (1 + (-4)^Inf)) * u,
-               (x, u) -> (1 + 1 / (1 + complex(0.0)^-1)) * u)
+               (x, u) -> (1 + 1 / (1 + complex(0.0)^-1)) * u,
+               (x, u) -> (1 + 1 / (1 + complex(0.0) .^ -1)) .* u)
         N = chebop(op, d)
         @test norm(N(chebfun(1, d)) - 1, Inf) < 5eps()
         @test norm((N \ 1) - 1, Inf) < 5eps()

@@ -165,7 +165,7 @@ function (F::BallFunv)(args...)
         return Float64[]
     end
     Fc = F.comp
-    if length(args) == 1 && args[1] isa Union{Real,AbstractArray{<:Real}}
+    if length(args) == 1 && args[1] isa Union{Number,AbstractArray{<:Number}}
         idx = args[1]
         if all(idx .== 1)
             return Fc[1]

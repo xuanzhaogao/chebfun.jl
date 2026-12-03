@@ -384,7 +384,9 @@ function _ballfun_subsref_chain(out, index)
             _ballfun_array_subscript(s, k)
         end
         selected = try
-            if out isa AbstractArray || out isa Number
+            if ind.type == "()" && isempty(args) && out isa Union{AbstractArray,Number}
+                out
+            elseif out isa AbstractArray || out isa Number
                 array = iscell && out isa AbstractVector ? rowmat(out) : out
                 _ballfun_array_index(array isa Number ? fill(array, 1, 1) : array, args, iscell)
             else

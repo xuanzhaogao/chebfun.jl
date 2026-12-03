@@ -44,6 +44,12 @@ end
           reshape([2.0, 3.0], 1, 1, 2)
     @test Chebfun.subsref(v, [par(0, 0, 0), par(true)]) === 1.0
     @test size(Chebfun.subsref(v, [par(0, 0, 0), par(false)])) == (0, 0)
+    @test Chebfun.subsref(v, [par(0, 0, 0), par()]) == [1.0, 2.0, 3.0]
+
+    @test Chebfun.subsref(v, par(complex(2, 0))) === v(2)
+    @test Chebfun.subsref(v, par(ComplexF64[2 2])) === v(2)
+    @test_throws Chebfun.ChebfunError("CHEBFUN:BALLFUNV:subsref:index",
+        "BALLFUNV only contains three components") Chebfun.subsref(v, par(complex(2, 1)))
 
     components = Chebfun.MStruct(type = ".", subs = "components")
     second = Chebfun.MStruct(type = "{}", subs = (2,))
@@ -61,6 +67,7 @@ end
     cellref(type, args...) = Chebfun.subsref(v, [prop, Chebfun.MStruct(type = type, subs = args)])
 
     @test Chebfun.subsref(v, prop) == reshape([v(1), v(2), v(3)], 1, 3)
+    @test cellref("()") == reshape([v(1), v(2), v(3)], 1, 3)
     @test cellref("{}", 1, 2.0) === v(2)
     @test_throws Chebfun.ChebfunError("MATLAB:badsubscript",
         "Index exceeds the number of array elements.") cellref("{}", 2, 1)
