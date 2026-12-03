@@ -175,6 +175,10 @@ end
     literalPower = chebop_vectorizeOp(a -> a^-2)
     @test literalPower(0.9) == Chebfun.mpower(0.9, -2)
     @test literalPower([0.9, 7.0]) == Chebfun.mpower([0.9, 7.0], -2)
+    reciprocal = chebop_vectorizeOp(a -> a^-1)
+    @test isequal(reciprocal(complex(0.0)), Inf)
+    @test isequal(reciprocal([0im, 1im]), ComplexF64[Inf, -im])
+    @test isequal(runtimePower([-4, -1, -0.25], Inf), [Inf, 1.0, 0.0])
 end
 
 _chebop_test_lateCoefficient(x) = 1.0

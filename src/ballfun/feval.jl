@@ -374,7 +374,10 @@ function _ballfun_subsref_chain(out, index)
     rest = index[2:end]
     iscell = out isa AbstractArray{BallFun}
     if ind.type == "()" || (ind.type == "{}" && iscell)
-        args = map(enumerate(_ballfun_subsref_args(ind))) do (k, s)
+        subscripts = _ballfun_subsref_args(ind)
+        args = map(enumerate(subscripts)) do (k, s)
+            # A single false subscript selects a 0-by-0 cell array.
+            iscell && length(subscripts) == 1 && s === false && return zeros(Int, 0, 0)
             _ballfun_array_subscript(s, k)
         end
         selected = try
@@ -414,8 +417,9 @@ function _ballfun_cell_index(out, args)
         s isa Colon && return colmat(cells[:])
         logical = s isa AbstractArray{Bool}
         selected = cells[logical ? findall(vec(s)) : s]
-        # Linear indexing with two vectors preserves the orientation of the cell array.
-        if 1 in size(cells) && (s isa AbstractVector || 1 in size(s))
+        # Logical masks index a vector in its original orientation, even
+        # when the mask is a matrix. Numeric indices keep their matrix shape.
+        if 1 in size(cells) && (logical || s isa AbstractVector || count(!isone, size(s)) <= 1)
             return size(cells, 1) == 1 ? rowmat(selected) : colmat(selected)
         end
         return logical ? colmat(selected) : selected
@@ -425,7 +429,11 @@ function _ballfun_cell_index(out, args)
         s isa AbstractArray{Bool} && return findall(vec(s))
         return s isa AbstractArray ? vec(s) : s
     end
-    return cells[indices...]
+    # A MATLAB row cell has implicit singleton dimensions after the second.
+    indexed = reshape(cells, ntuple(k -> size(cells, k), max(2, length(indices))))
+    selected = indexed[indices...]
+    nd = max(2, something(findlast(!isone, size(selected)), 2))
+    return reshape(selected, size(selected)[1:nd])
 end
 
 function _ballfun_array_subscript(s, k)

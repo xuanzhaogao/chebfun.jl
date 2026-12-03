@@ -214,7 +214,7 @@ function subsref(f::BallFunv, index::AbstractVector)
     rest = index[2:end]
     out = subsref(f, String(ind.type), _ballfun_subsref_args(ind)...)
     if ind.type == "."
-        out = _ballfun_subsref_chain(out, rest)
+        out = _ballfun_subsref_chain(rowmat(out), rest)
         # The dot branch removes the property subscript before the common
         # recursion at the end of @ballfunv/subsref.m.
         isempty(rest) && return out

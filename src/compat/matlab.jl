@@ -245,29 +245,146 @@ macoth(x) = matanh(1 ./ x)
 """
     mpower(x, p)
 
-MATLAB `x.^p` (elementwise).  A negative real base with a non-integer power
-gives a complex result.  Real powers use libm `pow` (openlibm, fdlibm
-algorithm), which reproduces MATLAB's `.^` bit for bit (checked for p = -2,
--1, 0.37, 2); Julia's own `^` (and literal powers like `x^-2`, computed as
-`inv(x)^2`) differ from MATLAB in the last bit.
+MATLAB `x.^p` (elementwise), including implicit expansion and real storage
+when every imaginary part is zero. Finite fractional powers of a negative
+real base use the upper side of the branch cut. Real powers use openlibm
+`pow`, preserving MATLAB rounding and the sign of zero for odd powers.
 """
 _libmpow(x::Float64, y::Float64) = ccall((:pow, Base.Math.libm), Float64, (Float64, Float64), x, y)
+
+_mpower_real(x, p) = isnan(x) || isnan(p) ? NaN : _libmpow(x, p)
+_mpower_narrow(z) = iszero(imag(z)) ? real(z) : z
+
 function mpower(x::Real, p::Real)
-    xf = Float64(x); pf = Float64(p)
-    (xf < 0 && !isinteger(pf)) && return complex(xf)^pf
-    return _libmpow(xf, pf)
-end
-mpower(x::Number, p::Number) = x^p
-function mpower(x::AbstractArray{<:Real}, p::Real)
-    pf = Float64(p)
-    if !isinteger(pf) && any(<(0), x)
-        return [v < 0 ? complex(Float64(v))^pf : complex(_libmpow(Float64(v), pf)) for v in x]
+    a, b = Float64(x), Float64(p)
+    if a < 0 && isfinite(b) && !isinteger(b)
+        magnitude = _libmpow(-a, b)
+        isinf(a) && iszero(magnitude) && return 0.0
+        s, c = sincospi(b)
+        if iszero(c)
+            # Positive half-integer powers use the sign from odd powers of √a.
+            re = b > 0 && s < 0 && isfinite(magnitude) ? -0.0 : 0.0
+            return _mpower_narrow(complex(re, magnitude * s))
+        end
+        return _mpower_narrow(complex(magnitude * c, magnitude * s))
     end
-    return map(v -> _libmpow(Float64(v), pf), x)
+    return _mpower_real(a, b)
 end
-mpower(x::AbstractArray, p::Number) = x .^ p
-mpower(x::AbstractArray, p::AbstractArray) = mpower.(x, p)
-mpower(x::Number, p::AbstractArray) = mpower.(x, p)
+
+# In the two products forming a complex component, treat infinities as
+# signed limits. Zero factors vanish and the higher degree in Inf dominates.
+function _mpower_sum_products(a, b, c, d)
+    ab = (isinf(a) ? copysign(1.0, a) : a) * (isinf(b) ? copysign(1.0, b) : b)
+    cd = (isinf(c) ? copysign(1.0, c) : c) * (isinf(d) ? copysign(1.0, d) : d)
+    nab = iszero(ab) ? 0 : Int(isinf(a)) + Int(isinf(b))
+    ncd = iszero(cd) ? 0 : Int(isinf(c)) + Int(isinf(d))
+    coefficient = nab == ncd ? ab + cd : nab > ncd ? ab : cd
+    return max(nab, ncd) == 0 || iszero(coefficient) ? coefficient : copysign(Inf, coefficient)
+end
+
+function _mpower_multiply(z, w)
+    isfinite(z) && isfinite(w) && return z * w
+    a, b = reim(z)
+    c, d = reim(w)
+    return complex(_mpower_sum_products(a, c, -b, d), _mpower_sum_products(a, d, b, c))
+end
+
+function _mpower_polar(magnitude, phase)
+    (!isfinite(phase) || isnan(magnitude)) && return complex(NaN, NaN)
+    s, c = sincos(phase)
+    re = iszero(c) ? c : magnitude * c
+    im = iszero(s) ? s : magnitude * s
+    return _mpower_narrow(complex(re, im))
+end
+
+function _mpower_complex_real(z, p)
+    x, y = reim(z)
+    if isnan(z)
+        return complex(iszero(x) && abs(p) == 1 ? 0.0 : NaN, NaN)
+    end
+    iszero(p) && return 1.0
+    p == 1 && return complex(x + 0.0, y)
+    finite_base = isfinite(z)
+    half_integer = abs(p) < typemax(Int) && isinteger(2p)
+    if finite_base && isfinite(p) && (p < 0 || !half_integer || isinteger(p))
+        w = z^p
+        normalize_zero = isinteger(p) && (p < 0 || (iszero(x) && p > 3))
+        re = normalize_zero ? real(w) + 0.0 : real(w)
+        return _mpower_narrow(complex(re, imag(w)))
+    end
+
+    theta = atan(y, x)
+    if !isfinite(p)
+        iszero(theta) && return _mpower_real(abs(z), p)
+        isinf(p) && (p > 0 ? abs(z) < 1 : abs(z) > 1) && return 0.0
+        return complex(NaN, NaN)
+    end
+
+    # Integer and half-integer powers can retain exact axial components
+    # through squaring and square roots, including when the base is infinite.
+    if half_integer
+        whole = trunc(Int, abs(p))
+        w = Base.power_by_squaring(z, whole; mul = _mpower_multiply)
+        if !isinteger(p)
+            root = sqrt(z)
+            w = iszero(whole) ? root : _mpower_multiply(w, root)
+        end
+        finite_base && return _mpower_narrow(w)
+        p < 0 && return copysign(0.0, real(w) + 0.0)
+        return _mpower_narrow(complex(real(w) + 0.0, imag(w)))
+    end
+    return _mpower_polar(p < 0 ? 0.0 : Inf, p * theta)
+end
+
+function mpower(x::Complex, p::Complex)
+    z, w = ComplexF64(x), ComplexF64(p)
+    a, b = reim(w)
+    if iszero(b)
+        return iszero(imag(z)) ? mpower(real(z), a) : _mpower_complex_real(z, a)
+    end
+    (isnan(z) || isnan(w)) && return complex(NaN, NaN)
+    if isfinite(z) && !iszero(z) && isfinite(w)
+        isreal(z) && (z = complex(real(z)))
+        return _mpower_narrow(z^w)
+    end
+
+    # Principal power exp(w*log(z)). Evaluate the log magnitude and phase
+    # separately so a vanishing amplitude and exact axial phases survive.
+    logmag = mlog(abs(z))
+    theta = isreal(z) && real(z) < 0 ? Float64(pi) : atan(imag(z), real(z) + 0.0)
+    logamp = (iszero(a) ? 0.0 : a * logmag) - b * theta
+    magnitude = mexp(logamp)
+    iszero(magnitude) && return 0.0
+    from_angle = iszero(theta) ? 0.0 : a * theta
+    from_magnitude = iszero(logmag) ? 0.0 : b * logmag
+    phase = isinf(from_angle) && from_angle == -from_magnitude ? 0.0 : from_angle + from_magnitude
+    return _mpower_polar(magnitude, phase)
+end
+
+mpower(x::Real, p::Complex) = mpower(complex(x), p)
+mpower(x::Complex, p::Real) = mpower(x, complex(p))
+mpower(x::Number, p::Number) = x^p
+
+function _mpower_array(x, p)
+    values = broadcast(mpower, x, p)
+    if !isempty(values) && !isconcretetype(eltype(values))
+        # Broadcast may widen mixed real and complex outputs to Number.
+        T = mapreduce(typeof, promote_type, values)
+        return map(value -> convert(T, value), values)
+    end
+    return values
+end
+
+function mpower(x::AbstractArray{<:Real}, p::Real)
+    b = Float64(p)
+    if isfinite(b) && !isinteger(b) && any(<(0), x)
+        return _mpower_array(x, b)
+    end
+    return map(a -> _mpower_real(Float64(a), b), x)
+end
+mpower(x::AbstractArray, p::Number) = _mpower_array(x, p)
+mpower(x::AbstractArray, p::AbstractArray) = _mpower_array(x, p)
+mpower(x::Number, p::AbstractArray) = _mpower_array(x, p)
 
 # -------------------------------------------------------- arrays & shapes ----
 numel(x::AbstractArray) = length(x)

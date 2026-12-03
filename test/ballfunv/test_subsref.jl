@@ -29,6 +29,7 @@ end
     prop = Chebfun.MStruct(type = ".", subs = "components")
     cellref(type, args...) = Chebfun.subsref(v, [prop, Chebfun.MStruct(type = type, subs = args)])
 
+    @test Chebfun.subsref(v, prop) == reshape([v(1), v(2), v(3)], 1, 3)
     @test cellref("{}", 1, 2.0) === v(2)
     @test_throws Chebfun.ChebfunError("MATLAB:badsubscript",
         "Index exceeds the number of array elements.") cellref("{}", 2, 1)
@@ -36,6 +37,13 @@ end
     @test cellref("{}", 1, [3, 2]) === v(3)
     @test cellref("{}", [false true true]) === v(2)
     @test cellref("()", [2, 3]) == reshape([v(2), v(3)], 1, 2)
+    @test cellref("()", [false true; true false]) == reshape([v(2), v(3)], 1, 2)
+    @test cellref("()", [2 3; 3 2]) == [v(2) v(3); v(3) v(2)]
+    @test cellref("{}", 1, 2, 1) === v(2)
+    @test_throws Chebfun.ChebfunError cellref("{}", 1, 2, 2)
+    @test size(cellref("()", false)) == (0, 0)
+    @test size(cellref("()", [false false false])) == (1, 0)
+    @test cellref("()", 1, ":", 1) == reshape([v(1), v(2), v(3)], 1, 3)
     @test cellref("()", 1, [2, 3]) == reshape([v(2), v(3)], 1, 2)
     @test cellref("()", ":") == reshape([v(1), v(2), v(3)], 3, 1)
     cell = Chebfun.MStruct(type = "{}", subs = ([2 3],))
