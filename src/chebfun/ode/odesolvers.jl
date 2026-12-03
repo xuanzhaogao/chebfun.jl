@@ -36,28 +36,32 @@ chebfun_ode45(varargin...; nargout::Int = 1) =
     chebfun_constructODEsol(ode45, varargin...; nargout = nargout)
 
 """
-    chebfun_ode78(...)
+    y = chebfun_ode78(odefun, tspan, y0[, opts])
+    t, y = chebfun_ode78(...; nargout = 2)
 
-Port of CHEBFUN.ODE78.  MATLAB's ODE78 (Verner 8(7) pair) is not available in
-the Julia port (the ODE solvers component does not provide it), so this
-throws a `ChebfunError`.  Use `chebfun_ode113` or `chebfun_ode45`.
+Solve a nonstiff initial-value problem with ODE78 and convert the solution
+to a piecewise Chebfun with one column per solution component. With
+`nargout = 2`, `t` is a linear Chebfun on the solution domain. Pass options
+as an ODESET structure. The Chebfun approximation uses a default relative
+tolerance of `1e-6`. The extra option `restartSolver` (default true) restarts
+the solver at each breakpoint of `tspan`.
 """
 chebfun_ode78(varargin...; nargout::Int = 1) =
-    cheb_error("CHEBFUN:CHEBFUN:ode78:notAvailable",
-               "ODE78 is not available in the Julia port of Chebfun (the Verner 8(7) " *
-               "solver ODE78 is not implemented). Use chebfun_ode113 or chebfun_ode45.")
+    chebfun_constructODEsol(ode78, varargin...; nargout = nargout)
 
 """
-    chebfun_ode89(...)
+    y = chebfun_ode89(odefun, tspan, y0[, opts])
+    t, y = chebfun_ode89(...; nargout = 2)
 
-Port of CHEBFUN.ODE89.  MATLAB's ODE89 (Verner 9(8) pair) is not available in
-the Julia port, so this throws a `ChebfunError`.  Use `chebfun_ode113` or
-`chebfun_ode45`.
+Solve a nonstiff initial-value problem with ODE89 and convert the solution
+to a piecewise Chebfun with one column per solution component. With
+`nargout = 2`, `t` is a linear Chebfun on the solution domain. Pass options
+as an ODESET structure. The Chebfun approximation uses a default relative
+tolerance of `1e-6`. The extra option `restartSolver` (default true) restarts
+the solver at each breakpoint of `tspan`.
 """
 chebfun_ode89(varargin...; nargout::Int = 1) =
-    cheb_error("CHEBFUN:CHEBFUN:ode89:notAvailable",
-               "ODE89 is not available in the Julia port of Chebfun (the Verner 9(8) " *
-               "solver ODE89 is not implemented). Use chebfun_ode113 or chebfun_ode45.")
+    chebfun_constructODEsol(ode89, varargin...; nargout = nargout)
 
 """
     y = chebfun_constructODEsol(solver, odefun, tspan, uinit[, opts])
