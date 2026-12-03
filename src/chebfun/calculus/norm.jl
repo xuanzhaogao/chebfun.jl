@@ -65,7 +65,7 @@ function _norm(f, n, nargout)
             end
         elseif ns == -Inf || ns == "-inf"
             normF, normLoc = findmin(conj(f) .* f)
-            normF = sqrt(normF)
+            normF = msqrt(normF)
         elseif ns isa Number && isreal(ns)
             if nargout == 2
                 cheb_error("CHEBFUN:CHEBFUN:norm:argout",

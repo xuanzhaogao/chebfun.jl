@@ -61,16 +61,14 @@ using Chebfun: make, techPref, vscale, mnorm
     err = E1[E2, :] - Matrix(1.0I, N, N)
     @test all(err .== 0)
 
-    # Check a rank-deficient problem:
-    # [TODO]: Is this correct?
-    #
-    # Rank deficient QR factorizations fail due to the bug in issue #1441.
-    # These tests are disabled until the bug is addressed.
+    # Check a rank-deficient problem. MATLAB R2025a passes the orthogonality
+    # check at the original tolerance, which test_qr.m overwrites after #1441.
     f = make(TrigTech, x -> [cos(pi * x), cos(pi * x), cos(pi * x)], nothing, pref)
     Q, R = qr(f, nothing; nargout = 2)
     Q = simplify(Q, 100 * eps())
     @test all(collect(size(Q)) .== 3) && all(collect(size(R)) .== 3)
-    # pass(19) is disabled in the MATLAB test (forced to 1).
+    @test mnorm(innerProduct(Q, Q) - Matrix(1.0I, 3, 3), Inf) <
+          10 * maximum(vscale(f) * eps())
 
     # Check that the vscale comes out with the correct size for QR of an
     # array-valued chebtech.

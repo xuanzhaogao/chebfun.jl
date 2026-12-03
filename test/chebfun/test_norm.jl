@@ -157,9 +157,7 @@ using Chebfun, Test, LinearAlgebra
         norm(err, Inf) < vscale(f) * eps()
     end
     # -Inf-norm:
-    # FFTW rounding can make the squared fun's minimum slightly negative.
-    # MATLAB R2025a and FFTW 3.3.8 return 0 at Inf.
-    @test_broken begin
+    @test begin
         f = chebfun(x -> 1 / x, dom)
         normF, normLoc = norm(f, -Inf; nargout = 2)
         (abs(normF) < vscale(f) * eps()) && (normLoc == Inf)

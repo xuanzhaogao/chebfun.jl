@@ -81,7 +81,7 @@ function feval(N::ChebOp, varargin...)
         if u isa AbstractChebMatrix && maximum(size(u)) == 1
             u = u.blocks[1]
         end
-        out = N.op(u)
+        out = getfield(N, :op)(u)
 
     elseif numberOfInputs == 2
         if nargs == 1
@@ -101,7 +101,7 @@ function feval(N::ChebOp, varargin...)
         if u isa AbstractChebMatrix && maximum(size(u)) == 1
             u = u.blocks[1]
         end
-        out = N.op(x, u)
+        out = getfield(N, :op)(x, u)
 
     else
         # Evaluate the operator on each column of the inputs.
@@ -152,7 +152,7 @@ function _chebop_doEval(N::ChebOp, args)
         x = chebfun(t -> t, N.domain)
         args = Any[x; args]
     end
-    return N.op(args...)
+    return getfield(N, :op)(args...)
 end
 
 # Port of CHEBOP/SUBSREF '()': N(u) is FEVAL(N, u).

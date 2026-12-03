@@ -2,7 +2,7 @@
 # We test detectEdge directly by giving it function handles with known
 # discontinuities in the 0, ..., 4th derivatives.
 using Chebfun, Test, LinearAlgebra, Random
-using Chebfun: MStruct, classicfun_constructor, fun_detectEdge
+using Chebfun: MStruct, classicfun_constructor, fun_detectEdge, mexp
 
 @testset "fun/detectEdge" begin
     pref = chebfunpref()
@@ -30,15 +30,10 @@ using Chebfun: MStruct, classicfun_constructor, fun_detectEdge
 
     # C1:
     for j in 1:M
-        edge[j] = fun_detectEdge(f, x -> exp(x) + cos(7 * x) + 0.1 * abs(x - x0[j]), 1, 1, pref)
+        edge[j] = fun_detectEdge(f, x -> mexp(x) + cos(7 * x) + 0.1 * abs(x - x0[j]), 1, 1, pref)
     end
     err = norm(edge - x0, Inf)
-    # BROKEN (outside classicfun): for x0[4] the search reaches the rounding
-    # noise of op, where Julia's exp/cos differ from MATLAB's by 1 ulp (e.g.
-    # op(0x3feee76adcb77423) = 3.5151040201043275 in Julia, ...267 in
-    # MATLAB); findJump then rejects the edge and bisects (edge = 0.5).  The
-    # iterates agree with MATLAB until that point.
-    @test_broken err < 5e-14
+    @test err < 5e-14
 
     # C2:
     for j in 1:M

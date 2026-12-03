@@ -4,7 +4,7 @@ MATLAB reference `7574c7768`. Julia baseline `aa8e5f9`. This inventory covers 2,
 
 The source index uses `git grep` and Julia method signatures, including generated methods, static helpers, inherited methods, and Julia operator spellings. Entries identify the callable counterpart or the Julia construct that covers the MATLAB file. Qualified root functions require `Chebfun.`. A file match alone does not establish algorithm, option, or accuracy parity.
 
-Test counts are source sites. The MATLAB columns count indexed `pass(...)` assignments and unindexed `pass =` assignments separately. Unindexed assignments may initialize or aggregate a result vector. The Julia columns count `@test`, `@test_broken`, and `@test_throws` or other assertion macros separately. Loops, grouped assertions, version guards, and additional Julia assertions can change the counts. Equal counts establish count coverage only. Different counts require a check-by-check review unless the coverage column identifies the cause.
+Test counts are source sites. The MATLAB columns count indexed `pass(...)` assignments and unindexed `pass =` assignments separately. Unindexed assignments may initialize or aggregate a result vector. The Julia columns count `@test`, `@test_broken`, and `@test_throws` or other assertion macros separately. Loops, grouped assertions, version guards, and additional Julia assertions can change the counts. Equal counts establish count coverage only. The coverage column records reconciled checks, including grouped predicates, fallback assignments and overwritten results.
 
 ## Numerical ports and remaining gaps
 
@@ -12,13 +12,13 @@ Test counts are source sites. The MATLAB columns count indexed `pass(...)` assig
 - `uplus(::ValsDiscretization)` and unary `+` return the original discretization. The upstream addition, multiplication and negation files are nine lines each and recurse until R2025a raises `MATLAB:lang:StackOverflow`. They have no numerical result to port.
 - The missing `test_pswf` and `test_cheboppref` files are ported. R2025a passed all 8 PSWF checks and all 10 preference checks. The skipped ChebFun-input check in `test_chebpolyval` is restored.
 - The MATLAB test runners `chebtest` (436 lines) and `dfstest` (269 lines) have Julia suite equivalents. Their MATLAB-specific runner options and reporting remain outside the numerical port. `dfsroot` (6 lines) is a test-runner path helper covered by the package root lookup.
-- The `ode78` and `ode89` wrappers need clean-room Verner 8(7) and 9(8) ODE solvers with continuous extensions. Each is a solver subsystem expected to exceed the small-port size limit.
-- Function-handle `quad2d` requires an independent adaptive cubature subsystem. The two guide checks remain broken.
-- ChebOp `subsref` now expands ChebMatrix arguments when an index chain calls the operator or a boundary-condition field. Use an MStruct index chain for this MATLAB behavior. MATLAB and Julia both produced `2.5` for the operator call and `-3` for the boundary condition in the comparison.
+- The `ode78` and `ode89` wrappers need clean-room Verner 8(7) and 9(8) ODE solvers with continuous extensions. The implementation estimate is several hundred lines per solver, including integration with the ODE solution representation.
+- Function-handle `quad2d` requires an independent adaptive cubature implementation, estimated at several hundred lines including error estimation and subdivision. The two guide checks remain broken.
+- ChebOp `subsref` now expands ChebMatrix arguments when an index chain calls the operator or a boundary-condition field. Direct callback calls and MStruct index chains use `feval`. Explicit domain indexing accepts MATLAB colons and treats the domain as a row for two-dimensional subscripts.
 
 ## Broken checks
 
-The baseline contained 48 `@test_broken` sites. The recheck removed 39 obsolete dependency guards across 13 files. The unguarded testsets ran 226 assertions successfully. Nine sites remain.
+The baseline contained 48 `@test_broken` sites. The recheck removed 39 obsolete dependency guards across 13 files. The unguarded testsets ran 226 assertions successfully. The review restored the unbounded `-Inf` norm check using `msqrt` and the C1 edge check using `mexp`. Seven sites remain.
 
 ### Missing MATLAB built-ins
 
@@ -29,8 +29,6 @@ The baseline contained 48 `@test_broken` sites. The recheck removed 39 obsolete 
 ### Floating-point parity
 
 - [test/chebfun/test_compose_chebfuns.jl:235](test/chebfun/test_compose_chebfuns.jl#L235). Chebfun3 fiber QR differs between MATLAB MKL and Julia OpenBLAS. Replaying MATLAB MKL QR passes.
-- [test/chebfun/test_norm.jl:162](test/chebfun/test_norm.jl#L162). The former `conj` and `findmin` dependency is merged. The default FFTW path gives a minimum of `-6.94e-17` for the squared function at infinity, which causes a real square-root domain error. Both R2025a and the documented FFTW 3.3.8 backend give the expected norm and location `(0, Inf)`.
-- [test/fun/test_detectEdge.jl:41](test/fun/test_detectEdge.jl#L41). A one-ulp exp/cos difference changes whether `findJump` accepts a C1 edge.
 
 ### Removed dependency guards
 
@@ -78,26 +76,31 @@ Line numbers in this subsection refer to the baseline.
 
 ## Verification
 
-All 1,048 test files have Julia counterparts. The counts and notes flag 33 files where grouped assertions, repeated assignments, or aggregate results still need individual correspondence checks.
+All 1,048 test files have Julia counterparts. The coverage column reconciles the 33 flagged files by upstream check, including the restored TrigTech QR check and the full complex pole and Domain comparisons in `ratinterp`.
 
-Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-only files and ran mixed numerical and graphics files intact. To avoid pathological inference times, the runner used `-O0` with Chebfun inference disabled. The Chebfun3 run used `-O1` with Chebfun inference limited to one candidate method.
+Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The reported runs excluded dedicated plotting checks and ran mixed numerical and graphics files intact. The runner used `-O0` with Chebfun inference disabled. ChebFun2, ChebFun3, and SphereFun used `-O1` with Chebfun inference limited to one candidate method.
+
+Julia passed all 98 review regression assertions with bundled FFTW. The FFTW 3.3.8 run passed all 58 norm, subscript, and TrigTech QR assertions. MATLAB R2025a confirmed the ChebOp evaluations and unbounded norm, and passed the upstream `ratinterp` (23/23), `detectEdge` (7/7), TrigTech QR (20/20), and ChebFun `rdivide` (26/26) tests. The separately evaluated TrigTech rank-deficient orthogonality error was `9.71e-16` against the original `2.22e-15` tolerance.
 
 | Suite | Pass | Fail | Error | Broken |
 | --- | ---: | ---: | ---: | ---: |
-| `chebfun` | 2177 | 0 | 0 | 6 |
+| `chebfun` | 2178 | 0 | 0 | 5 |
 | `misc` | 682 | 0 | 0 | 0 |
 | `chebtech` | 832 | 0 | 0 | 0 |
-| `trigtech` | 424 | 0 | 0 | 0 |
+| `trigtech` | 425 | 0 | 0 | 0 |
 | `singfun` | 169 | 0 | 0 | 0 |
 | `deltafun` | 120 | 0 | 0 | 0 |
 | `classicfun` | 140 | 0 | 0 | 0 |
 | `linop` | 103 | 0 | 0 | 0 |
-| `chebop` | 644 | 0 | 0 | 0 |
+| `chebop` | 651 | 0 | 0 | 0 |
 | `chebfun2` | 583 | 0 | 0 | 2 |
 | `chebfun3` | 810 | 0 | 0 | 0 |
 | `chebop2` | 250 | 0 | 0 | 0 |
 | `chebpref` | 38 | 0 | 0 | 0 |
-| `fun` | 6 | 0 | 0 | 1 |
+| `fun` | 7 | 0 | 0 | 0 |
+| `adchebfun` | 379 | 0 | 0 | 0 |
+| `treeVar` | 201 | 0 | 0 | 0 |
+| `spherefun` | 519 | 0 | 0 | 0 |
 
 
 ## Source inventory
@@ -106,7 +109,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 
 | MATLAB source | Julia counterpart |
 | --- | --- |
-| `Contents.m` | [README.md](README.md) covers the package overview |
+| `Contents.m` | Package overview in [DESIGN.md](DESIGN.md). |
 | `VAeval.m` | `VAeval` in [src/toplevel/misc.jl](src/toplevel/misc.jl#L184) |
 | `VAorthog.m` | `VAorthog` in [src/toplevel/misc.jl](src/toplevel/misc.jl#L132) |
 | `aaa.m` | `aaa` in [src/chebfun/approx/aaa.jl](src/chebfun/approx/aaa.jl#L87) |
@@ -263,7 +266,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@ballfun/mean3.m` | `mean3` in [src/ballfun/calculus.jl](src/ballfun/calculus.jl#L435) |
 | `@ballfun/minus.m` | `-` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L89)<br>`minus` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L86) |
 | `@ballfun/mrdivide.m` | `/` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L162)<br>`mrdivide` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L161) |
-| `@ballfun/mtimes.m` | `*` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L152)<br>`*` in [src/ballfun/ballfunv.jl](src/ballfun/ballfunv.jl#L360)<br>`mtimes` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L145)<br>`mtimes` in [src/ballfun/ballfunv.jl](src/ballfun/ballfunv.jl#L338) |
+| `@ballfun/mtimes.m` | `mtimes` and `*` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L145). The BallFun/BallFunv overload is in [src/ballfun/ballfunv.jl](src/ballfun/ballfunv.jl#L361). |
 | `@ballfun/norm.m` | `norm` in [src/ballfun/calculus.jl](src/ballfun/calculus.jl#L443) |
 | `@ballfun/plus.m` | `+` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L75)<br>`_ballfun_plus` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L21)<br>`plus` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L18) |
 | `@ballfun/poisson.m` | `poisson` in [src/ballfun/helmholtz.jl](src/ballfun/helmholtz.jl#L216) |
@@ -285,9 +288,9 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@ballfun/sum3.m` | `sum3` in [src/ballfun/calculus.jl](src/ballfun/calculus.jl#L337) |
 | `@ballfun/tan.m` | `tan` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L272) |
 | `@ballfun/tanh.m` | `tanh` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L274) |
-| `@ballfun/times.m` | `*` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L152)<br>`*` in [src/ballfun/ballfunv.jl](src/ballfun/ballfunv.jl#L360)<br>`times` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L122)<br>`times` in [src/ballfun/ballfunv.jl](src/ballfun/ballfunv.jl#L311) |
-| `@ballfun/uminus.m` | `-` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L89)<br>`uminus` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L99) |
-| `@ballfun/uplus.m` | `+` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L75)<br>`uplus` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L111) |
+| `@ballfun/times.m` | `times` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L122), with a BallFun/BallFunv overload in [src/ballfun/ballfunv.jl](src/ballfun/ballfunv.jl#L313). |
+| `@ballfun/uminus.m` | `uminus` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L99)<br>`-` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L104) |
+| `@ballfun/uplus.m` | `uplus` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L111)<br>`+` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L112) |
 | `@ballfun/vals2coeffs.m` | `vals2coeffs` in [src/ballfun/transforms.jl](src/ballfun/transforms.jl#L83) |
 | `@ballfun/vertcat.m` | `vcat` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L311)<br>`vertcat` in [src/ballfun/arith.jl](src/ballfun/arith.jl#L300) |
 | `@ballfun/vscale.m` | `vscale` in [src/ballfun/feval.jl](src/ballfun/feval.jl#L497) |
@@ -752,7 +755,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@chebfun2/jacobian.m` | `jacobian` in [src/chebfun2/chebfun2.jl](src/chebfun2/chebfun2.jl#L366) |
 | `@chebfun2/lap.m` | `lap` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L288) (inherited) |
 | `@chebfun2/laplacian.m` | `laplacian` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L285) (inherited) |
-| `@chebfun2/ldivide.m` | `ldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L462) (inherited)<br>`ldivide` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L589) (inherited) |
+| `@chebfun2/ldivide.m` | `ldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L462) (inherited) |
 | `@chebfun2/length.m` | `length` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L20) (inherited) |
 | `@chebfun2/log.m` | `log` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L605) (inherited) |
 | `@chebfun2/lu.m` | `lu` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L140) (inherited) |
@@ -765,27 +768,27 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@chebfun2/min2.m` | `min2` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L549) (inherited) |
 | `@chebfun2/minandmax2.m` | `minandmax2` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L589) (inherited) |
 | `@chebfun2/minandmax2est.m` | `minandmax2est` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L563) (inherited) |
-| `@chebfun2/minus.m` | `-` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L312) (inherited)<br>`-` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L278) (inherited)<br>`-` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L365) (inherited)<br>`-` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L720) (inherited)<br>`minus` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L221) (inherited)<br>`minus` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L271) (inherited)<br>`minus` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L359) (inherited) |
-| `@chebfun2/mldivide.m` | `\` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L512) (inherited)<br>`\` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L644) (inherited)<br>`mldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L491) (inherited)<br>`mldivide` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L610) (inherited) |
-| `@chebfun2/mrdivide.m` | `/` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L317) (inherited)<br>`/` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L482) (inherited)<br>`/` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L642) (inherited)<br>`mrdivide` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L272) (inherited)<br>`mrdivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L472) (inherited)<br>`mrdivide` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L639) (inherited) |
-| `@chebfun2/mtimes.m` | `*` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L494) |
+| `@chebfun2/minus.m` | `minus` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L271) (inherited)<br>`-` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L278) (inherited) |
+| `@chebfun2/mldivide.m` | `mldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L491) (inherited)<br>`\` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L512) (inherited) |
+| `@chebfun2/mrdivide.m` | `mrdivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L472) (inherited)<br>`/` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L482) (inherited) |
+| `@chebfun2/mtimes.m` | `mtimes` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L333) (inherited)<br>`*` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L409) (inherited) |
 | `@chebfun2/norm.m` | `norm` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L268) (inherited) |
 | `@chebfun2/normalizePivots.m` | `normalizePivots` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L779) (inherited) |
 | `@chebfun2/normalizeRowsAndCols.m` | `normalizeRowsAndCols` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L754) (inherited) |
 | `@chebfun2/outerProduct.m` | `chebfun2_outerProduct` in [src/chebfun2/chebfun2.jl](src/chebfun2/chebfun2.jl#L484) |
 | `@chebfun2/paduaVals2coeffs.m` | `chebfun2_paduaVals2coeffs` in [src/chebfun2/chebfun2.jl](src/chebfun2/chebfun2.jl#L522) |
 | `@chebfun2/pivots.m` | `pivots` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L668) (inherited) |
-| `@chebfun2/plus.m` | `+` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L309) (inherited)<br>`+` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L275) (inherited)<br>`+` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L362) (inherited)<br>`+` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L724) (inherited)<br>`plus` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L190) (inherited)<br>`plus` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L158) (inherited)<br>`plus` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L350) (inherited) |
+| `@chebfun2/plus.m` | `plus` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L158) (inherited)<br>`+` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L275) (inherited) |
 | `@chebfun2/poisson.m` | `chebfun2_poisson` in [src/chebfun2/poisson.jl](src/chebfun2/poisson.jl#L23) |
 | `@chebfun2/pol2cart.m` | `pol2cart` in [src/chebfun2/chebfun2.jl](src/chebfun2/chebfun2.jl#L606) |
 | `@chebfun2/poldec.m` | `poldec` in [src/chebfun2/chebfun2.jl](src/chebfun2/chebfun2.jl#L410) |
 | `@chebfun2/potential.m` | `potential` in [src/chebfun2/chebfun2.jl](src/chebfun2/chebfun2.jl#L682) |
-| `@chebfun2/power.m` | `power` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L550) (inherited)<br>`power` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L687) (inherited) |
+| `@chebfun2/power.m` | `power` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L550) (inherited) |
 | `@chebfun2/prod.m` | `prod` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L213) (inherited) |
 | `@chebfun2/qr.m` | `qr` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L100) (inherited) |
 | `@chebfun2/quad2d.m` | `quad2d` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L142) (inherited) |
 | `@chebfun2/rank.m` | `rank` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L76) (inherited) |
-| `@chebfun2/rdivide.m` | `rdivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L452) (inherited)<br>`rdivide` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L544) (inherited) |
+| `@chebfun2/rdivide.m` | `rdivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L452) (inherited) |
 | `@chebfun2/real.m` | `real` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) (inherited) |
 | `@chebfun2/restrict.m` | `restrict` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L330) (inherited) |
 | `@chebfun2/roots.m` | `roots` in [src/chebfun2/roots.jl](src/chebfun2/roots.jl#L21) (inherited) |
@@ -811,13 +814,13 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@chebfun2/tan.m` | `tan` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) (inherited) |
 | `@chebfun2/tand.m` | `tand` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) (inherited) |
 | `@chebfun2/tanh.m` | `tanh` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) (inherited) |
-| `@chebfun2/times.m` | `*` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L494) |
+| `@chebfun2/times.m` | `times` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L289) (inherited) |
 | `@chebfun2/trace.m` | `trace` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L418) (inherited) |
 | `@chebfun2/transpose.m` | `transpose` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L693) (inherited) |
-| `@chebfun2/uminus.m` | `-` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L312) (inherited)<br>`-` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L278) (inherited)<br>`-` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L365) (inherited)<br>`-` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L720) (inherited)<br>`uminus` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L715) (inherited) |
-| `@chebfun2/uplus.m` | `+` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L309) (inherited)<br>`+` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L275) (inherited)<br>`+` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L362) (inherited)<br>`+` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L724) (inherited)<br>`uplus` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L723) (inherited) |
+| `@chebfun2/uminus.m` | `uminus` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L715) (inherited)<br>`-` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L720) (inherited) |
+| `@chebfun2/uplus.m` | `uplus` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L723) (inherited)<br>`+` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L724) (inherited) |
 | `@chebfun2/vals2coeffs.m` | `chebfun2_vals2coeffs` in [src/chebfun2/chebfun2.jl](src/chebfun2/chebfun2.jl#L237) |
-| `@chebfun2/vertcat.m` | `vcat` in [src/chebfun2/chebfun2v.jl](src/chebfun2/chebfun2v.jl#L153) (inherited)<br>`vcat` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L1150) (inherited)<br>`vertcat` in [src/chebfun2/chebfun2v.jl](src/chebfun2/chebfun2v.jl#L126) (inherited) |
+| `@chebfun2/vertcat.m` | `vertcat` in [src/chebfun2/chebfun2v.jl](src/chebfun2/chebfun2v.jl#L126) (inherited)<br>`vcat` in [src/chebfun2/chebfun2v.jl](src/chebfun2/chebfun2v.jl#L153) (inherited) |
 | `@chebfun2/volt.m` | `volt` in [src/chebfun2/chebfun2.jl](src/chebfun2/chebfun2.jl#L452) |
 | `@chebfun2/vscale.m` | `vscale` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L514) (inherited) |
 
@@ -930,7 +933,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@chebfun3/jacobian.m` | `jacobian` in [src/chebfun3/calculus.jl](src/chebfun3/calculus.jl#L451) |
 | `@chebfun3/lap.m` | `lap` in [src/chebfun3/calculus.jl](src/chebfun3/calculus.jl#L481) |
 | `@chebfun3/laplacian.m` | `laplacian` in [src/chebfun3/calculus.jl](src/chebfun3/calculus.jl#L461) |
-| `@chebfun3/ldivide.m` | `ldivide` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L221)<br>`ldivide` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L491) |
+| `@chebfun3/ldivide.m` | `ldivide` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L221) |
 | `@chebfun3/length.m` | `length` in [src/chebfun3/feval.jl](src/chebfun3/feval.jl#L399) |
 | `@chebfun3/log.m` | `log` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L444) |
 | `@chebfun3/max.m` | `max` in [src/chebfun3/misc.jl](src/chebfun3/misc.jl#L226)<br>`maximum` in [src/chebfun3/misc.jl](src/chebfun3/misc.jl#L238) |
@@ -944,22 +947,22 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@chebfun3/min3.m` | `min3` in [src/chebfun3/misc.jl](src/chebfun3/misc.jl#L342) |
 | `@chebfun3/minandmax3.m` | `minandmax3` in [src/chebfun3/misc.jl](src/chebfun3/misc.jl#L359) |
 | `@chebfun3/minandmax3est.m` | `minandmax3est` in [src/chebfun3/misc.jl](src/chebfun3/misc.jl#L608) |
-| `@chebfun3/minus.m` | `-` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L491)<br>`-` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L586)<br>`minus` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L67)<br>`minus` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L354) |
-| `@chebfun3/mldivide.m` | `\` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L497)<br>`\` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L593)<br>`mldivide` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L229) |
+| `@chebfun3/minus.m` | `minus` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L67)<br>`-` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L491) |
+| `@chebfun3/mldivide.m` | `mldivide` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L229)<br>`\` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L497) |
 | `@chebfun3/mrdivide.m` | `/` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L496)<br>`mrdivide` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L208) |
-| `@chebfun3/mtimes.m` | `*` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L494)<br>`*` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L589)<br>`mtimes` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L118)<br>`mtimes` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L397) |
+| `@chebfun3/mtimes.m` | `mtimes` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L118)<br>`*` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L494) |
 | `@chebfun3/myind2sub.m` | `chebfun3_myind2sub` in [src/chebfun3/static.jl](src/chebfun3/static.jl#L254) |
 | `@chebfun3/ndf.m` | `ndf` in [src/chebfun3/feval.jl](src/chebfun3/feval.jl#L563) |
 | `@chebfun3/norm.m` | `norm` in [src/chebfun3/misc.jl](src/chebfun3/misc.jl#L625) |
 | `@chebfun3/normal.m` | `normal` in [src/chebfun3/calculus.jl](src/chebfun3/calculus.jl#L431) |
 | `@chebfun3/outerProd.m` | `chebfun3_outerProd` in [src/chebfun3/static.jl](src/chebfun3/static.jl#L105) |
 | `@chebfun3/permute.m` | `permute` in [src/chebfun3/feval.jl](src/chebfun3/feval.jl#L577) |
-| `@chebfun3/plus.m` | `+` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L488)<br>`+` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L583)<br>`plus` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L17)<br>`plus` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L351) |
+| `@chebfun3/plus.m` | `plus` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L17)<br>`+` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L488) |
 | `@chebfun3/power.m` | `power` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L248) |
 | `@chebfun3/private/sampleTest.m` | `_chebfun3_sampleTest` in [src/chebfun3/constructor.jl](src/chebfun3/constructor.jl#L1639) |
 | `@chebfun3/private/singleSignTest.m` | `_chebfun3_singleSignTest` in [src/chebfun3/constructor.jl](src/chebfun3/constructor.jl#L1697) |
 | `@chebfun3/rank.m` | `rank` in [src/chebfun3/feval.jl](src/chebfun3/feval.jl#L382) |
-| `@chebfun3/rdivide.m` | `rdivide` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L177)<br>`rdivide` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L464) |
+| `@chebfun3/rdivide.m` | `rdivide` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L177) |
 | `@chebfun3/real.m` | `real` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L469) |
 | `@chebfun3/restrict.m` | `restrict` in [src/chebfun3/misc.jl](src/chebfun3/misc.jl#L94) |
 | `@chebfun3/root.m` | `root` in [src/chebfun3/misc.jl](src/chebfun3/misc.jl#L671) |
@@ -980,14 +983,14 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@chebfun3/tan.m` | `tan` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L460) |
 | `@chebfun3/tand.m` | `tand` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L460) |
 | `@chebfun3/tanh.m` | `tanh` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L460) |
-| `@chebfun3/times.m` | `*` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L494)<br>`*` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L589)<br>`times` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L93) |
+| `@chebfun3/times.m` | `times` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L93) |
 | `@chebfun3/tucker.m` | `tucker` in [src/chebfun3/feval.jl](src/chebfun3/feval.jl#L366) |
 | `@chebfun3/txm.m` | `txm` in [src/chebfun3/static.jl](src/chebfun3/static.jl#L122) |
-| `@chebfun3/uminus.m` | `-` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L491)<br>`-` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L586)<br>`uminus` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L76) |
+| `@chebfun3/uminus.m` | `uminus` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L76)<br>`-` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L493) |
 | `@chebfun3/unfold.m` | `unfold` in [src/chebfun3/static.jl](src/chebfun3/static.jl#L162) |
-| `@chebfun3/uplus.m` | `+` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L488)<br>`+` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L583)<br>`uplus` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L84) |
+| `@chebfun3/uplus.m` | `uplus` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L84)<br>`+` in [src/chebfun3/arith.jl](src/chebfun3/arith.jl#L490) |
 | `@chebfun3/vals2coeffs.m` | `vals2coeffs` in [src/chebfun3/static.jl](src/chebfun3/static.jl#L208) |
-| `@chebfun3/vertcat.m` | `vcat` in [src/chebfun3/chebfun3v.jl](src/chebfun3/chebfun3v.jl#L252)<br>`vcat` in [src/chebfun3/feval.jl](src/chebfun3/feval.jl#L658)<br>`vertcat` in [src/chebfun3/feval.jl](src/chebfun3/feval.jl#L681) |
+| `@chebfun3/vertcat.m` | `vcat` in [src/chebfun3/feval.jl](src/chebfun3/feval.jl#L658)<br>`vertcat` in [src/chebfun3/feval.jl](src/chebfun3/feval.jl#L681) |
 | `@chebfun3/vscale.m` | `vscale` in [src/chebfun3/feval.jl](src/chebfun3/feval.jl#L435) |
 
 ### @chebfun3t
@@ -1179,7 +1182,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@chebop/solvebvpLinear.m` | `solvebvpLinear` in [src/chebop/chebop/solvebvp.jl](src/chebop/chebop/solvebvp.jl#L318) |
 | `@chebop/solvebvpNonlinear.m` | `solvebvpNonlinear` in [src/chebop/chebop/solvebvp.jl](src/chebop/chebop/solvebvp.jl#L357) |
 | `@chebop/solveivp.m` | `solveivp` in [src/chebop/chebop/solveivp.jl](src/chebop/chebop/solveivp.jl#L18) |
-| `@chebop/subsref.m` | `subsref` in [src/chebop/chebop/subsref.jl](src/chebop/chebop/subsref.jl) and `N(args...)` in [src/chebop/chebop/feval.jl](src/chebop/chebop/feval.jl#L159) |
+| `@chebop/subsref.m` | `subsref` in [src/chebop/chebop/subsref.jl](src/chebop/chebop/subsref.jl#L44)<br>`getproperty` in [src/chebop/chebop/subsref.jl](src/chebop/chebop/subsref.jl#L10)<br>`N(args...)` in [src/chebop/chebop/feval.jl](src/chebop/chebop/feval.jl#L159) |
 | `@chebop/svds.m` | `svds` in [src/chebop/chebop/eigs.jl](src/chebop/chebop/eigs.jl#L229) |
 | `@chebop/tangentBVP.m` | `tangentBVP` in [src/chebop/chebop/followpath.jl](src/chebop/chebop/followpath.jl#L305) |
 | `@chebop/times.m` | `*` in [src/chebop/chebop/arith.jl](src/chebop/chebop/arith.jl#L41)<br>`times` in [src/chebop/chebop/arith.jl](src/chebop/chebop/arith.jl#L118) |
@@ -1569,7 +1572,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@diskfun/iszero.m` | `iszero` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L102) (inherited) |
 | `@diskfun/lap.m` | `lap` in [src/diskfun/calculus.jl](src/diskfun/calculus.jl#L451) |
 | `@diskfun/laplacian.m` | `laplacian` in [src/diskfun/calculus.jl](src/diskfun/calculus.jl#L444) |
-| `@diskfun/ldivide.m` | `ldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L462) (inherited)<br>`ldivide` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L589) (inherited)<br>`ldivide` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L582) (inherited) |
+| `@diskfun/ldivide.m` | `ldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L462) (inherited) |
 | `@diskfun/length.m` | `length` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L20) (inherited) |
 | `@diskfun/log.m` | `log` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L605) (inherited) |
 | `@diskfun/lu.m` | `lu` in [src/diskfun/linalg.jl](src/diskfun/linalg.jl#L213) |
@@ -1582,25 +1585,25 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@diskfun/min2.m` | `min2` in [src/diskfun/linalg.jl](src/diskfun/linalg.jl#L422) |
 | `@diskfun/minandmax2.m` | `minandmax2` in [src/diskfun/linalg.jl](src/diskfun/linalg.jl#L248) |
 | `@diskfun/minandmax2est.m` | `minandmax2est` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L563) (inherited) |
-| `@diskfun/minus.m` | `-` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L666)<br>`minus` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L661) |
-| `@diskfun/mldivide.m` | `\` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L861)<br>`mldivide` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L852) |
-| `@diskfun/mrdivide.m` | `/` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L877)<br>`mrdivide` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L868) |
-| `@diskfun/mtimes.m` | `*` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L783)<br>`mtimes` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L780) |
+| `@diskfun/minus.m` | `minus` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L271) (inherited)<br>`-` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L278) (inherited) |
+| `@diskfun/mldivide.m` | `mldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L491) (inherited)<br>`\` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L512) (inherited) |
+| `@diskfun/mrdivide.m` | `mrdivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L472) (inherited)<br>`/` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L482) (inherited) |
+| `@diskfun/mtimes.m` | `mtimes` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L333) (inherited)<br>`*` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L409) (inherited) |
 | `@diskfun/norm.m` | `_diskfun_norm` in [src/diskfun/linalg.jl](src/diskfun/linalg.jl#L172)<br>`norm` in [src/diskfun/linalg.jl](src/diskfun/linalg.jl#L167) |
 | `@diskfun/normalizePivots.m` | `normalizePivots` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L779) (inherited) |
 | `@diskfun/normalizeRowsAndCols.m` | `normalizeRowsAndCols` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L754) (inherited) |
 | `@diskfun/partition.m` | `partition` in [src/diskfun/diskfun.jl](src/diskfun/diskfun.jl#L429) |
 | `@diskfun/pivots.m` | `pivots` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L668) (inherited) |
-| `@diskfun/plus.m` | `+` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L664)<br>`_diskfun_plus` in [src/diskfun/arith.jl](src/diskfun/arith.jl#L17)<br>`plus` in [src/diskfun/arith.jl](src/diskfun/arith.jl#L98)<br>`plus` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L653) |
+| `@diskfun/plus.m` | `plus` in [src/diskfun/arith.jl](src/diskfun/arith.jl#L98)<br>`+` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L275) (inherited) |
 | `@diskfun/poisson.m` | `diskfun_poisson` in [src/diskfun/poisson.jl](src/diskfun/poisson.jl#L27) |
 | `@diskfun/pol2cartf.m` | `diskfun_pol2cartf` in [src/diskfun/diskfun.jl](src/diskfun/diskfun.jl#L572) |
-| `@diskfun/power.m` | `power` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L911) |
+| `@diskfun/power.m` | `power` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L550) (inherited) |
 | `@diskfun/prod.m` | `prod` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L213) (inherited) |
 | `@diskfun/projectOntoBMCII.m` | `projectOntoBMCII` in [src/diskfun/diskfun.jl](src/diskfun/diskfun.jl#L258) |
 | `@diskfun/qr.m` | `qr` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L100) (inherited) |
 | `@diskfun/quad2d.m` | `quad2d` in [src/diskfun/calculus.jl](src/diskfun/calculus.jl#L99) |
 | `@diskfun/rank.m` | `rank` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L76) (inherited) |
-| `@diskfun/rdivide.m` | `rdivide` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L815) |
+| `@diskfun/rdivide.m` | `rdivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L452) (inherited) |
 | `@diskfun/real.m` | `real` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) (inherited) |
 | `@diskfun/restrict.m` | `restrict` in [src/diskfun/linalg.jl](src/diskfun/linalg.jl#L499) |
 | `@diskfun/roots.m` | `roots` in [src/diskfun/linalg.jl](src/diskfun/linalg.jl#L451) |
@@ -1624,11 +1627,11 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@diskfun/tan.m` | `tan` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) (inherited) |
 | `@diskfun/tand.m` | `tand` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) (inherited) |
 | `@diskfun/tanh.m` | `tanh` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) (inherited) |
-| `@diskfun/times.m` | `*` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L783)<br>`times` in [src/diskfun/arith.jl](src/diskfun/arith.jl#L150)<br>`times` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L708) |
+| `@diskfun/times.m` | `times` in [src/diskfun/arith.jl](src/diskfun/arith.jl#L150)<br>`times` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L289) (inherited) |
 | `@diskfun/trace.m` | `trace` in [src/diskfun/calculus.jl](src/diskfun/calculus.jl#L251) |
 | `@diskfun/transpose.m` | `transpose` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L693) (inherited) |
-| `@diskfun/uminus.m` | `-` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L666) |
-| `@diskfun/uplus.m` | `+` in [src/diskfun/diskfunv.jl](src/diskfun/diskfunv.jl#L664) |
+| `@diskfun/uminus.m` | `uminus` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L715) (inherited)<br>`-` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L720) (inherited) |
+| `@diskfun/uplus.m` | `uplus` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L723) (inherited)<br>`+` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L724) (inherited) |
 | `@diskfun/vals2coeffs.m` | `diskfun_vals2coeffs` in [src/diskfun/diskfun.jl](src/diskfun/diskfun.jl#L700) |
 | `@diskfun/vertcat.m` | `vcat` in [src/diskfun/linalg.jl](src/diskfun/linalg.jl#L622)<br>`vertcat` in [src/diskfun/linalg.jl](src/diskfun/linalg.jl#L606) |
 | `@diskfun/vscale.m` | `vscale` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L514) (inherited) |
@@ -1846,7 +1849,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@separableApprox/iszero.m` | `iszero` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L102) |
 | `@separableApprox/lap.m` | `lap` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L288) |
 | `@separableApprox/laplacian.m` | `laplacian` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L285) |
-| `@separableApprox/ldivide.m` | `ldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L462)<br>`ldivide` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L589) |
+| `@separableApprox/ldivide.m` | `ldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L462) |
 | `@separableApprox/length.m` | `length` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L20) |
 | `@separableApprox/log.m` | `log` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L605) |
 | `@separableApprox/lu.m` | `lu` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L140) |
@@ -1859,21 +1862,21 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@separableApprox/min2.m` | `min2` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L549) |
 | `@separableApprox/minandmax2.m` | `minandmax2` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L589) |
 | `@separableApprox/minandmax2est.m` | `minandmax2est` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L563) |
-| `@separableApprox/minus.m` | `-` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L312)<br>`-` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L278)<br>`-` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L365)<br>`-` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L720)<br>`minus` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L221)<br>`minus` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L271)<br>`minus` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L359) |
-| `@separableApprox/mldivide.m` | `\` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L512)<br>`\` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L644)<br>`mldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L491)<br>`mldivide` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L610) |
-| `@separableApprox/mrdivide.m` | `/` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L317)<br>`/` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L482)<br>`/` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L642)<br>`mrdivide` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L272)<br>`mrdivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L472)<br>`mrdivide` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L639) |
-| `@separableApprox/mtimes.m` | `*` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L315)<br>`*` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L409)<br>`*` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L498)<br>`mtimes` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L257)<br>`mtimes` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L333)<br>`mtimes` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L495) |
+| `@separableApprox/minus.m` | `minus` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L271)<br>`-` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L278) |
+| `@separableApprox/mldivide.m` | `mldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L491)<br>`\` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L512) |
+| `@separableApprox/mrdivide.m` | `mrdivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L472)<br>`/` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L482) |
+| `@separableApprox/mtimes.m` | `mtimes` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L333)<br>`*` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L409) |
 | `@separableApprox/norm.m` | `norm` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L268) |
 | `@separableApprox/normalizePivots.m` | `normalizePivots` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L779) |
 | `@separableApprox/normalizeRowsAndCols.m` | `normalizeRowsAndCols` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L754) |
 | `@separableApprox/pivots.m` | `pivots` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L668) |
-| `@separableApprox/plus.m` | `+` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L309)<br>`+` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L275)<br>`+` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L362)<br>`+` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L724)<br>`plus` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L190)<br>`plus` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L158)<br>`plus` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L350) |
-| `@separableApprox/power.m` | `power` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L550)<br>`power` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L687) |
+| `@separableApprox/plus.m` | `plus` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L158)<br>`+` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L275) |
+| `@separableApprox/power.m` | `power` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L550) |
 | `@separableApprox/prod.m` | `prod` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L213) |
 | `@separableApprox/qr.m` | `qr` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L100) |
 | `@separableApprox/quad2d.m` | `quad2d` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L142) |
 | `@separableApprox/rank.m` | `rank` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L76) |
-| `@separableApprox/rdivide.m` | `rdivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L452)<br>`rdivide` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L544) |
+| `@separableApprox/rdivide.m` | `rdivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L452) |
 | `@separableApprox/real.m` | `real` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) |
 | `@separableApprox/restrict.m` | `restrict` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L330) |
 | `@separableApprox/roots.m` | `roots` in [src/chebfun2/roots.jl](src/chebfun2/roots.jl#L21) |
@@ -1896,12 +1899,12 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@separableApprox/tan.m` | `tan` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) |
 | `@separableApprox/tand.m` | `tand` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) |
 | `@separableApprox/tanh.m` | `tanh` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) |
-| `@separableApprox/times.m` | `*` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L315)<br>`*` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L409)<br>`*` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L498)<br>`times` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L305)<br>`times` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L289)<br>`times` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L415) |
+| `@separableApprox/times.m` | `times` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L289) |
 | `@separableApprox/trace.m` | `trace` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L418) |
 | `@separableApprox/transpose.m` | `transpose` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L693) |
-| `@separableApprox/uminus.m` | `-` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L312)<br>`-` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L278)<br>`-` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L365)<br>`-` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L720)<br>`uminus` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L715) |
-| `@separableApprox/uplus.m` | `+` in [src/chebfun2/adchebfun2.jl](src/chebfun2/adchebfun2.jl#L309)<br>`+` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L275)<br>`+` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L362)<br>`+` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L724)<br>`uplus` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L723) |
-| `@separableApprox/vertcat.m` | `vcat` in [src/chebfun2/chebfun2v.jl](src/chebfun2/chebfun2v.jl#L153)<br>`vcat` in [src/chebfun2/chebfun2v_methods.jl](src/chebfun2/chebfun2v_methods.jl#L1150)<br>`vertcat` in [src/chebfun2/chebfun2v.jl](src/chebfun2/chebfun2v.jl#L126) |
+| `@separableApprox/uminus.m` | `uminus` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L715)<br>`-` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L720) |
+| `@separableApprox/uplus.m` | `uplus` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L723)<br>`+` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L724) |
+| `@separableApprox/vertcat.m` | `vertcat` in [src/chebfun2/chebfun2v.jl](src/chebfun2/chebfun2v.jl#L126)<br>`vcat` in [src/chebfun2/chebfun2v.jl](src/chebfun2/chebfun2v.jl#L153) |
 | `@separableApprox/vscale.m` | `vscale` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L514) |
 
 ### @singfun
@@ -2048,7 +2051,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@spherefun/iszero.m` | `iszero` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L102) (inherited) |
 | `@spherefun/lap.m` | `lap` in [src/spherefun/calculus.jl](src/spherefun/calculus.jl#L269) |
 | `@spherefun/laplacian.m` | `laplacian` in [src/spherefun/calculus.jl](src/spherefun/calculus.jl#L249) |
-| `@spherefun/ldivide.m` | `ldivide` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L582) (inherited) |
+| `@spherefun/ldivide.m` | `ldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L462) (inherited) |
 | `@spherefun/length.m` | `length` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L20) (inherited) |
 | `@spherefun/log.m` | `log` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L605) (inherited) |
 | `@spherefun/lu.m` | `lu` in [src/spherefun/spherefun.jl](src/spherefun/spherefun.jl#L787) |
@@ -2061,24 +2064,24 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@spherefun/min2.m` | `min2` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L549) (inherited) |
 | `@spherefun/minandmax2.m` | `minandmax2` in [src/spherefun/calculus.jl](src/spherefun/calculus.jl#L530) |
 | `@spherefun/minandmax2est.m` | `minandmax2est` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L563) (inherited) |
-| `@spherefun/minus.m` | `-` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L354)<br>`minus` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L345) |
-| `@spherefun/mldivide.m` | `\` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L639)<br>`mldivide` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L604) |
-| `@spherefun/mrdivide.m` | `mrdivide` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L633) |
-| `@spherefun/mtimes.m` | `*` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L502)<br>`mtimes` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L490) |
+| `@spherefun/minus.m` | `minus` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L271) (inherited)<br>`-` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L278) (inherited) |
+| `@spherefun/mldivide.m` | `mldivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L491) (inherited)<br>`\` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L512) (inherited) |
+| `@spherefun/mrdivide.m` | `mrdivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L472) (inherited)<br>`/` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L482) (inherited) |
+| `@spherefun/mtimes.m` | `mtimes` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L333) (inherited)<br>`*` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L409) (inherited) |
 | `@spherefun/norm.m` | `_spherefun_norm` in [src/spherefun/calculus.jl](src/spherefun/calculus.jl#L339)<br>`norm` in [src/spherefun/calculus.jl](src/spherefun/calculus.jl#L334) |
 | `@spherefun/normalizePivots.m` | `normalizePivots` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L779) (inherited) |
 | `@spherefun/normalizeRowsAndCols.m` | `normalizeRowsAndCols` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L754) (inherited) |
 | `@spherefun/partition.m` | `partition` in [src/spherefun/spherefun.jl](src/spherefun/spherefun.jl#L664) |
 | `@spherefun/pivots.m` | `pivots` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L668) (inherited) |
-| `@spherefun/plus.m` | `+` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L351)<br>`plus` in [src/spherefun/arith.jl](src/spherefun/arith.jl#L17)<br>`plus` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L332) |
+| `@spherefun/plus.m` | `plus` in [src/spherefun/arith.jl](src/spherefun/arith.jl#L17)<br>`+` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L275) (inherited) |
 | `@spherefun/poisson.m` | `spherefun_poisson` in [src/spherefun/solvers.jl](src/spherefun/solvers.jl#L21) |
-| `@spherefun/power.m` | `power` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L684) (inherited) |
+| `@spherefun/power.m` | `power` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L550) (inherited) |
 | `@spherefun/prod.m` | `prod` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L213) (inherited) |
 | `@spherefun/projectOntoBMCI.m` | `projectOntoBMCI` in [src/spherefun/spherefun.jl](src/spherefun/spherefun.jl#L483) |
 | `@spherefun/qr.m` | `qr` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L100) (inherited) |
 | `@spherefun/quad2d.m` | `quad2d` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L142) (inherited) |
 | `@spherefun/rank.m` | `rank` in [src/chebfun2/linalg.jl](src/chebfun2/linalg.jl#L76) (inherited) |
-| `@spherefun/rdivide.m` | `rdivide` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L545) |
+| `@spherefun/rdivide.m` | `rdivide` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L452) (inherited) |
 | `@spherefun/real.m` | `real` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) (inherited) |
 | `@spherefun/restrict.m` | `restrict` in [src/spherefun/spherefun.jl](src/spherefun/spherefun.jl#L792) |
 | `@spherefun/roots.m` | `roots` in [src/spherefun/solvers.jl](src/spherefun/solvers.jl#L501) |
@@ -2105,11 +2108,11 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `@spherefun/tan.m` | `tan` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) (inherited) |
 | `@spherefun/tand.m` | `tand` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) (inherited) |
 | `@spherefun/tanh.m` | `tanh` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L624) (inherited) |
-| `@spherefun/times.m` | `*` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L502)<br>`times` in [src/spherefun/arith.jl](src/spherefun/arith.jl#L141)<br>`times` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L401) |
+| `@spherefun/times.m` | `times` in [src/spherefun/arith.jl](src/spherefun/arith.jl#L141)<br>`times` in [src/chebfun2/arith.jl](src/chebfun2/arith.jl#L289) (inherited) |
 | `@spherefun/trace.m` | `trace` in [src/chebfun2/calculus.jl](src/chebfun2/calculus.jl#L418) (inherited) |
 | `@spherefun/transpose.m` | `transpose` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L693) (inherited) |
-| `@spherefun/uminus.m` | `-` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L354) |
-| `@spherefun/uplus.m` | `+` in [src/spherefun/spherefunv_methods.jl](src/spherefun/spherefunv_methods.jl#L351) |
+| `@spherefun/uminus.m` | `uminus` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L715) (inherited)<br>`-` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L720) (inherited) |
+| `@spherefun/uplus.m` | `uplus` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L723) (inherited)<br>`+` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L724) (inherited) |
 | `@spherefun/vals2coeffs.m` | `spherefun_vals2coeffs` in [src/spherefun/spherefun.jl](src/spherefun/spherefun.jl#L335)<br>`vals2coeffs` in [src/spherefun/spherefun.jl](src/spherefun/spherefun.jl#L351) |
 | `@spherefun/vertcat.m` | `vcat` in [src/spherefun/spherefun.jl](src/spherefun/spherefun.jl#L834)<br>`vertcat` in [src/spherefun/spherefun.jl](src/spherefun/spherefun.jl#L818) |
 | `@spherefun/vscale.m` | `vscale` in [src/chebfun2/separableApprox.jl](src/chebfun2/separableApprox.jl#L514) (inherited) |
@@ -2402,7 +2405,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/adchebfun/test_bessel.m` | [test/adchebfun/test_bessel.jl](test/adchebfun/test_bessel.jl) | 0 / 1 | 1 / 0 / 0 | Count matched including the unindexed result |
 | `tests/adchebfun/test_cumprodProd.m` | [test/adchebfun/test_cumprodProd.jl](test/adchebfun/test_cumprodProd.jl) | 0 / 1 | 1 / 0 / 0 | Count matched including the unindexed result |
 | `tests/adchebfun/test_cumsumDiffSumMean.m` | [test/adchebfun/test_cumsumDiffSumMean.jl](test/adchebfun/test_cumsumDiffSumMean.jl) | 3 / 1 | 4 / 0 / 0 | Count matched including the unindexed result |
-| `tests/adchebfun/test_deflationFun.m` | [test/adchebfun/test_deflationFun.jl](test/adchebfun/test_deflationFun.jl) | 0 / 1 | 5 / 0 / 0 | Unindexed or aggregate MATLAB result. Review count coverage. |
+| `tests/adchebfun/test_deflationFun.m` | [test/adchebfun/test_deflationFun.jl](test/adchebfun/test_deflationFun.jl) | 0 / 1 | 5 / 0 / 0 | The aggregate runs 12 callbacks. Each Julia iteration checks value, Taylor order, and linearity, matching the 36 results from `adchebfun.testUnary`. Four large-root checks are Julia regressions. |
 | `tests/adchebfun/test_ellipj.m` | [test/adchebfun/test_ellipj.jl](test/adchebfun/test_ellipj.jl) | 3 / 1 | 3 / 0 / 0 | Count matched |
 | `tests/adchebfun/test_erf.m` | [test/adchebfun/test_erf.jl](test/adchebfun/test_erf.jl) | 0 / 1 | 1 / 0 / 0 | Count matched including the unindexed result |
 | `tests/adchebfun/test_expLog.m` | [test/adchebfun/test_expLog.jl](test/adchebfun/test_expLog.jl) | 0 / 1 | 1 / 0 / 0 | Count matched including the unindexed result |
@@ -2558,7 +2561,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/chebfun/test_chebpoly.m` | [test/chebfun/test_chebpoly.jl](test/chebfun/test_chebpoly.jl) | 8 / 0 | 8 / 0 / 0 | Count matched |
 | `tests/chebfun/test_circconv.m` | [test/chebfun/test_circconv.jl](test/chebfun/test_circconv.jl) | 4 / 0 | 4 / 0 / 0 | Count matched |
 | `tests/chebfun/test_complex.m` | [test/chebfun/test_complex.jl](test/chebfun/test_complex.jl) | 14 / 0 | 12 / 0 / 0 | Count matched across 12 distinct indices |
-| `tests/chebfun/test_compose_binary.m` | [test/chebfun/test_compose_binary.jl](test/chebfun/test_compose_binary.jl) | 12 / 1 | 11 / 0 / 0 | Unindexed or aggregate MATLAB result. Review count coverage. |
+| `tests/chebfun/test_compose_binary.m` | [test/chebfun/test_compose_binary.jl](test/chebfun/test_compose_binary.jl) | 12 / 1 | 11 / 0 / 0 | Checks 1–6 and 10–11 each have one assertion. Checks 7–9 unpack the three helper results. The helper assignments also appear in the MATLAB site count. |
 | `tests/chebfun/test_compose_chebfuns.m` | [test/chebfun/test_compose_chebfuns.jl](test/chebfun/test_compose_chebfuns.jl) | 32 / 2 | 32 / 1 / 1 | Check 28 is broken due to Chebfun3 fiber QR parity. |
 | `tests/chebfun/test_compose_unary.m` | [test/chebfun/test_compose_unary.jl](test/chebfun/test_compose_unary.jl) | 12 / 2 | 12 / 0 / 0 | Count matched |
 | `tests/chebfun/test_constructor_basic.m` | [test/chebfun/test_constructor_basic.jl](test/chebfun/test_constructor_basic.jl) | 8 / 0 | 8 / 0 / 0 | Count matched |
@@ -2574,7 +2577,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/chebfun/test_cov.m` | [test/chebfun/test_cov.jl](test/chebfun/test_cov.jl) | 12 / 0 | 10 / 0 / 0 | Count matched across 10 distinct indices |
 | `tests/chebfun/test_cummax.m` | [test/chebfun/test_cummax.jl](test/chebfun/test_cummax.jl) | 6 / 0 | 5 / 0 / 0 | Count matched across 5 distinct indices |
 | `tests/chebfun/test_cummin.m` | [test/chebfun/test_cummin.jl](test/chebfun/test_cummin.jl) | 6 / 0 | 5 / 0 / 0 | Count matched across 5 distinct indices |
-| `tests/chebfun/test_cumsum.m` | [test/chebfun/test_cumsum.jl](test/chebfun/test_cumsum.jl) | 30 / 0 | 27 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebfun/test_cumsum.m` | [test/chebfun/test_cumsum.jl](test/chebfun/test_cumsum.jl) | 30 / 0 | 27 / 0 / 0 | Checks 1–17, 20–21, 24–25, and 28–30 are individual. Each of 18–19, 22–23, and 26–27 shares an assertion. Check 11 reduces three interval checks. |
 | `tests/chebfun/test_dct.m` | [test/chebfun/test_dct.jl](test/chebfun/test_dct.jl) | 18 / 0 | 11 / 0 / 0 | Check count differs because the Julia loops group inverse transforms. The forward, inverse and complex cases are present. |
 | `tests/chebfun/test_defineInterval.m` | [test/chebfun/test_defineInterval.jl](test/chebfun/test_defineInterval.jl) | 17 / 0 | 22 / 0 / 0 | Julia separates domain and error predicates that MATLAB combines into a single result. |
 | `tests/chebfun/test_definePoint.m` | [test/chebfun/test_definePoint.jl](test/chebfun/test_definePoint.jl) | 13 / 0 | 19 / 0 / 0 | Julia separates domain, point value and storage predicates that MATLAB combines into a single result. |
@@ -2593,12 +2596,12 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/chebfun/test_exp.m` | [test/chebfun/test_exp.jl](test/chebfun/test_exp.jl) | 1 / 0 | 1 / 0 / 0 | Count matched |
 | `tests/chebfun/test_extractColumns.m` | [test/chebfun/test_extractColumns.jl](test/chebfun/test_extractColumns.jl) | 4 / 0 | 4 / 0 / 0 | Count matched |
 | `tests/chebfun/test_feval.m` | [test/chebfun/test_feval.jl](test/chebfun/test_feval.jl) | 38 / 0 | 35 / 0 / 0 | Count matched across 35 distinct indices |
-| `tests/chebfun/test_find.m` | [test/chebfun/test_find.jl](test/chebfun/test_find.jl) | 11 / 0 | 8 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebfun/test_find.m` | [test/chebfun/test_find.jl](test/chebfun/test_find.jl) | 11 / 0 | 8 / 0 / 0 | Checks 1–4 and 7 are individual. Checks 5–6 share an assertion. Checks 8–9 each cover both try/catch outcomes by checking the error identifier. |
 | `tests/chebfun/test_fix.m` | [test/chebfun/test_fix.jl](test/chebfun/test_fix.jl) | 7 / 0 | 7 / 0 / 0 | Count matched |
 | `tests/chebfun/test_fliplr.m` | [test/chebfun/test_fliplr.jl](test/chebfun/test_fliplr.jl) | 11 / 0 | 11 / 0 / 0 | Count matched |
 | `tests/chebfun/test_flipud.m` | [test/chebfun/test_flipud.jl](test/chebfun/test_flipud.jl) | 11 / 0 | 11 / 0 / 0 | Count matched |
 | `tests/chebfun/test_floor.m` | [test/chebfun/test_floor.jl](test/chebfun/test_floor.jl) | 7 / 0 | 7 / 0 / 0 | Count matched |
-| `tests/chebfun/test_fracCalc.m` | [test/chebfun/test_fracCalc.jl](test/chebfun/test_fracCalc.jl) | 0 / 1 | 6 / 0 / 0 | Unindexed or aggregate MATLAB result. Review count coverage. |
+| `tests/chebfun/test_fracCalc.m` | [test/chebfun/test_fracCalc.jl](test/chebfun/test_fracCalc.jl) | 0 / 1 | 6 / 0 / 0 | Julia checks all seven error/tolerance pairs from the final vector comparison. The two polynomial cases share an assertion site in a loop. |
 | `tests/chebfun/test_fred.m` | [test/chebfun/test_fred.jl](test/chebfun/test_fred.jl) | 4 / 0 | 2 / 0 / 0 | The two numerical checks share one assertion. The second assertion covers the success and failure paths for the third argument. |
 | `tests/chebfun/test_get.m` | [test/chebfun/test_get.jl](test/chebfun/test_get.jl) | 38 / 0 | 38 / 0 / 0 | Count matched |
 | `tests/chebfun/test_getValuesAtBreakpoints.m` | [test/chebfun/test_getValuesAtBreakpoints.jl](test/chebfun/test_getValuesAtBreakpoints.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
@@ -2639,7 +2642,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/chebfun/test_ne.m` | [test/chebfun/test_ne.jl](test/chebfun/test_ne.jl) | 12 / 0 | 10 / 0 / 0 | Count matched across 10 distinct indices |
 | `tests/chebfun/test_nextpow2.m` | [test/chebfun/test_nextpow2.jl](test/chebfun/test_nextpow2.jl) | 4 / 0 | 4 / 0 / 0 | Count matched |
 | `tests/chebfun/test_nodots.m` | [test/chebfun/test_nodots.jl](test/chebfun/test_nodots.jl) | 14 / 0 | 7 / 0 / 1 | The MATLAB success and failure paths share an assertion for each scenario. Julia also checks equivalent scalar and vectorized handlers. |
-| `tests/chebfun/test_norm.m` | [test/chebfun/test_norm.jl](test/chebfun/test_norm.jl) | 41 / 0 | 33 / 1 / 0 | Unbounded −Inf case is broken with bundled FFTW. The MATLAB tolerance passes with FFTW 3.3.8. |
+| `tests/chebfun/test_norm.m` | [test/chebfun/test_norm.jl](test/chebfun/test_norm.jl) | 41 / 0 | 34 / 0 / 0 | All checks represented, including the unbounded `-Inf` regression at the original tolerance. |
 | `tests/chebfun/test_not.m` | [test/chebfun/test_not.jl](test/chebfun/test_not.jl) | 9 / 0 | 9 / 0 / 0 | Count matched |
 | `tests/chebfun/test_null.m` | [test/chebfun/test_null.jl](test/chebfun/test_null.jl) | 6 / 0 | 5 / 0 / 0 | Count matched across 5 distinct indices |
 | `tests/chebfun/test_or.m` | [test/chebfun/test_or.jl](test/chebfun/test_or.jl) | 14 / 0 | 12 / 0 / 0 | Count matched across 12 distinct indices |
@@ -2654,26 +2657,26 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/chebfun/test_polyfitL1.m` | [test/chebfun/test_polyfitL1.jl](test/chebfun/test_polyfitL1.jl) | 8 / 0 | 8 / 0 / 0 | Count matched |
 | `tests/chebfun/test_polyval.m` | [test/chebfun/test_polyval.jl](test/chebfun/test_polyval.jl) | 5 / 0 | 4 / 0 / 0 | Count matched across 4 distinct indices |
 | `tests/chebfun/test_power.m` | [test/chebfun/test_power.jl](test/chebfun/test_power.jl) | 41 / 0 | 41 / 0 / 0 | Count matched |
-| `tests/chebfun/test_prod.m` | [test/chebfun/test_prod.jl](test/chebfun/test_prod.jl) | 18 / 0 | 14 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebfun/test_prod.m` | [test/chebfun/test_prod.jl](test/chebfun/test_prod.jl) | 18 / 0 | 14 / 0 / 0 | Checks 1–10 are individual. Pairs 11–12, 13–14, 15–16, and 17–18 each combine orientation and numerical error. Check 17 uses the array-valued result as upstream does. |
 | `tests/chebfun/test_qr.m` | [test/chebfun/test_qr.jl](test/chebfun/test_qr.jl) | 17 / 0 | 15 / 0 / 0 | Count matched across 15 distinct indices |
 | `tests/chebfun/test_range.m` | [test/chebfun/test_range.jl](test/chebfun/test_range.jl) | 11 / 0 | 11 / 0 / 0 | Count matched |
-| `tests/chebfun/test_rdivide.m` | [test/chebfun/test_rdivide.jl](test/chebfun/test_rdivide.jl) | 35 / 0 | 29 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebfun/test_rdivide.m` | [test/chebfun/test_rdivide.jl](test/chebfun/test_rdivide.jl) | 35 / 0 | 29 / 0 / 0 | Checks 1–12 and 14–23 are present. Both error cases at index 13 and all three at 24–26 are asserted individually. The overwritten six-piece expectation at 24 is false in R2025a, which returns ten pieces and a finite vertical scale. Julia checks that result. |
 | `tests/chebfun/test_real.m` | [test/chebfun/test_real.jl](test/chebfun/test_real.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
 | `tests/chebfun/test_realpow.m` | [test/chebfun/test_realpow.jl](test/chebfun/test_realpow.jl) | 12 / 0 | 8 / 0 / 0 | Count matched across 8 distinct indices |
 | `tests/chebfun/test_realsqrt.m` | [test/chebfun/test_realsqrt.jl](test/chebfun/test_realsqrt.jl) | 12 / 0 | 8 / 0 / 0 | Count matched across 8 distinct indices |
 | `tests/chebfun/test_removeDeltas.m` | [test/chebfun/test_removeDeltas.jl](test/chebfun/test_removeDeltas.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |
 | `tests/chebfun/test_repmat.m` | [test/chebfun/test_repmat.jl](test/chebfun/test_repmat.jl) | 2 / 0 | 2 / 0 / 0 | Count matched |
 | `tests/chebfun/test_residue.m` | [test/chebfun/test_residue.jl](test/chebfun/test_residue.jl) | 4 / 0 | 4 / 0 / 0 | Count matched |
-| `tests/chebfun/test_restrict.m` | [test/chebfun/test_restrict.jl](test/chebfun/test_restrict.jl) | 32 / 1 | 29 / 0 / 0 | Unindexed or aggregate MATLAB result. Review count coverage. |
+| `tests/chebfun/test_restrict.m` | [test/chebfun/test_restrict.jl](test/chebfun/test_restrict.jl) | 32 / 1 | 29 / 0 / 0 | Checks 1–29 are present, including the three error cases at 4–6. The unindexed helper result is exercised at 7–23 and checks both domain containment and sampled values. |
 | `tests/chebfun/test_roots.m` | [test/chebfun/test_roots.jl](test/chebfun/test_roots.jl) | 19 / 0 | 19 / 0 / 0 | Count matched |
 | `tests/chebfun/test_round.m` | [test/chebfun/test_round.jl](test/chebfun/test_round.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
 | `tests/chebfun/test_sign.m` | [test/chebfun/test_sign.jl](test/chebfun/test_sign.jl) | 17 / 0 | 17 / 0 / 0 | Count matched |
 | `tests/chebfun/test_simplify.m` | [test/chebfun/test_simplify.jl](test/chebfun/test_simplify.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |
 | `tests/chebfun/test_spline.m` | [test/chebfun/test_spline.jl](test/chebfun/test_spline.jl) | 14 / 0 | 14 / 0 / 0 | Count matched |
-| `tests/chebfun/test_splitting_abs.m` | [test/chebfun/test_splitting_abs.jl](test/chebfun/test_splitting_abs.jl) | 6 / 0 | 4 / 0 / 1 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebfun/test_splitting_abs.m` | [test/chebfun/test_splitting_abs.jl](test/chebfun/test_splitting_abs.jl) | 6 / 0 | 4 / 0 / 1 | The loop checks both error tolerances at `(j,k+1)` and `(j,k+2)` for each case. The next two blocks cover `j+1` and `j+2`. The final try/catch is one throw assertion. |
 | `tests/chebfun/test_sqrt.m` | [test/chebfun/test_sqrt.jl](test/chebfun/test_sqrt.jl) | 11 / 0 | 11 / 0 / 0 | Count matched |
 | `tests/chebfun/test_subspace.m` | [test/chebfun/test_subspace.jl](test/chebfun/test_subspace.jl) | 5 / 0 | 4 / 0 / 0 | The two comparisons at each loop iteration share one Julia assertion, as they do in the final MATLAB pass vector. |
-| `tests/chebfun/test_subsref.m` | [test/chebfun/test_subsref.jl](test/chebfun/test_subsref.jl) | 36 / 0 | 33 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebfun/test_subsref.m` | [test/chebfun/test_subsref.jl](test/chebfun/test_subsref.jl) | 36 / 0 | 33 / 0 / 0 | Checks 1–32 are present, including the four error identifiers at 6 and 19–21. Julia adds a bracket-index check next to check 1. |
 | `tests/chebfun/test_sum.m` | [test/chebfun/test_sum.jl](test/chebfun/test_sum.jl) | 41 / 0 | 34 / 0 / 2 | Count matched across 36 distinct indices |
 | `tests/chebfun/test_svd.m` | [test/chebfun/test_svd.jl](test/chebfun/test_svd.jl) | 9 / 0 | 9 / 0 / 0 | Count matched |
 | `tests/chebfun/test_tan.m` | [test/chebfun/test_tan.jl](test/chebfun/test_tan.jl) | 0 / 1 | 1 / 0 / 0 | Count matched including the unindexed result |
@@ -3060,7 +3063,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/chebop/test_uminusOp.m` | [test/chebop/test_uminusOp.jl](test/chebop/test_uminusOp.jl) | 4 / 0 | 4 / 0 / 0 | Count matched |
 | `tests/chebop/test_undampedNewton.m` | [test/chebop/test_undampedNewton.jl](test/chebop/test_undampedNewton.jl) | 0 / 1 | 1 / 0 / 0 | Count matched including the unindexed result |
 | `tests/chebop/test_vdpIVP.m` | [test/chebop/test_vdpIVP.jl](test/chebop/test_vdpIVP.jl) | 0 / 1 | 2 / 0 / 0 | The two elements of the MATLAB error vector are asserted separately. |
-| `tests/chebop/test_vectorizeOp.m` | [test/chebop/test_vectorizeOp.jl](test/chebop/test_vectorizeOp.jl) | 20 / 0 | 46 / 0 / 1 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebop/test_vectorizeOp.m` | [test/chebop/test_vectorizeOp.jl](test/chebop/test_vectorizeOp.jl) | 20 / 0 | 46 / 0 / 1 | Rows 1–10 each check exact numerical agreement from column 2. Julia checks callback identity or conversion for column 1, which inspects MATLAB function-handle strings upstream. Additional assertions cover Julia vectorization regressions. |
 | `tests/chebop/test_wronskian.m` | [test/chebop/test_wronskian.jl](test/chebop/test_wronskian.jl) | 4 / 0 | 4 / 0 / 0 | Count matched |
 | `tests/chebop/test_zerothOrder.m` | [test/chebop/test_zerothOrder.jl](test/chebop/test_zerothOrder.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |
 
@@ -3116,7 +3119,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/chebtech/test_any.m` | [test/chebtech/test_any.jl](test/chebtech/test_any.jl) | 4 / 0 | 4 / 0 / 0 | Count matched |
 | `tests/chebtech/test_assignColumns.m` | [test/chebtech/test_assignColumns.jl](test/chebtech/test_assignColumns.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |
 | `tests/chebtech/test_bary.m` | [test/chebtech/test_bary.jl](test/chebtech/test_bary.jl) | 2 / 0 | 2 / 0 / 0 | Count matched |
-| `tests/chebtech/test_cell2mat.m` | [test/chebtech/test_cell2mat.jl](test/chebtech/test_cell2mat.jl) | 1 / 0 | 2 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebtech/test_cell2mat.m` | [test/chebtech/test_cell2mat.jl](test/chebtech/test_cell2mat.jl) | 1 / 0 | 2 / 0 / 0 | The single MATLAB assignment at `(n,1)` runs for ChebTech1 and ChebTech2. Julia checks the MATLAB horizontal concatenation and repeats the value assertion for a Julia vector of blocks. |
 | `tests/chebtech/test_chebTcoeffs2chebUcoeffs.m` | [test/chebtech/test_chebTcoeffs2chebUcoeffs.jl](test/chebtech/test_chebTcoeffs2chebUcoeffs.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |
 | `tests/chebtech/test_clenshaw.m` | [test/chebtech/test_clenshaw.jl](test/chebtech/test_clenshaw.jl) | 5 / 0 | 5 / 0 / 0 | Count matched |
 | `tests/chebtech/test_compose.m` | [test/chebtech/test_compose.jl](test/chebtech/test_compose.jl) | 15 / 0 | 11 / 0 / 0 | Count matched across 11 distinct indices |
@@ -3143,18 +3146,18 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/chebtech/test_max.m` | [test/chebtech/test_max.jl](test/chebtech/test_max.jl) | 8 / 0 | 8 / 0 / 0 | Count matched |
 | `tests/chebtech/test_min.m` | [test/chebtech/test_min.jl](test/chebtech/test_min.jl) | 8 / 0 | 8 / 0 / 0 | Count matched |
 | `tests/chebtech/test_minandmax.m` | [test/chebtech/test_minandmax.jl](test/chebtech/test_minandmax.jl) | 9 / 0 | 8 / 0 / 0 | Count matched across 8 distinct indices |
-| `tests/chebtech/test_minus.m` | [test/chebtech/test_minus.jl](test/chebtech/test_minus.jl) | 17 / 0 | 13 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebtech/test_minus.m` | [test/chebtech/test_minus.jl](test/chebtech/test_minus.jl) | 17 / 0 | 13 / 0 / 0 | Checks 1–21 are covered per technology. Checks 2–17 are asserted in pairs via the helper results. Check 18 follows the modern MATLAB implicit-expansion branch. |
 | `tests/chebtech/test_mldivide.m` | [test/chebtech/test_mldivide.jl](test/chebtech/test_mldivide.jl) | 7 / 0 | 6 / 0 / 0 | Count matched across 6 distinct indices |
 | `tests/chebtech/test_mrdivide.m` | [test/chebtech/test_mrdivide.jl](test/chebtech/test_mrdivide.jl) | 12 / 0 | 9 / 0 / 0 | Count matched across 9 distinct indices |
 | `tests/chebtech/test_mtimes.m` | [test/chebtech/test_mtimes.jl](test/chebtech/test_mtimes.jl) | 15 / 0 | 12 / 0 / 0 | Count matched across 12 distinct indices |
-| `tests/chebtech/test_plus.m` | [test/chebtech/test_plus.jl](test/chebtech/test_plus.jl) | 19 / 0 | 15 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebtech/test_plus.m` | [test/chebtech/test_plus.jl](test/chebtech/test_plus.jl) | 19 / 0 | 15 / 0 / 0 | Checks 1–23 are covered per technology. Checks 2–17 are asserted in pairs via the helper results. Check 18 follows the modern MATLAB implicit-expansion branch. |
 | `tests/chebtech/test_poly.m` | [test/chebtech/test_poly.jl](test/chebtech/test_poly.jl) | 5 / 0 | 5 / 0 / 0 | Count matched |
 | `tests/chebtech/test_prolong.m` | [test/chebtech/test_prolong.jl](test/chebtech/test_prolong.jl) | 7 / 0 | 7 / 0 / 0 | Count matched |
-| `tests/chebtech/test_qr.m` | [test/chebtech/test_qr.jl](test/chebtech/test_qr.jl) | 14 / 0 | 13 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebtech/test_qr.m` | [test/chebtech/test_qr.jl](test/chebtech/test_qr.jl) | 14 / 0 | 13 / 0 / 0 | Checks 1–16 are asserted in pairs per technology and method. Checks 17–18 and 20 are individual. Checks 21–22 each assert the predicate MATLAB repeats over four rows. Check 19 is an unconditional success in MATLAB and its orthogonality expression is commented out. |
 | `tests/chebtech/test_quadpts.m` | [test/chebtech/test_quadpts.jl](test/chebtech/test_quadpts.jl) | 9 / 0 | 9 / 0 / 0 | Count matched |
 | `tests/chebtech/test_rdivide.m` | [test/chebtech/test_rdivide.jl](test/chebtech/test_rdivide.jl) | 17 / 0 | 15 / 0 / 0 | Count matched across 15 distinct indices |
 | `tests/chebtech/test_real.m` | [test/chebtech/test_real.jl](test/chebtech/test_real.jl) | 4 / 0 | 4 / 0 / 0 | Count matched |
-| `tests/chebtech/test_restrict.m` | [test/chebtech/test_restrict.jl](test/chebtech/test_restrict.jl) | 15 / 0 | 12 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebtech/test_restrict.m` | [test/chebtech/test_restrict.jl](test/chebtech/test_restrict.jl) | 15 / 0 | 12 / 0 / 0 | Checks 1–9 and 11 are present per technology. Each error case at 3–5 has one assertion, and both numerical cases assigned to 10 are checked. |
 | `tests/chebtech/test_roots.m` | [test/chebtech/test_roots.jl](test/chebtech/test_roots.jl) | 12 / 0 | 12 / 0 / 0 | Count matched |
 | `tests/chebtech/test_sample.m` | [test/chebtech/test_sample.jl](test/chebtech/test_sample.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |
 | `tests/chebtech/test_scaleInvariance.m` | [test/chebtech/test_scaleInvariance.jl](test/chebtech/test_scaleInvariance.jl) | 4 / 0 | 4 / 0 / 0 | Count matched |
@@ -3162,7 +3165,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/chebtech/test_simplify.m` | [test/chebtech/test_simplify.jl](test/chebtech/test_simplify.jl) | 14 / 0 | 14 / 0 / 0 | Count matched |
 | `tests/chebtech/test_size.m` | [test/chebtech/test_size.jl](test/chebtech/test_size.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |
 | `tests/chebtech/test_sum.m` | [test/chebtech/test_sum.jl](test/chebtech/test_sum.jl) | 11 / 0 | 11 / 0 / 0 | Count matched |
-| `tests/chebtech/test_times.m` | [test/chebtech/test_times.jl](test/chebtech/test_times.jl) | 22 / 0 | 23 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/chebtech/test_times.m` | [test/chebtech/test_times.jl](test/chebtech/test_times.jl) | 22 / 0 | 23 / 0 / 0 | Checks 1–25 are covered per technology. Pairs 2–3, 4–5, 17–18, and 19–20 share assertions. Check 15 asserts the error identifier. Julia adds two complex-to-real narrowing checks. |
 | `tests/chebtech/test_trigcoeffs.m` | [test/chebtech/test_trigcoeffs.jl](test/chebtech/test_trigcoeffs.jl) | 12 / 0 | 12 / 0 / 0 | Count matched |
 | `tests/chebtech/test_turbo.m` | [test/chebtech/test_turbo.jl](test/chebtech/test_turbo.jl) | 10 / 0 | 10 / 0 / 0 | Count matched |
 
@@ -3198,12 +3201,12 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/classicfun/test_max.m` | [test/classicfun/test_max.jl](test/classicfun/test_max.jl) | 8 / 0 | 8 / 0 / 0 | Count matched |
 | `tests/classicfun/test_min.m` | [test/classicfun/test_min.jl](test/classicfun/test_min.jl) | 8 / 0 | 8 / 0 / 0 | Count matched |
 | `tests/classicfun/test_minandmax.m` | [test/classicfun/test_minandmax.jl](test/classicfun/test_minandmax.jl) | 11 / 0 | 10 / 0 / 0 | Count matched across 10 distinct indices |
-| `tests/classicfun/test_minus.m` | [test/classicfun/test_minus.jl](test/classicfun/test_minus.jl) | 17 / 0 | 14 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/classicfun/test_minus.m` | [test/classicfun/test_minus.jl](test/classicfun/test_minus.jl) | 17 / 0 | 14 / 0 / 0 | Checks 1–22 are present. Checks 2–17 are asserted in pairs via the helper results. Check 18 follows the modern MATLAB implicit-expansion branch. |
 | `tests/classicfun/test_mtimes.m` | [test/classicfun/test_mtimes.jl](test/classicfun/test_mtimes.jl) | 16 / 0 | 13 / 0 / 0 | Count matched across 13 distinct indices |
-| `tests/classicfun/test_plus.m` | [test/classicfun/test_plus.jl](test/classicfun/test_plus.jl) | 18 / 0 | 15 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/classicfun/test_plus.m` | [test/classicfun/test_plus.jl](test/classicfun/test_plus.jl) | 18 / 0 | 15 / 0 / 0 | Checks 1–23 are present. Checks 2–17 are asserted in pairs via the helper results. Check 18 follows the modern MATLAB implicit-expansion branch. |
 | `tests/classicfun/test_rdivide.m` | [test/classicfun/test_rdivide.jl](test/classicfun/test_rdivide.jl) | 15 / 0 | 15 / 0 / 0 | Count matched |
 | `tests/classicfun/test_roots.m` | [test/classicfun/test_roots.jl](test/classicfun/test_roots.jl) | 11 / 0 | 11 / 0 / 0 | Count matched |
-| `tests/classicfun/test_times.m` | [test/classicfun/test_times.jl](test/classicfun/test_times.jl) | 23 / 0 | 22 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/classicfun/test_times.m` | [test/classicfun/test_times.jl](test/classicfun/test_times.jl) | 23 / 0 | 22 / 0 / 0 | Checks 1–26 are represented. Pairs 2–3, 4–5, and 17–18 share assertions. MATLAB assigns the same error predicate to both 19 and 20 with `checkpos=false`. Check 15 combines the try/catch outcomes. |
 
 ### deltafun
 
@@ -3319,7 +3322,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 
 | MATLAB test | Julia test | MATLAB indexed / unindexed | Julia test / broken / other | Check coverage |
 | --- | --- | ---: | ---: | --- |
-| `tests/fun/test_detectEdge.m` | [test/fun/test_detectEdge.jl](test/fun/test_detectEdge.jl) | 7 / 0 | 6 / 1 / 0 | All five checks present. One is broken due to elementary-function rounding. |
+| `tests/fun/test_detectEdge.m` | [test/fun/test_detectEdge.jl](test/fun/test_detectEdge.jl) | 7 / 0 | 7 / 0 / 0 | All seven active checks are represented. The C1 callback uses `mexp`. |
 
 ### functionalBlock
 
@@ -3389,7 +3392,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/misc/test_jacpts.m` | [test/misc/test_jacpts.jl](test/misc/test_jacpts.jl) | 31 / 0 | 30 / 0 / 0 | All active checks are present. MATLAB sets check 24 unconditionally to true because the large quadrature run is commented out. |
 | `tests/misc/test_lagpoly.m` | [test/misc/test_lagpoly.jl](test/misc/test_lagpoly.jl) | 9 / 0 | 9 / 0 / 0 | Count matched |
 | `tests/misc/test_lagpts.m` | [test/misc/test_lagpts.jl](test/misc/test_lagpts.jl) | 14 / 0 | 14 / 0 / 0 | Count matched |
-| `tests/misc/test_lebesgue.m` | [test/misc/test_lebesgue.jl](test/misc/test_lebesgue.jl) | 13 / 0 | 12 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/misc/test_lebesgue.m` | [test/misc/test_lebesgue.jl](test/misc/test_lebesgue.jl) | 13 / 0 | 12 / 0 / 0 | Checks 1–11 are present. Both technology branches for check 7 are present. Check 11 folds the two error outcomes into one assertion. |
 | `tests/misc/test_leg2cheb.m` | [test/misc/test_leg2cheb.jl](test/misc/test_leg2cheb.jl) | 14 / 0 | 14 / 0 / 0 | Count matched |
 | `tests/misc/test_legpoly.m` | [test/misc/test_legpoly.jl](test/misc/test_legpoly.jl) | 26 / 0 | 26 / 0 / 0 | Count matched |
 | `tests/misc/test_legpts.m` | [test/misc/test_legpts.jl](test/misc/test_legpts.jl) | 30 / 0 | 30 / 0 / 0 | Count matched |
@@ -3407,7 +3410,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/misc/test_randnfun2.m` | [test/misc/test_randnfun2.jl](test/misc/test_randnfun2.jl) | 12 / 0 | 12 / 0 / 0 | Count matched |
 | `tests/misc/test_randnfundisk.m` | [test/misc/test_randnfundisk.jl](test/misc/test_randnfundisk.jl) | 3 / 0 | 4 / 0 / 0 | Three statistical checks use MATLAB's draws. One extra check exercises the Julia RNG path. |
 | `tests/misc/test_randnfunsphere.m` | [test/misc/test_randnfunsphere.jl](test/misc/test_randnfunsphere.jl) | 5 / 0 | 5 / 0 / 0 | Count matched |
-| `tests/misc/test_ratinterp.m` | [test/misc/test_ratinterp.jl](test/misc/test_ratinterp.jl) | 23 / 0 | 21 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/misc/test_ratinterp.m` | [test/misc/test_ratinterp.jl](test/misc/test_ratinterp.jl) | 23 / 0 | 21 / 0 / 0 | Checks 1–23 are present. Cases 2–4, 5–7, and 9–11 run in three loops. Checks 2–11 split degree and full complex pole predicates. Check 20 uses a Domain. The repeated cases 21–22 are both present. |
 | `tests/misc/test_smoothie.m` | [test/misc/test_smoothie.jl](test/misc/test_smoothie.jl) | 7 / 0 | 7 / 0 / 0 | Count matched |
 | `tests/misc/test_splitting.m` | [test/misc/test_splitting.jl](test/misc/test_splitting.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
 | `tests/misc/test_trigBary.m` | [test/misc/test_trigBary.jl](test/misc/test_trigBary.jl) | 9 / 0 | 9 / 0 / 0 | Count matched |
@@ -3440,7 +3443,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/singfun/test_isnan.m` | [test/singfun/test_isnan.jl](test/singfun/test_isnan.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |
 | `tests/singfun/test_make.m` | [test/singfun/test_make.jl](test/singfun/test_make.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
 | `tests/singfun/test_minandmax.m` | [test/singfun/test_minandmax.jl](test/singfun/test_minandmax.jl) | 5 / 0 | 5 / 0 / 0 | Count matched |
-| `tests/singfun/test_plus.m` | [test/singfun/test_plus.jl](test/singfun/test_plus.jl) | 10 / 0 | 15 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/singfun/test_plus.m` | [test/singfun/test_plus.jl](test/singfun/test_plus.jl) | 10 / 0 | 15 / 0 / 0 | Checks 1–15 are asserted individually. Each MATLAB range assignment at 4–5, 6–7, 8–9, 10–11, and 12–13 yields two separate Julia assertions. |
 | `tests/singfun/test_rdivide.m` | [test/singfun/test_rdivide.jl](test/singfun/test_rdivide.jl) | 17 / 0 | 17 / 0 / 0 | Count matched |
 | `tests/singfun/test_real.m` | [test/singfun/test_real.jl](test/singfun/test_real.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
 | `tests/singfun/test_restrict.m` | [test/singfun/test_restrict.jl](test/singfun/test_restrict.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
@@ -3483,8 +3486,8 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/spherefun/test_plus.m` | [test/spherefun/test_plus.jl](test/spherefun/test_plus.jl) | 8 / 0 | 8 / 0 / 0 | Count matched |
 | `tests/spherefun/test_power.m` | [test/spherefun/test_power.jl](test/spherefun/test_power.jl) | 2 / 0 | 2 / 0 / 0 | Count matched |
 | `tests/spherefun/test_projection.m` | [test/spherefun/test_projection.jl](test/spherefun/test_projection.jl) | 7 / 0 | 7 / 0 / 0 | Count matched |
-| `tests/spherefun/test_rank.m` | [test/spherefun/test_rank.jl](test/spherefun/test_rank.jl) | 8 / 0 | 4 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
-| `tests/spherefun/test_roots.m` | [test/spherefun/test_roots.jl](test/spherefun/test_roots.jl) | 8 / 0 | 6 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/spherefun/test_rank.m` | [test/spherefun/test_rank.jl](test/spherefun/test_rank.jl) | 8 / 0 | 4 / 0 / 0 | All four rank inequalities are asserted directly. MATLAB assigns success and failure separately for each inequality. |
+| `tests/spherefun/test_roots.m` | [test/spherefun/test_roots.jl](test/spherefun/test_roots.jl) | 8 / 0 | 6 / 0 / 0 | Checks 1–2 each combine the two possible empty/nonempty outcomes. Checks 3–5 are individual. Julia repeats the final coordinate residual for each zero contour, as MATLAB does at `5+j`. |
 | `tests/spherefun/test_rotate.m` | [test/spherefun/test_rotate.jl](test/spherefun/test_rotate.jl) | 8 / 0 | 8 / 0 / 0 | Count matched |
 | `tests/spherefun/test_sample.m` | [test/spherefun/test_sample.jl](test/spherefun/test_sample.jl) | 16 / 0 | 8 / 0 / 0 | The even/odd grid cases execute in a loop. |
 | `tests/spherefun/test_sphharm.m` | [test/spherefun/test_sphharm.jl](test/spherefun/test_sphharm.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
@@ -3527,9 +3530,9 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | --- | --- | ---: | ---: | --- |
 | `tests/treeVar/test_bivariate.m` | [test/treeVar/test_bivariate.jl](test/treeVar/test_bivariate.jl) | 0 / 1 | 1 / 0 / 0 | Count matched including the unindexed result |
 | `tests/treeVar/test_diffArguments.m` | [test/treeVar/test_diffArguments.jl](test/treeVar/test_diffArguments.jl) | 5 / 0 | 5 / 0 / 0 | Count matched |
-| `tests/treeVar/test_printTree.m` | [test/treeVar/test_printTree.jl](test/treeVar/test_printTree.jl) | 4 / 2 | 6 / 0 / 0 | Unindexed or aggregate MATLAB result. Review count coverage. |
-| `tests/treeVar/test_sortConditions.m` | [test/treeVar/test_sortConditions.jl](test/treeVar/test_sortConditions.jl) | 12 / 1 | 25 / 0 / 0 | Unindexed or aggregate MATLAB result. Review count coverage. |
-| `tests/treeVar/test_toFirstOrder.m` | [test/treeVar/test_toFirstOrder.jl](test/treeVar/test_toFirstOrder.jl) | 96 / 1 | 98 / 0 / 0 | Unindexed or aggregate MATLAB result. Review count coverage. |
+| `tests/treeVar/test_printTree.m` | [test/treeVar/test_printTree.jl](test/treeVar/test_printTree.jl) | 4 / 2 | 6 / 0 / 0 | Checks 1–4 have four calls to the nonthrowing helper. The unindexed true/false assignments are its return values. Julia adds two printed-string checks. |
+| `tests/treeVar/test_sortConditions.m` | [test/treeVar/test_sortConditions.jl](test/treeVar/test_sortConditions.jl) | 12 / 1 | 25 / 0 / 0 | Checks all 12 index permutations and the 13 error identifiers from `errorPass`, which MATLAB appends in its aggregate result. |
+| `tests/treeVar/test_toFirstOrder.m` | [test/treeVar/test_toFirstOrder.jl](test/treeVar/test_toFirstOrder.jl) | 96 / 1 | 98 / 0 / 0 | Checks the five predicates for each of the 19 problems and both error identifiers. Julia also checks the problem 1 derivative order and the problem 5 residual that overwrites its MATLAB result slot. |
 | `tests/treeVar/test_univariate.m` | [test/treeVar/test_univariate.jl](test/treeVar/test_univariate.jl) | 0 / 1 | 1 / 0 / 0 | Count matched including the unindexed result |
 
 ### trigspec
@@ -3573,18 +3576,18 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/trigtech/test_max.m` | [test/trigtech/test_max.jl](test/trigtech/test_max.jl) | 7 / 0 | 7 / 0 / 0 | Count matched |
 | `tests/trigtech/test_min.m` | [test/trigtech/test_min.jl](test/trigtech/test_min.jl) | 7 / 0 | 7 / 0 / 0 | Count matched |
 | `tests/trigtech/test_minandmax.m` | [test/trigtech/test_minandmax.jl](test/trigtech/test_minandmax.jl) | 8 / 0 | 7 / 0 / 0 | Count matched across 7 distinct indices |
-| `tests/trigtech/test_minus.m` | [test/trigtech/test_minus.jl](test/trigtech/test_minus.jl) | 17 / 0 | 14 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/trigtech/test_minus.m` | [test/trigtech/test_minus.jl](test/trigtech/test_minus.jl) | 17 / 0 | 14 / 0 / 0 | Checks 1–21 are present. Checks 2–15 are asserted in pairs via the helper results. Check 16 follows the modern MATLAB implicit-expansion branch. |
 | `tests/trigtech/test_mldivide.m` | [test/trigtech/test_mldivide.jl](test/trigtech/test_mldivide.jl) | 7 / 0 | 6 / 0 / 0 | Count matched across 6 distinct indices |
 | `tests/trigtech/test_mrdivide.m` | [test/trigtech/test_mrdivide.jl](test/trigtech/test_mrdivide.jl) | 12 / 0 | 9 / 0 / 0 | Count matched across 9 distinct indices |
 | `tests/trigtech/test_mtimes.m` | [test/trigtech/test_mtimes.jl](test/trigtech/test_mtimes.jl) | 18 / 0 | 14 / 0 / 0 | Count matched across 14 distinct indices |
-| `tests/trigtech/test_plus.m` | [test/trigtech/test_plus.jl](test/trigtech/test_plus.jl) | 18 / 0 | 15 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/trigtech/test_plus.m` | [test/trigtech/test_plus.jl](test/trigtech/test_plus.jl) | 18 / 0 | 15 / 0 / 0 | Checks 1–23 are present. Checks 2–17 are asserted in pairs via the helper results. Check 18 follows the modern MATLAB implicit-expansion branch. |
 | `tests/trigtech/test_poly.m` | [test/trigtech/test_poly.jl](test/trigtech/test_poly.jl) | 5 / 0 | 5 / 0 / 0 | Count matched |
 | `tests/trigtech/test_prolong.m` | [test/trigtech/test_prolong.jl](test/trigtech/test_prolong.jl) | 11 / 0 | 11 / 0 / 0 | Count matched |
-| `tests/trigtech/test_qr.m` | [test/trigtech/test_qr.jl](test/trigtech/test_qr.jl) | 13 / 0 | 11 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/trigtech/test_qr.m` | [test/trigtech/test_qr.jl](test/trigtech/test_qr.jl) | 13 / 0 | 12 / 0 / 0 | Checks 1–16 are asserted in pairs. Checks 17–18 and 20 are individual. Check 19 tests rank-deficient orthogonality at the original tolerance, before MATLAB overwrites the result with 1. |
 | `tests/trigtech/test_quadpts.m` | [test/trigtech/test_quadpts.jl](test/trigtech/test_quadpts.jl) | 8 / 0 | 8 / 0 / 0 | Count matched |
 | `tests/trigtech/test_rdivide.m` | [test/trigtech/test_rdivide.jl](test/trigtech/test_rdivide.jl) | 15 / 0 | 13 / 0 / 0 | Count matched across 13 distinct indices |
 | `tests/trigtech/test_real.m` | [test/trigtech/test_real.jl](test/trigtech/test_real.jl) | 4 / 0 | 4 / 0 / 0 | Count matched |
-| `tests/trigtech/test_restrict.m` | [test/trigtech/test_restrict.jl](test/trigtech/test_restrict.jl) | 14 / 0 | 10 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/trigtech/test_restrict.m` | [test/trigtech/test_restrict.jl](test/trigtech/test_restrict.jl) | 14 / 0 | 10 / 0 / 0 | Checks 1–8 are present. Each try/catch at 3–5 has one assertion. Both cases assigned to 9 are checked, including the overwritten multi-interval error. |
 | `tests/trigtech/test_roots.m` | [test/trigtech/test_roots.jl](test/trigtech/test_roots.jl) | 7 / 0 | 7 / 0 / 0 | Count matched |
 | `tests/trigtech/test_sample.m` | [test/trigtech/test_sample.jl](test/trigtech/test_sample.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |
 | `tests/trigtech/test_scaleInvariance.m` | [test/trigtech/test_scaleInvariance.jl](test/trigtech/test_scaleInvariance.jl) | 2 / 0 | 2 / 0 / 0 | Count matched |
@@ -3592,7 +3595,7 @@ Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The scratch runner skipped plotting-on
 | `tests/trigtech/test_simplify.m` | [test/trigtech/test_simplify.jl](test/trigtech/test_simplify.jl) | 13 / 0 | 13 / 0 / 0 | Count matched |
 | `tests/trigtech/test_size.m` | [test/trigtech/test_size.jl](test/trigtech/test_size.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |
 | `tests/trigtech/test_sum.m` | [test/trigtech/test_sum.jl](test/trigtech/test_sum.jl) | 11 / 0 | 11 / 0 / 0 | Count matched |
-| `tests/trigtech/test_times.m` | [test/trigtech/test_times.jl](test/trigtech/test_times.jl) | 20 / 0 | 19 / 0 / 0 | Count differs. Review grouped, repeated or omitted checks. |
+| `tests/trigtech/test_times.m` | [test/trigtech/test_times.jl](test/trigtech/test_times.jl) | 20 / 0 | 19 / 0 / 0 | Checks 1–23 are present. Pairs 2–3, 4–5, 17–18, and 19–20 share assertions. Check 15 asserts the error identifier. |
 | `tests/trigtech/test_trigcoeffs.m` | [test/trigtech/test_trigcoeffs.jl](test/trigtech/test_trigcoeffs.jl) | 15 / 0 | 15 / 0 / 0 | Count matched |
 | `tests/trigtech/test_vals2coeffs.m` | [test/trigtech/test_vals2coeffs.jl](test/trigtech/test_vals2coeffs.jl) | 10 / 0 | 10 / 0 / 0 | Count matched |
 
