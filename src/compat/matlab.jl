@@ -27,11 +27,34 @@ mround(::Type{T}, x::Real) where {T<:Integer} = round(T, x, RoundNearestTiesAway
 mround(x::AbstractArray) = mround.(x)
 """MATLAB `round(x, n)` (n digits)."""
 mround(x::Real, n::Integer) = round(x, RoundNearestTiesAway; digits = n)
+mround(x::Complex, n::Integer) = complex(mround(real(x), n), mround(imag(x), n))
 
 """MATLAB `fix`: round toward zero."""
 fix(x::Real) = trunc(x)
 fix(x::Complex) = complex(trunc(real(x)), trunc(imag(x)))
 fix(x::AbstractArray) = fix.(x)
+
+"""MATLAB scalar `rem`, with round-off compensation for fractional divisors."""
+function mrem(x::Real, y::Real)
+    x, y = promote(float(x), float(y))
+    if isfinite(x) && isfinite(y) && !isinteger(y)
+        q = x / y
+        # A nonzero quotient within rounding distance of an integer
+        # represents an exact multiple. Preserve the sign of the dividend.
+        if isinf(q) || (!iszero(q) && abs(q - round(q)) <= eps(typeof(q)) * abs(q))
+            return copysign(zero(x), x)
+        end
+    end
+    return rem(x, y)
+end
+
+"""MATLAB scalar `mod`, whose result has the sign of the divisor."""
+function mmod(x::Real, y::Real)
+    iszero(y) && return x
+    r = mrem(x, y)
+    iszero(r) && return copysign(r, y)
+    return !isnan(r) && signbit(r) != signbit(y) ? r + y : r
+end
 
 # --------------------------------------------------------------------- norms --
 """

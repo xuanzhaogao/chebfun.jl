@@ -881,18 +881,128 @@ function _str2op_symvar!(vars, ex, incall::Bool)
     return vars
 end
 
-"""Sandbox module in which string inputs (MATLAB expressions) are evaluated."""
+"""Module in which string inputs (MATLAB expressions) are evaluated."""
 module _ChebfunStrOps
 import ..Chebfun
+import ..Chebfun: AbstractChebfun, erfc, erfcx, fix, nextpow2
 const i = im
 const j = im
 const inf = Inf
 const nan = NaN
 const eps = 2.0^-52
-sqrt(x) = Chebfun.msqrt(x)
-log(x) = Chebfun.mlog(x)
-log2(x) = Chebfun.mlog2(x)
-log10(x) = Chebfun.mlog10(x)
-acos(x) = Chebfun.macos(x)
-asin(x) = Chebfun.masin(x)
+
+# Base supplies functions with the same names and scalar semantics, such as
+# sin, sec, csc, sign and abs. Use the port's MATLAB scalar helpers for names
+# with different rounding, branch cuts or domain behavior.
+for (name, scalar) in (
+        (:sqrt, :msqrt), (:exp, :mexp), (:expm1, :mexpm1),
+        (:log, :mlog), (:log1p, :mlog1p), (:log2, :mlog2), (:log10, :mlog10),
+        (:reallog, :mreallog), (:tan, :mtan), (:cot, :_elementary_mcot),
+        (:sinh, :msinh), (:cosh, :mcosh), (:tanh, :mtanh),
+        (:sech, :_elementary_msech), (:csch, :_elementary_mcsch), (:coth, :_elementary_mcoth),
+        (:asin, :masin), (:acos, :macos), (:atan, :matan), (:asec, :masec), (:acsc, :macsc),
+        (:acot, :_elementary_macot), (:asinh, :masinh), (:acosh, :macosh), (:atanh, :matanh),
+        (:asech, :masech), (:acsch, :_elementary_macsch), (:acoth, :macoth),
+        (:asind, :_elementary_masind), (:acosd, :_elementary_macosd),
+        (:atand, :_elementary_matand), (:asecd, :_elementary_masecd),
+        (:acscd, :_elementary_macscd), (:acotd, :_elementary_macotd),
+        (:erf, :merf), (:erfinv, :merfinv), (:erfcinv, :merfcinv), (:gamma, :mgamma),
+        (:round, :mround))
+    @eval begin
+        $name(x) = Chebfun.$scalar(x)
+        $name(x::AbstractChebfun, args...) = Chebfun.$name(x, args...)
+    end
+end
+
+round(x::Number, n::Real) = Chebfun.mround(x, Int(n))
+mod(x::Real, y::Real) = Chebfun.mmod(x, y)
+mod(x, y) = Chebfun.mod(x, y)
+rem(x::Real, y::Real) = Chebfun.mrem(x, y)
+rem(x, y) = Chebfun.rem(x, y)
+atan(y, x) = Chebfun.atan(y, x)
+atan2(y::Real, x::Real) = atan(y, x)
+atan2(y, x, args...) = Chebfun.atan2(y, x, args...)
+atan2d(y::Real, x::Real) = rad2deg(atan(y, x))
+atan2d(y, x, args...) = Chebfun.atan2d(y, x, args...)
+hypot(x::Number, y::Number) = Chebfun.mhypot(x, y)
+hypot(args...) = Chebfun.hypot(args...)
+
+power(x, n, args...) = Chebfun.mpower(x, n, args...)
+pow2(x::Number) = Chebfun.mpower(2, x)
+pow2(x::AbstractChebfun) = Chebfun.pow2(x)
+pow2(x, n) = x .* Chebfun.mpower(2, n)
+realsqrt(x::Real) = Chebfun.sqrt(float(x))
+realsqrt(x::AbstractChebfun) = Chebfun.realsqrt(x)
+function realpow(x::Real, y::Real)
+    z = power(x, y)
+    z isa Real || throw(DomainError((x, y), "realpow requires a real result"))
+    return z
+end
+realpow(x, y) = Chebfun.realpow(x, y)
+
+# Real nth roots, including negative bases for odd integer orders.
+_odd_order(n::Real) = abs(rem(n, 2)) == 1
+function nthroot(x::Real, n::Real)
+    if x < 0 && !_odd_order(n)
+        throw(DomainError((x, n), "a negative base requires an odd integer order"))
+    end
+    n == 3 && return cbrt(float(x))
+    return copysign(power(abs(x), inv(float(n))), x)
+end
+function nthroot(x::AbstractChebfun, n::Real)
+    isreal(x) || throw(DomainError(x, "nthroot requires a real base"))
+    if _odd_order(n)
+        return sign(x) .* power(abs(x), inv(float(n)))
+    end
+    minimum(x) < 0 && throw(DomainError(n, "a negative base requires an odd integer order"))
+    return power(x, inv(float(n)))
+end
+
+gammaln(x::Real) = Chebfun.loggamma(float(x))
+heaviside(x::Real) = (sign(x) + 1) / 2
+heaviside(x::AbstractChebfun) = Chebfun.heaviside(x)
+unwrap(x::Number, args...) = x
+unwrap(x::AbstractChebfun, args...) = Chebfun.unwrap(x, args...)
+nchoosek(n::Real, k::Real) = Float64(binomial(BigInt(n), BigInt(k)))
+nchoosek(n, k, args...) = Chebfun.nchoosek(n, k, args...)
+
+for (name, scalar, scaled) in ((:besselj, :mbesselj, :besseljx), (:bessely, :mbessely, :besselyx),
+                               (:besseli, :mbesseli, :besselix), (:besselk, :mbesselk, :besselkx))
+    @eval begin
+        function $name(nu, x::Number, scale = 0)
+            scale == 0 && return Chebfun.$scalar(nu, x)
+            x = x isa Real && x < 0 ? complex(float(x)) : float(x)
+            return Chebfun.$scaled(nu, x)
+        end
+        $name(nu::AbstractArray, x::Number, scale = 0) = $name.(nu, x, scale)
+        $name(nu, x::AbstractChebfun, args...) = Chebfun.$name(nu, x, args...)
+    end
+end
+
+besselh(nu, x::Number) = besselh(nu, 1, x)
+function besselh(nu, k::Real, x::Number, scale = 0)
+    scale == 0 && return Chebfun.mbesselh(nu, Int(k), x)
+    return Chebfun.besselhx(nu, Int(k), complex(float(x)))
+end
+besselh(nu::AbstractArray, k::Real, x::Number, scale = 0) = besselh.(nu, k, x, scale)
+besselh(nu, x::AbstractChebfun, args...) = Chebfun.besselh(nu, x, args...)
+besselh(nu, k::Real, x::AbstractChebfun, args...) = Chebfun.besselh(nu, Int(k), x, args...)
+
+airy(x::Number) = Chebfun.mairy(x)
+function airy(k::Real, x::Number, scale = 0)
+    scale == 0 && return Chebfun.mairy(Int(k), x)
+    scaled = (Chebfun.airyaix, Chebfun.airyaiprimex, Chebfun.airybix, Chebfun.airybiprimex)
+    z = float(x)
+    if (k == 0 || k == 1) && z isa Real && z < 0
+        z = complex(z)
+    end
+    return scaled[Int(k) + 1](z)
+end
+airy(x::AbstractChebfun) = Chebfun.airy(x)
+airy(k::Real, x::AbstractChebfun, args...) = Chebfun.airy(Int(k), x, args...)
+
+ellipj(u::Real, m::Real, args...) = first(Chebfun.mellipj(u, m, args...))
+ellipj(u, m, args...) = Chebfun.ellipj(u, m, args...)
+ellipke(m::Real, args...) = first(Chebfun.mellipke(m, args...))
+ellipke(m::AbstractChebfun, args...) = Chebfun.ellipke(m, args...)
 end

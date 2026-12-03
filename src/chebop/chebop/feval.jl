@@ -70,7 +70,13 @@ function feval(N::ChebOp, varargin...)
         return matrix(N, varargin...)
     end
 
-    numberOfInputs = nargin(N)
+    return _chebop_evalOp(getfield(N, :op), N.domain, varargin...)
+end
+
+# Shared by FEVAL and callback properties when a ChebMatrix is supplied.
+function _chebop_evalOp(op, dom, varargin...)
+    nargs = length(varargin)
+    numberOfInputs = _chebop_nargin(op)
 
     if numberOfInputs == 0
         return nothing
@@ -81,12 +87,12 @@ function feval(N::ChebOp, varargin...)
         if u isa AbstractChebMatrix && maximum(size(u)) == 1
             u = u.blocks[1]
         end
-        out = N.op(u)
+        out = op(u)
 
     elseif numberOfInputs == 2
         if nargs == 1
             u = varargin[1]
-            x = chebfun(t -> t, N.domain)
+            x = chebfun(t -> t, dom)
             nc = _chebop_numcols(u)
             if nc > 1
                 x = repmat(x, 1, nc)
@@ -101,7 +107,7 @@ function feval(N::ChebOp, varargin...)
         if u isa AbstractChebMatrix && maximum(size(u)) == 1
             u = u.blocks[1]
         end
-        out = N.op(x, u)
+        out = op(x, u)
 
     else
         # Evaluate the operator on each column of the inputs.
@@ -125,11 +131,11 @@ function feval(N::ChebOp, varargin...)
                     argsk = Any[_chebop_numcols(a) > 1 ? extractColumns(a, k) : a
                                 for a in argsM[:, 1]]
                 end
-                push!(outs, _chebop_doEval(N, argsk))
+                push!(outs, _chebop_doEval(op, dom, numberOfInputs, argsk))
             end
             out = horzcat(outs...)
         else
-            out = _chebop_doEval(N, Any[vec(argsM)...])
+            out = _chebop_doEval(op, dom, numberOfInputs, Any[vec(argsM)...])
         end
     end
 
@@ -146,13 +152,12 @@ _chebop_numcols(v::AbstractChebMatrix) = size(v, 2)
 _chebop_numcols(v::AbstractMatrix) = size(v, 2)
 _chebop_numcols(v) = 1
 
-function _chebop_doEval(N::ChebOp, args)
-    numberOfInputs = nargin(N)
+function _chebop_doEval(op, dom, numberOfInputs, args)
     if length(args) == numberOfInputs - 1
-        x = chebfun(t -> t, N.domain)
+        x = chebfun(t -> t, dom)
         args = Any[x; args]
     end
-    return N.op(args...)
+    return op(args...)
 end
 
 # Port of CHEBOP/SUBSREF '()': N(u) is FEVAL(N, u).

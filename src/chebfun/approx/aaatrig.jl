@@ -7,7 +7,8 @@
 Port of aaatrig.m: trigonometric AAA (and AAA-Lawson) real or complex rational
 approximation `r` (a function of a number or array), periodic with period
 2*pi, to data `F` on the sample points `Z`.  `F` may be given by its values at
-`Z`, or as a function (evaluated pointwise) or a chebfun.  `form` is `"odd"`
+`Z`, or as a chebfun, a function, or a simple expression string such as
+`"abs(tan(x/2))"`. Functions and expressions are evaluated pointwise. `form` is `"odd"`
 (default, csc basis) or `"even"` (cot basis).  `Z` may contain `+1im*Inf`
 and/or `-1im*Inf` to prescribe values at infinity.
 
@@ -29,8 +30,9 @@ periodic functions", SIAM J. Sci. Comp. (2021).
 """
 function aaatrig(F, varargin...; nargout::Int = 1)
     # Parse inputs:
+    numericData = _approx_isfloat(F)
     F, Z, M, form, dom, tol, mmax, cleanup_flag, cleanup_tol, needZ, mmax_flag, nlawson =
-        _aaatrig_parseInputs(F, varargin...)
+        _aaatrig_parseInputs(_approx_parseF(F), varargin...)
 
     if needZ == 1
         # Z was not provided.  Try to resolve F on its domain.
@@ -71,6 +73,18 @@ function aaatrig(F, varargin...; nargout::Int = 1)
     F = F[uni]
 
     M = length(Z)
+
+    # A single nonzero barycentric weight represents constant data exactly.
+    # The zeros of its basis function cancel from the numerator and denominator.
+    # Preserve the original two-point representation for numeric samples.
+    if M > 0 && !(numericData && M == 2) &&
+       all(==(F[1]), F) && all(==(F[1]), finfP) && all(==(F[1]), finfM)
+        zj, fj, wj = Z[1:1], F[1:1], [1.0]
+        scalar = z -> isfinite(z) ? fj[1] : revaltrig(z, zj, fj, wj, form)
+        r = z -> z isa Number ? scalar(z) : map(scalar, z)
+        nargout <= 1 && return r
+        return (r, ComplexF64[], ComplexF64[], ComplexF64[], zj, fj, wj, [0.0], fill(NaN, M))
+    end
 
     # Relative tolerance:
     reltol = tol * norm(F, Inf)
@@ -366,8 +380,6 @@ function _aaatrig_parseInputs(F, varargin...)
             if length(F) != M
                 cheb_error("CHEBFUN:aaatrig:lengthFZ", "Inputs F and Z must have the same length.")
             end
-        elseif F isa AbstractString
-            cheb_error("CHEBFUN:aaatrig:UnknownF", "String inputs are not supported in Julia; pass a function.")
         else
             cheb_error("CHEBFUN:aaatrig:UnknownF", "Input for F not recognized.")
         end
@@ -485,14 +497,14 @@ function _aaatrig_autoZ(F, form, dom, tol, mmax, cleanup_flag, cleanup_tol, mmax
         Zrefined = Zrefined[1:end-1]
         err2 = norm(_approx_evalF(F, Zrefined) - r(Zrefined), Inf)
 
-        if (err1 < reltol) && (err2 < reltol)
+        if (err1 <= reltol) && (err2 <= reltol)
             # Final check that the function is resolved, inspired by sampleTest().
             # Pseudo random sample points in [-1, 1]:
             xeval = [-0.357998918959666, 0.036785641195074]
             # Scale to dom:
             xeval = (dom[2] - dom[1]) / 2 .* xeval .+ (dom[2] + dom[1]) / 2
 
-            if norm(_approx_evalF(F, xeval) - r(xeval), Inf) < reltol
+            if norm(_approx_evalF(F, xeval) - r(xeval), Inf) <= reltol
                 isResolved = 1
                 break
             end

@@ -13,6 +13,7 @@ include("calculus/fraccalc.jl")
 include("calculus/polys.jl")
 # Top-level chebfun-dependent functions (each file has its own exports):
 include("calculus/top_polys.jl")      # chebpoly(n), legpoly, jacpoly, hermpoly, lagpoly, ultrapoly, trigpoly
+include("calculus/top_chebpolyval.jl")
 include("calculus/top_lebesgue.jl")
 include("calculus/top_fov.jl")
 include("calculus/top_gridsample.jl")

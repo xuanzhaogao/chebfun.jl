@@ -20,6 +20,12 @@ function _approx_evalF(F, Z)
     end
 end
 
+_approx_parseF(F) = F
+function _approx_parseF(F::AbstractString)
+    op = chebfun_str2op(F)
+    return op isa Number ? (x -> op) : op
+end
+
 # Float version of a numeric array (pitfall 24).
 _approx_float(x::AbstractArray{<:Real}) = Array{Float64}(x)
 _approx_float(x::AbstractArray{<:Complex}) = Array{ComplexF64}(x)
@@ -48,8 +54,9 @@ end
 Port of aaa.m: AAA and AAA-Lawson (near-minimax) real or complex rational
 approximation.  `r = aaa(F, Z)` computes the AAA rational approximant `r` (a
 function of a number or an array) to data `F` on the set of sample points `Z`.
-`F` may be given by its values at `Z`, or as a function (evaluated pointwise)
-or chebfun.  `aaa(F, Z, "degree", N)` attempts to compute the minimax
+`F` may be given by its values at `Z`, or as a chebfun, a function, or a
+simple expression string such as `"abs(x)"`. Functions and expressions
+are evaluated pointwise. `aaa(F, Z, "degree", N)` attempts to compute the minimax
 approximation of degree N (i.e., rational type (N, N)).  If `"deriv_deg", k`
 is specified, `r` is a Vector of k+1 functions: the rational approximant and
 its first k derivatives.
@@ -88,7 +95,7 @@ function aaa(F, varargin...; nargout::Int = 1)
     # Parse inputs:
     F, Z, M, dom, tol, mmax, cleanup_flag, cleanup_tol, needZ, mmax_flag,
         nlawson, dampratio, degree_flag, degree, sign_flag, deriv_deg =
-        _aaa_parseInputs(F, varargin...)
+        _aaa_parseInputs(_approx_parseF(F), varargin...)
 
     if needZ == 1
         # Z was not provided.  Try to resolve F on its domain.
@@ -266,7 +273,7 @@ function aaa(F, varargin...; nargout::Int = 1)
     end
 
     # Compute more accurate residues, if nargout > 2:
-    if nargout > 2
+    if nargout > 2 && !isempty(pol)
         deg = max(0, length(zer) - length(pol))
         Aq = hcat(Z .^ transpose(collect(0:deg)), mrecip.(Z .- transpose(pol)))
         cq = Aq \ F
@@ -447,8 +454,6 @@ function _aaa_parseInputs(F, varargin...)
             if length(F) != M
                 cheb_error("AAA:lengthFZ", "Inputs F and Z must have the same length.")
             end
-        elseif F isa AbstractString
-            cheb_error("AAA:UnknownF", "String inputs are not supported in Julia; pass a function.")
         else
             cheb_error("AAA:UnknownF", "Input for F not recognized.")
         end
@@ -636,14 +641,14 @@ function _aaa_autoZ(F, dom, tol, mmax, cleanup_flag, cleanup_tol, mmax_flag,
         Zrefined = linspace(dom[1] + 1.37e-8 * (dom[2] - dom[1]), dom[2] - 3.08e-9 * (dom[2] - dom[1]),
                             mround(Int, 1.5 * (1 + 2^(n + 1))))
         err2 = norm(_approx_evalF(F, Zrefined) - r(Zrefined), Inf)
-        if (err1 < abstol) && (err2 < abstol)
+        if (err1 <= abstol) && (err2 <= abstol)
             # Final check that the function is resolved, inspired by sampleTest().
             # Pseudo random sample points in [-1, 1]:
             xeval = [-0.357998918959666, 0.036785641195074]
             # Scale to dom:
             xeval = (dom[2] - dom[1]) / 2 .* xeval .+ (dom[2] + dom[1]) / 2
 
-            if norm(_approx_evalF(F, xeval) - r(xeval), Inf) < abstol
+            if norm(_approx_evalF(F, xeval) - r(xeval), Inf) <= abstol
                 isResolved = 1
                 break
             end

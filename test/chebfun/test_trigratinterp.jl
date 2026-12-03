@@ -2,12 +2,6 @@
 using Chebfun, Test, LinearAlgebra, Random
 using Chebfun: linspace
 
-function _hasm_tri(f, types...)
-    f isa Symbol && (isdefined(Chebfun, f) || return false; f = getfield(Chebfun, f))
-    hasmethod(f, Tuple{types...}) || return false
-    return occursin("ChebFun", string(which(f, Tuple{types...}).sig))
-end
-
 # The MATLAB test draws its points with seedRNG(6178); rand.  Rational
 # interpolation in random points (and evaluation near the poles of tan) is
 # sensitive to the draw, so the same 426 values as MATLAB R2025a are used
@@ -108,11 +102,6 @@ function _tri_rand(n)
 end
 
 @testset "chebfun/trigratinterp" begin
-    # (needs arith: rdivide of trig chebfuns for the (m, 0) normalisation;
-    # core: newDomain for non-standard domains.)
-    HAS_RDIVIDE = _hasm_tri(:rdivide, ChebFun, ChebFun)
-    HAS_NEWDOMAIN = _hasm_tri(:newDomain, ChebFun, Vector{Float64})
-
     # Generate a few random points to use as test values (MATLAB's draws).
     _TRI_POS[] = 0
     tol = 1e-14
@@ -188,25 +177,17 @@ end
     fh = x -> exp(sin(x))
     a = 2
     b = 2 + 2 * pi
-    if HAS_NEWDOMAIN
-        f = chebfun(fh, [a, b], "trig")
-        p, q, r = trigratinterp(f, 6, 6, nothing, 2 .+ 2 * pi / (51) * collect(0:50); nargout = 3)
-        xx = linspace(a, b, 10001)
-        @test norm(fh.(xx) - r(xx), Inf) < 10 * tol
-    else
-        @test_broken false   # needs core: newDomain(::ChebFun, dom)
-    end
+    f = chebfun(fh, [a, b], "trig")
+    p, q, r = trigratinterp(f, 6, 6, nothing, 2 .+ 2 * pi / (51) * collect(0:50); nargout = 3)
+    xx = linspace(a, b, 10001)
+    @test norm(fh.(xx) - r(xx), Inf) < 10 * tol
 
     # test a simple discrete case
     fi = [2, 3, 1]
     xi = [-1, 0.5, 0.8]
-    if HAS_RDIVIDE
-        p, q, r = trigratinterp(fi, 1, 0, 3, xi; nargout = 3)
-        @test norm(p(xi) ./ q(xi) - fi, Inf) < 10 * tol
-        @test norm(r(xi) - fi, Inf) < 10 * tol
-        @test length(p) == 3
-        @test length(q) == 1
-    else
-        @test_broken false   # needs arith: rdivide(::ChebFun, ::ChebFun) (trig)
-    end
+    p, q, r = trigratinterp(fi, 1, 0, 3, xi; nargout = 3)
+    @test norm(p(xi) ./ q(xi) - fi, Inf) < 10 * tol
+    @test norm(r(xi) - fi, Inf) < 10 * tol
+    @test length(p) == 3
+    @test length(q) == 1
 end

@@ -147,7 +147,7 @@ legvals2legcoeffs(legvals) = chebfun_idlt(legvals)
 Port of chebpolyval.m: evaluate the Chebyshev series with coefficients `p`
 given in *descending* order (`p[end]` is the T_0 coefficient; columns of a
 matrix `p` are separate series) at the numeric points `x`.
-(Evaluation at a chebfun `x` is not supported here.)
+For a scalar-valued ChebFun `x`, the result is evaluated in ChebFun arithmetic.
 """
 function chebpolyval(p, x)
     if !(p isa Number || p isa AbstractArray{<:Number})

@@ -61,13 +61,17 @@ _mgamma(x::Complex) = gamma(x)
     r = aaa(fz.(Z), Z)
     @test abs(r(0) - fz(0)) < tol
 
-    # Test behavior for string inputs: not supported in Julia (DESIGN 5.22);
-    # check the function input instead.
+    # Test behavior for string inputs:
     Z = linspace(-1, 1, 10001)
     r1 = aaa(x -> abs(x), Z)
-    r2 = aaa(abs.(Z), Z)
+    r2 = aaa("abs(x)", Z)
     x = -1 + 2 * rand()
     @test r1(x) == r2(x)
+    Z = linspace(-0.9, 0.9, 51)
+    @test abs(aaa("erf(x)", Z)(0.25) - 0.27632639016823679) < tol
+    @test aaa("1", Z)(0.25) == 1
+    @test aaa("1")(0.25) == 1
+    @test aaa("0")(0.25) == 0
 
     # Test that constructor does not fail when a data value is infinite:
     Z = linspace(-1, 1)

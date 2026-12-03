@@ -157,8 +157,7 @@ using Chebfun, Test, LinearAlgebra
         norm(err, Inf) < vscale(f) * eps()
     end
     # -Inf-norm:
-    # needs arith: conj, findmin
-    @test_broken begin
+    @test begin
         f = chebfun(x -> 1 / x, dom)
         normF, normLoc = norm(f, -Inf; nargout = 2)
         (abs(normF) < vscale(f) * eps()) && (normLoc == Inf)
