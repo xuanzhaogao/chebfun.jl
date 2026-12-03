@@ -14,7 +14,7 @@ quasimatrix
 ```@autodocs
 Modules = [Chebfun]
 Private = false
-Pages = ["calculus/roots.jl", "calculus/sum.jl", "calculus/diff.jl", "calculus/cumsum.jl", "calculus/integral.jl", "linalg/qr.jl", "linalg/svd.jl"]
+Pages = ["calculus/roots.jl", "calculus/sum.jl", "calculus/diff.jl", "calculus/cumsum.jl", "calculus/stats.jl", "linalg/qr.jl", "linalg/svd.jl"]
 ```
 
 ```@autodocs

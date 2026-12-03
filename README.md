@@ -65,9 +65,10 @@ exceptions.
 
 ## Attribution and citation
 
-Chebfun.jl is derived from the BSD 3-Clause MATLAB Chebfun package, copyright
-2017 The Chancellor, Masters and Scholars of the University of Oxford, and
-the Chebfun Developers. The original notice is retained in [LICENSE](LICENSE).
+Chebfun.jl is MIT-licensed. The license file also retains the original
+BSD 3-Clause notice and terms for portions derived from MATLAB Chebfun,
+copyright 2017 The Chancellor, Masters and Scholars of the University of
+Oxford, and the Chebfun Developers. [LICENSE](LICENSE)
 
 Please acknowledge Chebfun when publishing work that uses the port. Cite
 T. A. Driscoll, N. Hale, and L. N. Trefethen (eds.),

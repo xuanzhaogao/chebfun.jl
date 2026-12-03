@@ -15,10 +15,10 @@ details and the [API reference](api.md) for signatures.
 
 ## Attribution
 
-Chebfun.jl is derived from MATLAB Chebfun, copyright 2017 The Chancellor,
-Masters and Scholars of the University of Oxford, and the Chebfun Developers.
-The port is distributed under the [BSD 3-Clause license](https://github.com/xuanzhaogao/chebfun.jl/blob/main/LICENSE),
-which retains the upstream copyright notice.
+Chebfun.jl is MIT-licensed. The license file also retains the original
+BSD 3-Clause notice and terms for portions derived from MATLAB Chebfun,
+copyright 2017 The Chancellor, Masters and Scholars of the University of
+Oxford, and the Chebfun Developers. [LICENSE](https://github.com/xuanzhaogao/chebfun.jl/blob/main/LICENSE)
 
 For published work, please acknowledge Chebfun and cite T. A. Driscoll,
 N. Hale, and L. N. Trefethen (eds.), *Chebfun Guide*, Pafnuty Publications,
