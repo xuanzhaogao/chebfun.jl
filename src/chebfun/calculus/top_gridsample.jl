@@ -38,7 +38,7 @@ function gridsample(f, n, varargin...)
     return v
 end
 
-# MATLAB `f(x)` for a function handle or a chebfun (DESIGN.md 4: Julia
+# MATLAB `f(x)` for a function handle or a chebfun (Julia
 # functions are evaluated pointwise).
 _gridsample_feval(f::Function, x) = applyelem(f, x)
 _gridsample_feval(f, x) = f(x)

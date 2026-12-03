@@ -1,10 +1,39 @@
 using Chebfun, Test
+import Libdl
 
 @testset "standalone FFTW matrix batching" begin
-    standalone = "/lib64/libfftw3.so.3"
-    if isfile(standalone)
+    standalone = get(ENV, "CHEBFUN_TEST_FFTW_LIBRARY", "")
+    if isempty(standalone)
+        versioned = if Sys.isapple()
+            "libfftw3.3.dylib"
+        elseif Sys.iswindows()
+            "libfftw3-3.dll"
+        else
+            "libfftw3.so.3"
+        end
+
+        # Resolve names before FFTW.jl loads a library with the same name.
+        names = (versioned, "libfftw3.$(Libdl.dlext)")
+        probe = """
+            using Libdl
+            name = find_library($(repr(names)))
+            isempty(name) || print(dlpath(name))
+            """
+        standalone = read(`$(Base.julia_cmd()) --startup-file=no -e $probe`, String)
+        if !isempty(standalone)
+            is_bundled = Libdl.dlopen(standalone) do handle
+                handle == Libdl.dlopen(Chebfun.FFTW.libfftw3)
+            end
+            is_bundled && (standalone = "")
+        end
+    end
+
+    if isempty(standalone)
+        @test_skip !isempty(standalone)
+    else
         previous = Chebfun.use_fftw_library(standalone)
         try
+            Chebfun._fft_matlab_batching() || error("Expected a standalone FFTW library: $standalone")
             # Single-thread MATLAB transforms eight columns together and the ninth alone.
             x = [mod(i * j + i^2 * j^2, 23) / 19 + mod(i + 2 * j, 7) / 11
                  for i in 1:32, j in 1:9]
@@ -21,7 +50,5 @@ using Chebfun, Test
         finally
             Chebfun.use_fftw_library(previous)
         end
-    else
-        @test_skip isfile(standalone)
     end
 end

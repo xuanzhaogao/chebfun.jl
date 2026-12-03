@@ -1,6 +1,6 @@
 # MATLAB-vs-Julia comparison harness.
 #
-#   julia --project=tools/compare tools/compare/run.jl [cases_file.jl ...] [--filter=substr] [--tol=1e-13]
+#   julia --project=dev/matlab_compare dev/matlab_compare/run.jl [cases_file.jl ...] [--filter=substr] [--tol=1e-13]
 #
 # Each cases file defines `CASES = [(name, matlab_code, julia_code), ...]`;
 # both codes must assign a numeric scalar/array to `out`.  MATLAB is run once
@@ -8,7 +8,13 @@
 # err = norm(jl - ml, Inf) / max(norm(ml, Inf), 1e-300) (shapes are flattened).
 using JSON, Printf, LinearAlgebra
 
-const CHEBFUN_MATLAB = "/mnt/home/xgao1/project/chebfun_jl/chebfun"
+matlab_source = get(ENV, "CHEBFUN_MATLAB", "")
+!isempty(matlab_source) && isfile(joinpath(matlab_source, "@chebfun", "chebfun.m")) ||
+    error("Set CHEBFUN_MATLAB to the root of a MATLAB Chebfun checkout.")
+matlab_executable = get(ENV, "MATLAB_EXECUTABLE", "matlab")
+if occursin('/', matlab_executable) || occursin('\\', matlab_executable)
+    matlab_executable = abspath(matlab_executable)
+end
 
 files = filter(a -> !startswith(a, "--"), ARGS)
 if isempty(files)
@@ -24,7 +30,7 @@ end
 cases = Tuple{String,String,String}[]
 for f in files
     m = Module()
-    Base.include(m, f)
+    Base.include(m, abspath(f))
     append!(cases, Base.invokelatest(getfield, m, :CASES))
 end
 filter!(c -> occursin(filt, c[1]), cases)
@@ -33,7 +39,7 @@ println("Running $(length(cases)) cases")
 workdir = mktempdir()
 outjson = joinpath(workdir, "ref.json")
 script = IOBuffer()
-println(script, "addpath('$CHEBFUN_MATLAB'); R = struct(); warning('off','all');")
+println(script, "addpath(getenv('CHEBFUN_MATLAB')); R = struct(); warning('off','all');")
 for (k, (name, mcode, _)) in enumerate(cases)
     println(script, "try")
     println(script, "  out = []; ", mcode, ";")
@@ -42,10 +48,11 @@ for (k, (name, mcode, _)) in enumerate(cases)
     println(script, "  R.c$k = struct('re', [], 'im', [], 'sz', [0 0], 'err', ME.message);")
     println(script, "end")
 end
-println(script, "fid = fopen('$outjson', 'w'); fprintf(fid, '%s', jsonencode(R)); fclose(fid);")
+println(script, "fid = fopen('ref.json', 'w'); fprintf(fid, '%s', jsonencode(R)); fclose(fid);")
 mfile = joinpath(workdir, "cmpscript.m")
 write(mfile, take!(script))
-cmd = `bash -lc "module load matlab/R2025a >/dev/null 2>&1; cd $workdir && matlab -batch cmpscript"`
+cmd = addenv(Cmd(`$matlab_executable -batch cmpscript`; dir = workdir),
+             "CHEBFUN_MATLAB" => abspath(matlab_source))
 run(pipeline(cmd; stdout = devnull))
 R = JSON.parsefile(outjson)
 

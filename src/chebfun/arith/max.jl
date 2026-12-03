@@ -1,6 +1,6 @@
 # Port of @chebfun/minandmax.m, max.m, min.m, cummax.m, cummin.m.
 #
-# Julia API (DESIGN.md, section 2):
+# Julia API:
 #   MATLAB y = max(f)            -> maximum(f)  (or max(f))
 #   MATLAB [y, x] = max(f)       -> findmax(f)  -> (y, x)
 #   MATLAB y = max(f, 'local')   -> max(f, "local")  (or maximum(f, "local"))

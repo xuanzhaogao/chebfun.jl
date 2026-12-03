@@ -1,5 +1,5 @@
 # Verner, RKV98.IIa.Robust.000000351.081209.FLOAT6040OnWeb
-# Archived SFU source and verification in NOTES-ode789.md.
+# Archived SFU source and verification in docs/src/dev/porting_notes.md.
 
 const _ode89_method = let
     c = [

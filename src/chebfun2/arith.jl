@@ -617,7 +617,7 @@ end
 
 # Ports of exp.m, sin.m, cos.m, tan.m, tand.m, sinh.m, cosh.m, tanh.m, real.m,
 # imag.m and conj.m of @separableApprox: compose with the function (MATLAB-exact
-# elementary functions, see DESIGN.md pitfall 28).
+# elementary functions).
 for (fn, op) in ((:exp, :mexp), (:sin, :sin), (:cos, :cos), (:tan, :mtan), (:tand, :tand),
                  (:sinh, :msinh), (:cosh, :mcosh), (:tanh, :mtanh), (:real, :real),
                  (:imag, :imag), (:conj, :conj))

@@ -1,5 +1,5 @@
 # Files of the chebfun "ode" group (owned by the chebop group of the chebop
-# component, DESIGN.md 1b): @chebfun ode113, ode15s, ode45, ode78, ode89,
+# component): @chebfun ode113, ode15s, ode45, ode78, ode89,
 # odesol, constructODEsol, bvp4c, bvp5c, pde15s, pde23t, pdeSolve,
 # deflationFun, quantumstates, and the top-level pdeset.
 include("ode/odesolvers.jl")

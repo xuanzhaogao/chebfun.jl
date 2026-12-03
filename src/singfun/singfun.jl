@@ -7,7 +7,7 @@
 # A SINGFUN represents  f(x) = s(x) (1+x)^a (1-x)^b  on [-1, 1], with s a
 # SMOOTHFUN (`f.smoothPart`) and [a, b] = `f.exponents`.
 #
-# Naming of the MATLAB static methods (DESIGN.md, section 2):
+# Naming of the MATLAB static methods:
 #   singfun.constructSmoothPart -> singfun_constructSmoothPart
 #   singfun.findSingExponents   -> singfun_findSingExponents
 #   singfun.findPoleOrder       -> singfun_findPoleOrder
