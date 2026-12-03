@@ -14,6 +14,17 @@ using Chebfun: VecOp
     @test abs(quad2d(smooth, 0, 1, 0, 1, :abstol, tol, :reltol, minreltol,
                      :singular, false) - expm1(1)^2) < tol
 
+    roundoff_calls = Ref(0)
+    roundoff_integrand = VecOp((X, Y) -> begin
+        roundoff_calls[] += 1
+        smooth.(X, Y)
+    end)
+    q, errbnd = quad2d(roundoff_integrand, 0, 1, 0, 1, "AbsTol", 0; nargout=2)
+    @test abs(q - expm1(1)^2) < tol
+    # MATLAB R2025a stops at the roundoff floor after 20 calls.
+    @test roundoff_calls[] == 20
+    @test abs(errbnd - 4.57e-14) < 1e-15
+
     q = quad2d((x, y) -> x^2 + y, 0, 1, x -> -x, x -> x^2,
                "AbsTol", tol)
     @test abs(q - 23/60) < tol

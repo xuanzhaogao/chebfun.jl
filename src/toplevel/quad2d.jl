@@ -92,7 +92,7 @@ function quad2d(fun::Function, a, b, c, d, varargin...; nargout::Int=1)
         defaultrel = abstol === nothing ? 1e-6 : minreltol
         reltol = max(something(reltol, defaultrel), minreltol)
         q, errbnd = _quad2d_refine(fun, a, b, c, d, tiles, q, singular,
-                                   something(abstol, 1e-10), reltol, maxevals)
+                                   something(abstol, 1e-10), reltol, minreltol, maxevals)
     end
     return nargout > 1 ? (q, errbnd) : q
 end
@@ -192,11 +192,11 @@ function _quad2d_tiles(fun, a, b, c, d, rect, singular; initial=false)
     end
 end
 
-function _quad2d_refine(fun, a, b, c, d, tiles, q, singular, abstol, reltol, maxevals)
+function _quad2d_refine(fun, a, b, c, d, tiles, q, singular, abstol, reltol, minreltol, maxevals)
     errbnd = msum(map(tile -> tile.err, tiles))
     # The startup test uses roundoff on the scale of the initial estimate.
     # A loose absolute tolerance could otherwise hide a poorly sampled peak.
-    if isfinite(q) && errbnd <= 100 * eps(typeof(real(q))) * abs(q)
+    if isfinite(q) && errbnd <= minreltol * abs(q)
         return q, errbnd
     end
 
@@ -233,9 +233,9 @@ function _quad2d_refine(fun, a, b, c, d, tiles, q, singular, abstol, reltol, max
             errbnd += tile.err
         end
 
-        # Use a fraction of the global budget for reliability. A child tile
-        # can be accepted once its error fits its share of that budget.
-        tol = max(abstol, reltol * abs(q))/8
+        # Tighten the global target for reliability while preserving the
+        # roundoff floor. Each child tile gets its share of that target.
+        tol = max(max(abstol, reltol * abs(q))/8, minreltol * abs(q))
         errbnd <= tol && break
         u0, u1, v0, v1 = parent.rect
         localtol = tol * (u1 - u0) * (v1 - v0)/4  # The full mapped area is 1.
