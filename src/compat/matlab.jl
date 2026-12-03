@@ -242,6 +242,11 @@ macsc(x) = masin(1 ./ x)
 masech(x) = macosh(1 ./ x)
 macoth(x) = matanh(1 ./ x)
 
+_libmpow(x::Float64, y::Float64) = ccall((:pow, Base.Math.libm), Float64, (Float64, Float64), x, y)
+
+_mpower_real(x, p) = isnan(x) || isnan(p) ? NaN : _libmpow(x, p)
+_mpower_narrow(z) = iszero(imag(z)) ? real(z) : z
+
 """
     mpower(x, p)
 
@@ -250,16 +255,16 @@ when every imaginary part is zero. Finite fractional powers of a negative
 real base use the upper side of the branch cut. Real powers use openlibm
 `pow`, preserving MATLAB rounding and the sign of zero for odd powers.
 """
-_libmpow(x::Float64, y::Float64) = ccall((:pow, Base.Math.libm), Float64, (Float64, Float64), x, y)
-
-_mpower_real(x, p) = isnan(x) || isnan(p) ? NaN : _libmpow(x, p)
-_mpower_narrow(z) = iszero(imag(z)) ? real(z) : z
-
 function mpower(x::Real, p::Real)
     a, b = Float64(x), Float64(p)
     if a < 0 && isfinite(b) && !isinteger(b)
-        magnitude = _libmpow(-a, b)
+        magnitude = isinteger(2b) ? _libmpow(-a, b) : mexp(b * mlog(-a))
         isinf(a) && iszero(magnitude) && return 0.0
+        if b < 0 && (isinf(magnitude) || magnitude <= inv(floatmax(Float64)))
+            # A negative fractional power can saturate in either the
+            # positive power or its reciprocal.
+            return _mpower_narrow(inv(mpower(a, -b)))
+        end
         s, c = sincospi(b)
         if iszero(c)
             # Positive half-integer powers use the sign from odd powers of √a.
@@ -283,10 +288,35 @@ function _mpower_sum_products(a, b, c, d)
 end
 
 function _mpower_multiply(z, w)
-    isfinite(z) && isfinite(w) && return z * w
     a, b = reim(z)
     c, d = reim(w)
+    if isfinite(z) && isfinite(w)
+        product = z * w
+        !isnan(product) && return product
+        # Scale the finite factors before subtracting two overflowing terms.
+        _, ez = frexp(max(abs(a), abs(b)))
+        _, ew = frexp(max(abs(c), abs(d)))
+        scaled = complex(ldexp(a, -ez), ldexp(b, -ez)) *
+                 complex(ldexp(c, -ew), ldexp(d, -ew))
+        return complex(ldexp(real(scaled), ez + ew), ldexp(imag(scaled), ez + ew))
+    end
     return complex(_mpower_sum_products(a, c, -b, d), _mpower_sum_products(a, d, b, c))
+end
+
+function _mpower_integer(z, n)
+    # Visit the set bits from least significant to most significant.
+    # Halving a double also handles integral exponents beyond typemax(Int).
+    w = one(z)
+    while n >= 1
+        half = trunc(n / 2)
+        n != 2half && (w = _mpower_multiply(w, z))
+        n = half
+        if n >= 1
+            z = _mpower_multiply(z, z)
+            iszero(imag(z)) && real(z) > 0 && (z = complex(real(z)))
+        end
+    end
+    return w
 end
 
 function _mpower_polar(magnitude, phase)
@@ -297,43 +327,45 @@ function _mpower_polar(magnitude, phase)
     return _mpower_narrow(complex(re, im))
 end
 
+function _mpower_logabs(z)
+    radius = abs(z)
+    if isfinite(z) && !isreal(z) && (radius == 1 || isinf(radius))
+        # Complex log resolves the radius near one and avoids overflow
+        # when a finite complex number has an unrepresentable magnitude.
+        return real(mlog(z))
+    end
+    return mlog(radius)
+end
+
 function _mpower_complex_real(z, p)
     x, y = reim(z)
     if isnan(z)
         return complex(iszero(x) && abs(p) == 1 ? 0.0 : NaN, NaN)
     end
     iszero(p) && return 1.0
-    p == 1 && return complex(x + 0.0, y)
-    finite_base = isfinite(z)
-    half_integer = abs(p) < typemax(Int) && isinteger(2p)
-    if finite_base && isfinite(p) && (p < 0 || !half_integer || isinteger(p))
-        w = z^p
-        normalize_zero = isinteger(p) && (p < 0 || (iszero(x) && p > 3))
-        re = normalize_zero ? real(w) + 0.0 : real(w)
-        return _mpower_narrow(complex(re, imag(w)))
-    end
-
     theta = atan(y, x)
     if !isfinite(p)
         iszero(theta) && return _mpower_real(abs(z), p)
-        isinf(p) && (p > 0 ? abs(z) < 1 : abs(z) > 1) && return 0.0
+        isinf(p) && p * _mpower_logabs(z) < 0 && return 0.0
         return complex(NaN, NaN)
     end
 
-    # Integer and half-integer powers can retain exact axial components
-    # through squaring and square roots, including when the base is infinite.
-    if half_integer
-        whole = trunc(Int, abs(p))
-        w = Base.power_by_squaring(z, whole; mul = _mpower_multiply)
-        if !isinteger(p)
-            root = sqrt(z)
-            w = iszero(whole) ? root : _mpower_multiply(w, root)
-        end
-        finite_base && return _mpower_narrow(w)
-        p < 0 && return copysign(0.0, real(w) + 0.0)
-        return _mpower_narrow(complex(real(w) + 0.0, imag(w)))
+    # Split the exponent so integer factors and square roots retain their
+    # axial components even when a product overflows.
+    whole = trunc(abs(p))
+    fraction = abs(p) - whole
+    w = _mpower_integer(z, whole)
+    if !iszero(fraction)
+        root = fraction == 0.5 ? sqrt(z) :
+               _mpower_polar(mexp(fraction * _mpower_logabs(z)), fraction * theta)
+        w = iszero(whole) ? root : _mpower_multiply(w, complex(root))
     end
-    return _mpower_polar(p < 0 ? 0.0 : Inf, p * theta)
+    !isfinite(w) && (w = complex(real(w) + 0.0, imag(w)))
+    p > 0 && return _mpower_narrow(w)
+    iszero(w) && return inv(real(w) + 0.0)
+    reciprocal = inv(w)
+    iszero(reciprocal) && return real(reciprocal)
+    return _mpower_narrow(complex(real(reciprocal) + 0.0, imag(reciprocal)))
 end
 
 function mpower(x::Complex, p::Complex)
@@ -343,21 +375,34 @@ function mpower(x::Complex, p::Complex)
         return iszero(imag(z)) ? mpower(real(z), a) : _mpower_complex_real(z, a)
     end
     (isnan(z) || isnan(w)) && return complex(NaN, NaN)
+    logmag = _mpower_logabs(z)
+    theta = isreal(z) ? (real(z) < 0 ? Float64(pi) : 0.0) : angle(z)
     if isfinite(z) && !iszero(z) && isfinite(w)
-        isreal(z) && (z = complex(real(z)))
-        return _mpower_narrow(z^w)
+        return _mpower_polar(mexp(a * logmag - b * theta), a * theta + b * logmag)
     end
 
     # Principal power exp(w*log(z)). Evaluate the log magnitude and phase
     # separately so a vanishing amplitude and exact axial phases survive.
-    logmag = mlog(abs(z))
-    theta = isreal(z) && real(z) < 0 ? Float64(pi) : atan(imag(z), real(z) + 0.0)
-    logamp = (iszero(a) ? 0.0 : a * logmag) - b * theta
+    radial = iszero(a) ? 0.0 : a * logmag
+    angular = -b * theta
+    if isinf(a) && isinf(b)
+        isone(z) && a == -b && return NaN
+        # Remove the common infinite factor to resolve the amplitude
+        # and exact cancellations in the phase.
+        sa, sb = copysign(1.0, a), copysign(1.0, b)
+        logamp = sa * logmag - sb * theta
+        logamp < 0 && return 0.0
+        logamp > 0 && iszero(sa * theta + sb * logmag) && return Inf
+        return complex(NaN, NaN)
+    end
+    isinf(b) && iszero(theta) && logmag == Inf && a < 0 && return 0.0
+    logamp = radial + angular
     magnitude = mexp(logamp)
     iszero(magnitude) && return 0.0
     from_angle = iszero(theta) ? 0.0 : a * theta
     from_magnitude = iszero(logmag) ? 0.0 : b * logmag
-    phase = isinf(from_angle) && from_angle == -from_magnitude ? 0.0 : from_angle + from_magnitude
+    phase = isinf(logmag) && isfinite(b) && isinf(from_angle) && from_angle == -from_magnitude ?
+            0.0 : from_angle + from_magnitude
     return _mpower_polar(magnitude, phase)
 end
 
@@ -367,7 +412,8 @@ mpower(x::Number, p::Number) = x^p
 
 function _mpower_array(x, p)
     values = broadcast(mpower, x, p)
-    if !isempty(values) && !isconcretetype(eltype(values))
+    isempty(values) && return similar(values, Float64)
+    if !isconcretetype(eltype(values))
         # Broadcast may widen mixed real and complex outputs to Number.
         T = mapreduce(typeof, promote_type, values)
         return map(value -> convert(T, value), values)

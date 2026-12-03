@@ -36,6 +36,25 @@ using Chebfun: mpower
         (1.0, complex(Inf, 1.0), complex(NaN, NaN)),
         (-4.0, complex(0.0, Inf), 0.0),
         (-im, complex(1.0, Inf), complex(Inf, -Inf)),
+        (0.0, complex(Inf, Inf), 0.0),
+        (Inf, complex(-1.0, Inf), 0.0),
+        (-4.0, complex(Inf, -Inf), complex(NaN, NaN)),
+        (-4.0, complex(Inf, Inf), 0.0),
+        (-1e300, complex(Inf, Inf), complex(NaN, NaN)),
+        (-exp(pi), complex(Inf, -Inf), Inf),
+        (-exp(-pi), complex(-Inf, -Inf), Inf),
+        (1.0, complex(-Inf, Inf), NaN),
+        (0.6 + 0.8im, complex(-Inf, -1.0), 0.0),
+        (0.6 + 0.8im, complex(0.0, -Inf), complex(NaN, NaN)),
+        (complex(-0.0, 1.0), 1, complex(-0.0, 1.0)),
+        (complex(-0.0, 1.0), 5, complex(-0.0, 1.0)),
+        (complex(Inf, 1.0), 1.25, complex(Inf, Inf)),
+        (im, 2.0^63, 1.0),
+        (complex(1e300, 1e300), 2, complex(0.0, Inf)),
+        (complex(1e300, 1e300), -4, -0.0),
+        (complex(0.0, 1e-300), -2, Inf),
+        (-1e-300, -1.5, -Inf),
+        (-1e160, -1.99, 0.0),
     ]
     for (x, p, expected) in cases
         result = mpower(x, p)
@@ -52,4 +71,15 @@ using Chebfun: mpower
     @test isequal(mpower(x, -Inf), [0.0, 1.0, Inf])
     @test isequal(mpower([0im, 1im], -1), ComplexF64[Inf, -im])
     @test isequal(mpower([-4.0, Inf], [0.5 NaN]), ComplexF64[2im NaN; Inf NaN])
+    @test mpower(complex(0.0, 1e300), 1 + im) ≈
+          complex(7.611270197680167e298, 1.934445007270983e299) rtol = 5eps()
+    @test mpower(-1e-300, 0.875) ≈
+          complex(-2.9215636063474332e-263, 1.2101512690847573e-263) rtol = 5eps()
+
+    @test isequal(mpower(1.0, zeros(0, 3)), zeros(0, 3))
+    @test typeof(mpower(1.0, zeros(0, 3))) === Matrix{Float64}
+    @test mpower(zeros(ComplexF64, 0, 1), -1) isa Matrix{Float64}
+    @test mpower(zeros(0, 3), 1im) isa Matrix{Float64}
+    @test mpower(zeros(ComplexF64, 0, 1), fill(1im, 1, 3)) isa Matrix{Float64}
+    @test size(mpower(zeros(ComplexF64, 0, 1), fill(1im, 1, 3))) == (0, 3)
 end

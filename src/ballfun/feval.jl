@@ -415,12 +415,13 @@ function _ballfun_cell_index(out, args)
         s = only(args)
         s isa Integer && return fill(cells[s], 1, 1)
         s isa Colon && return colmat(cells[:])
+        size(s) == (0, 0) && return reshape(cells[1:0], 0, 0)
         logical = s isa AbstractArray{Bool}
         selected = cells[logical ? findall(vec(s)) : s]
         # Logical masks index a vector in its original orientation, even
         # when the mask is a matrix. Numeric indices keep their matrix shape.
         if 1 in size(cells) && (logical || s isa AbstractVector || count(!isone, size(s)) <= 1)
-            return size(cells, 1) == 1 ? rowmat(selected) : colmat(selected)
+            return size(cells, 1) == 1 ? rowmat(vec(selected)) : colmat(vec(selected))
         end
         return logical ? colmat(selected) : selected
     end

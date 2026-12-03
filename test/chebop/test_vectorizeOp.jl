@@ -179,6 +179,9 @@ end
     @test isequal(reciprocal(complex(0.0)), Inf)
     @test isequal(reciprocal([0im, 1im]), ComplexF64[Inf, -im])
     @test isequal(runtimePower([-4, -1, -0.25], Inf), [Inf, 1.0, 0.0])
+    @test isequal(runtimePower([0.0, Inf], [complex(Inf, Inf), complex(-1.0, Inf)]), [0.0, 0.0])
+    @test isequal(runtimePower(-4.0, complex(Inf, -Inf)), complex(NaN, NaN))
+    @test isequal(chebop_vectorizeOp(a -> a^2)(complex(1e300, 1e300)), complex(0.0, Inf))
 end
 
 _chebop_test_lateCoefficient(x) = 1.0
