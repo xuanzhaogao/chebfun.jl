@@ -6,8 +6,7 @@ using Chebfun: linspace, mcosh
     tol = 1e-2
     N, dt = 128, 1e-1
 
-    # needs spherefun
-    @test_broken begin
+    @test begin
         S = spinopsphere("AC")
         S.tspan = S.tspan / 10
         u = spinsphere(S, N, dt, "plot", "off")
@@ -21,8 +20,7 @@ using Chebfun: linspace, mcosh
         maximum(abs, u(xx, yy) - v(xx, yy)) / scale < tol
     end
 
-    # needs spherefun
-    @test_broken begin
+    @test begin
         S = spinopsphere("GL")
         S.tspan = S.tspan / 10
         S.init = spherefun((x, y, z) -> cos(mcosh(x*z) - y))

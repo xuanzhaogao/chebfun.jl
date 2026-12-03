@@ -2,8 +2,7 @@
 using Chebfun, Test
 
 @testset "spinopsphere/constructor" begin
-    # needs spherefun
-    @test_broken begin
+    @test begin
         S = spinopsphere("GL")
         N = S.nonlin
         u = [1.0 2.0im; 3.0im 4.0]
