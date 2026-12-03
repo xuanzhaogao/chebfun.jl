@@ -34,6 +34,7 @@ Trefethen, BIT 49 (2009).
 """
 function minimax(f, varargin...; nargout::Int = 1)
     args = collect(Any, varargin)
+    constantExpression = false
     local fHandle
     if !(f isa ChebFun)   # check if input is chebfun; if not, look for splitting points
         dom = nothing
@@ -51,6 +52,7 @@ function minimax(f, varargin...; nargout::Int = 1)
             dom = Float64.(vec(collect(dom)))
         end
         f0 = f isa AbstractString ? chebfun_str2op(f) : f
+        constantExpression = f isa AbstractString && f0 isa Number
         fHandle = x -> _approx_evalF(f0, x)
         f = chebfun(f0, dom, "splitting", "on")
     else                  # f is a chebfun input
@@ -70,6 +72,14 @@ function minimax(f, varargin...; nargout::Int = 1)
     m, n, N, rationalMode, polyOutput, symFlag, xk, opts = _minimax_parseInputs(f, args...)
 
     fdom = f.domain[[1, end]]
+    if constantExpression
+        # A scalar expression already gives the exact minimax approximant.
+        nargout <= 1 && return f
+        status = MStruct(delta = 0.0, iter = 0, diffx = 0.0, xk = Float64[],
+                         success = 1, pol = Float64[], zer = Float64[])
+        return polyOutput ? (f, 0.0, status) : (f, chebfun(1, fdom), f, 0.0, status)
+    end
+
     # If m = -1, this means f = odd and input (m,n) = (0,n); return constant 0.
     if m == -1
         q = chebfun(1, fdom)

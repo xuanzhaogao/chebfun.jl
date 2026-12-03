@@ -14,6 +14,10 @@ using Chebfun, Test
     @test subsref(N, [MStruct(type = ".", subs = :bc), args]) == -3
     @test N(args.subs...)(0.5) == 2.5
     @test feval(N, x, args.subs...)(0.5) == 2.5
+    U = only(args.subs)
+    @test N.op(U)(0.5) == 2.5
+    @test N.op(x, U)(0.5) == 2.5
+    @test N.bc(U) == -3
     S = chebop(u -> 2u, dom)
     op = S.op
     @test op(3) == 6
@@ -28,6 +32,10 @@ using Chebfun, Test
     blockArg = MStruct(type = "()", subs = (chebmatrix(x),))
     @test subsref(S, [MStruct(type = ".", subs = :lbc), blockArg])(-1) == 2
     @test subsref(S, [MStruct(type = ".", subs = :rbc), blockArg])(1) == -3
+    @test S.lbc(only(blockArg.subs))(-1) == 2
+    @test S.rbc(only(blockArg.subs))(1) == -3
+    S.init = (x, u) -> x + u
+    @test S.init(only(blockArg.subs))(0.5) == 1
     domainRef = MStruct(type = ".", subs = :domain)
     @test subsref(N, domainRef) == dom
     @test subsref(N, [domainRef, MStruct(type = "()", subs = (":",))]) == dom

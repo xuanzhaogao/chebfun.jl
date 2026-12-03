@@ -137,6 +137,10 @@ Base.copy(N::ChebOp) = shallowcopy(N)
 
 # ------------------------------------------------------------ set methods --
 function Base.setproperty!(N::ChebOp, s::Symbol, val)
+    # A saved callback can be assigned to another operator with its own domain.
+    if s in _CHEBOP_CALLBACK_FIELDS && val isa _ChebopCallback
+        val = val.callback
+    end
     if s === :domain
         _chebop_setDomain!(N, val)
     elseif s === :lbc

@@ -563,12 +563,12 @@ function _chebop_normBCres(N::ChebOp, u, x, diffOrder, pref)
     uBlocks = vec(u.blocks)
 
     if !_isemptyval(N.lbc)
-        lbcU = cellArg ? N.lbc(u) : N.lbc(uBlocks...)
+        lbcU = cellArg ? getfield(N, :lbc)(u) : N.lbc(uBlocks...)
         bcNorm += _chebop_bcnormsq(lbcU, N.domain[1])
     end
 
     if !_isemptyval(N.rbc)
-        rbcU = cellArg ? N.rbc(u) : N.rbc(uBlocks...)
+        rbcU = cellArg ? getfield(N, :rbc)(u) : N.rbc(uBlocks...)
         bcNorm += _chebop_bcnormsq(rbcU, N.domain[end])
     end
 
@@ -588,7 +588,7 @@ function _chebop_normBCres(N::ChebOp, u, x, diffOrder, pref)
             end
             bcNorm += bcU
         else
-            bcU = cellArg ? N.bc(x, u) : N.bc(x, uBlocks...)
+            bcU = cellArg ? getfield(N, :bc)(x, u) : N.bc(x, uBlocks...)
             bcNorm += _chebop_norm2(bcU)^2
         end
     end

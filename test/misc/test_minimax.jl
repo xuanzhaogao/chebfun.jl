@@ -103,9 +103,13 @@ using Chebfun: linspace, warning_off, warning_on, msort
 
     # Test the usage of function handle and string inputs.
     _, err1 = minimax("exp(x)", 5; nargout = 2)
-    _, err2 = minimax(x -> exp(x), 5; nargout = 2)
+    _, err2 = minimax(Chebfun.mexp, 5; nargout = 2)
     _, err3 = minimax(chebfun("exp(x)"), 5; nargout = 2)
     @test err1 == err2 && abs(err1 - err3) < 1e-15
+    @test abs(minimax("erf(x)", 5)(0.25) - 0.27605929990607037) < 1e-15
+    @test minimax("1", 5)(0.25) == 1
+    _, _, rh, err, _ = minimax("1", 2, 2, "silent"; nargout = 5)
+    @test rh(0.25) == 1 && err == 0
 
     # Test the use of minimax on a singfun object (#1405)
     x = chebfun(x -> x)

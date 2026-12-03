@@ -14,8 +14,8 @@ Test counts are source sites. The MATLAB columns count indexed `pass(...)` assig
 - The MATLAB test runners `chebtest` (436 lines) and `dfstest` (269 lines) have Julia suite equivalents. Their MATLAB-specific runner options and reporting remain outside the numerical port. `dfsroot` (6 lines) is a test-runner path helper covered by the package root lookup.
 - The `ode78` and `ode89` wrappers need clean-room Verner 8(7) and 9(8) ODE solvers with continuous extensions. The implementation estimate is several hundred lines per solver, including integration with the ODE solution representation.
 - Function-handle `quad2d` requires an independent adaptive cubature implementation, estimated at several hundred lines including error estimation and subdivision. The two guide checks remain broken.
-- ChebOp property access and property-only `subsref` queries return the stored callback. Explicit operator calls and MStruct chains that call a callback field use `feval` for ChebMatrix expansion. Explicit domain indexing accepts MATLAB colons and treats the domain as a row for two-dimensional subscripts.
-- `aaa` and `aaatrig` accept simple expression strings with sample points, and `minimax` accepts them in place of a function handle. All three reuse `chebfun_str2op`.
+- ChebOp callback properties expand ChebMatrix arguments using the same evaluator as `feval`. Saved properties retain ordinary calls such as `op(3)`, and a property-only `subsref` query returns the stored callback. Explicit domain indexing accepts MATLAB colons and treats the domain as a row for two-dimensional subscripts.
+- `aaa`, `aaatrig`, and `minimax` share `chebfun_str2op` for expression strings, including elementary and special functions and scalar constants. The AAA routines sample constants on the supplied or automatically selected nodes. `minimax` returns an exact constant approximant for either output form.
 
 ## Broken checks
 
@@ -79,34 +79,37 @@ Line numbers in this subsection refer to the baseline.
 
 All 1,048 test files have Julia counterparts. The coverage column reconciles the 33 flagged files by upstream check, including the restored TrigTech QR check and the full complex pole and Domain comparisons in `ratinterp`.
 
-Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The reported runs excluded dedicated plotting checks and ran mixed numerical and graphics files intact. The runner used `-O0` with Chebfun inference disabled. ChebFun2, ChebFun3, and SphereFun used `-O1` with Chebfun inference limited to one candidate method.
+The first two rounds used Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. Those runs excluded dedicated plotting checks and ran mixed numerical and graphics files intact. The runner used `-O0` with Chebfun inference disabled. ChebFun2, ChebFun3, and SphereFun used `-O1` with Chebfun inference limited to one candidate method.
 
 In the first review round, Julia passed all 98 regression assertions with bundled FFTW. The FFTW 3.3.8 run passed all 58 norm, subscript, and TrigTech QR assertions. MATLAB R2025a confirmed the ChebOp evaluations and unbounded norm, and passed the upstream `ratinterp` (23/23), `detectEdge` (7/7), TrigTech QR (20/20), and ChebFun `rdivide` (26/26) tests. The separately evaluated TrigTech rank-deficient orthogonality error was `9.71e-16` against the original `2.22e-15` tolerance.
 
 In the second review round, Julia passed all 124 assertions in the ChebOp subscript, AAA, AAAtrig, and minimax test files. MATLAB R2025a confirmed standalone ChebOp callbacks, explicit operator evaluation and ChebMatrix expansion, and passed the upstream AAA (42/42), AAAtrig (46/46), and minimax (20/20) tests.
 
-The second-round run covered the first 12 suites below. The five supplemental suite results are from the first review round.
+In the third review round, Julia passed all 199 focused assertions, including [52 expression evaluator assertions](test/chebfun/test_str2op.jl), and all 48 supplemental constant-string assertions. R2025a confirmed the seven direct and saved ChebOp calls, the nonconstant expression values, and all 108 upstream approximation checks. R2025a accepts the scalar string in AAA with supplied nodes. In AAAtrig and minimax it raises an indexing error for the scalar strings, so the Julia constant regressions use their exact mathematical values and the equivalent MATLAB function inputs where those succeed.
+
+The third-round results cover the 12 required suites followed by seven supplemental suites. These runs skipped dedicated graphics tests and the graphics block in the mixed quantumstates file. Julia 1.13.0 used bundled FFTW, one BLAS thread and `-O0`. The runner disabled Chebfun inference for ChebFun, ChebTech and TrigTech and limited inference to one candidate method for the other suites.
 
 | Suite | Pass | Fail | Error | Broken |
 | --- | ---: | ---: | ---: | ---: |
-| `chebfun` | 2178 | 0 | 0 | 5 |
-| `misc` | 682 | 0 | 0 | 0 |
+| `chebfun` | 2244 | 0 | 0 | 5 |
+| `misc` | 660 | 0 | 0 | 0 |
 | `chebtech` | 832 | 0 | 0 | 0 |
 | `trigtech` | 425 | 0 | 0 | 0 |
 | `singfun` | 169 | 0 | 0 | 0 |
 | `deltafun` | 120 | 0 | 0 | 0 |
 | `classicfun` | 140 | 0 | 0 | 0 |
 | `linop` | 103 | 0 | 0 | 0 |
-| `chebop` | 653 | 0 | 0 | 0 |
+| `chebop` | 659 | 0 | 0 | 0 |
 | `chebfun2` | 583 | 0 | 0 | 2 |
 | `chebfun3` | 810 | 0 | 0 | 0 |
 | `chebop2` | 250 | 0 | 0 | 0 |
-| `chebpref` | 38 | 0 | 0 | 0 |
-| `fun` | 7 | 0 | 0 | 0 |
+| `chebmatrix` | 73 | 0 | 0 | 0 |
 | `adchebfun` | 379 | 0 | 0 | 0 |
 | `treeVar` | 201 | 0 | 0 | 0 |
+| `chebfun2v` | 245 | 0 | 0 | 0 |
+| `chebpref` | 38 | 0 | 0 | 0 |
+| `fun` | 7 | 0 | 0 | 0 |
 | `spherefun` | 519 | 0 | 0 | 0 |
-
 
 ## Source inventory
 
@@ -117,7 +120,7 @@ The second-round run covered the first 12 suites below. The five supplemental su
 | `Contents.m` | Package overview in [DESIGN.md](DESIGN.md). |
 | `VAeval.m` | `VAeval` in [src/toplevel/misc.jl](src/toplevel/misc.jl#L184) |
 | `VAorthog.m` | `VAorthog` in [src/toplevel/misc.jl](src/toplevel/misc.jl#L132) |
-| `aaa.m` | `aaa` in [src/chebfun/approx/aaa.jl](src/chebfun/approx/aaa.jl#L88) |
+| `aaa.m` | `aaa` in [src/chebfun/approx/aaa.jl](src/chebfun/approx/aaa.jl#L94) |
 | `aaatrig.m` | `aaatrig` in [src/chebfun/approx/aaatrig.jl](src/chebfun/approx/aaatrig.jl#L31) |
 | `abstractQR.m` | `abstractQR` in [src/toplevel/misc.jl](src/toplevel/misc.jl#L232) |
 | `bary.m` | `bary` in [src/toplevel/bary.jl](src/toplevel/bary.jl#L8) |
@@ -1174,7 +1177,7 @@ The second-round run covered the first 12 suites below. The five supplemental su
 | `@chebop/mldivide.m` | `\` in [src/chebop/chebop/solvebvp.jl](src/chebop/chebop/solvebvp.jl#L42)<br>`mldivide` in [src/chebop/chebop/solvebvp.jl](src/chebop/chebop/solvebvp.jl#L24) |
 | `@chebop/mrdivide.m` | `/` in [src/chebop/chebop/arith.jl](src/chebop/chebop/arith.jl#L138)<br>`mrdivide` in [src/chebop/chebop/arith.jl](src/chebop/chebop/arith.jl#L137) |
 | `@chebop/mtimes.m` | `*` in [src/chebop/chebop/arith.jl](src/chebop/chebop/arith.jl#L41)<br>`mtimes` in [src/chebop/chebop/arith.jl](src/chebop/chebop/arith.jl#L17) |
-| `@chebop/nargin.m` | `_chebop_nargin` in [src/chebop/chebop/chebop.jl](src/chebop/chebop/chebop.jl#L339)<br>`_chebop_nargin` in [src/chebop/chebop/vectorizeOp.jl](src/chebop/chebop/vectorizeOp.jl#L48)<br>`nargin` in [src/chebop/chebop/parseBC.jl](src/chebop/chebop/parseBC.jl#L116) |
+| `@chebop/nargin.m` | `_chebop_nargin` in [src/chebop/chebop/chebop.jl](src/chebop/chebop/chebop.jl#L343)<br>`_chebop_nargin` in [src/chebop/chebop/vectorizeOp.jl](src/chebop/chebop/vectorizeOp.jl#L48)<br>`nargin` in [src/chebop/chebop/parseBC.jl](src/chebop/chebop/parseBC.jl#L116) |
 | `@chebop/newtonBVP.m` | `newtonBVP` in [src/chebop/chebop/followpath.jl](src/chebop/chebop/followpath.jl#L266) |
 | `@chebop/null.m` | `null` in [src/chebop/chebop/eigs.jl](src/chebop/chebop/eigs.jl#L192) |
 | `@chebop/numVars.m` | `numVars` in [src/chebop/chebop/parseBC.jl](src/chebop/chebop/parseBC.jl#L126) |
@@ -1187,7 +1190,7 @@ The second-round run covered the first 12 suites below. The five supplemental su
 | `@chebop/solvebvpLinear.m` | `solvebvpLinear` in [src/chebop/chebop/solvebvp.jl](src/chebop/chebop/solvebvp.jl#L318) |
 | `@chebop/solvebvpNonlinear.m` | `solvebvpNonlinear` in [src/chebop/chebop/solvebvp.jl](src/chebop/chebop/solvebvp.jl#L357) |
 | `@chebop/solveivp.m` | `solveivp` in [src/chebop/chebop/solveivp.jl](src/chebop/chebop/solveivp.jl#L18) |
-| `@chebop/subsref.m` | `subsref` in [src/chebop/chebop/subsref.jl](src/chebop/chebop/subsref.jl#L14)<br>Julia field access for a property-only reference<br>`N(args...)` in [src/chebop/chebop/feval.jl](src/chebop/chebop/feval.jl#L159) |
+| `@chebop/subsref.m` | `subsref` and `getproperty(::ChebOp, ...)` in [src/chebop/chebop/subsref.jl](src/chebop/chebop/subsref.jl#L17)<br>`N(args...)` in [src/chebop/chebop/feval.jl](src/chebop/chebop/feval.jl#L164) |
 | `@chebop/svds.m` | `svds` in [src/chebop/chebop/eigs.jl](src/chebop/chebop/eigs.jl#L229) |
 | `@chebop/tangentBVP.m` | `tangentBVP` in [src/chebop/chebop/followpath.jl](src/chebop/chebop/followpath.jl#L305) |
 | `@chebop/times.m` | `*` in [src/chebop/chebop/arith.jl](src/chebop/chebop/arith.jl#L41)<br>`times` in [src/chebop/chebop/arith.jl](src/chebop/chebop/arith.jl#L118) |
@@ -2540,8 +2543,8 @@ The second-round run covered the first 12 suites below. The five supplemental su
 
 | MATLAB test | Julia test | MATLAB indexed / unindexed | Julia test / broken / other | Check coverage |
 | --- | --- | ---: | ---: | --- |
-| `tests/chebfun/test_aaa.m` | [test/chebfun/test_aaa.jl](test/chebfun/test_aaa.jl) | 42 / 0 | 42 / 0 / 0 | Count matched. Check 16 compares the string and function inputs exactly. |
-| `tests/chebfun/test_aaatrig.m` | [test/chebfun/test_aaatrig.jl](test/chebfun/test_aaatrig.jl) | 24 / 1 | 24 / 0 / 0 | Count matched. Check 13 compares the string and function inputs exactly in both forms. |
+| `tests/chebfun/test_aaa.m` | [test/chebfun/test_aaa.jl](test/chebfun/test_aaa.jl) | 42 / 0 | 46 / 0 / 0 | All checks plus regressions for an `erf` expression and constants with and without nodes. |
+| `tests/chebfun/test_aaatrig.m` | [test/chebfun/test_aaatrig.jl](test/chebfun/test_aaatrig.jl) | 24 / 1 | 29 / 0 / 0 | All checks plus regressions for a nested `erf` expression and constants in both forms. |
 | `tests/chebfun/test_abs.m` | [test/chebfun/test_abs.jl](test/chebfun/test_abs.jl) | 44 / 0 | 44 / 0 / 0 | Count matched |
 | `tests/chebfun/test_addBreaks.m` | [test/chebfun/test_addBreaks.jl](test/chebfun/test_addBreaks.jl) | 2 / 0 | 2 / 0 / 0 | Count matched |
 | `tests/chebfun/test_addBreaksAtRoots.m` | [test/chebfun/test_addBreaksAtRoots.jl](test/chebfun/test_addBreaksAtRoots.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
@@ -3402,7 +3405,7 @@ The second-round run covered the first 12 suites below. The five supplemental su
 | `tests/misc/test_legpoly.m` | [test/misc/test_legpoly.jl](test/misc/test_legpoly.jl) | 26 / 0 | 26 / 0 / 0 | Count matched |
 | `tests/misc/test_legpts.m` | [test/misc/test_legpts.jl](test/misc/test_legpts.jl) | 30 / 0 | 30 / 0 / 0 | Count matched |
 | `tests/misc/test_lobpts.m` | [test/misc/test_lobpts.jl](test/misc/test_lobpts.jl) | 9 / 0 | 9 / 0 / 0 | Count matched |
-| `tests/misc/test_minimax.m` | [test/misc/test_minimax.jl](test/misc/test_minimax.jl) | 21 / 0 | 20 / 0 / 0 | Count matched across 20 distinct indices. Check 15 compares string and function errors exactly and the ChebFun error within `1e-15`. |
+| `tests/misc/test_minimax.m` | [test/misc/test_minimax.jl](test/misc/test_minimax.jl) | 21 / 0 | 23 / 0 / 0 | All 20 distinct checks plus regressions for an `erf` expression and both constant output forms. |
 | `tests/misc/test_nufft.m` | [test/misc/test_nufft.jl](test/misc/test_nufft.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
 | `tests/misc/test_nufft2.m` | [test/misc/test_nufft2.jl](test/misc/test_nufft2.jl) | 1 / 0 | 1 / 0 / 0 | Count matched |
 | `tests/misc/test_padeapprox.m` | [test/misc/test_padeapprox.jl](test/misc/test_padeapprox.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |

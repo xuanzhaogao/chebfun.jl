@@ -67,6 +67,11 @@ _mgamma(x::Complex) = gamma(x)
     r2 = aaa("abs(x)", Z)
     x = -1 + 2 * rand()
     @test r1(x) == r2(x)
+    Z = linspace(-0.9, 0.9, 51)
+    @test abs(aaa("erf(x)", Z)(0.25) - 0.27632639016823679) < tol
+    @test aaa("1", Z)(0.25) == 1
+    @test aaa("1")(0.25) == 1
+    @test aaa("0")(0.25) == 0
 
     # Test that constructor does not fail when a data value is infinite:
     Z = linspace(-1, 1)

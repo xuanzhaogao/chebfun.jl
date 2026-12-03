@@ -60,6 +60,16 @@ _mgamma_t(x::Real) = (x <= 0 && isinteger(x)) ? Inf : gamma(x)
         r2 = aaatrig("abs(tan(x/2))", Z, form)
         x = -1 + 2 * rand()
         @test r1(x) == r2(x)
+        Z = linspace(-0.9, 0.9, 51)
+        r1 = aaatrig(x -> Chebfun.merf(sin(x)), Z, form)
+        actual = aaatrig("erf(sin(x))", Z, form)(0.25)
+        expected = form == "odd" ? 0.27357276974044514 : 0.27357276974047229
+        @test actual == r1(0.25) && abs(actual - expected) < 1e-13
+        r, pol, res, zer, zj, fj, wj = aaatrig("1", Z, form; nargout = 7)
+        @test r(0.25) == 1 && isempty(pol) && isempty(res) && isempty(zer)
+        @test length(zj) == length(fj) == length(wj) == 1
+        @test aaatrig("1", form)(0.25) == 1
+        @test aaatrig("0", form)(0.25) == 0
 
         # Test that constructor does not fail when a data value is infinite:
         Z = linspace(-1, 1)

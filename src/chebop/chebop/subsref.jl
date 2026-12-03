@@ -1,5 +1,33 @@
 const _CHEBOP_CALLBACK_FIELDS = (:lbc, :rbc, :bc, :op, :init)
 
+# Julia uses the same property access for N.op(U) and op = N.op. The
+# returned handle expands ChebMatrix inputs and otherwise calls the callback.
+struct _ChebopCallback{F<:Function} <: Function
+    callback::F
+    domain::Vector{Float64}
+end
+
+function (f::_ChebopCallback)(args...; kwargs...)
+    if isempty(kwargs) && any(arg -> arg isa AbstractChebMatrix, args)
+        return _chebop_evalOp(f.callback, f.domain, args...)
+    end
+    return f.callback(args...; kwargs...)
+end
+
+function Base.getproperty(N::ChebOp, property::Symbol)
+    value = getfield(N, property)
+    if property in _CHEBOP_CALLBACK_FIELDS && value isa Function
+        return _ChebopCallback(value, getfield(N, :domain))
+    end
+    return value
+end
+
+_chebop_nargin(f::_ChebopCallback) = _chebop_nargin(f.callback)
+_treeVar_nargin(f::_ChebopCallback) = _treeVar_nargin(f.callback)
+_chebop_argnames(f::_ChebopCallback) = _chebop_argnames(f.callback)
+_chebop_maxIndexUsed(f::_ChebopCallback, argpos::Integer) =
+    _chebop_maxIndexUsed(f.callback, argpos)
+
 """
     subsref(N::ChebOp, index)
 
@@ -16,7 +44,7 @@ function subsref(N::ChebOp, index::AbstractVector)
     firstIndex = index[1]
     if firstIndex.type == "."
         property = Symbol(firstIndex.subs)
-        value = getproperty(N, property)
+        value = getfield(N, property)
         length(index) == 1 && return value
         nextIndex = index[2]
         if nextIndex.type == "()" && property in _CHEBOP_CALLBACK_FIELDS
