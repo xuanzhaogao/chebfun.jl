@@ -48,3 +48,14 @@ using Chebfun, Test, LinearAlgebra
     @test abs(chebfun_ode78(f, d, 1)(1) - soln) < 2e-2
     @test abs(chebfun_ode89(f, d, 1)(1) - soln) < 2e-2
 end
+
+@testset "chebfun/ivp late complex RHS" begin
+    f = (t, y) -> t <= 0.5 ? 1.0 : 1 + im * (t - 0.5)^3
+    opts = odeset("RelTol", 1e-11, "AbsTol", 1e-13)
+    q = [0.0, 0.25, 0.75, 1.0]
+    exact = q .+ im .* max.(q .- 0.5, 0).^4 ./ 4
+    for wrapper in (chebfun_ode78, chebfun_ode89)
+        y = wrapper(f, [0, 1], 0, opts)
+        @test vec(feval(y, q)) ≈ exact atol = 2e-9 rtol = 0
+    end
+end

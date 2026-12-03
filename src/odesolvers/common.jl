@@ -25,7 +25,12 @@ _ode_vec(T, v::AbstractArray) = Vector{T}(vec(v))
 _ode_vec(T, v::Tuple) = T[x for x in v]
 
 # Element type of the solution: Float64 or ComplexF64.
-_ode_eltype(y0, f0) = (eltype(y0) <: Complex || eltype(f0) <: Complex) ? ComplexF64 : Float64
+function _ode_iscomplex(v)
+    T = eltype(v)
+    return T <: Complex || (!(T <: Real) && any(x -> x isa Complex, v))
+end
+
+_ode_eltype(y, f) = (_ode_iscomplex(y) || _ode_iscomplex(f)) ? ComplexF64 : Float64
 
 _ode_numvec(x::Number) = [Float64(x)]
 _ode_numvec(x::AbstractArray) = Vector{Float64}(vec(x))
@@ -59,11 +64,12 @@ end
 
 """
 Process the arguments common to all ODE solvers (MATLAB `odearguments`).
-Returns a NamedTuple.  `fcn(t, y)` is the (counted) right-hand side returning
-`Vector{T}`; `nfe` is a `Ref{Int}` counting the evaluations.
+Returns a NamedTuple. The counted right-hand side `fcn(t, y)` normally
+returns `Vector{T}`. With `promote_rhs`, real inputs can also yield a complex
+derivative. `nfe` is a `Ref{Int}` counting the evaluations.
 """
 function _ode_arguments(solver::String, odefun, tspan, y0, options, extras;
-                        explicit_mass::Bool = true)
+                        explicit_mass::Bool = true, promote_rhs::Bool = false)
     if options === nothing || (options isa AbstractArray && isempty(options))
         options = odeset()
     end
@@ -87,13 +93,17 @@ function _ode_arguments(solver::String, odefun, tspan, y0, options, extras;
     raw = (t, y) -> odefun(t, y, extras...)
     f0raw = raw(t0, y0v isa Vector{<:Union{Float64,ComplexF64}} ? copy(y0v) : float.(y0v))
     nfe[] += 1
-    T = _ode_eltype(y0v, f0raw isa Number ? [f0raw] : f0raw)
+    T = _ode_eltype(y0v, f0raw)
     y0T = Vector{T}(y0v)
     f0 = _ode_vec(T, f0raw)
     length(f0) == neq || cheb_error("MATLAB:odearguments:SizeIC",
         "$solver: the number of elements of odefun(t0, y0) ($(length(f0))) must " *
         "equal the length of the initial conditions vector ($neq).")
-    fcn = (t, y) -> (nfe[] += 1; _ode_vec(T, raw(t, y)))
+    fcn = (t, y) -> begin
+        nfe[] += 1
+        fy = raw(t, y)
+        return _ode_vec(promote_rhs ? _ode_eltype(y, fy) : T, fy)
+    end
 
     rtol = odeget(options, "RelTol", 1e-3)
     (rtol isa Number && rtol > 0) || cheb_error("MATLAB:odearguments:RelTolNotPosScalar",
@@ -198,20 +208,20 @@ function _ode_evcall(evfun, t, y, extras)
     return v, term .!= 0, dir
 end
 
-mutable struct _ODEEvents{T}
+mutable struct _ODEEvents{V}
     fun::Any
     extras::Tuple
     v::Vector{Float64}         # event values at the current point
     te::Vector{Float64}
-    ye::Vector{Vector{T}}
+    ye::Vector{V}
     ie::Vector{Int}
 end
 
-function _ode_events_init(a, T)
+function _ode_events_init(a, T; V = Vector{T})
     evfun = odeget(a.options, "Events", nothing)
     evfun === nothing && return nothing
     v, _, _ = _ode_evcall(evfun, a.t0, a.y0, a.extras)
-    return _ODEEvents{T}(evfun, Tuple(a.extras), v, Float64[], Vector{T}[], Int[])
+    return _ODEEvents{V}(evfun, Tuple(a.extras), v, Float64[], V[], Int[])
 end
 
 """
@@ -219,11 +229,11 @@ Locate zero crossings of the event functions in the step [t, tnew]
 using the interpolant `ntrp(tt)` (Illinois-modified regula falsi, cf.
 Shampine & Reichelt 1997, Sec. 5).  Returns `(te, ye, ie, vnew, stop)`.
 """
-function _ode_zero(ntrp, ev::_ODEEvents{T}, t, y, tnew, ynew, t0) where {T}
+function _ode_zero(ntrp, ev::_ODEEvents{V}, t, y, tnew, ynew, t0) where {V}
     tol = 128 * max(eps(t), eps(tnew))
     tol = min(tol, abs(tnew - t))
     tdir = sign(tnew - t)
-    te = Float64[]; ye = Vector{T}[]; ie = Int[]
+    te = Float64[]; ye = V[]; ie = Int[]
     stop = false
     vnew, isterm, direction = _ode_evcall(ev.fun, tnew, ynew, ev.extras)
     crossing(vl, vr) = [i for i in eachindex(vl)
@@ -320,20 +330,20 @@ end
 
 # ------------------------------------------------------------------- output --
 
-mutable struct _ODEOutput{T}
+mutable struct _ODEOutput{V}
     mode::Symbol              # :sol, :steps, :tspan
     refine::Int
     tspan::Vector{Float64}
     next::Int
     tdir::Float64
     tout::Vector{Float64}
-    yout::Vector{Vector{T}}
+    yout::Vector{V}
     outfcn::Any
     outsel::Vector{Int}
 end
 
-function _ode_output_init(a, nargout::Int, default_refine::Int)
-    T = a.T
+function _ode_output_init(a, nargout::Int, default_refine::Int,
+                          ::Type{V} = Vector{a.T}) where {V}
     refine = Int(odeget(a.options, "Refine", default_refine))
     if nargout == 1
         mode = :sol
@@ -345,7 +355,7 @@ function _ode_output_init(a, nargout::Int, default_refine::Int)
     outfcn = odeget(a.options, "OutputFcn", nothing)
     outsel = odeget(a.options, "OutputSel", nothing)
     outsel = outsel === nothing ? collect(1:a.neq) : Int.(vec(collect(outsel)))
-    o = _ODEOutput{T}(mode, max(refine, 1), a.tspan, 2, a.tdir, [a.t0], [copy(a.y0)],
+    o = _ODEOutput{V}(mode, max(refine, 1), a.tspan, 2, a.tdir, [a.t0], V[copy(a.y0)],
                       outfcn, outsel)
     if outfcn !== nothing
         outfcn(copy(a.tspan), a.y0[outsel], "init")
@@ -358,9 +368,9 @@ Record the output of a successful step [t, tnew].  `ntrp(tt)` evaluates the
 continuous extension.  `stop` indicates termination by an event.
 Returns `true` if an OutputFcn requested a stop.
 """
-function _ode_output_step!(o::_ODEOutput{T}, ntrp, t, tnew, ynew, stop::Bool) where {T}
+function _ode_output_step!(o::_ODEOutput{V}, ntrp, t, tnew, ynew, stop::Bool) where {V}
     tnewout = Float64[]
-    ynewout = Vector{T}[]
+    ynewout = V[]
     if o.mode == :sol
         push!(tnewout, tnew); push!(ynewout, copy(ynew))
     elseif o.mode == :steps
@@ -389,6 +399,7 @@ function _ode_output_step!(o::_ODEOutput{T}, ntrp, t, tnew, ynew, stop::Bool) wh
     append!(o.tout, tnewout)
     append!(o.yout, ynewout)
     if o.outfcn !== nothing && !isempty(tnewout)
+        T = mapreduce(eltype, promote_type, ynewout)
         Y = Matrix{T}(undef, length(o.outsel), length(tnewout))
         for k in eachindex(ynewout)
             Y[:, k] = ynewout[k][o.outsel]
@@ -404,14 +415,20 @@ function _ode_output_done(o::_ODEOutput)
     return nothing
 end
 
-_ode_ymat(T, ys::Vector, neq::Int) = isempty(ys) ? zeros(T, neq, 0) : reduce(hcat, ys)
+function _ode_ymat(T, ys::Vector, neq::Int)
+    Y = Matrix{T}(undef, neq, length(ys))
+    for k in eachindex(ys)
+        Y[:, k] = ys[k]
+    end
+    return Y
+end
 
 """
 Assemble the solver outputs according to `nargout`:
 1 -> solution MStruct, 2 -> (t, y), 5 -> (t, y, te, ye, ie).
 """
-function _ode_finish(a, o::_ODEOutput{T}, ev, stats::MStruct, idata::MStruct,
-                     nargout::Int; solvername = a.solver) where {T}
+function _ode_finish(a, o::_ODEOutput, ev, stats::MStruct, idata::MStruct,
+                     nargout::Int; solvername = a.solver, T = a.T)
     _ode_output_done(o)
     if _ode_onoff(odeget(a.options, "Stats", "off"))
         println("$(stats.nsteps) successful steps")
@@ -448,7 +465,7 @@ function _ode_finish(a, o::_ODEOutput{T}, ev, stats::MStruct, idata::MStruct,
         te = Float64[]; ye = zeros(T, 0, a.neq); ie = Int[]
     else
         te = copy(ev.te)
-        ye = isempty(ev.ye) ? zeros(T, 0, a.neq) : permutedims(reduce(hcat, ev.ye))
+        ye = permutedims(_ode_ymat(T, ev.ye, a.neq))
         ie = copy(ev.ie)
     end
     res = (tout, yout, te, ye, ie)

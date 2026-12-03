@@ -91,3 +91,25 @@ efficient tableau has 0.03462. The port uses the requested coefficients,
 which accounts for the remaining difference in the adaptive meshes and
 values. [MathWorks ode78 documentation](https://www.mathworks.com/help/matlab/ref/ode78.html),
 [MathWorks ode89 documentation](https://www.mathworks.com/help/matlab/ref/ode89.html).
+
+## Review regression comparisons
+
+Both Julia solvers and MATLAB R2025a returned `[0, 1, 1]` to rounding for a
+unit-integral pulse supported on the first interval of `tspan = [0, 1e-5, 1]`.
+An explicit `InitialStep = 0.1` produced a first accepted step of length 0.1
+in all four runs. The initial-step cap applies when the solver chooses the
+initial step automatically.
+
+For the real-start equation `y' = 1 + im*max(t-0.5,0)^3`, `y(0) = 0`, both
+solvers and wrappers reached `1 + im/64` at `t = 1` to within `2e-10`.
+With `RelTol = 1e-11` and `AbsTol = 1e-13`, the two-point solution structures
+gave the following Julia / MATLAB results.
+
+| Solver | Accepted | Rejected | Absolute endpoint difference |
+| --- | ---: | ---: | ---: |
+| ode78 | 16 / 18 | 1 / 2 | 1.63e-10 |
+| ode89 | 16 / 17 | 2 / 3 | 3.30e-13 |
+
+The regressions also check interpolation, an RHS that first becomes complex
+at an interpolation stage, and event and output callbacks across the
+transition to complex values.

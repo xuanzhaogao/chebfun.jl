@@ -92,6 +92,61 @@ end
     end
 
     for solver in (ode78, ode89)
+        @testset "$solver automatic initial step" begin
+            d = 1e-5
+            # The pulse has unit integral and vanishes outside the first interval.
+            pulse = (t, y) -> 0 < t < d ? 30 * (t/d)^2 * (1 - t/d)^2 / d : 0.0
+            tspan = [0.0, d, 1.0]
+            t, y = solver(pulse, tspan, 0; nargout = 2)
+            @test t == tspan
+            @test vec(y) ≈ [0, 1, 1] atol = 1e-12 rtol = 0
+
+            override = solver(pulse, tspan, 0, odeset("InitialStep", 0.1))
+            @test override.x[2] == 0.1
+        end
+
+        @testset "$solver late complex RHS" begin
+            rhs = (t, y) -> t <= 0.5 ? 1.0 : 1 + im * (t - 0.5)^3
+            exact(t) = t + im * max(t - 0.5, 0)^4 / 4
+            opts = odeset("RelTol", 1e-11, "AbsTol", 1e-13)
+            sol = solver(rhs, [0, 1], 0, opts)
+            @test eltype(sol.y) == eltype(sol.idata.f3d) == ComplexF64
+            q = [0.0, 0.25, 0.75, 1.0]
+            v, vp = deval(sol, q; nargout = 2)
+            @test vec(v) ≈ exact.(q) atol = 2e-9 rtol = 0
+            @test vec(vp) ≈ rhs.(q, nothing) atol = 2e-9 rtol = 0
+
+            # A real event and callback output precede promotion in the same solve.
+            event = (t, y) -> ([t - 0.25, t - 0.9], [false, false], [1, 1])
+            callback_types = DataType[]
+            function output(t, y, flag)
+                isempty(flag) && push!(callback_types, eltype(y))
+                return false
+            end
+            outopts = odeset(opts, "Events", event, "OutputFcn", output)
+            t, y, te, ye, ie = solver(rhs, q, 0, outopts; nargout = 5)
+            @test t == q
+            @test vec(y) ≈ exact.(q) atol = 2e-9 rtol = 0
+            @test te ≈ [0.25, 0.9] atol = 1e-13 rtol = 0
+            @test vec(ye) ≈ exact.(te) atol = 2e-9 rtol = 0
+            @test ie == [1, 2]
+            @test first(callback_types) == Float64
+            @test last(callback_types) == ComplexF64
+        end
+
+        @testset "$solver complex interpolation stage" begin
+            # Trigger promotion only at the first interior extension stage.
+            method = solver === ode78 ? Chebfun._ode78_method : Chebfun._ode89_method
+            node = method.c[method.s + 2]
+            rhs = (t, y) -> t == node ? 1im : 0.0
+            opts = odeset("InitialStep", 1, "MaxStep", 1)
+            sol = solver(rhs, [0, 1], 0, opts)
+            _, y = solver(rhs, [0, 0.37, 1], 0, opts; nargout = 2)
+            @test eltype(y) == eltype(sol.y) == ComplexF64
+            @test y[2] == deval(sol, 0.37)[1]
+            @test imag(y[2]) != 0
+        end
+
         @testset "$solver output and options" begin
             f = (t, y) -> im * y
             y0 = 1 + 2im
