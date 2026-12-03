@@ -3,6 +3,8 @@
 Install a Makie backend such as CairoMakie with `Pkg.add("CairoMakie")`.
 Loading the backend and Chebfun activates `ChebfunMakieExt`. CairoMakie
 can write images and vector graphics on a machine without a display.
+The extension supports Makie 0.24.12 and later in the 0.24 series,
+with CairoMakie 0.15.12 and later in the 0.15 series.
 [Makie backend guide](https://docs.makie.org/stable/explanations/backends/backends).
 
 ```julia
@@ -13,6 +15,9 @@ f = chebfun(x -> sin(5x))
 fig, ax, curve = CM.lines(f; color = :darkorange, linewidth = 2)
 CM.lines!(ax, chebfun(cos); color = :steelblue)
 CM.save("curves.png", fig)
+
+curves = CM.plot(chebfun(x -> [sin(x), cos(x)]); label = "f")
+CM.axislegend(curves.axis)  # one entry per column
 
 # MATLAB LineSpec and name-value arguments
 styled = Chebfun.plot(f, "r--", "LineWidth", 2)
@@ -70,9 +75,12 @@ CM.save("overlay.png", fig)
 ```
 
 Makie renders a snapshot of the recorded graphics. An existing Makie axis
-keeps its own limits and scales. On a recorded
-plot, set `figure` and `axis` at construction and use `colormap` and
-`colorrange` to override the recorded palette and color limits.
+keeps its own limits and scales. For mapped surfaces (`ChebFun2v`,
+`ChebFun3`, `SphereFun`, `DiskFun`, and `BallFun`), the composite recipe
+accepts `color`, `colormap`, `colorrange`, `linewidth`, and `linestyle`.
+Use `figure` and `axis` to set figure and axis attributes at construction.
+The native surface keywords, including `shading`, are available for
+`Makie.surface(::ChebFun2)`.
 
 ```julia
 data = Chebfun.plot(ChebAxes(), ballfun((x, y, z) -> z), "WedgeAz")

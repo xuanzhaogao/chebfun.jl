@@ -43,7 +43,9 @@ support `nargout=2` return the contour matrix and recorded handle.
 Makie chooses automatic ticks and limits. Lighting, fonts, interpolation,
 and marker appearance can differ from MATLAB. Filled bands on mapped
 grids and isosurfaces are triangulated for display. Makie uses transformed
-heights for logarithmic 3D coefficient plots. `scan` and `movie` return
+heights for logarithmic 3D coefficient plots. A 2D logarithmic axis keeps
+negative samples when the axis has no positive values and omits zero.
+`scan` and `movie` return
 individual frames, and `comet` and `comet3` render their final states.
 The interactive MATLAB sliders, `chebgui`, and its demos are omitted.
 

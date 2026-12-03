@@ -47,6 +47,7 @@ end
 
 function Makie.convert_arguments(P::Type{<:Makie.Surface}, f::ChebFun2)
     hs = _makie_surface_data(f)
+    isempty(hs) && return Makie.convert_arguments(P, Float64[], Float64[], zeros(0, 0))
     length(hs) == 1 || throw(ArgumentError("Use Makie.plot or Chebfun.surf for multiple surfaces."))
     h = only(hs)
     Z = _pmat(h.ZData)
@@ -74,6 +75,8 @@ Makie.surface!(f::_MakieMappedSurface, args...; kwargs...) =
     Makie.plot!(_makie_record_surface(f, args...); kwargs...)
 
 function Makie.convert_arguments(P::Type{<:Makie.Contour}, f::ChebFun2)
+    # Makie's contour recipes need finite data to select their default levels.
+    isempty(f) && return (Makie.PlotSpec[],)
     d = contourData(f)
     Z = _pmat(d.z)
     X, Y = _makie_gridcoordinates(d.x, d.y, size(Z)...)
@@ -102,6 +105,7 @@ for (command, bang) in ((:contour, :contour!), (:contourf, :contourf!))
 end
 
 function Makie.convert_arguments(P::Type{<:Makie.Contourf}, f::ChebFun2)
+    isempty(f) && return (Makie.PlotSpec[],)
     d = contourData(f)
     Z = _pmat(d.z)
     x, y, rows, cols = _makie_tensorgrid(d.x, d.y, Z)
@@ -140,12 +144,16 @@ Makie.convert_arguments(P::Type{<:_ChebfunPlot}, t::TreeVar) =
 
 Makie.preferred_axis_type(p::_ChebfunPlot) = _makie_is3d(p[1][]) ? Makie.Axis3 : Makie.Axis
 
-function _makie_limit(p, dim)
+function _makie_limit(p, dim, scale = getproperty(p, Symbol(dim, "Scale")) == "log" ? log10 : identity)
     getproperty(p, Symbol(dim, "LimMode")) == "manual" || return (nothing, nothing)
-    logscale = getproperty(p, Symbol(dim, "Scale")) == "log"
     return map(Tuple(getproperty(p, Symbol(dim, "Lim")))) do value
-        isfinite(value) && (!logscale || value > 0) ? value : nothing
+        _makie_in_scale(value, scale) ? value : nothing
     end
+end
+
+function _makie_negative_logticks(lo, hi)
+    ticks, _ = Makie.get_ticks(Makie.automatic, log10, Makie.automatic, -hi, -lo)
+    return -reverse(ticks)
 end
 
 function _makie_axis_attrs(p)
@@ -156,13 +164,16 @@ function _makie_axis_attrs(p)
 end
 
 function Makie.preferred_axis_attributes(::Type{Makie.Axis}, plot::_ChebfunPlot)
-    p = plot[1][].props
+    ax = plot[1][]
+    p = ax.props
+    xscale, yscale = _makie_xy_scales(ax)
     attrs = merge(_makie_axis_attrs(p), (;
-        limits = (_makie_limit(p, :X), _makie_limit(p, :Y)),
-        xscale = p.XScale == "log" ? log10 : identity,
-        yscale = p.YScale == "log" ? log10 : identity))
-    p.XTick === nothing || (attrs = merge(attrs, (; xticks = p.XTick)))
-    p.YTick === nothing || (attrs = merge(attrs, (; yticks = p.YTick)))
+        limits = (_makie_limit(p, :X, xscale), _makie_limit(p, :Y, yscale)),
+        xscale, yscale))
+    xticks = p.XTick === nothing && xscale === _MAKIE_NEGATIVE_LOG ? _makie_negative_logticks : p.XTick
+    yticks = p.YTick === nothing && yscale === _MAKIE_NEGATIVE_LOG ? _makie_negative_logticks : p.YTick
+    xticks === nothing || (attrs = merge(attrs, (; xticks)))
+    yticks === nothing || (attrs = merge(attrs, (; yticks)))
     if p.DataAspectRatioMode == "manual" && p.DataAspectRatio[1] == p.DataAspectRatio[2]
         attrs = merge(attrs, (; aspect = Makie.DataAspect()))
     elseif p.PlotBoxAspectRatioMode == "manual"
@@ -207,10 +218,18 @@ function Makie.plot!(p::_ChebfunPlot)
     ax = p[1][]
     options = _makie_options(; color = p.color[], colormap = p.colormap[], colorrange = p.colorrange[],
         linewidth = p.linewidth[], linestyle = p.linestyle[], marker = p.marker[], markersize = p.markersize[])
-    for layer in _makie_alllayers(ax, options)
+    label = p.label[] isa AbstractVector ? nothing : p.label[]
+    for layer in _makie_alllayers(ax, options, label)
         layer.draw!(p, layer.args...; layer.attributes...)
     end
     return p
+end
+
+# As with Makie's Series recipe, expose the labeled children to axislegend.
+function Makie.get_plots(p::_ChebfunPlot)
+    labeled = filter(child -> haskey(child.attributes, :label) && child.label[] !== nothing, p.plots)
+    isempty(labeled) && p.label[] !== nothing && return [p]
+    return labeled
 end
 
 function _makie_render(ax::ChebAxes; kwargs...)

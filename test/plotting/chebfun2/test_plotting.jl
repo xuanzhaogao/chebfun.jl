@@ -31,4 +31,14 @@ using Chebfun: linspace, _sa_meshgrid as meshgrid
     H = chebfun2(h)
     waterfallData(H, "-")
     @test true
+
+    @testset "empty native Makie plots" begin
+        f = chebfun2()
+        surface = CairoMakie.surface(f)
+        @test surface.plot isa CairoMakie.Surface && isempty(surface.plot[3][])
+        for draw in (CairoMakie.contour, CairoMakie.contourf)
+            result = draw(f)
+            @test result.axis isa CairoMakie.Axis && isempty(result.plot.plots)
+        end
+    end
 end

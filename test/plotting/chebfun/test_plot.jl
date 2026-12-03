@@ -193,8 +193,15 @@ end
     @test get(ax, "xlim") == [-0.5, 0.5]
     @test ax.output[2][1].Marker == "none"
 
-    # Each plotted column retains the requested LineSpec.
-    fig = CairoMakie.plot(far1, "r--")
-    @test count(p -> p isa CairoMakie.Lines, fig.plot.plots) == 6
+    # The legend uses one entry per column, including with an explicit color.
+    fig = CairoMakie.plot(far1, "r--"; label = "f")
+    legend = CairoMakie.axislegend(fig.axis)
+    @test [entry.label[] for entry in last(only(legend.entrygroups[]))] == ["f", "f", "f"]
     @test all(p -> p.color[] == CairoMakie.RGBAf(1, 0, 0, 1), fig.plot.plots)
+
+    # MATLAB shows all 501 samples, with their negative sign, on this log axis.
+    fig = Chebfun.semilogy(chebfun(x -> -2 - x))
+    y = filter(isfinite, last.(only(fig.plot.plots)[1][]))
+    @test length(y) == 501 && collect(extrema(y)) ≈ [-3, -1]
+    @test fig.axis.yscale[](-3) ≈ -log10(3)
 end

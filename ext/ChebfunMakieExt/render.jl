@@ -49,19 +49,42 @@ end
 
 _makie_positive(x) = map(v -> v > 0 ? v : NaN, x)
 
-function _makie_linecoords(ax, coords)
+# Makie can transform provisional limits before the axis has data limits.
+const _MAKIE_NEGATIVE_LOG = Makie.ReversibleScale(x -> x < 0 ? -log10(-x) : NaN, x -> -exp10(-x);
+    limits = (-10, -1), interval = (-Inf, 0), name = :negative_log10)
+
+function _makie_axis_scale(ax::ChebAxes, dim::Symbol)
+    getproperty(ax.props, Symbol(dim, :Scale)) == "log" || return identity
+    coordinate = Symbol(dim, :Data)
+    negative = false
+    for h in ax.children
+        h.Type in ("line", "animatedline") && h.Visible == "on" || continue
+        h.LineStyle == "none" && h.Marker == "none" && continue
+        for value in getproperty(h, coordinate)
+            isfinite(value) || continue
+            value > 0 && return log10
+            negative |= value < 0
+        end
+    end
+    return negative ? _MAKIE_NEGATIVE_LOG : log10
+end
+
+_makie_xy_scales(ax) = (_makie_axis_scale(ax, :X), _makie_axis_scale(ax, :Y))
+_makie_in_scale(v, scale) =
+    isfinite(v) && (scale === identity || (scale === _MAKIE_NEGATIVE_LOG ? v < 0 : v > 0))
+
+function _makie_linecoords(ax, coords, scales)
     return ntuple(length(coords)) do i
         c = vec(coords[i])
-        i == 3 && ax.props.ZScale == "log" && return log10.(_makie_positive(c))
-        scale = i == 1 ? ax.props.XScale : i == 2 ? ax.props.YScale : "linear"
-        return scale == "log" ? _makie_positive(c) : c
+        if i == 3
+            return ax.props.ZScale == "log" ? log10.(_makie_positive(c)) : c
+        end
+        scale = scales[i]
+        return scale === identity ? c : map(v -> _makie_in_scale(v, scale) ? v : NaN, c)
     end
 end
 
-function _makie_line!(out, h, ax, options)
-    any(isfinite, h.XData) || return out
-    coords = isempty(h.ZData) ? (h.XData, h.YData) : (h.XData, h.YData, h.ZData)
-    coords = _makie_linecoords(ax, coords)
+function _makie_line!(out, h, coords, options)
     color = something(options.color, _makie_color(h.Color))
     if h.LineStyle != "none"
         push!(out, _makie_layer(Makie.lines!, coords...; color,
@@ -70,6 +93,22 @@ function _makie_line!(out, h, ax, options)
     end
     if h.Marker != "none"
         push!(out, _makie_marker(h, coords, color, options))
+    end
+    return out
+end
+
+function _makie_legend_line!(out, h, label, options)
+    # Chebfun's dummy handles carry one column's line and marker styles.
+    coords = ntuple(_ -> Float64[], isempty(h.ZData) ? 2 : 3)
+    layers = _makie_line!(_MakieLayer[], h, coords, options)
+    if length(layers) == 2
+        line, marker = layers
+        attrs = merge(line.attributes, (;
+            markercolor = marker.attributes.color, marker.attributes.strokecolor,
+            marker.attributes.strokewidth, marker.attributes.marker, marker.attributes.markersize))
+        push!(out, _makie_layer(Makie.scatterlines!, coords...; label, attrs...))
+    elseif !isempty(layers)
+        push!(out, _makie_label(only(layers), label))
     end
     return out
 end
@@ -305,12 +344,15 @@ function _makie_contour!(out, h, ax, options)
     return out
 end
 
-function _makie_layers(h::MStruct, ax::ChebAxes, options = _makie_options())
+function _makie_layers(h::MStruct, ax::ChebAxes, options = _makie_options(),
+                       scales = _makie_xy_scales(ax))
     out = _MakieLayer[]
     h.Visible == "off" && return out
     t = h.Type
     if t in ("line", "animatedline")
-        _makie_line!(out, h, ax, options)
+        any(isfinite, h.XData) || return out
+        coords = isempty(h.ZData) ? (h.XData, h.YData) : (h.XData, h.YData, h.ZData)
+        _makie_line!(out, h, _makie_linecoords(ax, coords, scales), options)
     elseif t == "surface"
         _makie_surface!(out, h, ax, options)
     elseif t == "contour"
@@ -343,8 +385,8 @@ function _makie_layers(h::MStruct, ax::ChebAxes, options = _makie_options())
         base = ax.props.ZScale == "log" ? minimum(filter(>(0), z); init = 1.0) : h.BaseValue
         sep = fill(NaN, length(x))
         coords = map(a -> vec(permutedims(hcat(a..., sep))), ((x, x), (y, y), (fill(base, length(z)), z)))
-        push!(out, _makie_layer(Makie.lines!, _makie_linecoords(ax, coords)...; color = _makie_color(h.Color)))
-        push!(out, _makie_marker(h, _makie_linecoords(ax, (x, y, z)), _makie_color(h.Color), options))
+        push!(out, _makie_layer(Makie.lines!, _makie_linecoords(ax, coords, scales)...; color = _makie_color(h.Color)))
+        push!(out, _makie_marker(h, _makie_linecoords(ax, (x, y, z), scales), _makie_color(h.Color), options))
     elseif t == "scatter"
         push!(out, _makie_layer(Makie.scatter!, vec(h.XData), vec(h.YData), vec(h.ZData);
             color = vec(h.CData), colormap = _makie_palette(something(options.colormap, ax.props.Colormap)),
@@ -361,20 +403,30 @@ _makie_options(; color = nothing, colormap = nothing, colorrange = nothing, line
 
 _makie_is3d(ax::ChebAxes) = any(h -> h.Visible == "on" && _is3d(h) && !_makie_planarsurface(h, ax), ax.children)
 
-function _makie_alllayers(ax, options = _makie_options())
+function _makie_alllayers(ax, options = _makie_options(), label = nothing)
     out = _MakieLayer[]
     seen = Set{Int}()
     labels = ax.props.Legend
+    scales = _makie_xy_scales(ax)
     for h in ax.children
-        layers = _makie_layers(h, ax, options)
-        isempty(layers) && continue
-        displayname = getfield_default(h, :DisplayName, "")
+        layers = _makie_layers(h, ax, options, scales)
+        displayname = nothing
+        if getfield_default(h, :HandleVisibility, "on") == "on"
+            name = getfield_default(h, :DisplayName, "")
+            displayname = !isempty(name) ? name : h.Type == "line" ? label : nothing
+        end
+        if isempty(layers)
+            if displayname !== nothing && h.Type == "line"
+                _makie_legend_line!(out, h, displayname, options)
+            end
+            continue
+        end
         index = getfield_default(h, :_ColorIndex, 0)
         if labels !== nothing && 0 < index <= length(labels) && !(index in seen)
             displayname = labels[index]
             push!(seen, index)
         end
-        isempty(displayname) || (layers[1] = _makie_label(first(layers), displayname))
+        displayname === nothing || (layers[1] = _makie_label(first(layers), displayname))
         append!(out, layers)
     end
     return out

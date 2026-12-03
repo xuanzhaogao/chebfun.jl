@@ -19,8 +19,8 @@ Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
 ChebfunMakieExt = "Makie"
 
 [compat]
-CairoMakie = "0.15"
-Makie = "0.24"
+CairoMakie = "0.15.12"
+Makie = "0.24.12"
 FFTW = "1.10.0"
 LinearAlgebra = "1"
 Printf = "1"
