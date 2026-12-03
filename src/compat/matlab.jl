@@ -1,6 +1,6 @@
 # Helpers reproducing MATLAB semantics that differ from Julia's defaults.
 #
-# READ DESIGN.md ("MATLAB -> Julia pitfalls") before porting code.  The most
+# See docs/src/dev/architecture.md for porting conventions. The most
 # important differences handled here:
 #   * round(x) in MATLAB rounds ties AWAY from zero; Julia rounds ties to even.
 #       -> use mround(x)  (or mround(Int, x) for indices).

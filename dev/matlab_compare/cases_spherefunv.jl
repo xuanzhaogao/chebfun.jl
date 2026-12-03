@@ -7,7 +7,7 @@
 # The second component in "sphv cross lens" has colatitude length 73 with
 # default FFTW and 71 in MATLAB. With MATLAB FFTW in Julia the length is 75:
 # the other scalar product contributes a longer slice. See the intermediate
-# ranks and lengths in NOTES-spherefun.md. Dot and vorticity comparisons
+# ranks and lengths in docs/src/dev/porting_notes.md. Dot and vorticity comparisons
 # use values because their ranks also vary at the rounding-noise level.
 const _SPHV_F = "f = spherefun(@(x,y,z) cos((x+.1).*y.*z)); F = grad(f); "
 const _SPHV_FJ = "f = spherefun((x, y, z) -> cos((x + 0.1) * y * z)); F = grad(f); "

@@ -1,5 +1,5 @@
 # MATLAB-semantics scalar special functions needed by the chebfun "arith"
-# group (see DESIGN.md, section 1).  MATLAB returns NaN/Inf/complex values
+# group.  MATLAB returns NaN/Inf/complex values
 # where Julia's SpecialFunctions throw DomainErrors; these helpers reproduce
 # MATLAB's values.
 

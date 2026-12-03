@@ -94,8 +94,10 @@ function _fft_parity_check(transforms, reference, inputs)
 end
 
 @testset "MATLAB R2025a FFTW parity" begin
-    if Chebfun.FFTW.version != v"3.3.8"
-        @test_skip Chebfun.FFTW.version == v"3.3.8"
+    # Select the threaded FFTW 3.3.8 library with FFTW_jll's startup preference.
+    matlab_fftw = Chebfun.FFTW.fftw_provider == "fftw" && Chebfun.FFTW.version == v"3.3.8"
+    if !matlab_fftw
+        @test_skip matlab_fftw
     else
         transforms = (
             "real fft" => (x, z) -> mfft(x, nothing, 1),
@@ -128,9 +130,17 @@ end
 
             # Single-thread MATLAB transforms eight columns together and the ninth alone.
             x = [mod(i*j + i^2*j^2, 23)/19 + mod(i + 2*j, 7)/11 for i in 1:32, j in 1:9]
-            @test isequal(mfft(x)[:, 9], mfft(x[:, 9]))
+            y = mfft(x)
+            batch = Chebfun.FFTW.rfft(x[:, 1:8], 1)
+            @test isequal(y[1:size(batch, 1), 1:8], batch)
+            @test isequal(y[:, 9], mfft(x[:, 9]))
             symmetric = [x[1:17, :]; x[16:-1:2, :]]
-            @test isequal(mifft(symmetric)[:, 9], mifft(symmetric[:, 9]))
+            restored = mifft(symmetric)
+            # Hash of the first eight columns from MATLAB R2025a ifft.
+            hash = SHA2_256_CTX()
+            _fft_parity_update!(hash, restored[:, 1:8])
+            @test bytes2hex(digest!(hash)) == "96ba44aeec1ee2d083358a5f0a630ecad4346b40f09ee371669e28a959796cf6"
+            @test isequal(restored[:, 9], mifft(symmetric[:, 9]))
         end
         @testset "tensor transforms" begin
             cases = (

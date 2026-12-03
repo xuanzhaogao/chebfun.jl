@@ -1,6 +1,6 @@
 # Port of @cheboppref (preferences for CHEBOP and LINOP solvers).
 #
-# (The @cheboppref class belongs to the chebop component in DESIGN.md; it is
+# (The @cheboppref class belongs to the chebop component; it is
 # ported here because the linop methods (linsolve, eigs, expm, matrix,
 # testConvergence, ...) need it.)
 

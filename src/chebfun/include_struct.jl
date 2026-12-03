@@ -1,4 +1,4 @@
-# Files of the chebfun "struct" group (DESIGN.md 1b): queries, transposes,
+# Files of the chebfun "struct" group: queries, transposes,
 # column handling / quasimatrices, display, flips and miscellaneous @chebfun
 # methods; the top-level quasimatrix, chebvar, isSubset; and the
 # @domain class.

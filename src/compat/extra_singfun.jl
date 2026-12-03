@@ -1,4 +1,4 @@
-# Helpers added by the singfun component (see DESIGN.md, section 1).
+# Helpers added by the singfun component.
 
 """
     fdpow(x, y)

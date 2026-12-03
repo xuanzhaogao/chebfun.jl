@@ -230,7 +230,7 @@ using Chebfun: quasimatrix, extractColumns, isPeriodicTech, mnorm
         h_true = chebfun(t -> 1 + cos(2 * t)^2, [-pi, pi], "trig")
         h = compose(F, g)
         # OpenBLAS/MKL thin QR rounding changes the DEIM pivots of g.
-        # Replaying MATLAB's MKL QR on the same fibers passes (NOTES-chebfun3.md).
+        # Replaying MATLAB's MKL QR on the same fibers passes (docs/src/dev/porting_notes.md).
         @test_broken norm(h - h_true) < 10 * eps()              # pass(28)
         @test isPeriodicTech(h)                                 # pass(29)
 

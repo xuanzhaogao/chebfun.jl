@@ -1,5 +1,6 @@
 # Port of tests/linop/test_discretization.m
-using Chebfun, Test, LinearAlgebra, SparseArrays
+using Chebfun, Test, LinearAlgebra
+using SparseArrays: SparseMatrixCSC, sparse, sparsevec, spdiagm
 
 @testset "linop/discretization" begin
     # TODO: Tests 2,3,5 assume a chebcolloc2 discretization.

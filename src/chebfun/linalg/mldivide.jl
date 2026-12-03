@@ -126,7 +126,7 @@ function _mrdivide_ls(B, A)
     return X
 end
 
-# Operators with MATLAB meaning (DESIGN.md section 7): `A \ B` is MLDIVIDE and
+# Operators with MATLAB meaning: `A \ B` is MLDIVIDE and
 # `B / A` is MRDIVIDE whenever a CHEBFUN is involved.
 \(A::AbstractChebfun, B::AbstractChebfun) = mldivide(A, B)
 \(A::AbstractChebfun, B::_LinalgNum) = mldivide(A, B)

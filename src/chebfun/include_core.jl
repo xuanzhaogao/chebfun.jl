@@ -1,4 +1,4 @@
-# Files of the chebfun "core" group (DESIGN.md 1b): the CHEBFUN constructor
+# Files of the chebfun "core" group: the CHEBFUN constructor
 # and its helpers, evaluation, indexing, concatenation, domain manipulation,
 # and the top-level functions splitting, blowup, resampling, sing,
 # chebfunroot.

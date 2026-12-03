@@ -1,4 +1,4 @@
-# Files of the chebfun "arith" group (DESIGN.md, section 1b): pointwise
+# Files of the chebfun "arith" group: pointwise
 # arithmetic and elementary functions of @chebfun.
 # SpecialFunctions exports a (deprecated) `airy(k, x)`; extend that function
 # instead of defining a new `airy` (which would clash for `using Chebfun,

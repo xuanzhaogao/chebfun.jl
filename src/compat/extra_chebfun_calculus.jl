@@ -2,7 +2,7 @@
 # (@chebfun/residue.m calls MATLAB's numeric RESIDUE).  Included from
 # src/chebfun/include_calculus.jl.
 #
-# Clean-room implementation (DESIGN.md section 9): written from the
+# Clean-room implementation: written from the
 # documented behaviour of MATLAB's ROOTS / POLY / CONV / DECONV / RESIDUE
 # (partial fraction expansion; poles from ROOTS, direct term by polynomial
 # long division, poles equal within a relative tolerance of 1e-3 treated as

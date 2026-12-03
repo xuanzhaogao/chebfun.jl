@@ -2,7 +2,7 @@
     Chebfun
 
 A Julia port of the MATLAB Chebfun package (https://www.chebfun.org).
-See DESIGN.md for the architecture and porting conventions.
+See the contributor guide in docs/src/dev/architecture.md for porting conventions.
 """
 module Chebfun
 
@@ -46,34 +46,36 @@ include("compat/ops.jl")
 include("compat/broadcast.jl")
 include("pref/chebfunpref.jl")
 
-# ------------------------------------------------- component type files -----
-# Each component may provide `types.jl` (struct definitions) which is
-# included here, before any method files, so that signatures in any component
-# can refer to any type.
-const _COMPONENTS = [
-    "toplevel",
-    "odesolvers",
-    "chebtech", "trigtech", "singfun", "classicfun", "deltafun",
-    "chebfun", "linop", "chebop", "chebfun2", "chebfun3", "spherefun", "diskfun",
-    "ballfun", "spin", "chebop2", "cheb",
-]
-# The optional includes depend on which directories and files exist. Track
-# those directory listings so adding a component invalidates the cache.
-include_dependency(@__DIR__)
-for _c in _COMPONENTS
-    _dir = joinpath(@__DIR__, _c)
-    isdir(_dir) || continue
-    include_dependency(_dir)
-    _f = joinpath(_dir, "types.jl")
-    isfile(_f) && include(_f)
-end
+# Component types are loaded before methods so signatures can refer to them.
+include("linop/types.jl")
+include("chebop/types.jl")
+include("chebfun2/types.jl")
+include("chebfun3/types.jl")
+include("spherefun/types.jl")
+include("diskfun/types.jl")
+include("ballfun/types.jl")
+include("spin/types.jl")
+include("chebop2/types.jl")
 
-# --------------------------------------------------------- component code ---
-# Each component directory has an `include.jl` listing its source files.
-for _c in _COMPONENTS
-    _f = joinpath(@__DIR__, _c, "include.jl")
-    isfile(_f) && include(_f)
-end
+# Component entry points, in dependency order.
+include("toplevel/include.jl")
+include("odesolvers/include.jl")
+include("chebtech/include.jl")
+include("trigtech/include.jl")
+include("singfun/include.jl")
+include("classicfun/include.jl")
+include("deltafun/include.jl")
+include("chebfun/include.jl")
+include("linop/include.jl")
+include("chebop/include.jl")
+include("chebfun2/include.jl")
+include("chebfun3/include.jl")
+include("spherefun/include.jl")
+include("diskfun/include.jl")
+include("ballfun/include.jl")
+include("spin/include.jl")
+include("chebop2/include.jl")
+include("cheb/include.jl")
 
 include("plotting_api.jl")
 include("exports.jl")

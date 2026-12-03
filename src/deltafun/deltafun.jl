@@ -4,7 +4,7 @@
 #   zeroDeltaFun.m, simplifyDeltas.m, sameDeltaLocs.m, transferDeltas.m,
 #   anyDelta.m, isdelta.m, removeDeltas.m
 #
-# Conventions (see DESIGN.md):
+# Conventions:
 #   * `deltaMag` is an M x N Matrix (row r = (r-1)-th derivative of delta),
 #     `deltaLoc` a Vector of length N (MATLAB 1 x N row).
 #   * MATLAB static methods `deltafun.foo(args)` are `deltafun_foo(args)`;

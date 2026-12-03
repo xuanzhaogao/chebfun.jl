@@ -1,4 +1,4 @@
-# Files of the @chebfun "approx" group (DESIGN.md 1b): remez, cf, chebpade,
+# Files of the @chebfun "approx" group: remez, cf, chebpade,
 # trigpade, trigremez (@chebfun) and the top-level aaa, aaatrig, minimax,
 # ratinterp, trigratinterp.
 include("../compat/extra_chebfun_approx.jl")
