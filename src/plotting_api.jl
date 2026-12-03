@@ -10,7 +10,7 @@ for name in (
     :area, :arrowplot, :cheb2logo, :chebellipseplot, :chebfun_parsePlotStyle,
     :chebpolyplot, :chebsnake, :chebsnake2, :comet, :comet3, :contour, :contour3,
     :contour3Data, :contourData, :contourf, :coreplot, :coreplotData, :cylinder,
-    :explain, :hold, :ishold, :isosurface, :isosurfaceData, :loglog, :mesh, :movie,
+    :explain, :fillplot, :hold, :ishold, :isosurface, :isosurfaceData, :loglog, :mesh, :movie,
     :phaseplot, :pivotplot, :pivotplotData, :plot, :plot3, :plotData, :plotcoeffs, :plotcoeffs2,
     :plotcoeffs2Data, :plotcoeffsData, :plotregion, :plotregionData, :quiver,
     :quiver3, :quiver3Data, :quiverData, :scan, :scanData, :semilogx,

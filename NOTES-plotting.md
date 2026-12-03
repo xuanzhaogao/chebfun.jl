@@ -56,7 +56,8 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
 
 * @chebfun: area (returns the filled-area samples `(x, y)`), plot (with
   plotDeltas), plot3, plotData, plotcoeffs, arrowplot,
-  chebellipseplot, comet, comet3, cylinder, fill (`Base.fill` method), loglog,
+  chebellipseplot, comet, comet3, cylinder, fill (`Chebfun.fillplot` for
+  numeric-first polygons and `Base.fill` methods for Chebfun inputs), loglog,
   mesh, movie (returns the frames), parsePlotStyle (`chebfun_parsePlotStyle`),
   plotregion, semilogx, semilogy, spy, surf, surface, surfc, waterfall, sound
   (returns `(samples, Fs)`).

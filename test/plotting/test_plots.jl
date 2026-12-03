@@ -111,9 +111,10 @@ end
 
     numeric = ([1 2 3], [1 3 1], "b")
     curve = (fcircle, gcircle, "r")
-    for (args, i) in (((numeric..., curve...), 1), ((curve..., numeric...), 2))
+    for (fillfn, args, i) in ((Chebfun.fillplot, (numeric..., curve...), 1),
+                              (Base.fill, (curve..., numeric...), 2))
         @test begin
-            patches = fill(args...).output[1]
+            patches = fillfn(args...).output[1]
             length(patches) == 2 && all(p -> p.Type == "patch", patches) &&
                 patches[i].FaceColor == [0.0, 0.0, 1.0] &&
                 patches[i].XData == vec(numeric[1]) && patches[i].YData == vec(numeric[2]) &&
@@ -123,7 +124,7 @@ end
 
     second_numeric = ([4 5 6], [2 4 2], "g")
     @test begin
-        patches = fill(numeric..., second_numeric..., curve...).output[1]
+        patches = Chebfun.fillplot(numeric..., second_numeric..., curve...).output[1]
         [p.Type for p in patches] == ["patch", "patch", "patch"] &&
             [p.FaceColor for p in patches] == [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]] &&
             patches[1].XData == vec(numeric[1]) && patches[1].YData == vec(numeric[2]) &&

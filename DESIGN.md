@@ -129,6 +129,10 @@ importing multiple plotting packages. `ChebAxes` and `TreeVarPlot` are public
 abstract types with concrete data representations and constructors in the
 extension.
 
+Use `Chebfun.fillplot(x, y, c, ...)` when a filled-region plot starts with
+numeric coordinates. `Base.fill` also accepts a leading `ChebAxes` or a
+pair of Chebfun curves for plotting.
+
 The extension implements filled-area sampling. `Chebfun.area(f)` and
 `Chebfun.area(f, g)` return the existing `(x, y)` plot samples. Core
 retains contour extraction for numerical roots, the numerical returns of

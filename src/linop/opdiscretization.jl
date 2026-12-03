@@ -288,7 +288,8 @@ end
 Port of opDiscretization/merge: give all discretizations the merged domain
 and the maximal dimension, dimAdjust and projOrder.  Returns a tuple.
 """
-function Base.merge(discs::OpDiscretization...)
+function Base.merge(firstDisc::OpDiscretization, otherDiscs::OpDiscretization...)
+    discs = (firstDisc, otherDiscs...)
     dom = Float64[]
     dimension = [0]
     dimAdjust = 0
