@@ -22,11 +22,13 @@ follow different iterates. [Choreography algorithm](https://arxiv.org/abs/1505.0
 The action and gradient follow the Chebfun sources with one correction
 to the spherical gradient. Its shifted radius now uses `-d*u+c*v` as
 the imaginary coordinate, consistently with the action and the radius
-derivatives. Both public solves account for the centered
-coefficient constructor's half-period shift before optimization. A shift
-by π on an odd collocation grid changes the action samples. Optimizing
-in the returned orbit's phase preserves the MATLAB phase convention and
-checks the gradient on the grid used by the returned orbit.
+derivatives. The planar solver passes the interpolant's coefficients to
+BFGS in MATLAB's original phase. A shift by π on an odd collocation grid
+changes the action samples. The planar solver converts the optimized
+coefficients to the constructor's centered basis, so the returned orbit
+preserves the optimizer's phase. The spherical solver applies the
+half-period shift at initialization to align the optimizer with its
+reconstruction.
 
 The numerical `motto` entry calls the existing `scribble` constructor.
 The port omits the galleries' no-output plotting branches and the
@@ -188,6 +190,17 @@ differences for the planar circle and spherical figure-eight are
 the corrected gradient agrees with central differences to `2.98e-8`
 in infinity norm using a coefficient perturbation of `1e-6`.
 
+Round 5 compared the rotating planar five-body figure-eight (`w = 1.2`)
+on the same 75-point grid. MATLAB R2025a stopped on step size at action
+`77.8873211474094`. With step tolerance `1e-13`, it met its optimality
+tolerance at action `77.8873211438784`. Starting MATLAB with the
+half-period shift gave `77.8867675387002` at the tighter step tolerance.
+With the original phase, the returned Julia orbit reached action
+`77.8873211438785` with both FFTW backends, a relative difference of
+`4.53e-11` from the default MATLAB run. Its gradient infinity norm was
+`3.28e-5` with bundled FFTW and `2.74e-5` with FFTW 3.3.8, both below
+the scaled optimality tolerance of `4.13e-5`.
+
 The rotating spherical five-body figure-eight (`w = 1.2`) still stalls
 in both solvers. Julia's line search returns an iterate with a pair
 within `3.86e-13` of antipodal chord length, where the action is singular.
@@ -217,8 +230,9 @@ the public planar and spherical solvers.
 
 | Suite | Pass | Fail | Error | Broken |
 |---|---:|---:|---:|---:|
-| `test/cheb` | 159 | 0 | 0 | 0 |
-| `test/misc` | 662 | 0 | 0 | 1 |
+| `test/cheb`, bundled FFTW | 161 | 0 | 0 | 0 |
+| `test/cheb`, FFTW 3.3.8 | 161 | 0 | 0 | 0 |
+| `test/misc`, bundled FFTW | 662 | 0 | 0 | 1 |
 
 The existing broken check in `test/misc` is in the minimax test. Its guard looks for
 `chebfun_constructorSplit`, while this checkout defines

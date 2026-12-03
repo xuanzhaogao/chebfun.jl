@@ -17,17 +17,16 @@ the last iterate. See Montanelli and Gushterov,
 function choreo(n::Integer, w::Real, z::AbstractVector)
     dom = [0, 2*pi]
     N = 15*n
-    phase = _cheb_orbitphase(N)
-    c0 = _cheb_initialorbit(z, dom, N) .* [phase; phase]
+    c0 = _cheb_initialorbit(z, dom, N)
     c = _cheb_bfgs(c -> _cheb_actiongradeval(c, n, w; nargout=2), c0)
 
-    c = phase .* (c[1:N] + im*c[N+1:2*N])
+    # Convert to centered coefficients while preserving the optimizer's phase.
+    c = _cheb_orbitphase(N) .* (c[1:N] + im*c[N+1:2*N])
     c[1+N÷2] = 0
     return chebfun(c, dom, "coeffs", "trig")
 end
 
-# The centered coefficient constructor shifts the orbit by π. Optimize
-# in that phase so the action samples the same grid as the returned orbit.
+# A half-period shift multiplies Fourier mode k by (-1)^k.
 _cheb_orbitphase(N) = [isodd(k) ? -1 : 1 for k in -N÷2:(N-1)÷2]
 
 function _cheb_initialorbit(z, dom, N)

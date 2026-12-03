@@ -81,17 +81,19 @@ using LinearAlgebra: norm
         end
     end
 
-    @testset "planar five-body figure-eight" begin
-        n = 5
-        t = trigpts(15*n, dom)
-        initial = cos.(t) + 0.5im*sin.(2t)
-        q = cheb.choreo(n, 0, initial)
-        c = vec(trigcoeffs(q))
-        action, gradient = cheb._cheb_actiongradeval([real(c); imag(c)], n; nargout=2)
-        @test action ≈ 71.331244434666644 rtol=1e-6
-        c0 = cheb._cheb_initialorbit(initial, dom, length(t))
-        _, gradient0 = cheb._cheb_actiongradeval(c0, n; nargout=2)
-        @test norm(gradient, Inf) <= 1e-6*(1 + norm(gradient0, Inf))
+    for (w, reference) in ((0, 71.331244434666644), (1.2, 77.8873211474094))
+        @testset "planar five-body figure-eight with w=$w" begin
+            n = 5
+            t = trigpts(15*n, dom)
+            initial = cos.(t) + 0.5im*sin.(2t)
+            q = cheb.choreo(n, w, initial)
+            c = vec(trigcoeffs(q, length(t)))
+            action, gradient = cheb._cheb_actiongradeval([real(c); imag(c)], n, w; nargout=2)
+            @test action ≈ reference rtol=1e-6
+            c0 = cheb._cheb_initialorbit(initial, dom, length(t))
+            _, gradient0 = cheb._cheb_actiongradeval(c0, n, w; nargout=2)
+            @test norm(gradient, Inf) <= 1e-6*(1 + norm(gradient0, Inf))
+        end
     end
 
     @testset "spherical five-body figure-eight" begin
