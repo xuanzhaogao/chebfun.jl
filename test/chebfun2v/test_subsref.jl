@@ -33,18 +33,13 @@ using Chebfun, Test, LinearAlgebra, Random
                        (x, y) -> 2 * (x + 1) * y)
     @test norm(H - H_true) < tol
 
-    if isdefined(Chebfun, :chebfun3) && isdefined(Chebfun, :chebfun3v)
-        # Composition of a CHEBFUN2V with two CHEBFUN3 objects.
-        f1 = Chebfun.chebfun3((x, y, z) -> x)
-        f2 = Chebfun.chebfun3((x, y, z) -> y + z)
-        G = chebfun2v((x, y) -> x, (x, y) -> y, (x, y) -> x + y, [-1, 1, -2, 2])
-        H = G(f1, f2)
-        H_true = Chebfun.chebfun3v((x, y, z) -> x, (x, y, z) -> y + z, (x, y, z) -> x + y + z)
-        @test norm(H - H_true) < tol
-    else
-        # needs chebfun3: chebfun3, chebfun3v (check 5)
-        @test_broken false
-    end
+    # Composition of a CHEBFUN2V with two CHEBFUN3 objects.
+    f1 = Chebfun.chebfun3((x, y, z) -> x)
+    f2 = Chebfun.chebfun3((x, y, z) -> y + z)
+    G = chebfun2v((x, y) -> x, (x, y) -> y, (x, y) -> x + y, [-1, 1, -2, 2])
+    H = G(f1, f2)
+    H_true = Chebfun.chebfun3v((x, y, z) -> x, (x, y, z) -> y + z, (x, y, z) -> x + y + z)
+    @test norm(H - H_true) < tol
 
     # Composition of a CHEBFUN2V (2 components) with a CHEBFUN2V.
     F = chebfun2v((x, y) -> x, (x, y) -> y)
@@ -58,25 +53,20 @@ using Chebfun, Test, LinearAlgebra, Random
     H = G(F)
     @test norm(H - G) < tol
 
-    if isdefined(Chebfun, :chebfun3) && isdefined(Chebfun, :chebfun3v)
-        # Composition of a CHEBFUN2V (2 components) with a CHEBFUN3V.
-        F = Chebfun.chebfun3v((x, y, z) -> x, (x, y, z) -> y + z)
-        G = chebfun2v((x, y) -> x + y, (x, y) -> x - y, [-1, 1, -2, 2])
-        H = G(F)
-        H_true = Chebfun.chebfun3v((x, y, z) -> x + y + z, (x, y, z) -> x - y - z)
-        @test norm(H - H_true) < tol
+    # Composition of a CHEBFUN2V (2 components) with a CHEBFUN3V.
+    F = Chebfun.chebfun3v((x, y, z) -> x, (x, y, z) -> y + z)
+    G = chebfun2v((x, y) -> x + y, (x, y) -> x - y, [-1, 1, -2, 2])
+    H = G(F)
+    H_true = Chebfun.chebfun3v((x, y, z) -> x + y + z, (x, y, z) -> x - y - z)
+    @test norm(H - H_true) < tol
 
-        # Composition of a CHEBFUN2V (3 components) with a CHEBFUN3V.
-        F = Chebfun.chebfun3v((x, y, z) -> x, (x, y, z) -> y + z)
-        G = chebfun2v((x, y) -> x + y, (x, y) -> x - y, (x, y) -> x * y, [-1, 1, -2, 2])
-        H = G(F)
-        H_true = Chebfun.chebfun3v((x, y, z) -> x + y + z, (x, y, z) -> x - y - z,
-                                   (x, y, z) -> x * (y + z))
-        @test norm(H - H_true) < tol
-    else
-        # needs chebfun3: chebfun3v (checks 8-9)
-        @test_broken false
-    end
+    # Composition of a CHEBFUN2V (3 components) with a CHEBFUN3V.
+    F = Chebfun.chebfun3v((x, y, z) -> x, (x, y, z) -> y + z)
+    G = chebfun2v((x, y) -> x + y, (x, y) -> x - y, (x, y) -> x * y, [-1, 1, -2, 2])
+    H = G(F)
+    H_true = Chebfun.chebfun3v((x, y, z) -> x + y + z, (x, y, z) -> x - y - z,
+                               (x, y, z) -> x * (y + z))
+    @test norm(H - H_true) < tol
 
     # Composition of a CHEBFUN2V with a CHEBFUN2, which will be interpreted as
     # the CHEBFUN2V [real(f); imag(f)].  (Regardless if f is real or complex.)
@@ -92,26 +82,21 @@ using Chebfun, Test, LinearAlgebra, Random
     H_true = chebfun2v((x, y) -> x, (x, y) -> 0 * x, (x, y) -> x)
     @test norm(H - H_true) < tol
 
-    if isdefined(Chebfun, :chebfun3) && isdefined(Chebfun, :chebfun3v)
-        # Composition of a CHEBFUN2V with a CHEBFUN3, which will be interpreted
-        # as the CHEBFUN3V [real(f); imag(f)].  (Regardless if f is real or
-        # complex.)
-        f = Chebfun.chebfun3((x, y, z) -> x + y + 1im * z)
-        G = chebfun2v((x, y) -> x, (x, y) -> y, (x, y) -> x + y, [-2, 2, -1, 1])
-        H = G(f)
-        H_true = Chebfun.chebfun3v((x, y, z) -> x + y, (x, y, z) -> z, (x, y, z) -> x + y + z)
-        @test norm(H - H_true) < tol
+    # Composition of a CHEBFUN2V with a CHEBFUN3, which will be interpreted
+    # as the CHEBFUN3V [real(f); imag(f)].  (Regardless if f is real or
+    # complex.)
+    f = Chebfun.chebfun3((x, y, z) -> x + y + 1im * z)
+    G = chebfun2v((x, y) -> x, (x, y) -> y, (x, y) -> x + y, [-2, 2, -1, 1])
+    H = G(f)
+    H_true = Chebfun.chebfun3v((x, y, z) -> x + y, (x, y, z) -> z, (x, y, z) -> x + y + z)
+    @test norm(H - H_true) < tol
 
-        # With real f:
-        f = Chebfun.chebfun3((x, y, z) -> x + y)
-        G = chebfun2v((x, y) -> x, (x, y) -> y, (x, y) -> x + y, [-2, 2, -2, 2])
-        H = G(f)
-        H_true = Chebfun.chebfun3v((x, y, z) -> x + y, (x, y, z) -> 0 * y, (x, y, z) -> x + y)
-        @test norm(H - H_true) < tol
-    else
-        # needs chebfun3: chebfun3, chebfun3v (checks 12-13)
-        @test_broken false
-    end
+    # With real f:
+    f = Chebfun.chebfun3((x, y, z) -> x + y)
+    G = chebfun2v((x, y) -> x, (x, y) -> y, (x, y) -> x + y, [-2, 2, -2, 2])
+    H = G(f)
+    H_true = Chebfun.chebfun3v((x, y, z) -> x + y, (x, y, z) -> 0 * y, (x, y, z) -> x + y)
+    @test norm(H - H_true) < tol
 
     # Test composition with one inf by 2 CHEBFUN:
     F = chebfun(t -> [t, t])
@@ -143,22 +128,17 @@ using Chebfun, Test, LinearAlgebra, Random
     H_true = Chebfun.spherefunv((x, y, z) -> x, (x, y, z) -> 2 * x, (x, y, z) -> 0 * x)
     @test norm(H - H_true) < tol
 
-    if isdefined(Chebfun, :diskfun) && isdefined(Chebfun, :diskfunv)
-        # Test composition with a DISKFUN:
-        f = Chebfun.diskfun((x, y) -> x + y)
-        G = chebfun2v((x, y) -> x, (x, y) -> y, [-2, 2, -2, 2])
-        H = G(f)
-        H_true = Chebfun.diskfunv((x, y) -> x + y, (x, y) -> 0 * x)
-        @test norm(H - H_true) < tol
+    # Test composition with a DISKFUN:
+    f = Chebfun.diskfun((x, y) -> x + y)
+    G = chebfun2v((x, y) -> x, (x, y) -> y, [-2, 2, -2, 2])
+    H = G(f)
+    H_true = Chebfun.diskfunv((x, y) -> x + y, (x, y) -> 0 * x)
+    @test norm(H - H_true) < tol
 
-        # Test composition with a DISKFUNV:
-        F = Chebfun.diskfunv((x, y) -> x, (x, y) -> y)
-        G = chebfun2v((x, y) -> x + y, (x, y) -> x - y)
-        H = G(F)
-        H_true = Chebfun.diskfunv((x, y) -> x + y, (x, y) -> x - y)
-        @test norm(H - H_true) < tol
-    else
-        # needs diskfun: diskfun, diskfunv (checks 18-19)
-        @test_broken false
-    end
+    # Test composition with a DISKFUNV:
+    F = Chebfun.diskfunv((x, y) -> x, (x, y) -> y)
+    G = chebfun2v((x, y) -> x + y, (x, y) -> x - y)
+    H = G(F)
+    H_true = Chebfun.diskfunv((x, y) -> x + y, (x, y) -> x - y)
+    @test norm(H - H_true) < tol
 end

@@ -16,20 +16,16 @@ using Chebfun, Test, LinearAlgebra, Random
     x = rand(3, 3)
     fx1 = chebpolyval(c, x)
 
-    # MATLAB uses T = chebpoly(0:9); Tc = T*flipud(c); fx2 = feval(Tc, x).
-    # Equivalent: sum_k c(end-k, :) T_k(x), with T_k(x) = cos(k acos(x)).
-    cf = c[end:-1:1, :]
-    xv = vec(x)
-    fx2 = zeros(length(xv), 2)
-    for k in 0:9
-        fx2 .+= cos.(k .* acos.(xv)) .* transpose(cf[k+1, :])
-    end
-    # feval of a 2-column chebfun at a 3x3 matrix returns [Tc1(x) Tc2(x)] (3x6).
-    fx2 = hcat([reshape(fx2[:, j], size(x)) for j in 1:2]...)
+    # Use CHEBPOLY():
+    T = chebpoly(0:9)
+    Tc = T * reverse(c; dims = 1)
+    fx2 = feval(Tc, x)
 
     # Error:
     err = Chebfun.mnorm(fx1 - fx2, Inf)
     @test err < n * tol
 
-    # pass(2): chebpolyval(c, chebfun('x')) needs chebfun objects -- skipped.
+    x = chebfun(x -> x)
+    f = chebpolyval(c, x)
+    @test norm(f - Tc, Inf) < n * tol
 end
