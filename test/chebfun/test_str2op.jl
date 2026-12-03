@@ -25,6 +25,8 @@ using Chebfun, Test
             ("besselj(1,x,1)+bessely(1,x,1)+besseli(1,x,1)+besselk(1,x,1)+besselh(1,2,x,1)",
              1.7804739349451704 + 2.6507256641363428im, true),
             ("airy(x)+airy(3,x)+airy(0,x,1)", 1.0774924291725525, true),
+            ("airy(0,-x,1)", 0.41727155055019116 - 0.034853345629453109im, true),
+            ("airy(1,-x,1)", -0.24553416687647664 + 0.020508676354048017im, true),
             ("ellipj(x,0.5)+ellipke(x)", 1.9319100257824575, true),
             ("abs(x-1)+sign(x-1)+heaviside(x)", 0.75, true),
             ("angle(complex(-1,x))+real(conj(complex(x,1)))+imag(complex(0,x))",
@@ -46,9 +48,36 @@ using Chebfun, Test
     @test chebfun_str2op("gamma(5)") == 24
     @test_throws DomainError chebfun_str2op("nthroot(x-1,2)")(0.25)
 
+    @testset "Bessel orders" begin
+        expected = [0.98443592929585277 0.12402597732272692]  # R2025a
+        tol = 16 * eps()
+        @test size(chebfun_str2op("besselj([0 1],x)")(0.25)) == (1, 2)
+        @test size(chebfun_str2op("besselj([0; 1],x)")(0.25)) == (2,)
+        f = chebfun("besselj([0 1],x)", [0.2, 0.3], "vectorize")
+        @test norm(f(0.25) - expected, Inf) < tol
+    end
+
+    @testset "Scalar rounding and remainders" begin
+        for name in ("mod", "rem")
+            op = chebfun_str2op("$name(x,0.1)")
+            @test op(0.3) == 0
+            @test op(-0.3) == 0
+            @test op(nextfloat(0.3, 2)) == 8.3266726846886741e-17
+            @test chebfun_str2op("$name(x,1)")(prevfloat(3.0)) == 0.99999999999999956
+        end
+        @test chebfun_str2op("mod(x,0)")(0.3) == 0.3
+        @test isnan(chebfun_str2op("rem(x,0)")(0.3))
+        @test chebfun_str2op("round(complex(x,x),1)")(0.25) == 0.3 + 0.3im
+        # Binary pow2 follows the port's f .* 2.^e convention.
+        @test chebfun_str2op("pow2(3,x)")(0.25) == 3.5676213450081633
+        @test chebfun_str2op("pow2([3 4],x)")(0.25) == [3.5676213450081633 4.756828460010884]
+    end
+
     x = chebfun("x", [0.2, 0.3])
     for (expr, expected) in (
             ("log2(x)+log10(x)", log2(x) + log10(x)),
+            ("pow2(3,x)", 3 .* pow2(x)),
+            ("mod(x,0.1)+rem(x,0.1)", mod(x, 0.1) + rem(x, 0.1)),
             ("erf(x)+erfc(x/2)", Chebfun.erf(x) + Chebfun.erfc(x/2)),
             ("besselj(1,x)+airy(3,x)", Chebfun.besselj(1, x) + airy(3, x)),
             ("ellipj(x,0.5)+ellipke(x)", ellipj(x, 0.5) + ellipke(x)))

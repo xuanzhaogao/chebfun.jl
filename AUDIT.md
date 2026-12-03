@@ -16,6 +16,7 @@ Test counts are source sites. The MATLAB columns count indexed `pass(...)` assig
 - Function-handle `quad2d` requires an independent adaptive cubature implementation, estimated at several hundred lines including error estimation and subdivision. The two guide checks remain broken.
 - ChebOp callback properties expand ChebMatrix arguments using the same evaluator as `feval`. Saved properties retain ordinary calls such as `op(3)`, and a property-only `subsref` query returns the stored callback. Explicit domain indexing accepts MATLAB colons and treats the domain as a row for two-dimensional subscripts.
 - `aaa`, `aaatrig`, and `minimax` share `chebfun_str2op` for expression strings, including elementary and special functions and scalar constants. The AAA routines sample constants on the supplied or automatically selected nodes. `minimax` returns an exact constant approximant for either output form.
+- Review round four detects constant minimax inputs from the constructed ChebFun and preserves AAAtrig's two-support representation for numeric samples. The shared evaluator preserves the complex branch of scaled Ai and Ai′, expands scalar Bessel arguments over order arrays, and uses compensated scalar remainders and componentwise decimal rounding. Binary `pow2(f,e)` follows the integrator's elementwise formula `f .* 2.^e`.
 
 ## Broken checks
 
@@ -87,6 +88,8 @@ In the second review round, Julia passed all 124 assertions in the ChebOp subscr
 
 In the third review round, Julia passed all 199 focused assertions, including [52 expression evaluator assertions](test/chebfun/test_str2op.jl), and all 48 supplemental constant-string assertions. R2025a confirmed the seven direct and saved ChebOp calls, the nonconstant expression values, and all 108 upstream approximation checks. R2025a accepts the scalar string in AAA with supplied nodes. In AAAtrig and minimax it raises an indexing error for the scalar strings, so the Julia constant regressions use their exact mathematical values and the equivalent MATLAB function inputs where those succeed.
 
+In the fourth review round, Julia passed all 161 focused approximation and evaluator assertions and matched R2025a in 133 scalar remainder comparisons. R2025a passed all 108 upstream approximation checks and confirmed the negative-argument scaled Ai values, the Bessel row, and the two-support AAAtrig output. The optional degree-zero AAA fit to the zero string raises an SVD error in both implementations.
+
 The third-round results cover the 12 required suites followed by seven supplemental suites. These runs skipped dedicated graphics tests and the graphics block in the mixed quantumstates file. Julia 1.13.0 used bundled FFTW, one BLAS thread and `-O0`. The runner disabled Chebfun inference for ChebFun, ChebTech and TrigTech and limited inference to one candidate method for the other suites.
 
 | Suite | Pass | Fail | Error | Broken |
@@ -110,6 +113,8 @@ The third-round results cover the 12 required suites followed by seven supplemen
 | `chebpref` | 38 | 0 | 0 | 0 |
 | `fun` | 7 | 0 | 0 | 0 |
 | `spherefun` | 519 | 0 | 0 | 0 |
+
+The fourth round reran the 12 required numerical suites with the same graphics exclusions. The totals were 7,023 passes, zero failures, zero errors and seven previously broken checks. The new assertions raised `chebfun` to 2,269 passes and `misc` to 663. A combined-process run exposed a `permute` import conflict between Chebfun and SparseArrays in the ChebFun3 tests. The separate multivariate run passed all 810 ChebFun3 checks.
 
 ## Source inventory
 
@@ -2544,7 +2549,7 @@ The third-round results cover the 12 required suites followed by seven supplemen
 | MATLAB test | Julia test | MATLAB indexed / unindexed | Julia test / broken / other | Check coverage |
 | --- | --- | ---: | ---: | --- |
 | `tests/chebfun/test_aaa.m` | [test/chebfun/test_aaa.jl](test/chebfun/test_aaa.jl) | 42 / 0 | 46 / 0 / 0 | All checks plus regressions for an `erf` expression and constants with and without nodes. |
-| `tests/chebfun/test_aaatrig.m` | [test/chebfun/test_aaatrig.jl](test/chebfun/test_aaatrig.jl) | 24 / 1 | 29 / 0 / 0 | All checks plus regressions for a nested `erf` expression and constants in both forms. |
+| `tests/chebfun/test_aaatrig.m` | [test/chebfun/test_aaatrig.jl](test/chebfun/test_aaatrig.jl) | 24 / 1 | 32 / 0 / 0 | All checks plus regressions for a nested `erf` expression, constants in both forms, and constant numeric samples at two support points. |
 | `tests/chebfun/test_abs.m` | [test/chebfun/test_abs.jl](test/chebfun/test_abs.jl) | 44 / 0 | 44 / 0 / 0 | Count matched |
 | `tests/chebfun/test_addBreaks.m` | [test/chebfun/test_addBreaks.jl](test/chebfun/test_addBreaks.jl) | 2 / 0 | 2 / 0 / 0 | Count matched |
 | `tests/chebfun/test_addBreaksAtRoots.m` | [test/chebfun/test_addBreaksAtRoots.jl](test/chebfun/test_addBreaksAtRoots.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
@@ -3405,7 +3410,7 @@ The third-round results cover the 12 required suites followed by seven supplemen
 | `tests/misc/test_legpoly.m` | [test/misc/test_legpoly.jl](test/misc/test_legpoly.jl) | 26 / 0 | 26 / 0 / 0 | Count matched |
 | `tests/misc/test_legpts.m` | [test/misc/test_legpts.jl](test/misc/test_legpts.jl) | 30 / 0 | 30 / 0 / 0 | Count matched |
 | `tests/misc/test_lobpts.m` | [test/misc/test_lobpts.jl](test/misc/test_lobpts.jl) | 9 / 0 | 9 / 0 / 0 | Count matched |
-| `tests/misc/test_minimax.m` | [test/misc/test_minimax.jl](test/misc/test_minimax.jl) | 21 / 0 | 23 / 0 / 0 | All 20 distinct checks plus regressions for an `erf` expression and both constant output forms. |
+| `tests/misc/test_minimax.m` | [test/misc/test_minimax.jl](test/misc/test_minimax.jl) | 21 / 0 | 26 / 0 / 0 | All 20 distinct checks plus regressions for an `erf` expression and exact polynomial and rational fits to literal and constructed constants. |
 | `tests/misc/test_nufft.m` | [test/misc/test_nufft.jl](test/misc/test_nufft.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
 | `tests/misc/test_nufft2.m` | [test/misc/test_nufft2.jl](test/misc/test_nufft2.jl) | 1 / 0 | 1 / 0 / 0 | Count matched |
 | `tests/misc/test_padeapprox.m` | [test/misc/test_padeapprox.jl](test/misc/test_padeapprox.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |

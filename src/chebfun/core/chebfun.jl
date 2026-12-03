@@ -914,7 +914,11 @@ for (name, scalar) in (
     end
 end
 
-round(x::Real, n::Real) = Chebfun.mround(x, Int(n))
+round(x::Number, n::Real) = Chebfun.mround(x, Int(n))
+mod(x::Real, y::Real) = Chebfun.mmod(x, y)
+mod(x, y) = Chebfun.mod(x, y)
+rem(x::Real, y::Real) = Chebfun.mrem(x, y)
+rem(x, y) = Chebfun.rem(x, y)
 atan(y, x) = Chebfun.atan(y, x)
 atan2(y::Real, x::Real) = atan(y, x)
 atan2(y, x, args...) = Chebfun.atan2(y, x, args...)
@@ -926,7 +930,7 @@ hypot(args...) = Chebfun.hypot(args...)
 power(x, n, args...) = Chebfun.mpower(x, n, args...)
 pow2(x::Number) = Chebfun.mpower(2, x)
 pow2(x::AbstractChebfun) = Chebfun.pow2(x)
-pow2(x::Number, n::Number) = x * pow2(n)
+pow2(x, n) = x .* Chebfun.mpower(2, n)
 realsqrt(x::Real) = Chebfun.sqrt(float(x))
 realsqrt(x::AbstractChebfun) = Chebfun.realsqrt(x)
 function realpow(x::Real, y::Real)
@@ -970,6 +974,7 @@ for (name, scalar, scaled) in ((:besselj, :mbesselj, :besseljx), (:bessely, :mbe
             x = x isa Real && x < 0 ? complex(float(x)) : float(x)
             return Chebfun.$scaled(nu, x)
         end
+        $name(nu::AbstractArray, x::Number, scale = 0) = $name.(nu, x, scale)
         $name(nu, x::AbstractChebfun, args...) = Chebfun.$name(nu, x, args...)
     end
 end
@@ -979,6 +984,7 @@ function besselh(nu, k::Real, x::Number, scale = 0)
     scale == 0 && return Chebfun.mbesselh(nu, Int(k), x)
     return Chebfun.besselhx(nu, Int(k), complex(float(x)))
 end
+besselh(nu::AbstractArray, k::Real, x::Number, scale = 0) = besselh.(nu, k, x, scale)
 besselh(nu, x::AbstractChebfun, args...) = Chebfun.besselh(nu, x, args...)
 besselh(nu, k::Real, x::AbstractChebfun, args...) = Chebfun.besselh(nu, Int(k), x, args...)
 
@@ -986,7 +992,11 @@ airy(x::Number) = Chebfun.mairy(x)
 function airy(k::Real, x::Number, scale = 0)
     scale == 0 && return Chebfun.mairy(Int(k), x)
     scaled = (Chebfun.airyaix, Chebfun.airyaiprimex, Chebfun.airybix, Chebfun.airybiprimex)
-    return scaled[Int(k) + 1](float(x))
+    z = float(x)
+    if (k == 0 || k == 1) && z isa Real && z < 0
+        z = complex(z)
+    end
+    return scaled[Int(k) + 1](z)
 end
 airy(x::AbstractChebfun) = Chebfun.airy(x)
 airy(k::Real, x::AbstractChebfun, args...) = Chebfun.airy(Int(k), x, args...)

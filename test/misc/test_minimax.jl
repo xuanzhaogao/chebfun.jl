@@ -110,6 +110,13 @@ using Chebfun: linspace, warning_off, warning_on, msort
     @test minimax("1", 5)(0.25) == 1
     _, _, rh, err, _ = minimax("1", 2, 2, "silent"; nargout = 5)
     @test rh(0.25) == 1 && err == 0
+    @testset "Constant expression" begin
+        p, err, status = minimax("1+0*x", 2, "silent"; nargout = 3)
+        @test p([-1.0, 0.25, 1.0]) == ones(3) && err == 0 && status.success == 1
+        p, q, rh, err, status = minimax("1+0*x", 2, 2, "silent"; nargout = 5)
+        @test p(0.25) == q(0.25) == rh(0.25) == 1
+        @test err == 0 && status.success == 1
+    end
 
     # Test the use of minimax on a singfun object (#1405)
     x = chebfun(x -> x)

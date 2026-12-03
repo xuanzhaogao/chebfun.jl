@@ -30,6 +30,7 @@ periodic functions", SIAM J. Sci. Comp. (2021).
 """
 function aaatrig(F, varargin...; nargout::Int = 1)
     # Parse inputs:
+    numericData = _approx_isfloat(F)
     F, Z, M, form, dom, tol, mmax, cleanup_flag, cleanup_tol, needZ, mmax_flag, nlawson =
         _aaatrig_parseInputs(_approx_parseF(F), varargin...)
 
@@ -75,7 +76,9 @@ function aaatrig(F, varargin...; nargout::Int = 1)
 
     # A single nonzero barycentric weight represents constant data exactly.
     # The zeros of its basis function cancel from the numerator and denominator.
-    if M > 0 && all(==(F[1]), F) && all(==(F[1]), finfP) && all(==(F[1]), finfM)
+    # Preserve the original two-point representation for numeric samples.
+    if M > 0 && !(numericData && M == 2) &&
+       all(==(F[1]), F) && all(==(F[1]), finfP) && all(==(F[1]), finfM)
         zj, fj, wj = Z[1:1], F[1:1], [1.0]
         scalar = z -> isfinite(z) ? fj[1] : revaltrig(z, zj, fj, wj, form)
         r = z -> z isa Number ? scalar(z) : map(scalar, z)

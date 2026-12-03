@@ -9,6 +9,14 @@ _mgamma_t(x::Real) = (x <= 0 && isinteger(x)) ? Inf : gamma(x)
 
     warning_off("CHEBFUN:aaatrig:Froissart")
 
+    # R2025a uses both support points even when the two data values agree.
+    Z = [0.1, 0.9]
+    F = [1.0, 1.0]
+    r, _, _, _, zj, fj, wj, errvec, wt = aaatrig(F, Z, "even"; nargout = 9)
+    @test r(0.25) == 1
+    @test zj == Z && fj == F && wj == [1.0, -1.0] / sqrt(2)
+    @test errvec == [0.0, 0.0] && isequal(wt, [NaN, NaN])
+
     # Do tests for both odd and even approximants
     for form in ("odd", "even")
         Z = linspace(0, 2 * pi, 1000)
