@@ -139,7 +139,9 @@ grid `x`, `y`, the values `z` on it (default a 200 x 200 uniform grid), the
 remaining contour arguments `args`, and the pivot locations when
 "pivots" is given.
 """
-function contourData(f, varargin...)
+contourData(f, varargin...) = _sa_contourData("contour", f, varargin...)
+
+function _sa_contourData(kind, f, varargin...)
     if f isa SeparableApprox && isempty(f)
         return MStruct(x = Float64[], y = Float64[], z = Float64[], args = Any[])
     end
@@ -200,7 +202,7 @@ function contourData(f, varargin...)
             f = argin[2]
             argin = argin[3:end]
             # Check CONTOUR objects are on the same domain.
-            if !domainCheck(xx, yy) || !domainCheck(yy, f)
+            if !domainCheck(xx, yy) || (kind == "contourf" && !domainCheck(yy, f))
                 cheb_error("CHEBFUN:SEPARABLEAPPROX:contour:domains",
                            "Domains of SEPARABLEAPPROX objects are not consistent.")
             end
@@ -210,7 +212,8 @@ function contourData(f, varargin...)
             mxx, myy = _sa_meshgrid(x, y)
             xx = feval(xx, mxx, myy)
             yy = feval(yy, mxx, myy)
-            vals = feval(f, mxx, myy)
+            # CONTOURF samples the field before mapping the grid.
+            vals = kind == "contourf" ? feval(f, mxx, myy) : feval(f, xx, yy)
         elseif numargs == 0 || (numargs > 0 && !(argin[1] isa SeparableApprox))
             # CONTOUR(f)
             # Evaluate at equally spaced grid:

@@ -3,7 +3,8 @@
 # scatter3, isosurface), emulated as in graphics.jl.
 
 _GPROPS["quiver"] = ["XData", "YData", "ZData", "UData", "VData", "WData", "Color",
-                     "LineStyle", "LineWidth", "Marker", "MarkerSize", "AutoScale",
+                     "LineStyle", "LineWidth", "Marker", "MarkerSize", "MarkerFaceColor",
+                     "MarkerEdgeColor", "Clipping", "AutoScale",
                      "AutoScaleFactor", "MaxHeadSize", "ShowArrowHead", "DisplayName",
                      "Visible", "HandleVisibility", "Tag", "Parent"]
 _GPROPS["rectangle"] = ["Position", "LineWidth", "LineStyle", "EdgeColor", "FaceColor",
@@ -17,21 +18,41 @@ _GPROPS["scatter"] = ["XData", "YData", "ZData", "CData", "SizeData", "Marker",
                       "MarkerFaceColor", "MarkerEdgeColor", "Visible", "HandleVisibility",
                       "Tag", "Parent"]
 
+function _quiver_linespec(s)
+    _isstr(s) || return nothing
+    spec = replace(lowercase(strip(_mstr(s))),
+                   "square" => "s", "diamond" => "d",
+                   "pentagram" => "p", "hexagram" => "h",
+                   (name => code for (name, code) in _MATLAB_COLORNAMES)...)
+    return _parseLineSpec(spec)
+end
+
 # MATLAB quiver(x, y, u, v[, LineSpec], ...) / quiver3(x, y, z, u, v, w, ...):
 # one "quiver" object (MATLAB's automatic scaling is applied when drawing,
 # see _quiver_scaled).
-function _mquiver!(ax::ChebAxes, args...; dim3::Bool = false)
+function _mquiver!(ax::ChebAxes, args...; dim3::Bool = false, scale = nothing)
     args = collect(Any, args)
     nnum = dim3 ? 6 : 4
     nums = [_mreal(_numarr(a)) for a in args[1:nnum]]
     rest = args[nnum+1:end]
+    # The standalone flag may precede or follow the LineSpec. Once the
+    # name-value pairs begin, "filled" can be an ordinary property value.
+    filled = !isempty(rest) && _mstrcmpi(rest[1], "filled")
+    filled && popfirst!(rest)
     spec = nothing
     if !isempty(rest) && _isstr(rest[1])
-        sp = _parseLineSpec(rest[1])
+        sp = _quiver_linespec(rest[1])
         if sp !== nothing
             spec = sp
-            rest = rest[2:end]
+            popfirst!(rest)
+            if !filled && !isempty(rest) && _mstrcmpi(rest[1], "filled")
+                filled = true
+                popfirst!(rest)
+            end
         end
+    end
+    if scale !== nothing && isodd(length(rest))
+        cheb_error("MATLAB:quiver:UnevenPvPairsCount", "Uneven parameter-value pairs.")
     end
     _newplot!(ax)
     ls, mk, col = spec === nothing ? (nothing, nothing, nothing) : spec
@@ -44,12 +65,18 @@ function _mquiver!(ax::ChebAxes, args...; dim3::Bool = false)
                  VData = nums[dim3 ? 5 : 4], WData = dim3 ? nums[6] : Float64[],
                  Color = color, LineStyle = ls === nothing ? "-" : ls, LineWidth = 0.5,
                  Marker = mk === nothing || mk == "." ? "none" : mk,
-                 MarkerSize = 6.0, AutoScale = "on",
+                 MarkerSize = 6.0, MarkerFaceColor = filled ? "auto" : "none",
+                 MarkerEdgeColor = "auto",
+                 Clipping = "on", AutoScale = "on",
                  AutoScaleFactor = 0.9, MaxHeadSize = 0.2,
                  ShowArrowHead = mk === nothing ? "on" : "off",
                  DisplayName = "", Visible = "on", HandleVisibility = "on",
                  _ColorIndex = col === nothing ? ci : 0)
     isempty(rest) || _mset!(h, rest...)
+    if scale !== nothing
+        h.AutoScale = scale > 0 ? "on" : "off"
+        h.AutoScaleFactor = scale > 0 ? Float64(scale) : 0.9
+    end
     _addchildren!(ax, [h])
     dim3 && ax.props.NextPlot == "replace" && (ax.props.View = [-37.5, 30.0])
     return h
@@ -73,7 +100,7 @@ function _quiver_scaled(h::MStruct)
             end
             del = hypot(_quiver_span(x) / cols, _quiver_span(y) / rows,
                         _quiver_span(z) / cols)
-            len = maximum(filter(isfinite, hypot.(u, v, w)); init = 0.0)
+            len = mmaximum(_quiver_magnitudes(u, v, w))
             s = h.AutoScaleFactor * (del > 0 && len > 0 ? del / len : 1.0)
         else
             delx = (maximum(x) - minimum(x)) / n
@@ -91,6 +118,8 @@ function _quiver_scaled(h::MStruct)
     end
     return x, y, z, u, v, w
 end
+
+_quiver_magnitudes(u, v, w) = msqrt.(u .^ 2 .+ v .^ 2 .+ w .^ 2)
 
 function _quiver_span(arrays...)
     lo, hi = Inf, -Inf
@@ -136,7 +165,7 @@ function _mcontour!(ax::ChebAxes, kind::AbstractString, X, Y, Z, args...)
                  LineWidth = 0.5,
                  LineColor = (spec === nothing || spec[3] === nothing) ? "flat" : spec[3],
                  ZLocation = kind == "contour3" ? "data" : "zmin",
-                 Fill = kind == "contourf" ? "on" : "off", DisplayName = "",
+                 Fill = kind == "contourf" ? "on" : "off", ShowText = "off", DisplayName = "",
                  Visible = "on", HandleVisibility = "on")
     isempty(args) || _mset!(h, args...)
     zf = filter(isfinite, vec(h.ZData))
@@ -169,15 +198,20 @@ end
 
 function _mcontour_autostep(zmin, zmax)
     zmax > zmin || return 0.0
-    # From MATLAB LevelList/LevelStep probes: the 1-2-5 step changes
-    # when the data span reaches twelve times the current step.
+    # R2025a switches at 1.2, 2.4 and 6 in the decade of the data span.
+    # Normalizing the span first preserves the transition at floating-point
+    # boundaries, e.g. 0.6 / 0.1 is below 6, but nextfloat(0.6) / 0.1 is not.
     span = zmax - zmin
-    raw = isfinite(span) ? span / 12 : zmax / 12 - zmin / 12
-    p = max(mpower(10.0, floor(log10(raw))), nextfloat(0.0))
-    isfinite(p) && p > 0 || return 0.0
-    scaled = raw / p
-    scaled += 2eps(scaled)
-    return scaled < 1 ? p : scaled < 2 ? 2p : scaled < 5 ? 5p : 10p
+    decade = floor(log10(min(span, floatmax(Float64))))
+    p = max(mpower(10.0, decade), nextfloat(0.0))
+    scaled = isfinite(span) ? span / p : zmax / p - zmin / p
+    step = max(mpower(10.0, decade - 1), nextfloat(0.0))
+    return scaled < 1.2 ? step : scaled < 2.4 ? 2step : scaled < 6 ? 5step : p
+end
+
+function _mcontour_outputs!(ax::ChebAxes, h::MStruct, nargout::Int)
+    ax.output = nargout == 2 ? (_mcontour_matrix(h), h) : (h,)
+    return nargout == 2 ? ax.output : ax
 end
 
 function _mcontour_steplevels(zmin, zmax, step)
@@ -206,6 +240,7 @@ function _mcontour_matrix(h::MStruct)
     collapsed = _mcontour_collapsed_vertices(X, Y, Z)
     curves = Matrix{Float64}[]
     endpoints = Tuple{Bool,Bool}[]
+    spherefill = getfield_default(h, :_FromSphereFun, false)
 
     function oncollapsedvertex(p, level)
         j, i = C[1, p], C[2, p]
@@ -217,6 +252,9 @@ function _mcontour_matrix(h::MStruct)
     k = 1
     while k <= size(C, 2)
         next = k + Int(C[2, k]) + 1
+        if spherefill
+            _mcontour_highleft!(view(C, :, k+1:next-1), Z)
+        end
         isopen = !isempty(collapsed) && view(C, :, k+1) != view(C, :, next-1)
         ends = (isopen && oncollapsedvertex(k+1, C[1, k]),
                 isopen && oncollapsedvertex(next-1, C[1, k]))
@@ -233,6 +271,31 @@ function _mcontour_matrix(h::MStruct)
         k = next
     end
     return isempty(collapsed) ? C : reduce(hcat, curves)
+end
+
+# R2025a's filled contours follow the boundary with high values on the
+# left. Orient the trace on its sampling grid before mapping coordinates.
+function _mcontour_highleft!(curve, Z)
+    m, n = size(Z)
+    for k in 1:size(curve, 2)-1
+        x, y = curve[:, k]
+        dx, dy = curve[:, k+1] .- (x, y)
+        dx == dy == 0 && continue
+        col, row = x + dx / 2, y + dy / 2
+        # At a grid edge, either adjacent cell can give the gradient.
+        for j in max(1, ceil(Int, col) - 1):min(n - 1, floor(Int, col)),
+            i in max(1, ceil(Int, row) - 1):min(m - 1, floor(Int, row))
+            a, b, c, d = Z[i, j], Z[i, j+1], Z[i+1, j], Z[i+1, j+1]
+            u, v = col - j, row - i
+            gx = (1 - v) * (b - a) + v * (d - c)
+            gy = (1 - u) * (c - a) + u * (d - b)
+            side = dx * gy - dy * gx
+            isfinite(side) && !iszero(side) || continue
+            side < 0 && reverse!(curve; dims = 2)
+            return curve
+        end
+    end
+    return curve
 end
 
 # A mapped boundary edge may collapse to a single point at a contour level,

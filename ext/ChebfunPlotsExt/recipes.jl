@@ -28,7 +28,8 @@ _plots_color(c) = nothing
 # Plots colour gradient.
 function _plots_cmap(cm)
     cm isa AbstractMatrix && return [_plots_color(cm[k, :]) for k in 1:size(cm, 1)]
-    cm == "parula" && return nothing
+    cm in ("parula", :parula) && return nothing
+    cm in ("gray", :gray) && return _plots_cmap(repeat(linspace(0, 1, 256), 1, 3))
     return Symbol(cm)
 end
 
@@ -164,21 +165,31 @@ _is3d(h::MStruct) = h.Type in ("surface", "stem", "scatter", "isosurface") ||
                     (h.Type == "contour" ? h.ZLocation == "data" :
                      (isfield(h, :ZData) && !isempty(h.ZData)))
 
-# A flat surface viewed from above shares the 2D coordinates of its overlays.
+# Flat maps and top-down truecolor surfaces share the 2D coordinates of
+# their overlays. Draw the latter without GR's 3D mesh lighting.
 _plots_planarsurface(h::MStruct, ax::ChebAxes) =
     h.Type == "surface" && ax.props.View == [0.0, 90.0] &&
-    all(z -> iszero(z) || isnan(z), h.ZData)
+    (_isrgbdata(h.CData) || all(z -> iszero(z) || isnan(z), h.ZData))
 
 function _plots_palette(cmap)
-    if cmap isa AbstractMatrix
-        return _plots_cmap(cmap)
-    elseif cmap == "hsv"
+    colors = _plots_cmap(cmap)
+    if colors isa AbstractVector
+        return colors
+    elseif colors === nothing
+        return _plots_cmap(_SPHEREFUN_PARULA)
+    elseif colors == :hsv
         return _plots_cmap(_matlab_hsv(256))
-    elseif cmap == "winter"
+    elseif colors == :winter
         t = linspace(0, 1, 256)
         return _plots_cmap(hcat(zeros(256), t, 1 .- t ./ 2))
     end
-    return _plots_cmap(_SPHEREFUN_PARULA)
+    palette = try
+        PlotUtils.palette(colors, 256)
+    catch err
+        err isa ErrorException && startswith(err.msg, "Unknown ColorScheme") || rethrow()
+        return _plots_cmap(_SPHEREFUN_PARULA)
+    end
+    return ["#" * lowercase(PlotUtils.hex(c)) for c in palette]
 end
 
 function _plots_scaledcolor(palette, c, lo, hi)
@@ -346,9 +357,12 @@ function _plots_mappedcontour!(out, h, ax, Z, plane)
     end
     (h.LineColor == "none" || h.LineStyle == "none") && return out
     rows, cols = collect(1.0:m), collect(1.0:n)
+    showtext = getfield_default(h, :ShowText, "off") == "on"
     for level in h.LevelList
         xs = Float64[]; ys = Float64[]
+        midpoints = Int[]
         for line in _c2v_contourlines(cols, rows, vals, level)
+            showtext && push!(midpoints, length(xs) + cld(size(line, 2), 2))
             for (col, row) in eachcol(line)
                 push!(xs, _plots_contourcoordinate(X, col, row))
                 push!(ys, _plots_contourcoordinate(Y, col, row))
@@ -363,6 +377,10 @@ function _plots_mappedcontour!(out, h, ax, Z, plane)
         height = h.ZLocation == "data" ? level : plane
         f = Dict{Symbol,Any}(:seriestype => height === nothing ? :path : :path3d)
         push!(out, (d, f, height === nothing ? (xs, ys) : (xs, ys, fill(height, length(xs)))))
+        if height === nothing && !isempty(midpoints)
+            _plots_contourlabels!(out, xs[midpoints], ys[midpoints],
+                                  fill(@sprintf("%g", level), length(midpoints)))
+        end
     end
     return out
 end
@@ -475,6 +493,8 @@ function _plots_series(h::MStruct, ax::ChebAxes)
                 if planar
                     f[:seriestype] = :shape
                     d[:linecolor] = colors
+                    # Cover antialiasing gaps between opaque truecolor faces.
+                    rgb && h.FaceAlpha == 1 && (d[:linewidth] = 0.5)
                     xs = Float64[]; ys = Float64[]
                     for face in faces
                         for vertex in face
@@ -486,6 +506,7 @@ function _plots_series(h::MStruct, ax::ChebAxes)
                 else
                     f[:seriestype] = :mesh3d
                     f[:connections] = faces
+                    d[:linecolor] = :black
                     isempty(faces) || push!(out, (d, f, (vec(Xm), vec(Ym), vec(Z))))
                 end
             end
@@ -559,14 +580,15 @@ function _plots_series(h::MStruct, ax::ChebAxes)
         if g === nothing && !spherecontour
             _plots_mapped_contour!(out, h, ax)
             return out
-        elseif !ordered || underlay
+        elseif !ordered || underlay || h.ZLocation == "data"
             plane = underlay ? get(ax, "ZLim")[1] : nothing
             return _plots_mappedcontour!(out, h, ax, _pmat(h.ZData), plane)
         end
         x, y, rows, cols = g
         d = Dict{Symbol,Any}(); f = Dict{Symbol,Any}()
-        f[:seriestype] = h.ZLocation == "data" ? :contour3d : :contour
+        f[:seriestype] = :contour
         d[:levels] = h.LevelList
+        d[:contour_labels] = getfield_default(h, :ShowText, "off") == "on"
         getfield_default(h, :Fill, "off") == "on" && (d[:fillrange] = true)
         lc = _plots_color(h.LineColor)
         lc === nothing || (d[:seriescolor] = lc)
@@ -621,10 +643,17 @@ function _plots_mapped_contour!(out, h, ax)
     C = _mcontour_matrix(h)
     isempty(C) && return
     x, y, z = Float64[], Float64[], Float64[]
+    showtext = h.ShowText == "on" && h.ZLocation != "data"
+    midpoints = Int[]
+    labels = String[]
     k = 1
     while k <= size(C, 2)
         level, count = C[:, k]
         idx = k+1:k+Int(count)
+        if showtext
+            push!(midpoints, length(x) + cld(length(idx), 2))
+            push!(labels, @sprintf("%g", level))
+        end
         append!(x, view(C, 1, idx))
         append!(y, view(C, 2, idx))
         append!(z, fill(level, length(idx)))
@@ -645,6 +674,12 @@ function _plots_mapped_contour!(out, h, ax)
     dim3 = h.ZLocation == "data"
     push!(out, (d, Dict{Symbol,Any}(:seriestype => dim3 ? :path3d : :path),
                 dim3 ? (x, y, z) : (x, y)))
+    isempty(labels) || _plots_contourlabels!(out, x[midpoints], y[midpoints], labels)
+end
+
+function _plots_contourlabels!(out, x, y, labels)
+    d = Dict{Symbol,Any}(:series_annotations => labels, :markersize => 0, :markerstrokewidth => 0)
+    push!(out, (d, Dict{Symbol,Any}(:seriestype => :scatter), (x, y)))
 end
 
 # All series of a ChebAxes, ordered so that each colour group starts with its

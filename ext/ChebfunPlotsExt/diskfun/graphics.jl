@@ -98,9 +98,7 @@ function _diskfun_drawcontour!(ax::ChebAxes, kind, data::MStruct, nargout::Int)
         end
     end
     hold(ax, holdState)
-    ax.output = nargout == 2 ? (_mcontour_matrix(h), h) : (h,)
-    nargout == 2 && return ax.output
-    return ax
+    return _mcontour_outputs!(ax, h, nargout)
 end
 
 # WATERFALL evaluates the slices on the rectangular domain of the CDR.

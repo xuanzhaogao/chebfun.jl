@@ -28,15 +28,24 @@ if Base.find_package("Plots") !== nothing
                 ax.props.Colormap = [0 0 1; 1 0 0]
                 limits = (; xlims = Tuple(get(ax, "XLim")), ylims = Tuple(get(ax, "YLim")))
                 with_grid = render(ax, "hammer"; limits...)
-                for h in ax.children
-                    h.Type == "line" && (h.Visible = "off")
+                grid = filter(h -> h.Type == "line", ax.children)
+                @test length(grid) == 38
+                @test all(h -> length(h.XData) == 48 && h.LineWidth == 0.5 &&
+                               h.Color == [0, 1, 0], grid)
+                for h in grid
+                    h.Visible = "off"
                 end
                 face_pixels = render(ax, "hammer-faces"; limits...)
                 red = findall(==(0x000000ff), face_pixels)
                 blue = findall(==(0x00ff0000), face_pixels)
-                green = findall(==(0x0000ff00), with_grid)
-                @test min(length(red), length(blue), length(green)) > 100
-                if !isempty(red) && !isempty(blue) && !isempty(green)
+                # GR antialiases the thin grid lines. Measure green coverage
+                # in full-pixel equivalents so partial pixels contribute.
+                green_coverage(pixel) = max(0, Int((pixel >> 8) & 0xff) -
+                    max(Int(pixel & 0xff), Int((pixel >> 16) & 0xff))) / 255
+                coverage = green_coverage.(with_grid)
+                total_green = sum(coverage)
+                @test min(length(red), length(blue), total_green) > 100
+                if !isempty(red) && !isempty(blue) && total_green > 0
                     # Include antialiased pixels at the curved map boundary.
                     filled = findall(!=(0x00ffffff), face_pixels)
                     xmin, xmax = extrema(p -> p[1], filled)
@@ -44,7 +53,7 @@ if Base.find_package("Plots") !== nothing
                     @test 1.8 < (xmax - xmin) / (ymax - ymin) < 2.2
                     @test minimum(p -> p[2], red) < minimum(p -> p[2], blue)
                     # The grid lines have finite width, including at the map boundary.
-                    @test count(p -> face_pixels[p] != 0x00ffffff, green) > 0.8length(green)
+                    @test sum(coverage[face_pixels .!= 0x00ffffff]) > 0.8total_green
                 end
 
                 # A curvilinear grid uses the mapped coordinates of the filled bands.
@@ -54,6 +63,12 @@ if Base.find_package("Plots") !== nothing
                 mapped_pixels = render(ax, "mapped-fill")
                 @test count(==(0x00ff0000), mapped_pixels) > 100
                 @test count(==(0x000000ff), mapped_pixels) > 100
+                ax.props.Colormap = "gray"
+                ax.props.CLim = [-1.0, 1.0]
+                ax.props.CLimMode = "manual"
+                gray_pixels = render(ax, "mapped-fill-gray")
+                @test count(==(0x00000000), gray_pixels) > 100
+                @test count(==(0x00808080), gray_pixels) > 100
 
                 ax = Chebfun.contourf(z, "pivots", ".", [0, 0])
                 h = only(ax.output)

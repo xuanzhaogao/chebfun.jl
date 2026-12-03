@@ -225,13 +225,16 @@ semilogy(ax::ChebAxes, f::ADChebfun, varargin...) = semilogy(ax, f.func, varargi
 
 # ---------------------------------------------------------- SEPARABLEAPPROX --
 
-for fn in (:contour, :contourf, :contour3, :pivotplot, :plotcoeffs2, :quiver, :quiver3,
+for fn in (:contour, :contour3, :pivotplot, :plotcoeffs2, :quiver, :quiver3,
            :slice, :isosurface, :scan, :coreplot)
     @eval begin
         $fn(f, varargin...) = $fn(ChebAxes(), f, varargin...)
         $fn(ax::ChebAxes, f, varargin...) = throw(MethodError($fn, (ax, f, varargin...)))
     end
 end
+
+contourf(f, varargin...; kwargs...) = contourf(ChebAxes(), f, varargin...; kwargs...)
+contourf(ax::ChebAxes, f, varargin...) = throw(MethodError(contourf, (ax, f, varargin...)))
 
 # Draw the data of a SEPARABLEAPPROX surface plot (surfData MStruct).
 function _sa_drawsurf!(ax::ChebAxes, data::MStruct)
@@ -335,7 +338,7 @@ end
 
 # Shared body of contour, contourf, contour3.
 function _sa_contour(ax::ChebAxes, kind, f, varargin)
-    data = contourData(f, varargin...)
+    data = _sa_contourData(kind, f, varargin...)
     if isfield(data, :pivots) && data.pivots !== nothing
         plot(ax, f, varargin[findfirst(v -> _mstrcmpi(v, "pivots"), collect(varargin))+1])
         hold(ax, true)
@@ -347,15 +350,24 @@ end
 
 """
     ax = contour([ax,] f::ChebFun2, args...)   (also contourf, contour3)
+    ax = contour([ax,] X, Y, f::ChebFun2, args...)
 
 Ports of @separableApprox/contour.m, contourf.m, contour3.m: contour lines
 of `f` on a 200 x 200 grid (`"numpts", n`; levels `n` or a vector;
-`"pivots", style` also plots the pivots).  The `"contour"` object holds the
-grid data and `LevelList`.
+`"pivots", style` also plots the pivots). Pass numeric grid matrices `X`
+and `Y` to sample `f` on that grid. The `"contour"` object holds the grid
+data and `LevelList`.
 """
 contour(ax::ChebAxes, f::SeparableApprox, varargin...) = _sa_contour(ax, "contour", f, varargin)
 contourf(ax::ChebAxes, f::SeparableApprox, varargin...) = _sa_contour(ax, "contourf", f, varargin)
 contour3(ax::ChebAxes, f::SeparableApprox, varargin...) = _sa_contour(ax, "contour3", f, varargin)
+
+contour(ax::ChebAxes, x::_SANum, y::_SANum, f::ChebFun2, varargin...) =
+    _sa_contour(ax, "contour", x, (y, f, varargin...))
+contourf(ax::ChebAxes, x::_SANum, y::_SANum, f::ChebFun2, varargin...) =
+    _sa_contour(ax, "contourf", x, (y, f, varargin...))
+contour3(ax::ChebAxes, x::_SANum, y::_SANum, f::ChebFun2, varargin...) =
+    _sa_contour(ax, "contour3", x, (y, f, varargin...))
 
 """
     ax = waterfall([ax,] f::ChebFun2, args...)

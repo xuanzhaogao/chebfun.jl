@@ -311,7 +311,7 @@ function quiverData(v::BallFunv, varargin...)
         end
     end
     U = real.(Vxx); V = real.(Vyy); W = real.(Vzz)
-    mags = sqrt.(U .^ 2 .+ V .^ 2 .+ W .^ 2)
+    mags = _quiver_magnitudes(U, V, W)
     return MStruct(x = xx, y = yy, z = zz, u = U, v = V, w = W, scale = scale,
                    options = argin, color = color, mags = mags)
 end

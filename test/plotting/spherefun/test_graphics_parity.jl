@@ -13,12 +13,40 @@ include("../setup.jl")
 
         g = chebfun2((x, y) -> x)
         gshift = chebfun2((x, y) -> y, [-1, 1, -1, 2])
-        @test_throws Chebfun.ChebfunError contourData(g, g, gshift)
+        @test_throws Chebfun.ChebfunError Chebfun.contourf(g, g, gshift)
+
+        # R2025a traverses the equator westward for z and eastward for -z.
+        lam = Chebfun.linspace(-pi, pi, 200)
+        for (field, longitudes) in ((f, reverse(lam)), (-f, lam))
+            C, h = Chebfun.contourf(field, [0, 0]; nargout = 2)
+            @test size(C) == (2, 201) && C[:, 1] == [0, 200]
+            @test maximum(abs, C[1, 2:end] - longitudes) < 1e-14
+            @test maximum(abs, C[2, 2:end] .- pi / 2) < 1e-14
+            @test h.Fill == "on" && h.LevelList == [0]
+        end
 
         ax = Chebfun.contourf(f, "pivots", ".")
         @test any(h -> h.Type == "surface", ax.children)
         h = only(ax.output)
         @test h.Fill == "on" && !isempty(ChebfunPlotsExt._plots_series(h, ax))
+    end
+
+    @testset "named contour fill palettes" begin
+        x = spherefun((x, y, z) -> x)
+        y = spherefun((x, y, z) -> y)
+        ax = Chebfun.contourf(x, y, x, [-1, 0], "numpts", 24, "LineColor", "none")
+        ChebfunPlotsExt._axset!(ax, "CLim", [-1, 1])
+        ax.props.Colormap = "gray"
+        h = only(ax.output)
+        gray = ChebfunPlotsExt._plots_palette(ax.props.Colormap)
+        @test gray == ["#" * repeat(string(i; base = 16, pad = 2), 3) for i in 0:255]
+        @test Set(only(ChebfunPlotsExt._plots_series(h, ax))[1][:fillcolor]) ==
+              Set(("#000000", "#808080"))
+
+        ax.props.Colormap = "missing_palette"
+        fallback = ChebfunPlotsExt._plots_series(h, ax)
+        ax.props.Colormap = "parula"
+        @test isequal(fallback, ChebfunPlotsExt._plots_series(h, ax))
     end
 
     @testset "quiver scale and heads" begin

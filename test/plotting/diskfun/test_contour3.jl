@@ -46,3 +46,29 @@ using Chebfun: _sa_meshgrid as meshgrid, contour, contourf
         @test !isempty(C) && h.LevelList == [0.3]
     end
 end
+
+@testset "diskfun/contour levels and options" begin
+    radial = 0.6 * diskfun((x, y) -> x^2 + y^2)
+    C, h = contour(radial; nargout = 2)
+    @test h.LevelStep == 0.05
+    @test h.LevelList ≈ 0.05 .* collect(1:12) atol=eps() rtol=0
+    @test size(C) == (2, 2412)
+    for (endpoint, step) in ((prevfloat(0.6), 0.05), (nextfloat(0.6), 0.1),
+                             (prevfloat(1.2), 0.1), (1.2, 0.2))
+        h = ChebfunPlotsExt._mcontour!(ChebAxes(), "contour", [0, 1], [0, 1],
+                                      [0 endpoint; 0 endpoint])
+        @test h.LevelStep == step
+    end
+
+    f = diskfun((x, y) -> x)
+    C, h = contour(f, "LevelStep", 0.4, "LineWidth", 1, "ShowText", "on"; nargout = 2)
+    @test h.LevelStep == 0.4 && h.LevelList ≈ [-0.8, -0.4, 0, 0.4, 0.8]
+    @test h.LineWidth == 1 && h.ShowText == "on"
+    @test size(C) == (2, 1374)
+
+    C, h = contourf(f, "numpts", 35, "--"; nargout = 2)
+    @test size(h.XData) == size(h.YData) == size(h.ZData) == (35, 35)
+    @test h.LineStyle == "--"
+    @test maximum(abs, h.ZData .- h.XData) <= 4eps()
+    @test size(C) == (2, 478)
+end

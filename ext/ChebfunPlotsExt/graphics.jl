@@ -50,13 +50,13 @@ const _GPROPS = Dict(
                   "MarkerSize", "MarkerEdgeColor", "MarkerFaceColor", "MeshStyle",
                   "FaceLighting", "EdgeLighting", "DisplayName", "Visible",
                   "HandleVisibility", "Tag", "UserData", "AlphaData",
-                  "CDataMapping", "Parent"],
+                  "AlphaDataMapping", "CDataMapping", "Parent"],
     "patch" => ["XData", "YData", "ZData", "CData", "FaceColor", "EdgeColor",
                 "FaceAlpha", "EdgeAlpha", "LineStyle", "LineWidth", "Marker",
                 "MarkerSize", "DisplayName", "Visible", "HandleVisibility", "Tag",
                 "UserData", "Parent"],
     "contour" => ["XData", "YData", "ZData", "LevelList", "LevelStep", "LineStyle", "LineWidth",
-                  "LineColor", "ZLocation", "Fill", "DisplayName", "Visible",
+                  "LineColor", "ZLocation", "Fill", "ShowText", "DisplayName", "Visible",
                   "HandleVisibility", "Tag", "Parent"],
     "text" => ["Position", "String", "FontSize", "FontName", "FontWeight",
                "HorizontalAlignment", "VerticalAlignment", "Rotation", "Color",
@@ -364,9 +364,12 @@ function _gpropvalue(p::AbstractString, v)
         return Float64(v)
     elseif p in ("FaceAlpha", "EdgeAlpha")
         return v isa Real ? Float64(v) : lowercase(_mstr(v))
-    elseif p in ("Visible", "HandleVisibility", "MeshStyle", "AutoScale", "ShowArrowHead")
+    elseif p in ("Visible", "HandleVisibility", "MeshStyle", "AutoScale", "ShowArrowHead",
+                 "ShowText", "Clipping")
         v isa Bool && return v ? "on" : "off"
         return lowercase(_mstr(v))
+    elseif p == "AlphaDataMapping"
+        return _menumvalue(v, ("none", "direct", "scaled"), p)
     elseif p == "CData" && _isrgbdata(v)
         return collect(v)
     elseif p in ("XData", "YData", "ZData", "CData", "Position")
@@ -640,7 +643,8 @@ function _msurface!(ax::ChebAxes, kind::AbstractString, args...; lowlevel::Bool 
                  CData = _mreal(C),
                  FaceColor = kind == "mesh" ? [1.0, 1.0, 1.0] : "flat",
                  EdgeColor = kind == "mesh" ? "flat" : copy(_MATLAB_SURF_EDGECOLOR),
-                 FaceAlpha = 1.0, EdgeAlpha = 1.0, LineStyle = "-", LineWidth = 0.5,
+                 FaceAlpha = 1.0, EdgeAlpha = 1.0, AlphaDataMapping = "scaled",
+                 LineStyle = "-", LineWidth = 0.5,
                  Marker = "none", MarkerSize = 6.0, MeshStyle = "both",
                  DisplayName = "", Visible = "on", HandleVisibility = "on")
     isempty(nv) || _mset!(h, nv...)

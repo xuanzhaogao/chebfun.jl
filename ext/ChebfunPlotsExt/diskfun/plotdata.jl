@@ -216,6 +216,8 @@ function _diskfun_contourData(f, varargin...; kind = "contour", holdState::Bool 
         end
     elseif f isa DiskFun
         dom = f.domain
+        # CONTOURF branches on nargin, including an already consumed numpts pair.
+        n = kind == "contourf" ? length(varargin) : numargs
         if numargs >= 2 && argin[1] isa DiskFun && argin[2] isa DiskFun
             xx = f
             yy = argin[1]
@@ -234,12 +236,8 @@ function _diskfun_contourData(f, varargin...; kind = "contour", holdState::Bool 
             yy = feval(yy, mxx, myy, "polar")
             xx, yy = _diskfun_cart2pol(xx, yy)
             vals = feval(f, xx, yy, "polar")
-        elseif numargs == 2 || (numargs > 2 && !(argin[1] isa DiskFun))
-            x = linspace(dom[1], dom[2], minplotnum)
-            y = linspace(dom[3], dom[4], minplotnum)
-            xx, yy = _sa_meshgrid(x, y)
-            vals = feval(f, xx, yy, "polar")
-        elseif numargs == 0 || (numargs > 0 && _sa_isnumericarg(argin[1]))
+        elseif isempty(argin) || _sa_isnumericarg(argin[1]) ||
+               n == 2 || (n > 2 && !(argin[1] isa DiskFun))
             x = linspace(dom[1], dom[2], minplotnum)
             y = linspace(dom[3], dom[4], minplotnum)
             xx, yy = _sa_meshgrid(x, y)
