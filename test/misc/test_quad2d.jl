@@ -26,19 +26,51 @@ using Chebfun: VecOp
                       "AbsTol", 1e-10; nargout=2)
     @test abs(q - 4) < 1e-10
     @test 0 <= errbnd <= 1e-10
-    @test abs(quad2d((x, y) -> x + im*y, 0, 1, 0, 1) - (1 + im)/2) < tol
 
-    calls = Ref(0)
+    # The first four tiles barely sample this narrow peak.
+    gaussian = (x, y) -> exp(-10000 * ((x - 0.76)^2 + (y - 0.76)^2))
+    q, errbnd = quad2d(gaussian, 0, 1, 0, 1, "AbsTol", 1e-8; nargout=2)
+    @test abs(q - pi/10000) < 1e-8  # The omitted Gaussian tails are negligible.
+    @test abs(q - 0.00031415928952048972) < tol  # MATLAB R2025a
+    @test 0 <= errbnd <= 1e-8
+
+    sampled_boundary = Ref(false)
+    corner = VecOp((X, Y) -> begin
+        sampled_boundary[] |= any(x -> x == 0 || x == 1, X) ||
+                              any(y -> y == 0 || y == 1, Y)
+        ((1 .- X) .+ (1 .- Y)).^(-1.4)
+    end)
+    q, errbnd = @test_logs (:warn, r"tile could not be subdivided") quad2d(
+        corner, 0, 1, 0, 1, "AbsTol", 1e-8; nargout=2)
+    @test !sampled_boundary[]
+    @test abs(q - (2 - 2^0.6)/(0.4*0.6)) < 1e-8
+    @test abs(q - 2.0178476406079153) < 1e-8  # MATLAB R2025a
+    @test 0 <= errbnd <= 1e-8
+
+    @test abs(quad2d((x, y) -> x + im*y, 0, 1, 0, 1) - (1 + im)/2) < tol
+    batch_types = Type[]
+    late_complex = VecOp((X, Y) -> begin
+        F = ((x, y) -> exp(-3x + y) + (x < 1e-4 ? 1e8im*(1e-4 - x)^2 : 0.0)).(X, Y)
+        push!(batch_types, eltype(F))
+        F
+    end)
+    q, errbnd = quad2d(late_complex, 0, 1, 0, 1, "AbsTol", 1e-10; nargout=2)
+    @test first(batch_types) <: Real
+    @test any(T -> !(T <: Real), batch_types)
+    @test abs(q - (-expm1(-3)*expm1(1)/3 + im*1e-4/3)) < 1e-10
+    @test 0 <= errbnd <= 1e-10
+
+    calls = Tuple{Int,Int}[]
     f = VecOp((X, Y) -> begin
-        calls[] += 1
+        push!(calls, size(X))
         exp.(-(X.^2 .+ Y.^2 .+ cos.(4 .* X .* Y)))
     end)
     q, errbnd = @test_logs (:warn, r"maximum number of function evaluations") quad2d(
         f, -1, 1, -1, 1, "AbsTol", tol, "MaxFunEvals", 4, "FailurePlot", true;
         nargout=2)
-    @test calls[] == 4
-    @test abs(q - 1.3999142571399594) < tol # MATLAB after the same tiling
-    @test abs(errbnd - 0.011382473949160683) < tol
+    @test calls == [(14, 14), (2, 3), (14, 14), (14, 14)]
+    @test abs(q - 1.3999403732583133) < tol # MATLAB R2025a, MaxFunEvals=4
+    @test abs(errbnd - 0.022761960907387888) < tol
     q, errbnd = quad2d(f, -1, 1, -1, 1; nargout=2)
     @test abs(q - 1.3998881317652829) < tol # MATLAB with explicit Julia defaults
     @test 0 <= errbnd <= max(1e-10, 1e-6 * abs(q))

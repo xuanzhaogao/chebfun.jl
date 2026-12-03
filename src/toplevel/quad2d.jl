@@ -26,8 +26,8 @@ string or symbol name/value pairs.
   tolerances. With only `AbsTol` supplied, relative tolerance is set to
   `100 * eps` of the working precision as in MATLAB's absolute error mode.
   An explicit `RelTol` is also subject to this minimum.
-- `MaxFunEvals` (default `2000`) limits the number of batches of
-  integrand evaluations. Each batch samples four tiles.
+- `MaxFunEvals` (default `2000`) limits the number of integrand calls,
+  including the startup probe. Initialization takes up to three calls.
 - `Singular` (default `true`) enables the change of variables that
   weakens boundary singularities.
 - `FailurePlot` is accepted for compatibility and ignored.
@@ -83,7 +83,7 @@ function quad2d(fun::Function, a, b, c, d, varargin...; nargout::Int=1)
     if a == b || (c isa Number && d isa Number && c == d)
         q, errbnd = zero(T), zero(T)
     else
-        tiles = _quad2d_tiles(fun, a, b, c, d, rect, singular)
+        tiles = _quad2d_tiles(fun, a, b, c, d, rect, singular; initial=true)
         q = msum(map(tile -> tile.q, tiles))
         minreltol = 100 * eps(typeof(real(q)))
         if reltol !== nothing && reltol < minreltol
@@ -124,11 +124,21 @@ function _quad2d_map(a, b, t)
     return left <= right ? a + width*left : b - width*right
 end
 
+function _quad2d_integrand(fun, X, Y)
+    F = applyelem(fun, X, Y)
+    F isa AbstractMatrix && size(F) == size(X) && eltype(F) <: Number ||
+        throw(ArgumentError("quad2d integrand must give one numeric value per point"))
+    return F
+end
+
 # One vectorized evaluation covers the four children formed by bisecting
 # both axes. Array columns run over x and rows over y.
-function _quad2d_tiles(fun, a, b, c, d, rect, singular)
+function _quad2d_tiles(fun, a, b, c, d, rect, singular; initial=false)
     u0, u1, v0, v1 = rect
     um, vm = (u0 + u1)/2, (v0 + v1)/2
+    if !initial && !(u0 < um < u1 && v0 < vm < v1)
+        return nothing
+    end
     hu, hv = (u1 - u0)/4, (v1 - v0)/4
     T = typeof(u0)
     nodes = T[_quad2d_nodes...]
@@ -141,16 +151,33 @@ function _quad2d_tiles(fun, a, b, c, d, rect, singular)
     # The region map has a triangular Jacobian, so it only needs the
     # interval widths, even when c and d depend on x.
     x = [_quad2d_map(a, b, t) for t in ut]
+    if !initial && any(xj -> xj == a || xj == b, x)
+        return nothing
+    end
     lower, upper = _quad2d_bound(c, x), _quad2d_bound(d, x)
     X = repeat(reshape(x, 1, :), length(v), 1)
     Y = [_quad2d_map(lo, hi, t) for t in vt, (lo, hi) in zip(lower, upper)]
+    if !initial
+        for j in eachindex(x)
+            lo, hi = lower[j], upper[j]
+            if lo != hi && any(y -> y == lo || y == hi, view(Y, :, j))
+                return nothing
+            end
+        end
+    end
     dx = [(b - a)*t[3] for t in ut]
     dy = [t[3] for t in vt]
     jac = dy * transpose(dx .* (upper .- lower))
-    F = applyelem(fun, X, Y)
-    F isa AbstractMatrix && size(F) == size(X) && eltype(F) <: Number ||
-        throw(ArgumentError("quad2d integrand must give one numeric value per point"))
-    F = F .* jac
+    F = _quad2d_integrand(fun, X, Y) .* jac
+    if initial
+        # Check the callback on a nonsquare selection of the first grid.
+        probe = [CartesianIndex(2, 2) CartesianIndex(4, 6) CartesianIndex(6, 10)
+                 CartesianIndex(13, 2) CartesianIndex(11, 6) CartesianIndex(12, 9)]
+        if singular
+            probe = Ref(CartesianIndex(15, 15)) .- probe
+        end
+        _quad2d_integrand(fun, X[probe], Y[probe])
+    end
 
     children = ((u0, um, v0, vm), (um, u1, v0, vm),
                 (u0, um, vm, v1), (um, u1, vm, v1))
@@ -167,32 +194,76 @@ end
 
 function _quad2d_refine(fun, a, b, c, d, tiles, q, singular, abstol, reltol, maxevals)
     errbnd = msum(map(tile -> tile.err, tiles))
-    nevals = 1
-    while isfinite(q) && isfinite(errbnd) && nevals < maxevals
-        # TwoD reserves a fraction of the error budget for reliability.
-        errbnd <= max(abstol, reltol * abs(q))/8 && break
-        _, i = findmax(map(tile -> tile.err, tiles))
-        parent = tiles[i]
+    # The startup test uses roundoff on the scale of the initial estimate.
+    # A loose absolute tolerance could otherwise hide a poorly sampled peak.
+    if isfinite(q) && errbnd <= 100 * eps(typeof(real(q))) * abs(q)
+        return q, errbnd
+    end
+
+    # The callback may produce complex values for the first time on a later batch.
+    active = NamedTuple{(:rect, :q, :rawerr, :err)}[tiles...]
+    acceptedq, acceptederr = zero(q), zero(errbnd)
+    nevals = 2  # The initial tiles and the nonsquare probe.
+    resolutionlimit = false
+    while isfinite(q) && isfinite(errbnd) && !isempty(active) &&
+          (nevals == 2 || nevals < maxevals)
+        _, i = findmax(tile -> tile.err, active)
+        parent = splice!(active, i)
         children = _quad2d_tiles(fun, a, b, c, d, parent.rect, singular)
+        if children === nothing
+            # The mapped samples would hit an endpoint or the tile cannot be
+            # bisected. Retain its last estimate and refine other tiles.
+            acceptedq += parent.q
+            acceptederr += parent.err
+            resolutionlimit = true
+            continue
+        end
+        nevals += 1
+
         childq = msum(map(tile -> tile.q, children))
         # The change under subdivision estimates the parent's Kronrod
         # error. Use the ratio to the parent's embedded estimate to scale
         # the children's embedded estimates of Gauss error.
-        scale = min(one(parent.rawerr), abs(parent.q - childq)/parent.rawerr)
-        children = map(tile -> merge(tile, (err=scale*tile.rawerr,)), children)
-        tiles[i] = children[1]
-        append!(tiles, @view children[2:4])
-        q = msum(map(tile -> tile.q, tiles))
-        errbnd = msum(map(tile -> tile.err, tiles))
-        nevals += 1
+        scale = iszero(parent.rawerr) ? one(parent.rawerr) :
+                min(one(parent.rawerr), abs(parent.q - childq)/parent.rawerr)
+        q = acceptedq + childq
+        errbnd = acceptederr + scale * msum(map(tile -> tile.rawerr, children))
+        for tile in active
+            q += tile.q
+            errbnd += tile.err
+        end
+
+        # Use a fraction of the global budget for reliability. A child tile
+        # can be accepted once its error fits its share of that budget.
+        tol = max(abstol, reltol * abs(q))/8
+        errbnd <= tol && break
+        u0, u1, v0, v1 = parent.rect
+        localtol = tol * (u1 - u0) * (v1 - v0)/4  # The full mapped area is 1.
+        for tile in children
+            err = scale*tile.rawerr
+            if err <= localtol
+                acceptedq += tile.q
+                acceptederr += err
+            else
+                push!(active, merge(tile, (; err)))
+            end
+        end
     end
 
     if !(isfinite(q) && isfinite(errbnd))
         cheb_warn("MATLAB:quad2d:nonFiniteResult",
                   "Non-finite result. The integration was unsuccessful.")
-    elseif errbnd > max(abstol, reltol * abs(q))
+    elseif errbnd > max(abstol, reltol * abs(q)) && nevals >= maxevals
         cheb_warn("MATLAB:quad2d:maxFunEvalsFail",
                   "Reached the maximum number of function evaluations ($maxevals). The result fails the global error test.")
+    elseif resolutionlimit
+        if errbnd > max(abstol, reltol * abs(q))
+            cheb_warn("MATLAB:quad2d:minRectSizeFail",
+                      "A tile could not be subdivided further. The result fails the global error test.")
+        else
+            cheb_warn("MATLAB:quad2d:minRectSizePass",
+                      "A tile could not be subdivided further. The result passes the global error test.")
+        end
     end
     return q, errbnd
 end
