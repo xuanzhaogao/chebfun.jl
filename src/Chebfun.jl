@@ -6,9 +6,14 @@ See the contributor guide in docs/src/dev/architecture.md for porting convention
 """
 module Chebfun
 
+# Dynamic MATLAB-style options and abstract piece storage can leave multiple
+# applicable methods at a call site. Limit speculative inference there.
+Base.Experimental.@max_methods 1
+
 using LinearAlgebra
 using SparseArrays
 using FFTW
+using PrecompileTools: @setup_workload, @compile_workload
 using SpecialFunctions
 using Random
 using Printf
@@ -79,5 +84,6 @@ include("cheb/include.jl")
 
 include("plotting_api.jl")
 include("exports.jl")
+include("precompile.jl")
 
 end # module

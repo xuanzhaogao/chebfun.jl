@@ -13,7 +13,7 @@ throw a `DomainError`, MATLAB returns NaN there) are replaced by the average of
 the left and right limits of the funs.  Otherwise the left/right limits are
 averaged.
 """
-function chebfun_getValuesAtBreakpoints(funs, ends = nothing, op = nothing)
+Base.@nospecializeinfer function chebfun_getValuesAtBreakpoints(funs, ends = nothing, @nospecialize(op = nothing))
     numFuns = length(funs)
 
     if numFuns == 1 && isempty(funs[1])

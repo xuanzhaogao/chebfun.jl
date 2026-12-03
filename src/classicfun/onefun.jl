@@ -55,7 +55,9 @@ function smoothfun_constructor(op = nothing, data = nothing, pref = nothing)
         op = funqui(op)
     end
 
-    return make(pref.tech, op, data, MStruct(pref.techPrefs))
+    # The technology is chosen by a runtime preference. Dispatch once here
+    # instead of inferring every matching make method and its constructors.
+    return Base.inferencebarrier(make)(pref.tech, op, data, MStruct(pref.techPrefs))
 end
 
 """Port of smoothfun/isPeriodicTech (false for non-periodic techs)."""
