@@ -6,7 +6,8 @@
 # Plots series; a few properties of the plotted data are checked as well (the
 # data agree with MATLAB R2025a, see NOTES-plotting.md).
 using Chebfun, Test, LinearAlgebra
-import RecipesBase
+include("../setup.jl")
+using .ChebfunPlotsExt: RecipesBase
 using Chebfun: ChebAxes
 
 # The Plots series of a recipe call (following the ChebFun -> ChebAxes chain).

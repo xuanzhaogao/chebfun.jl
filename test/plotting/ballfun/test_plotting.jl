@@ -1,4 +1,5 @@
 using Chebfun, Test
+include("../setup.jl")
 
 @testset "ballfun plotting" begin
     f = ballfun((x, y, z) -> x + 2y + 3z)

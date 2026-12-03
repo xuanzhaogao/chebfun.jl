@@ -1,6 +1,7 @@
 # Tests for explain.m (there is no MATLAB test file; the reference values were
 # computed with the local functions of MATLAB R2025a's explain.m).
 using Chebfun, Test
+include("../setup.jl")
 
 @testset "misc/explain" begin
     e = explain(x -> exp(x) * sin(5x))

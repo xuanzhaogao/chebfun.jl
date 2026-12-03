@@ -6,6 +6,7 @@
 # (Limits in 'auto' mode are the tight data range; MATLAB R2025a uses
 # 'tickaligned' limits.  The checks below that use auto limits hold for both.)
 using Chebfun, Test, LinearAlgebra
+include("../setup.jl")
 
 @testset "chebfun/plot_xylim" begin
     tol = 1e-4

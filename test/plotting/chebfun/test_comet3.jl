@@ -1,6 +1,7 @@
 # Port of tests/chebfun/test_comet3.m.
 using Chebfun, Test
-import RecipesBase
+include("../setup.jl")
+using .ChebfunPlotsExt: RecipesBase
 
 @testset "chebfun/comet3" begin
     # Real scalar functions.

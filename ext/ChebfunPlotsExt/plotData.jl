@@ -1,5 +1,4 @@
 # Port of @chebfun/plotData.m.
-# The 1D and parametric sampling paths are also used by area.
 
 # MATLAB data as a matrix (vectors are columns, scalars 1x1, [] 0x0).
 _pmat(x::AbstractMatrix) = x

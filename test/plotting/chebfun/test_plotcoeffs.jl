@@ -2,7 +2,8 @@
 # crash; here the data function and the recipe run, and the plotted
 # coefficients are checked).
 using Chebfun, Test, LinearAlgebra
-import RecipesBase
+include("../setup.jl")
+using .ChebfunPlotsExt: RecipesBase
 using Chebfun: ChebAxes
 
 function _pc_doesNotCrash(fn)

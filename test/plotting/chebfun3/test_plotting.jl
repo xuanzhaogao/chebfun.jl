@@ -3,6 +3,7 @@
 # isosurfaceData, scanData and surfData of the MATLAB plotting methods are
 # checked not to crash.)
 using Chebfun, Test, LinearAlgebra
+include("../setup.jl")
 
 @testset "chebfun3/plotting" begin
     doesNotCrash(fn) = try

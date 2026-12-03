@@ -1,4 +1,5 @@
 using Chebfun, Test
+include("../setup.jl")
 
 @testset "ballfunv quiver" begin
     v = ballfunv((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)

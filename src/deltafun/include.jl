@@ -7,7 +7,6 @@ include("deltafun.jl")
 include("queries.jl")
 include("arith.jl")
 include("calculus.jl")
-include("plotData.jl")
 
 export deltafun, anyDelta, isdelta, removeDeltas, simplifyDeltas, minandmax,
     restrict, roots, innerProduct, conv, chebcoeffs

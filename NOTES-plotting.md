@@ -28,10 +28,9 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
   BallFun surface recipes use PlotUtils for color mapping. The SphereFun
   coastline data and license live alongside the extension's graphics code.
 * Core retains `src/chebfun2/contourc.jl` for zero-curve extraction,
-  the shared `plotData` methods for `area`, `scribble` for gallery and
-  measurement code, and the `quantumstates` eigensolver. The eigenstate
-  plot uses the optional extension.
-* Every data function takes an optional first argument `ax::ChebAxes` (MATLAB
+  `scribble` for gallery and measurement code, and the `quantumstates`
+  eigensolver. The eigenstate plot uses the optional extension.
+* Graphics-recording methods take an optional first argument `ax::ChebAxes` (MATLAB
   `gca`; `hold(ax, true)` = `hold on`) and returns the axes, e.g.
   `ax = Chebfun.plot(f, "r--", "LineWidth", 2)`; `h1, h2, h3, h4, hd = ax.output`.
 * Usage with Plots.jl: `plot(f)`, `plot(f, "-o")`, `plot(f, g)`,
@@ -52,7 +51,8 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
 
 ## Ported
 
-* @chebfun: plot (with plotDeltas), plot3, plotData, plotcoeffs, arrowplot,
+* @chebfun: area (returns the filled-area samples `(x, y)`), plot (with
+  plotDeltas), plot3, plotData, plotcoeffs, arrowplot,
   chebellipseplot, comet, comet3, cylinder, fill (`Base.fill` method), loglog,
   mesh, movie (returns the frames), parsePlotStyle (`chebfun_parsePlotStyle`),
   plotregion, semilogx, semilogy, spy, surf, surface, surfc, waterfall, sound
@@ -91,14 +91,16 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
 * test/plotting/: test_graphics (built-in emulation, LineSpecs, ColorOrder,
   hold, limits, parsePlotStyle), test_plots (all data functions and recipes
   of the 1D port), test_classes (2D/3D/AD classes).  "plotting" was added to
-  `TEST_COMPONENTS` in test/runtests.jl. The plotting runner loads the two
-  test triggers and includes plotting tests from each component. The GR
-  render scripts report a skip if Plots is unavailable.
-* On Julia 1.13, cold-cache `Pkg.precompile(["Chebfun"])` took 56.30 s before
-  the move and 32.43 s after it. Dependencies and artifacts were already
-  installed. The median of five interleaved fresh-process
-  `@time using Chebfun` runs with warm caches was 0.585 s before and 0.568 s
-  after.
+  `TEST_COMPONENTS` in test/runtests.jl. The plotting runner and standalone
+  files share `test/plotting/setup.jl`, which uses an active extension or
+  loads the two test triggers. Recipe tests use RecipesBase from the extension,
+  including when Plots loads the triggers transitively. The GR render scripts
+  report a skip if Plots is unavailable.
+* On Julia 1.13, cold-cache `Pkg.precompile(["Chebfun"])` took 53.13 s on
+  the pre-extension baseline and 31.86 s with the extension. Dependencies
+  and artifacts were already installed. The median of five interleaved
+  fresh-process `@time using Chebfun` runs with warm caches was 0.579 s
+  on the baseline and 0.582 s with the extension.
 * MATLAB comparison (scratch harness dumping all axes children with
   `allchild` in MATLAB R2025a and comparing every property): 60 plot / plot3 /
   loglog / semilogx / semilogy cases (all calls of test_plot.m and more: deltas,
@@ -148,10 +150,14 @@ CHEBFUN2V, CHEBFUN3, CHEBFUN3V) is a recipe for `plot(Chebfun.plot(f, args...))`
 * `Project.toml`, `Manifest.toml`, and `tools/compare/Manifest.toml` record
   the weak dependencies and extension. `src/Chebfun.jl` and
   `src/plotting_api.jl` load the core plotting bindings.
-* `src/chebfun/include_calculus.jl` and `src/chebfun/calculus/plotData.jl`
-  retain the sampling used by `area`. `src/toplevel/{include,scribble}.jl`
-  retain the numerical text constructor. `src/singfun/{include,plot,plotData}.jl`
-  keep the singular sampling method and move `plotregionData` into the extension.
+* `src/chebfun/include_calculus.jl` and `src/chebfun/calculus/{fraccalc,plotData}.jl`
+  move `area` and its ChebFun sampling into the extension.
+  `src/chebtech/misc.jl`, `src/trigtech/misc.jl`,
+  `src/classicfun/{include,bndfun,unbndfun}.jl`,
+  `src/deltafun/{include,plotData}.jl`, and `src/singfun/{include,plotData}.jl`
+  move the remaining `plotData` methods. `src/singfun/plot.jl` moves
+  `plotregionData`. `src/toplevel/{include,scribble}.jl` retain the
+  numerical text constructor.
 * `src/chebfun/{include_struct,struct/explain}.jl` move the plotting
   diagnostic. `src/chebfun/ode/quantumstates.jl` calls the optional
   extension plot after computing the eigenstates.

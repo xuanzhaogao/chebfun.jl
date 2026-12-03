@@ -2,6 +2,7 @@
 # the plotting component: Chebfun.plot, loglog, semilogx, semilogy record what
 # MATLAB draws in a ChebAxes.)
 using Chebfun, Test, LinearAlgebra
+include("../setup.jl")
 
 @testset "chebmatrix/plot" begin
     doesNotCrash(fn) = try

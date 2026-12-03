@@ -3,7 +3,7 @@
 # isequal, fliplr, flipud, (c)transpose, restrict, mat2cell, cell2mat,
 # horzcat, extractColumns, assignColumns, coefficient conversions (chebcoeffs,
 # legcoeffs, jaccoeffs, trigcoeffs, poly, polyfit, chebTcoeffs2chebUcoeffs),
-# sample, normest, cancelExponents, dispData, plotData.
+# sample, normest, cancelExponents, dispData.
 
 const _ARBITRARY_POINT = 0.1273881594
 
@@ -544,49 +544,3 @@ normest(f::ChebTech) = mmaximum(vec([vscale(f);]))
 
 """Port of @chebtech/dispData.m (no extra display data)."""
 dispData(f::ChebTech) = nothing
-
-"""
-    data = plotData(f, g=nothing, h=nothing)
-
-Port of @chebtech/plotData.m: the data (an MStruct with xLine, yLine,
-xPoints, yPoints, xLim, yLim, ...) used for plotting `f` (or `g` against
-`f`, or a 3D curve).  The drawing itself is done in the plotting component.
-"""
-function plotData(f::ChebTech, g = nothing, h = nothing)
-    lens = [length(f)]
-    g isa ChebTech && push!(lens, length(g))
-    h isa ChebTech && push!(lens, length(h))
-    len = maximum(lens)
-    npts = min(max(501, Int(mround(4 * pi * len))), techPref(ChebTech).maxLength)
-    T = typeof(f)
-    data = MStruct(xLine = zeros(0, 0), yLine = zeros(0, 0), xPoints = zeros(0, 0),
-                   yPoints = zeros(0, 0), xLim = zeros(0, 0), yLim = zeros(0, 0),
-                   defaultXLim = 1, defaultYLim = 1)
-    if g === nothing || (g isa AbstractArray && isempty(g))
-        data.xLine = chebpts(T, npts)
-        data.yLine = get(prolong(f, npts), :values)
-        data.xPoints = points(f)
-        data.yPoints = coeffs2vals(T, f.coeffs)
-        data.yLim = [mminimum(vec(real.(data.yLine))), mmaximum(vec(real.(data.yLine)))]
-        data.xLim = [-1.0, 1.0]
-    elseif g isa ChebTech
-        data.fGrid = MStruct(xLine = chebpts(T, npts), xPoints = chebpts(T, len))
-        data.gGrid = MStruct(xLine = chebpts(typeof(g), npts), xPoints = chebpts(typeof(g), len))
-        data.xLine = get(prolong(f, npts), :values)
-        data.yLine = get(prolong(g, npts), :values)
-        data.xPoints = get(prolong(f, len), :values)
-        data.yPoints = get(prolong(g, len), :values)
-        xdata = [get(f, :lval); data.xLine; get(f, :rval)]
-        data.xLim = [mminimum(vec(real.(xdata))), mmaximum(vec(real.(xdata)))]
-        ydata = [get(g, :lval); data.yLine; get(g, :rval)]
-        data.yLim = [mminimum(vec(real.(ydata))), mmaximum(vec(real.(ydata)))]
-        if h isa ChebTech
-            data.hGrid = MStruct(xLine = chebpts(typeof(h), npts), xPoints = chebpts(typeof(h), len))
-            data.zLine = get(prolong(h, npts), :values)
-            data.zPoints = get(prolong(h, len), :values)
-        end
-    else
-        cheb_error("CHEBFUN:CHEBTECH:plotData:dataType", "Invalid data types.")
-    end
-    return data
-end

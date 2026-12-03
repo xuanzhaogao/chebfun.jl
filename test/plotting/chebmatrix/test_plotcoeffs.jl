@@ -1,6 +1,7 @@
 # Port of tests/chebmatrix/test_plotcoeffs.m (the PLOTCOEFFS data function of
 # the plotting component).
 using Chebfun, Test, LinearAlgebra
+include("../setup.jl")
 
 @testset "chebmatrix/plotcoeffs" begin
     d = [-2, 2]

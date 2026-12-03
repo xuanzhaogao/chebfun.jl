@@ -11,4 +11,4 @@ export unbndfun, classicfun_constructor, fun_constructor, onefun_constructor,
     smoothfun_constructor, changeMap, createMap, restrict, roots, minandmax,
     innerProduct, mldivide, mrdivide, fracInt, circconv, conv, poly, simplify,
     extractBoundaryRoots, fun_detectEdge, issing, issmooth, isunbnd, mat2cell,
-    plotData, lval, rval
+    lval, rval

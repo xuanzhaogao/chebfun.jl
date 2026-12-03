@@ -2,7 +2,8 @@
 # (the graphics parts of their MATLAB plotting methods, on top of the data
 # functions of those components), and their recipes.
 using Chebfun, Test, LinearAlgebra
-import RecipesBase
+include("setup.jl")
+using .ChebfunPlotsExt: RecipesBase
 using Chebfun: ChebAxes
 
 function _cls_series(obj, args...)

@@ -1,5 +1,6 @@
 # Port of tests/chebop/test_quiver.m
 using Chebfun, Test, LinearAlgebra
+include("../setup.jl")
 
 @testset "chebop/quiver" begin
     # Test the chebop/quiver command.

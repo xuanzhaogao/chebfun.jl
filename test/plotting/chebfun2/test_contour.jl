@@ -1,4 +1,5 @@
 using Chebfun, Test, LinearAlgebra, Random
+include("../setup.jl")
 using Chebfun: linspace, _sa_meshgrid as meshgrid
 # Port of tests/chebfun2/test_contour.m (plot data only: the graphics belong
 # to the plotting component).

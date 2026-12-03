@@ -1,7 +1,8 @@
 # Port of tests/chebfun/test_comet.m.  (MATLAB animates the comet; the data
 # function records the final state of the animation.)
 using Chebfun, Test
-import RecipesBase
+include("../setup.jl")
+using .ChebfunPlotsExt: RecipesBase
 
 @testset "chebfun/comet" begin
     # Real scalar functions.

@@ -3,6 +3,7 @@
 # (The Julia port has the data functions quiverData/quiver3Data/surfData
 # instead of the graphics; MATLAB's check of the hold state is not applicable.)
 using Chebfun, Test, LinearAlgebra, Random
+include("../setup.jl")
 
 @testset "chebfun2v/plotting" begin
     F = chebfun2v((x, y) -> x, (x, y) -> y)

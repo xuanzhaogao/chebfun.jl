@@ -1,5 +1,6 @@
 # Port of tests/chebfun3v/test_quiver3.m
 using Chebfun, Test, LinearAlgebra
+include("../setup.jl")
 
 @testset "chebfun3v/quiver3" begin
     # Check that the quiver3 command does not crash in Chebfun3v.  (The

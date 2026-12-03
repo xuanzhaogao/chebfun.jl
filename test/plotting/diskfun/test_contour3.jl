@@ -1,5 +1,6 @@
 # Port of tests/diskfun/test_contour3.m
 using Chebfun, Test
+include("../setup.jl")
 using Chebfun: _sa_meshgrid as meshgrid, contour, contourf
 @testset "diskfun/contour3" begin
     f = diskfun((x, y) -> cos(cos(4 * x)^2 + sin(5 * y)^2))

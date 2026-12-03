@@ -1,6 +1,7 @@
 # Port of tests/chebfun/test_waterfall.m.
 using Chebfun, Test
-import RecipesBase
+include("../setup.jl")
+using .ChebfunPlotsExt: RecipesBase
 
 @testset "chebfun/waterfall" begin
     doesNotCrash(fn) = try

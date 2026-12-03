@@ -1,6 +1,7 @@
 # Port of tests/treeVar/test_plotTree.m
 using Chebfun, Test
-import RecipesBase
+include("../setup.jl")
+using .ChebfunPlotsExt: RecipesBase
 
 # Do TREEVAR computations, check that PLOTTREE works (computes the layout;
 # the plot itself is a RecipesBase recipe, applied here without a backend).

@@ -1,5 +1,6 @@
 # Port of tests/spherefun/test_plotting.m.
 using Chebfun, Test
+include("../setup.jl")
 using Chebfun: contour, mexp, plot, plotEarth
 @testset "spherefun/plotting" begin
     f = spherefun((lam, th) -> 1 - mexp(sin(lam) * cos(lam) * sin(th)^2))

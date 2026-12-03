@@ -1,7 +1,8 @@
 # Port of tests/diskfunv/test_plotting.m
 using Chebfun, Test
+include("../setup.jl")
 using Chebfun: quiver
-import RecipesBase
+using .ChebfunPlotsExt: RecipesBase
 @testset "diskfunv/plotting" begin
     F = grad(diskfun((x, y) -> x * cos(y)))
     @test !ishold(quiver(F))

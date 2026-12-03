@@ -4,7 +4,8 @@
 # recipes.  The data of these calls agree with MATLAB R2025a (see
 # NOTES-plotting.md); the checks below pin down their structure.
 using Chebfun, Test, LinearAlgebra
-import RecipesBase
+include("setup.jl")
+using .ChebfunPlotsExt: RecipesBase
 using Chebfun: ChebAxes, plotData
 
 function _series(obj, args...; kw...)
@@ -34,8 +35,18 @@ end
     @test size(data.yLine) == (1004, 3)
     data = plotData(chebfun(sin), chebfun(cos), chebfun(exp))
     @test size(data.zLine, 1) == size(data.xLine, 1) && all(isnan, data.zJumps)
-    # area() (calculus component) uses plotData:
-    @test Chebfun.area(chebfun(sin)) !== nothing
+    # Filled-area samples retain the original line data with jump gaps filled.
+    smooth = plotData(f)
+    x, y = area(f)
+    @test x == vec(smooth.xLine[[2; 2:end], :])
+    @test y == smooth.yLine[[2; 2:end], :]
+    parametric = plotData(f, chebfun(cos))
+    x, y = area(f, chebfun(cos))
+    @test x == vec(parametric.xLine[[2; 2:end], :])
+    @test y == parametric.yLine[[2; 2:end], :]
+    x, y = area(chebfun([t -> 0.0, t -> 2.0], [-1, 0, 1]))
+    @test x[503] == x[504] == 0 && y[503, 1] == 1
+    @test area(ChebFun()) === nothing
 
     # ---- Tech-level plots ----
     t = f.funs[1].onefun

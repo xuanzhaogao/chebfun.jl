@@ -1,5 +1,6 @@
 # Port of tests/spherefunv/test_plotting.m
 using Chebfun, Test, LinearAlgebra, Random
+include("../setup.jl")
 using Chebfun: quiver
 @testset "spherefunv/plotting" begin
     # Check that the basic plotting commands run.

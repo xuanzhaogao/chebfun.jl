@@ -1,13 +1,13 @@
-using Chebfun, Test
+using Test
+include("setup.jl")
 
-if any(name -> Base.find_package(name) === nothing, ("RecipesBase", "PlotUtils"))
-    @info "Skipping plotting tests. RecipesBase and PlotUtils are required."
+if !isdefined(@__MODULE__, :ChebfunPlotsExt)
+    @info "Skipping plotting tests. Load Plots.jl or make RecipesBase and PlotUtils available."
 else
-    import RecipesBase, PlotUtils
-    const ChebfunPlotsExt = Base.get_extension(Chebfun, :ChebfunPlotsExt)
-
     @testset "plotting" begin
         @test ChebfunPlotsExt !== nothing
+        @test all(m -> m.module === ChebfunPlotsExt, methods(Chebfun.area))
+        @test all(m -> m.module === ChebfunPlotsExt, methods(Chebfun.plotData))
         for component in (
             ".", "ballfun", "ballfunv", "chebfun", "chebfun2", "chebfun2v", "chebfun3",
             "chebfun3v", "chebmatrix", "chebop", "diskfun", "diskfunv", "misc",

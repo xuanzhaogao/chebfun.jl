@@ -1,5 +1,6 @@
 using Chebfun, Test, LinearAlgebra
-import RecipesBase
+include("../setup.jl")
+using .ChebfunPlotsExt: RecipesBase
 
 @testset "misc/quantumstates plot" begin
     V = chebfun(zero, [-1, 1])

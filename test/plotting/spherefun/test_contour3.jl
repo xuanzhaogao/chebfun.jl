@@ -1,5 +1,6 @@
 # Port of tests/spherefun/test_contour3.m.
 using Chebfun, Test, LinearAlgebra, Random
+include("../setup.jl")
 @testset "spherefun/contour3" begin
     f = spherefun_sphharm(4, 3)
     pass = try

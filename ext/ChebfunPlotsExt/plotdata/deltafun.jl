@@ -1,5 +1,4 @@
-# Port of @deltafun/plotData.m (data only; the purely graphical plot.m and
-# plotcoeffs.m are not ported here -- plotting is the plotting component).
+# Port of @deltafun/plotData.m.
 
 """
     data = plotData(f::DeltaFun)

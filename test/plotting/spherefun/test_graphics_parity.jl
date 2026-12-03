@@ -1,4 +1,5 @@
 using Chebfun, Test
+include("../setup.jl")
 
 @testset "spherefun/graphics parity" begin
     f = spherefun((x, y, z) -> z)

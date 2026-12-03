@@ -86,7 +86,7 @@ Top-level: quasimatrix chebvar isSubset; @domain; tests: tests/domain/*, tests/m
 **arith** — @chebfun: abs, acos, acosd, acosh, acot, acotd, acoth, acsc, acscd, acsch, asec, asecd, asech, asin, asind, asinh, atan, atand, atanh, atan2, atan2d, cos, cosd, cosh, cot, cotd, coth, csc, cscd, csch, sec, secd, sech, sin, sind, sinh, tan, tand, tanh, sinc, exp, expm1, log, log10, log1p, log2, reallog, realpow, realsqrt, sqrt, power, mpower, pow2, nextpow2, plus, minus, uminus, uplus, times, mtimes, rdivide, ldivide, compose, sign, ceil, floor, fix, round, mod, rem, angle, real, imag, conj, complex, hypot, besselh, besseli, besselj, besselk, bessely, airy, erf, erfc, erfcinv, erfcx, erfinv, gamma, ellipj, ellipke, heaviside, nchoosek, max, min, minandmax, cummax, cummin, and, or, not, xor, eq, ne, lt, le, gt, ge, any, all, unwrap.
 Extra chebfun tests: besselyk compose_binary compose_chebfuns compose_unary erfX splitting_abs trig.
 
-**calculus** — @chebfun: sum, cumsum, cumprod, prod, diff, integral, quad, roots, norm, normest, mean, std, var, cov, innerProduct, conv, circconv, arcLength, area, fracDiff, fracInt, fred, volt, chebcoeffs, chebpoly, legcoeffs, jaccoeffs, trigcoeffs, dct, dst, idct, idst, dlt, idlt, ndct, nufft, inufft, nufft2 (these ten static transforms are already ported as `chebfun_dct` etc. in src/toplevel; only verify), poly, polyval, polyfit, polyfitL1, range, residue, find, kron, diag, fzero, normal.
+**calculus** — @chebfun: sum, cumsum, cumprod, prod, diff, integral, quad, roots, norm, normest, mean, std, var, cov, innerProduct, conv, circconv, arcLength, fracDiff, fracInt, fred, volt, chebcoeffs, chebpoly, legcoeffs, jaccoeffs, trigcoeffs, dct, dst, idct, idst, dlt, idlt, ndct, nufft, inufft, nufft2 (these ten static transforms are already ported as `chebfun_dct` etc. in src/toplevel; only verify), poly, polyval, polyfit, polyfitL1, range, residue, find, kron, diag, fzero, normal.
 Extra chebfun tests: arclength fracCalc ultracoeffs.
 Top-level: chebpoly legpoly jacpoly hermpoly lagpoly ultrapoly trigpoly lebesgue fov gridsample; tests: tests/misc/test_{chebpoly,legpoly,jacpoly,hermpoly,lagpoly,ultrapoly,lebesgue,fov}.
 
@@ -102,7 +102,7 @@ Top-level: aaa aaatrig minimax ratinterp trigratinterp; tests: tests/misc/test_{
 Extra chebfun tests: ivp.
 Top-level: pdeset (with the chebop round: quantumstates, pde15s); tests: tests/misc/test_{pde15s,quantumstates}.
 
-**plotting** — @chebfun: plot, plot3, plotData, plotcoeffs, arrowplot, chebellipseplot, comet, comet3, cylinder, fill, loglog, mesh, movie, parsePlotStyle, plotregion, semilogx, semilogy, spy, surf, surface, surfc, waterfall, sound.
+**plotting** — @chebfun: area, plot, plot3, plotData, plotcoeffs, arrowplot, chebellipseplot, comet, comet3, cylinder, fill, loglog, mesh, movie, parsePlotStyle, plotregion, semilogx, semilogy, spy, surf, surface, surfc, waterfall, sound.
 Extra chebfun tests: plot_xylim.
 Top-level: chebpolyplot phaseplot chebsnake cheblogo explain and related functions.
 Plotting tests live under `test/plotting/`. The numerical constructor `scribble`
@@ -127,15 +127,20 @@ importing multiple plotting packages. `ChebAxes` and `TreeVarPlot` are public
 abstract types with concrete data representations and constructors in the
 extension.
 
-Core retains contour extraction for numerical roots, the one- and two-input
-`plotData` sampling used by `area`, and `scribble` for numerical callers.
+The extension implements filled-area sampling. `Chebfun.area(f)` and
+`Chebfun.area(f, g)` return the existing `(x, y)` plot samples. Core
+retains contour extraction for numerical roots and `scribble` for
+numerical callers.
 `quantumstates` computes eigenstates in core and calls the extension when
 plotting is available.
 
 Run the recipe and graphics tests with
 `julia --project=. -e 'using Pkg; Pkg.test(; test_args=["plotting"])'`.
-The plotting runner reports a skip when either weak dependency is absent.
-The optional GR pixel checks also require Plots on the test load path.
+The plotting runner uses an active extension or loads both weak dependencies
+from the test environment. If neither route is available, it reports a skip.
+Individual plotting test files use the same setup. In an environment with
+Chebfun and Plots, load Plots before including the runner or an individual
+plotting test. The optional GR pixel checks require Plots on the test load path.
 
 ## 2. Naming
 

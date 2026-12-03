@@ -1,6 +1,7 @@
 # Port of tests/chebmatrix/test_waterfall.m (the WATERFALL data function of the
 # plotting component).
 using Chebfun, Test, LinearAlgebra
+include("../setup.jl")
 
 @testset "chebmatrix/waterfall" begin
     doesNotCrash(fn) = try

@@ -1,7 +1,8 @@
 # Port of tests/diskfun/test_plotting.m
 using Chebfun, Test
+include("../setup.jl")
 using Chebfun: mpower, plot, contour, contourf
-import RecipesBase
+using .ChebfunPlotsExt: RecipesBase
 @testset "diskfun/plotting" begin
     f = diskfun((t, r) -> mpower(r, 3) * sin(3 * t) + cos(4 * r^2), "polar")
     ax = ChebAxes()
