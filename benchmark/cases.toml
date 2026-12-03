@@ -819,7 +819,7 @@ r = chebfun.nufft(u, t, 1);
 julia_setup = '''
 k = collect(0.0:32767)
 u = exp.(-k ./ 4096) .* cis.(k ./ 5)
-t = (k .+ .1 .* sin.(k)) 
+t = (k .+ .1 .* sin.(k))
 '''
 matlab_setup = '''
 k = (0:32767)'; u = exp(-k/4096).*exp(1i*k/5); t = (k + .1*sin(k)) ;
@@ -1031,11 +1031,11 @@ L = addConstraint(L, chebmatrix(e(pi)));
 pref = cheboppref; pref.discretization = @chebcolloc2;
 '''
 julia_probe = '''
-s = sort(real.(vec(r)))
+s = sort(vec(r); by=real)
 (length(s),), s[[1,5,10]]
 '''
 matlab_probe = '''
-s = sort(real(r(:))); shape = length(s); values = s([1,5,10]);
+[~, idx] = sort(real(r(:))); s = r(idx); shape = length(s); values = s([1,5,10]);
 '''
 
 [[case]]
@@ -1058,11 +1058,11 @@ N = chebop(@(x,u) -diff(u,2) + (20*x.^2).*u, [-1 1]);
 N.bc = 'dirichlet';
 '''
 julia_probe = '''
-s = sort(real.(vec(r)))
+s = sort(vec(r); by=real)
 (length(s),), s[[1,4,8]]
 '''
 matlab_probe = '''
-s = sort(real(r(:))); shape = length(s); values = s([1,4,8]);
+[~, idx] = sort(real(r(:))); s = r(idx); shape = length(s); values = s([1,4,8]);
 '''
 
 [[case]]

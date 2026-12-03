@@ -116,7 +116,9 @@ switch mode
         else
             shape = numel(domain(r)) - 1;
         end
-        values = [r(x); r(y); r(z)];
+        % Shift off the breakpoints of the prescribed 64-, 128- and 256-piece grids.
+        offset = 1/256;
+        values = [r(x + offset); r(y + offset); r(z + offset)];
     case {'surface','disk'}
         shape = rank(r);
         values = [r(x,y); r(y,z); r(z,x)];

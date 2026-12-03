@@ -31,7 +31,9 @@ function fingerprint(r, mode, probe)
         return Base.invokelatest(probe, r)
     elseif mode == "line" || mode == "line_domain"
         dimension = mode == "line" ? length(r) : length(domain(r)) - 1
-        return (dimension,), [r(x); r(y); r(z)]
+        # Shift off the breakpoints of the prescribed 64-, 128- and 256-piece grids.
+        offset = 1/256
+        return (dimension,), [r(x + offset); r(y + offset); r(z + offset)]
     elseif mode == "surface" || mode == "disk"
         return (rank(r),), [r(x, y), r(y, z), r(z, x)]
     elseif mode == "sphere"

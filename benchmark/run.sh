@@ -10,8 +10,12 @@ export CHEBFUN_MATLAB_PATH
 julia_cmd=${JULIA_EXECUTABLE:-julia}
 matlab_cmd=${MATLAB_EXECUTABLE:-matlab}
 bench_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-mkdir -p "$1"
-out=$(cd "$1" && pwd)
+mkdir -p -- "$(dirname -- "$1")"
+if ! mkdir -- "$1"; then
+    echo "Benchmark output must be a new directory: $1" >&2
+    exit 1
+fi
+out=$(cd -- "$1" && pwd)
 scratch_root=${BENCHMARK_SCRATCH:-${TMPDIR:-/tmp}}
 scratch=$(mktemp -d "$scratch_root/chebfun-benchmark.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
@@ -53,6 +57,12 @@ for config in single default; do
           'addpath(getenv("BENCH_MATLAB_DIR"),getenv("BENCH_MATLAB_CASES")); run_matlab(getenv("BENCH_OUT"),getenv("BENCH_CONFIG"),strcmp(getenv("BENCH_QUICK"),"true"))'; \
     } > "$dir/matlab.log" 2>&1 || failed=1
 
-    OPENBLAS_NUM_THREADS=1 "${julia[@]}" --threads=1 "$bench_dir/compare.jl" "$dir" || failed=1
+    if [[ -f $dir/julia.tsv && -f $dir/matlab.tsv &&
+          -f $dir/julia_metadata.tsv && -f $dir/matlab_metadata.tsv ]]; then
+        OPENBLAS_NUM_THREADS=1 "${julia[@]}" --threads=1 "$bench_dir/compare.jl" "$dir" || failed=1
+    else
+        echo "Missing benchmark results for $config. See $dir/julia.log and $dir/matlab.log." >&2
+        failed=1
+    fi
 done
 exit "$failed"

@@ -22,7 +22,8 @@ bash benchmark/run.sh benchmark/results/"$(hostname -s)-$(date -u +%Y%m%dT%H%M%S
 process. Omit it for the full sampling run. Set `JULIA_EXECUTABLE` or
 `MATLAB_EXECUTABLE` to select a different executable. The launcher instantiates
 the isolated Julia environment, generates the MATLAB functions in temporary
-storage, and runs the engines serially. `BENCHMARK_SCRATCH` overrides the
+storage, and runs the engines serially. Give the launcher a new output directory
+for each run. `BENCHMARK_SCRATCH` overrides the
 temporary directory root, which must already exist. The individual runners also
 support a direct single-threaded invocation.
 
@@ -72,9 +73,11 @@ shows both coefficient counts because library rounding can affect adaptive
 chopping. For adaptive time integrators, the probe compares components at fixed physical
 times because each solver can use a different internal mesh. QR and SVD probes
 use sign-invariant summaries. Speedup geometric means include agreeing cases.
-The comparison exits with a failure status for any missing case, runtime error,
-or fingerprint mismatch, and still writes both reports. Treat quick mode as a
-pipeline check since two samples give a noisy timing estimate.
+With both engines' results and metadata present, the comparison writes both
+reports and exits with a failure status for any missing case, runtime error, or
+fingerprint mismatch. If an engine fails to produce its result files, check the
+configuration's logs. Treat quick mode as a pipeline check since two samples
+give a noisy timing estimate.
 
 ## Flatiron cluster
 
