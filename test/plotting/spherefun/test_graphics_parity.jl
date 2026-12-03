@@ -13,7 +13,12 @@ include("../setup.jl")
 
         g = chebfun2((x, y) -> x)
         gshift = chebfun2((x, y) -> y, [-1, 1, -1, 2])
-        @test_throws Chebfun.ChebfunError contourData(g, g, gshift)
+        @test_throws Chebfun.ChebfunError Chebfun.contourf(g, g, gshift)
+
+        C, h = Chebfun.contourf(f, [0, 0]; nargout = 2)
+        @test size(C) == (2, 201) && C[:, 1] == [0, 200]
+        @test all(theta -> theta ≈ pi / 2, C[2, 2:end])
+        @test h.Fill == "on" && h.LevelList == [0]
 
         ax = Chebfun.contourf(f, "pivots", ".")
         @test any(h -> h.Type == "surface", ax.children)

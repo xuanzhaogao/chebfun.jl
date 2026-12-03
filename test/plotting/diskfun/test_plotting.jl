@@ -72,6 +72,16 @@ using .ChebfunPlotsExt: RecipesBase
     series = only(filter(r -> r.plotattributes[:seriestype] == :surface, recipes(ax)))
     @test get(series.plotattributes, :clims, nothing) == (-4.0, 8.0)
 
+    rgb = zeros(200, 200, 3)
+    rgb[:, :, 2:3] .= 1
+    ax = plot(flinear, "CData", rgb, "AlphaDataMapping", "none")
+    surface = only(ax.output)
+    @test surface.CData == rgb && surface.AlphaDataMapping == "none"
+    @test get(ax, "CLim") == [0, 1]
+    series = only(recipes(ax))
+    @test series.plotattributes[:seriestype] == :shape
+    @test all(==("#00ffff"), series.plotattributes[:fillcolor])
+
     @test get(plot(diskfun(), "zebra"), "CLim") == [-1, 1]
     @test get(plot(diskfun(0), "zebra"), "CLim") == [-1, 1]
     @test get(plot(diskfun(2), "zebra"), "CLim") == [-3, 3]

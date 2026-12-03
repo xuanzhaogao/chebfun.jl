@@ -80,23 +80,12 @@ specifier or the `"Color"` property overrides magnitude coloring.
 """
 function quiver(ax::ChebAxes, v::BallFunv, varargin...)
     data = quiverData(v, varargin...)
-    options = data.options
-    spec = isempty(options) ? nothing : _parseLineSpec(first(options))
-    style = spec === nothing ? () : (first(options),)
-    properties = options[length(style)+1:end]
-    iseven(length(properties)) ||
-        cheb_error("MATLAB:quiver:UnevenPvPairsCount", "Uneven parameter-value pairs.")
     scale = data.scale
     scale isa AbstractArray && length(scale) == 1 && (scale = only(scale))
     scale isa Real || cheb_error("MATLAB:quiver:InvalidAutoScaleFactor",
                                  "Scale argument must be a scalar double or 'off'.")
-    marker = spec === nothing ? nothing : spec[2]
-    markerDefaults = marker === nothing ? () : ("ShowArrowHead", "off")
-    marker == "." && (markerDefaults = (markerDefaults..., "Marker", "none"))
     q = _mquiver!(ax, data.x, data.y, data.z, data.u, data.v, data.w,
-                  style..., "AutoScale", scale > 0 ? "on" : "off",
-                  "AutoScaleFactor", scale > 0 ? scale : 0.9,
-                  markerDefaults..., properties...; dim3 = true)
+                  data.options...; dim3 = true, scale)
     q._PlotSeries = _ballfun_quiver_series
     if data.color
         upper = isempty(data.mags) ? NaN : mmaximum(data.mags)

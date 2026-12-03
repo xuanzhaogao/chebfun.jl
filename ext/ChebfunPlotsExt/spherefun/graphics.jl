@@ -173,9 +173,15 @@ levels, and use `"numpts"` to set the sample grid size. `contour` also accepts
 contour(ax::ChebAxes, f::SphereFun, varargin...) = _spherefun_drawcontour!(ax, f, false, varargin)
 contour3(ax::ChebAxes, f::SphereFun, varargin...) = _spherefun_drawcontour!(ax, f, true, varargin)
 
-# CONTOURF is inherited from SEPARABLEAPPROX and stays in parameter coordinates.
-function contourf(ax::ChebAxes, f::SphereFun, varargin...)
-    data = invoke(contourData, Tuple{Any,Vararg{Any}}, f, varargin...)
+"""
+    contourf([ax,] f::SphereFun, args...; nargout=1)
+
+Draw filled contours in longitude and colatitude as in SEPARABLEAPPROX.
+With `nargout=2`, return the contour matrix and its graphics handle.
+"""
+function contourf(ax::ChebAxes, f::SphereFun, varargin...; nargout::Int = 1)
+    0 <= nargout <= 2 || throw(ArgumentError("expected nargout between 0 and 2"))
+    data = _sa_contourData("contourf", f, varargin...)
     withPivots = isfield(data, :pivots) && data.pivots !== nothing
     if withPivots
         _spherefun_drawpivots!(ax, data.pivots)
@@ -184,17 +190,16 @@ function contourf(ax::ChebAxes, f::SphereFun, varargin...)
     args = isempty(f) ? ([0.0, 0.0],) : data.args
     h = _mcontour!(ax, "contourf", data.x, data.y, data.z, args...)
     h._FromSphereFun = true
-    ax.output = (h,)
     withPivots && hold(ax, false)
-    return ax
+    return _mcontour_outputs!(ax, h, nargout)
 end
 
-function contourf(ax::ChebAxes, x::_SANum, y::_SANum, f::SphereFun, varargin...)
-    data = contourData(x, y, f, varargin...)
+function contourf(ax::ChebAxes, x::_SANum, y::_SANum, f::SphereFun, varargin...; nargout::Int = 1)
+    0 <= nargout <= 2 || throw(ArgumentError("expected nargout between 0 and 2"))
+    data = _sa_contourData("contourf", x, y, f, varargin...)
     h = _mcontour!(ax, "contourf", data.x, data.y, data.z, data.args...)
     h._FromSphereFun = true
-    ax.output = (h,)
-    return ax
+    return _mcontour_outputs!(ax, h, nargout)
 end
 
 """Plot the absolute values of the bivariate Fourier coefficients on a logarithmic z-scale."""

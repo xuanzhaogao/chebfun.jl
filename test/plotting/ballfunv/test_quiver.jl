@@ -12,7 +12,7 @@ include("../setup.jl")
     @test q.Magnitude ≈ sqrt.(q.UData .^ 2 + q.VData .^ 2 + q.WData .^ 2)
     @test ax.props.CLim ≈ [0, 1]
 
-    x, y, z, u, vscaled, w = ChebfunPlotsExt._ballfun_quiver_scaled(q)
+    x, y, z, u, vscaled, w = ChebfunPlotsExt._quiver_scaled(q)
     d, f, (xs, ys, zs) = only(ChebfunPlotsExt._ballfun_quiver_series(q, ax))
     @test f[:seriestype] == :path3d
     @test length(xs) == 7length(x)
@@ -73,6 +73,19 @@ end
     end
     ax = Chebfun.quiver(v, "numpts", 5, "DisplayName", "R")
     @test ax.props.CLim ≈ [0, sqrt(29)]
+    for spec in ("red", "--redO")
+        ax = Chebfun.quiver(v, "numpts", 5, spec)
+        q = only(ax.output)
+        @test q.Color == [1, 0, 0] && hasproperty(q, :Magnitude)
+    end
+    ax = Chebfun.quiver(v, "numpts", 5, "R--O", "MarkerFaceColor", "red",
+                       "MarkerEdgeColor", "blue", "Clipping", "off")
+    q = only(ax.output)
+    @test q.LineStyle == "--" && q.Marker == "o" && q.ShowArrowHead == "off"
+    @test q.MarkerFaceColor == [1, 0, 0] && q.MarkerEdgeColor == [0, 0, 1]
+    @test q.Clipping == "off"
+    _, markers = ChebfunPlotsExt._ballfun_quiver_series(q, ax)
+    @test markers[1][:markercolor] == "#ff0000" && markers[1][:markerstrokecolor] == "#0000ff"
     @test_throws Chebfun.ChebfunError("MATLAB:quiver:UnevenPvPairsCount",
         "Uneven parameter-value pairs.") Chebfun.quiver(v, "numpts", 5, "LineWidth", 2)
 end
@@ -85,6 +98,21 @@ end
     q = only(ax.children)
     @test q.Color == [1, 0, 0] && !hasproperty(q, :Magnitude)
     @test ax.props.CLim == [0, 1] && ax.props.CLimMode == "auto"
+
+    ax = Chebfun.quiver(ballfunv(1e155, 0, 0), "numpts", 5)
+    q = only(ax.output)
+    @test ax.props.CLim == [0, Inf]
+    @test all(iszero, ChebfunPlotsExt._quiver_scaled(q)[4])
+end
+
+@testset "ballfunv quiver scale precedence" begin
+    v = ballfunv(2, 3, 4)
+    q = only(Chebfun.quiver(v, "numpts", 5, 0, "AutoScale", "on").output)
+    @test q.AutoScale == "off" && q.AutoScaleFactor == 0.9
+    q = only(Chebfun.quiver(v, "numpts", 5, 4, "AutoScale", "off", "AutoScaleFactor", "3").output)
+    @test q.AutoScale == "on" && q.AutoScaleFactor == 4
+    q = only(Chebfun.quiver(v, "numpts", 1, 4).output)
+    @test ChebfunPlotsExt._quiver_scaled(q)[4:6] == ([8], [12], [16])
 end
 
 @testset "ballfunv quiver point-list scaling" begin

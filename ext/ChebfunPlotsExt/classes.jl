@@ -225,13 +225,16 @@ semilogy(ax::ChebAxes, f::ADChebfun, varargin...) = semilogy(ax, f.func, varargi
 
 # ---------------------------------------------------------- SEPARABLEAPPROX --
 
-for fn in (:contour, :contourf, :contour3, :pivotplot, :plotcoeffs2, :quiver, :quiver3,
+for fn in (:contour, :contour3, :pivotplot, :plotcoeffs2, :quiver, :quiver3,
            :slice, :isosurface, :scan, :coreplot)
     @eval begin
         $fn(f, varargin...) = $fn(ChebAxes(), f, varargin...)
         $fn(ax::ChebAxes, f, varargin...) = throw(MethodError($fn, (ax, f, varargin...)))
     end
 end
+
+contourf(f, varargin...; kwargs...) = contourf(ChebAxes(), f, varargin...; kwargs...)
+contourf(ax::ChebAxes, f, varargin...) = throw(MethodError(contourf, (ax, f, varargin...)))
 
 # Draw the data of a SEPARABLEAPPROX surface plot (surfData MStruct).
 function _sa_drawsurf!(ax::ChebAxes, data::MStruct)
@@ -335,7 +338,7 @@ end
 
 # Shared body of contour, contourf, contour3.
 function _sa_contour(ax::ChebAxes, kind, f, varargin)
-    data = contourData(f, varargin...)
+    data = _sa_contourData(kind, f, varargin...)
     if isfield(data, :pivots) && data.pivots !== nothing
         plot(ax, f, varargin[findfirst(v -> _mstrcmpi(v, "pivots"), collect(varargin))+1])
         hold(ax, true)

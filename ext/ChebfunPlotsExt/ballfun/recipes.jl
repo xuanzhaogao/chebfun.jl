@@ -67,25 +67,6 @@ function _ballfun_surface_series(h, ax, attrs, colors)
     return out
 end
 
-# quiver3 uses sqrt(N) to compute the spacing for a list of N sample points.
-function _ballfun_quiver_scaled(h)
-    x, y, z = vec(h.XData), vec(h.YData), vec(h.ZData)
-    u, v, w = vec(h.UData), vec(h.VData), vec(h.WData)
-    if h.AutoScale in ("on", true) && !isempty(u)
-        n = msqrt(length(x))
-        dx = (maximum(x) - minimum(x)) / n
-        dy = (maximum(y) - minimum(y)) / n
-        dz = (maximum(z) - minimum(z)) / n
-        step = msqrt(dx^2 + dy^2 + dz^2)
-        longest = maximum(filter(isfinite, msqrt.(u .^ 2 .+ v .^ 2 .+ w .^ 2)); init = 0.0)
-        if step > 0 && longest > 0
-            s = h.AutoScaleFactor * (step / longest)
-            u, v, w = u .* s, v .* s, w .* s
-        end
-    end
-    return x, y, z, u, v, w
-end
-
 # GR draws a 3D head as two line segments meeting at the scaled shaft tip.
 function _ballfun_quiver_paths(x, y, z, u, v, w, headsize)
     tips = (x + u, y + v, z + w)
@@ -112,7 +93,7 @@ end
 function _ballfun_quiver_series(h, ax, attrs = nothing, colors = nothing)
     out = Tuple{Dict{Symbol,Any},Dict{Symbol,Any},Tuple}[]
     h.Visible == "off" && return out
-    x, y, z, u, v, w = _ballfun_quiver_scaled(h)
+    x, y, z, u, v, w = _quiver_scaled(h)
     d = Dict{Symbol,Any}(:linewidth => 2 * h.LineWidth)
     h._ColorIndex == 0 && (d[:seriescolor] = _plots_color(h.Color))
     if h.LineStyle != "none"
@@ -131,6 +112,10 @@ function _ballfun_quiver_series(h, ax, attrs = nothing, colors = nothing)
     if h.Marker != "none"
         d[:markershape] = _PLOTS_MARKERS[h.Marker]
         d[:markersize] = h.MarkerSize / 1.5
+        fc = _plots_color(h.MarkerFaceColor)
+        ec = _plots_color(h.MarkerEdgeColor)
+        fc === nothing || (d[:markercolor] = fc)
+        ec === nothing || (d[:markerstrokecolor] = ec)
         push!(out, (d, Dict{Symbol,Any}(:seriestype => :scatter3d), (x, y, z)))
     end
     return out
