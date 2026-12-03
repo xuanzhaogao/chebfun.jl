@@ -31,8 +31,8 @@ _classname(x) = x isa Bool ? "logical" : x isa UInt8 ? "uint8" : x isa UInt16 ? 
 
 # ------------------------------------------------------- column-wise FFTs ---
 # Transform each column separately by default, testing conjugate symmetry
-# per column to keep real columns real in mixed data. ChebTech2 requests
-# MATLAB's matrix grouping with external FFTW. A batched plan may round
+# per column to keep real columns real in mixed data. Chebyshev transforms
+# request MATLAB's matrix grouping with FFTW 3.3.8. A batched plan may round
 # differently from one-column plans.
 
 # MATLAB fft / ifft of one column, through the MATLAB-semantics FFT layer
@@ -59,17 +59,14 @@ end
 function _fftcols(A::AbstractVecOrMat; inverse::Bool = false, matlab_batch::Bool = false)
     tr = inverse ? _ifftvec : _fftvec
     A isa AbstractVector && return tr(A)
-    return lock(_PLANLOCK) do
-        if matlab_batch && _fft_matlab_batching()
-            return inverse ? mifft(A) : mfft(A)
-        end
-        n, m = size(A)
-        out = Matrix{ComplexF64}(undef, n, m)
-        for j in 1:m
-            out[:, j] = tr(view(A, :, j))
-        end
-        return out
+    if matlab_batch && _fft_matlab_batching()
+        return inverse ? mifft(A, nothing, 1) : mfft(A, nothing, 1)
     end
+    out = Matrix{ComplexF64}(undef, size(A))
+    for j in axes(A, 2)
+        out[:, j] = tr(view(A, :, j))
+    end
+    return out
 end
 _ifftcols(A) = _fftcols(A; inverse = true)
 
