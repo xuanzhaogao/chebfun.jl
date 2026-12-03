@@ -64,7 +64,9 @@ Returns a NamedTuple.  `fcn(t, y)` is the (counted) right-hand side returning
 """
 function _ode_arguments(solver::String, odefun, tspan, y0, options, extras;
                         explicit_mass::Bool = true)
-    options === nothing && (options = odeset())
+    if options === nothing || (options isa AbstractArray && isempty(options))
+        options = odeset()
+    end
     options isa MStruct || cheb_error("MATLAB:odearguments:OptsNotStruct",
         "Options must be a structure created with ODESET.")
     tspan = _ode_numvec(tspan)

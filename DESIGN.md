@@ -409,7 +409,7 @@ should give the same lengths and agree to rounding level (~1e-15 relative)
 with MATLAB.
 
 **MATLAB built-ins vs Chebfun code.**  Chebfun itself (`../chebfun`) is
-BSD-licensed: port it line by line.  MATLAB's own toolbox functions (ode45,
+BSD-licensed: port it line by line.  MATLAB's own toolbox functions (ode45, ode78, ode89,
 bvp4c, pchip, gmres, ... under the MATLAB installation) are proprietary
 MathWorks code: do NOT copy or transliterate their source.  When Chebfun
 calls a MATLAB built-in that Julia lacks, implement it from the published

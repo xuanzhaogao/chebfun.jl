@@ -20,15 +20,12 @@ using Chebfun, Test, LinearAlgebra
     tm, ym = ode113(vdp1, [0, 20], [2; 0], opts; nargout = 2)
     @test maximum(abs.(ym - feval(y, tm))) < 1e-5
 
-    # ode78 and ode89 (MATLAB >= R2021b) are not available in the Julia port:
-    @test_throws ChebfunError chebfun_ode78(vdp1, [0, 20], [2; 0], opts)
-    @test_throws ChebfunError chebfun_ode89(vdp1, [0, 20], [2; 0], opts)
-    @test_broken begin
+    @test begin
         _, y78 = chebfun_ode78(vdp1, [0, 20], [2; 0], opts; nargout = 2)
         tm78, ym78 = Chebfun.ode78(vdp1, [0, 20], [2; 0], opts; nargout = 2)
         maximum(abs.(ym78 - feval(y78, tm78))) < 1e-5
     end
-    @test_broken begin
+    @test begin
         _, y89 = chebfun_ode89(vdp1, [0, 20], [2; 0], opts; nargout = 2)
         tm89, ym89 = Chebfun.ode89(vdp1, [0, 20], [2; 0], opts; nargout = 2)
         maximum(abs.(ym89 - feval(y89, tm89))) < 1e-5
@@ -48,6 +45,6 @@ using Chebfun, Test, LinearAlgebra
     y = chebfun_ode113(f, d, 1)
     @test abs(y(1) - soln) < 2e-2
 
-    @test_broken abs(chebfun_ode78(f, d, 1)(1) - soln) < 2e-2
-    @test_broken abs(chebfun_ode89(f, d, 1)(1) - soln) < 2e-2
+    @test abs(chebfun_ode78(f, d, 1)(1) - soln) < 2e-2
+    @test abs(chebfun_ode89(f, d, 1)(1) - soln) < 2e-2
 end

@@ -1,12 +1,5 @@
 # Explicit Runge-Kutta solvers: ode45 (Dormand-Prince 5(4)), ode23
-# (Bogacki-Shampine 3(2)).  The driver also supports non-FSAL pairs with extra
-# stages for the continuous extension (`nextra`, `BI`), as needed for MATLAB's
-# ode78/ode89 (Verner's 8(7) and 9(8) pairs); those are not provided yet
-# because the coefficient tables could not be obtained in this port.
-#
-# MATLAB facts used (black-box measurements): ode78/ode89 use pow = 1/8, 1/9
-# in the initial step formula, Refine = 8, and cost 12/15 f-evaluations per
-# failed step and 17/21 per successful step.
+# (Bogacki-Shampine 3(2)), ode78 and ode89 (Verner 8(7) and 9(8)).
 #
 # Step-size control follows Shampine & Reichelt, "The MATLAB ODE Suite",
 # SIAM J. Sci. Comput. 18 (1997): local extrapolation, error per step
@@ -107,11 +100,12 @@ end
 
 # ------------------------------------------------------------------- driver --
 
-# out = F[:, 1:n] * c  (summed column by column, as a matrix-vector product)
-function _rk_comb!(out::AbstractVector, F::AbstractMatrix, c::AbstractVector, n::Int)
+# out = F[:, 1:n] * (scale * c[1:n]), summed column by column.
+function _rk_comb!(out::AbstractVector, F::AbstractMatrix, c::AbstractVector, n::Int,
+                   scale::Real = 1.0)
     fill!(out, 0)
     @inbounds for k in 1:n
-        ck = c[k]
+        ck = scale * c[k]
         for i in eachindex(out)
             out[i] += F[i, k] * ck
         end
@@ -128,6 +122,7 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
     rtol, threshold, normcontrol = a.rtol, a.threshold, a.normcontrol
     hmax = a.hmax
     pow = m.pow
+    step_power = m.fsal ? (^) : mpower
     idxNN = _ode_nonnegative(a, a.options)
     nonNegative = !isempty(idxNN)
     thrNN = nonNegative ? (length(threshold) == 1 ? fill(threshold[1], length(idxNN)) :
@@ -161,10 +156,11 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
     hmin = 16 * eps(t)
     if a.htry === nothing
         absh = min(hmax, htspan)
+        safety = 0.8 * step_power(rtol, pow)
         if normcontrol
-            rh = (norm(f0) / max(normy, threshold[1])) / (0.8 * rtol^pow)
+            rh = (norm(f0) / max(normy, threshold[1])) / safety
         else
-            rh = _ode_infnormw(f0, _ode_maxabsthr(y, threshold)) / (0.8 * rtol^pow)
+            rh = _ode_infnormw(f0, _ode_maxabsthr(y, threshold)) / safety
         end
         if absh * rh > 1
             absh = 1 / rh
@@ -182,12 +178,10 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
     hstep = Float64[]           # step used for the stages
     ytmp = similar(y)
     inc = similar(y)
-    hA = zeros(nst)
     done = false
     ynew = y
     tnew = t
     err = 0.0
-    lastcol = m.fsal ? m.s : 0
 
     while !done
         hmin = 16 * eps(t)
@@ -202,25 +196,20 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
         while true
             # stages 2 .. (s-1 for FSAL, s otherwise)
             nlast = m.fsal ? m.s - 1 : m.s
+            # R2025a's Verner stages apply h after summing the increments.
+            coeff_scale, state_scale = m.fsal ? (h, 1.0) : (1.0, h)
             for j in 2:nlast
-                for k in 1:j-1
-                    hA[k] = h * m.A[j, k]
-                end
-                _rk_comb!(inc, F, hA, j - 1)
-                ytmp .= y .+ inc
+                _rk_comb!(inc, F, view(m.A, j, :), j - 1, coeff_scale)
+                ytmp .= y .+ state_scale .* inc
                 F[:, j] = fcn(t + h * m.c[j], ytmp)
             end
             tnew = t + h
             if done
                 tnew = tfinal
             end
-            hused = h
             h = tnew - t           # purify h
-            for k in 1:nlast
-                hA[k] = hused * m.b[k]
-            end
-            _rk_comb!(inc, F, hA, nlast)
-            ynew = y .+ inc
+            _rk_comb!(inc, F, m.b, nlast, coeff_scale)
+            ynew = y .+ state_scale .* inc
             if m.fsal
                 F[:, m.s] = fcn(tnew, ynew)
             end
@@ -265,7 +254,7 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
                     if NNreject
                         absh = max(hmin, 0.5 * absh)
                     else
-                        absh = max(hmin, absh * max(m.failfac, 0.8 * (rtol / err)^pow))
+                        absh = max(hmin, absh * max(m.failfac, 0.8 * step_power(rtol / err, pow)))
                     end
                 else
                     absh = max(hmin, 0.5 * absh)
@@ -278,25 +267,39 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
         end
         nsteps += 1
 
-        # extra stages of the continuous extension
-        if !m.fsal
-            F[:, m.s+1] = fcn(tnew, ynew)
-        end
-        for j in (m.s + (m.fsal ? 1 : 2)):nst
-            for k in 1:j-1
-                hA[k] = h * m.A[j, k]
+        tstep, ystep, hstp = t, y, h
+        tend, yend = tnew, ynew
+        dense_ready = m.fsal && m.nextra == 0
+        function extend_step!()
+            dense_ready && return
+            if !m.fsal
+                F[:, m.s+1] = fcn(tend, yend)
             end
-            _rk_comb!(inc, F, hA, j - 1)
-            ytmp .= y .+ inc
-            F[:, j] = fcn(t + h * m.c[j], ytmp)
+            coeff_scale, state_scale = m.fsal ? (hstp, 1.0) : (1.0, hstp)
+            for j in (m.s + (m.fsal ? 1 : 2)):nst
+                _rk_comb!(inc, F, view(m.A, j, :), j - 1, coeff_scale)
+                ytmp .= ystep .+ state_scale .* inc
+                F[:, j] = fcn(tstep + hstp * m.c[j], ytmp)
+            end
+            dense_ready = true
+            return
         end
-        nonNegative && (ynew[idxNN] = max.(real.(ynew[idxNN]), 0))
 
-        Fstep = copy(F)
-        hstp = h
-        tstep = t
-        ystep = y
-        ntrp = tt -> _rk_ntrp(m, tt, tstep, ystep, hstp, Fstep, idxNN)
+        if out.mode == :sol
+            # Keep every continuous extension for a subsequent deval call.
+            extend_step!()
+            push!(f3d, copy(F))
+            push!(hstep, hstp)
+        end
+        if nonNegative
+            ynew = copy(yend)
+            ynew[idxNN] = max.(real.(ynew[idxNN]), 0)
+        end
+        ntrp = tt -> begin
+            # Array output needs extra stages only for an interior point.
+            extend_step!()
+            _rk_ntrp(m, tt, tstep, ystep, hstp, F, idxNN)
+        end
 
         stop = false
         if ev !== nothing
@@ -309,8 +312,6 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
                 done = true
             end
         end
-        push!(f3d, Fstep)
-        push!(hstep, hstp)
         # (for a step truncated by a terminal event, the refined output points
         # lie in [t, te] and use the interpolant of the full step)
         outstop = _ode_output_step!(out, ntrp, t, tnew, ynew, stop)
@@ -318,7 +319,7 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
         done && break
 
         if nofailed
-            temp = 1.25 * (err / rtol)^pow
+            temp = 1.25 * step_power(err / rtol, pow)
             if temp > 0.2
                 absh = absh / temp
             else
@@ -333,7 +334,8 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
         if m.fsal
             F[:, 1] = F[:, m.s]
         else
-            F[:, 1] = F[:, m.s+1]
+            # The interpolating endpoint stage is optional in array output.
+            F[:, 1] = fcn(t, y)
         end
     end
     stats = MStruct(nsteps = nsteps, nfailed = nfailed, nfevals = a.nfe[], tfinal = tfinal)
