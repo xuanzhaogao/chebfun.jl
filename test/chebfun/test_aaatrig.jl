@@ -54,11 +54,10 @@ _mgamma_t(x::Real) = (x <= 0 && isinteger(x)) ? Inf : gamma(x)
         r = aaatrig(fz.(Z), Z, form)
         @test abs(r(0) - fz(0)) < tol
 
-        # Test behavior for string inputs: not supported in Julia (DESIGN
-        # 5.22); compare function and data inputs instead.
+        # Test behavior for string inputs:
         Z = linspace(-1, 1, 10001)
         r1 = aaatrig(x -> abs(tan(x / 2)), Z, form)
-        r2 = aaatrig(abs.(tan.(Z ./ 2)), Z, form)
+        r2 = aaatrig("abs(tan(x/2))", Z, form)
         x = -1 + 2 * rand()
         @test r1(x) == r2(x)
 

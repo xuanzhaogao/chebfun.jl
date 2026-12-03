@@ -14,7 +14,8 @@ Test counts are source sites. The MATLAB columns count indexed `pass(...)` assig
 - The MATLAB test runners `chebtest` (436 lines) and `dfstest` (269 lines) have Julia suite equivalents. Their MATLAB-specific runner options and reporting remain outside the numerical port. `dfsroot` (6 lines) is a test-runner path helper covered by the package root lookup.
 - The `ode78` and `ode89` wrappers need clean-room Verner 8(7) and 9(8) ODE solvers with continuous extensions. The implementation estimate is several hundred lines per solver, including integration with the ODE solution representation.
 - Function-handle `quad2d` requires an independent adaptive cubature implementation, estimated at several hundred lines including error estimation and subdivision. The two guide checks remain broken.
-- ChebOp `subsref` now expands ChebMatrix arguments when an index chain calls the operator or a boundary-condition field. Direct callback calls and MStruct index chains use `feval`. Explicit domain indexing accepts MATLAB colons and treats the domain as a row for two-dimensional subscripts.
+- ChebOp property access and property-only `subsref` queries return the stored callback. Explicit operator calls and MStruct chains that call a callback field use `feval` for ChebMatrix expansion. Explicit domain indexing accepts MATLAB colons and treats the domain as a row for two-dimensional subscripts.
+- `aaa` and `aaatrig` accept simple expression strings with sample points, and `minimax` accepts them in place of a function handle. All three reuse `chebfun_str2op`.
 
 ## Broken checks
 
@@ -80,7 +81,11 @@ All 1,048 test files have Julia counterparts. The coverage column reconciles the
 
 Julia 1.13 with `OPENBLAS_NUM_THREADS=1`. The reported runs excluded dedicated plotting checks and ran mixed numerical and graphics files intact. The runner used `-O0` with Chebfun inference disabled. ChebFun2, ChebFun3, and SphereFun used `-O1` with Chebfun inference limited to one candidate method.
 
-Julia passed all 98 review regression assertions with bundled FFTW. The FFTW 3.3.8 run passed all 58 norm, subscript, and TrigTech QR assertions. MATLAB R2025a confirmed the ChebOp evaluations and unbounded norm, and passed the upstream `ratinterp` (23/23), `detectEdge` (7/7), TrigTech QR (20/20), and ChebFun `rdivide` (26/26) tests. The separately evaluated TrigTech rank-deficient orthogonality error was `9.71e-16` against the original `2.22e-15` tolerance.
+In the first review round, Julia passed all 98 regression assertions with bundled FFTW. The FFTW 3.3.8 run passed all 58 norm, subscript, and TrigTech QR assertions. MATLAB R2025a confirmed the ChebOp evaluations and unbounded norm, and passed the upstream `ratinterp` (23/23), `detectEdge` (7/7), TrigTech QR (20/20), and ChebFun `rdivide` (26/26) tests. The separately evaluated TrigTech rank-deficient orthogonality error was `9.71e-16` against the original `2.22e-15` tolerance.
+
+In the second review round, Julia passed all 124 assertions in the ChebOp subscript, AAA, AAAtrig, and minimax test files. MATLAB R2025a confirmed standalone ChebOp callbacks, explicit operator evaluation and ChebMatrix expansion, and passed the upstream AAA (42/42), AAAtrig (46/46), and minimax (20/20) tests.
+
+The second-round run covered the first 12 suites below. The five supplemental suite results are from the first review round.
 
 | Suite | Pass | Fail | Error | Broken |
 | --- | ---: | ---: | ---: | ---: |
@@ -92,7 +97,7 @@ Julia passed all 98 review regression assertions with bundled FFTW. The FFTW 3.3
 | `deltafun` | 120 | 0 | 0 | 0 |
 | `classicfun` | 140 | 0 | 0 | 0 |
 | `linop` | 103 | 0 | 0 | 0 |
-| `chebop` | 651 | 0 | 0 | 0 |
+| `chebop` | 653 | 0 | 0 | 0 |
 | `chebfun2` | 583 | 0 | 0 | 2 |
 | `chebfun3` | 810 | 0 | 0 | 0 |
 | `chebop2` | 250 | 0 | 0 | 0 |
@@ -112,8 +117,8 @@ Julia passed all 98 review regression assertions with bundled FFTW. The FFTW 3.3
 | `Contents.m` | Package overview in [DESIGN.md](DESIGN.md). |
 | `VAeval.m` | `VAeval` in [src/toplevel/misc.jl](src/toplevel/misc.jl#L184) |
 | `VAorthog.m` | `VAorthog` in [src/toplevel/misc.jl](src/toplevel/misc.jl#L132) |
-| `aaa.m` | `aaa` in [src/chebfun/approx/aaa.jl](src/chebfun/approx/aaa.jl#L87) |
-| `aaatrig.m` | `aaatrig` in [src/chebfun/approx/aaatrig.jl](src/chebfun/approx/aaatrig.jl#L30) |
+| `aaa.m` | `aaa` in [src/chebfun/approx/aaa.jl](src/chebfun/approx/aaa.jl#L88) |
+| `aaatrig.m` | `aaatrig` in [src/chebfun/approx/aaatrig.jl](src/chebfun/approx/aaatrig.jl#L31) |
 | `abstractQR.m` | `abstractQR` in [src/toplevel/misc.jl](src/toplevel/misc.jl#L232) |
 | `bary.m` | `bary` in [src/toplevel/bary.jl](src/toplevel/bary.jl#L8) |
 | `baryWeights.m` | `baryWeights` in [src/toplevel/barymat.jl](src/toplevel/barymat.jl#L96) |
@@ -176,7 +181,7 @@ Julia passed all 98 review regression assertions with bundled FFTW. The FFTW 3.3
 | `legvals2chebvals.m` | `legvals2chebvals` in [src/toplevel/coeffconv.jl](src/toplevel/coeffconv.jl#L136) |
 | `legvals2legcoeffs.m` | `legvals2legcoeffs` in [src/toplevel/coeffconv.jl](src/toplevel/coeffconv.jl#L142) |
 | `lobpts.m` | `lobpts` in [src/toplevel/quadmisc.jl](src/toplevel/quadmisc.jl#L11) |
-| `minimax.m` | `minimax` in [src/chebfun/approx/minimax.jl](src/chebfun/approx/minimax.jl#L34) |
+| `minimax.m` | `minimax` in [src/chebfun/approx/minimax.jl](src/chebfun/approx/minimax.jl#L35) |
 | `outerProd.m` | `outerProd` in [src/chebfun3/misc.jl](src/chebfun3/misc.jl#L714) |
 | `padeapprox.m` | `padeapprox` in [src/toplevel/misc.jl](src/toplevel/misc.jl#L16) |
 | `paduapts.m` | `paduapts` in [src/toplevel/chebpts.jl](src/toplevel/chebpts.jl#L172) |
@@ -1182,7 +1187,7 @@ Julia passed all 98 review regression assertions with bundled FFTW. The FFTW 3.3
 | `@chebop/solvebvpLinear.m` | `solvebvpLinear` in [src/chebop/chebop/solvebvp.jl](src/chebop/chebop/solvebvp.jl#L318) |
 | `@chebop/solvebvpNonlinear.m` | `solvebvpNonlinear` in [src/chebop/chebop/solvebvp.jl](src/chebop/chebop/solvebvp.jl#L357) |
 | `@chebop/solveivp.m` | `solveivp` in [src/chebop/chebop/solveivp.jl](src/chebop/chebop/solveivp.jl#L18) |
-| `@chebop/subsref.m` | `subsref` in [src/chebop/chebop/subsref.jl](src/chebop/chebop/subsref.jl#L44)<br>`getproperty` in [src/chebop/chebop/subsref.jl](src/chebop/chebop/subsref.jl#L10)<br>`N(args...)` in [src/chebop/chebop/feval.jl](src/chebop/chebop/feval.jl#L159) |
+| `@chebop/subsref.m` | `subsref` in [src/chebop/chebop/subsref.jl](src/chebop/chebop/subsref.jl#L14)<br>Julia field access for a property-only reference<br>`N(args...)` in [src/chebop/chebop/feval.jl](src/chebop/chebop/feval.jl#L159) |
 | `@chebop/svds.m` | `svds` in [src/chebop/chebop/eigs.jl](src/chebop/chebop/eigs.jl#L229) |
 | `@chebop/tangentBVP.m` | `tangentBVP` in [src/chebop/chebop/followpath.jl](src/chebop/chebop/followpath.jl#L305) |
 | `@chebop/times.m` | `*` in [src/chebop/chebop/arith.jl](src/chebop/chebop/arith.jl#L41)<br>`times` in [src/chebop/chebop/arith.jl](src/chebop/chebop/arith.jl#L118) |
@@ -2535,8 +2540,8 @@ Julia passed all 98 review regression assertions with bundled FFTW. The FFTW 3.3
 
 | MATLAB test | Julia test | MATLAB indexed / unindexed | Julia test / broken / other | Check coverage |
 | --- | --- | ---: | ---: | --- |
-| `tests/chebfun/test_aaa.m` | [test/chebfun/test_aaa.jl](test/chebfun/test_aaa.jl) | 42 / 0 | 42 / 0 / 0 | Count matched |
-| `tests/chebfun/test_aaatrig.m` | [test/chebfun/test_aaatrig.jl](test/chebfun/test_aaatrig.jl) | 24 / 1 | 24 / 0 / 0 | Count matched |
+| `tests/chebfun/test_aaa.m` | [test/chebfun/test_aaa.jl](test/chebfun/test_aaa.jl) | 42 / 0 | 42 / 0 / 0 | Count matched. Check 16 compares the string and function inputs exactly. |
+| `tests/chebfun/test_aaatrig.m` | [test/chebfun/test_aaatrig.jl](test/chebfun/test_aaatrig.jl) | 24 / 1 | 24 / 0 / 0 | Count matched. Check 13 compares the string and function inputs exactly in both forms. |
 | `tests/chebfun/test_abs.m` | [test/chebfun/test_abs.jl](test/chebfun/test_abs.jl) | 44 / 0 | 44 / 0 / 0 | Count matched |
 | `tests/chebfun/test_addBreaks.m` | [test/chebfun/test_addBreaks.jl](test/chebfun/test_addBreaks.jl) | 2 / 0 | 2 / 0 / 0 | Count matched |
 | `tests/chebfun/test_addBreaksAtRoots.m` | [test/chebfun/test_addBreaksAtRoots.jl](test/chebfun/test_addBreaksAtRoots.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
@@ -3397,7 +3402,7 @@ Julia passed all 98 review regression assertions with bundled FFTW. The FFTW 3.3
 | `tests/misc/test_legpoly.m` | [test/misc/test_legpoly.jl](test/misc/test_legpoly.jl) | 26 / 0 | 26 / 0 / 0 | Count matched |
 | `tests/misc/test_legpts.m` | [test/misc/test_legpts.jl](test/misc/test_legpts.jl) | 30 / 0 | 30 / 0 / 0 | Count matched |
 | `tests/misc/test_lobpts.m` | [test/misc/test_lobpts.jl](test/misc/test_lobpts.jl) | 9 / 0 | 9 / 0 / 0 | Count matched |
-| `tests/misc/test_minimax.m` | [test/misc/test_minimax.jl](test/misc/test_minimax.jl) | 21 / 0 | 20 / 0 / 0 | Count matched across 20 distinct indices |
+| `tests/misc/test_minimax.m` | [test/misc/test_minimax.jl](test/misc/test_minimax.jl) | 21 / 0 | 20 / 0 / 0 | Count matched across 20 distinct indices. Check 15 compares string and function errors exactly and the ChebFun error within `1e-15`. |
 | `tests/misc/test_nufft.m` | [test/misc/test_nufft.jl](test/misc/test_nufft.jl) | 6 / 0 | 6 / 0 / 0 | Count matched |
 | `tests/misc/test_nufft2.m` | [test/misc/test_nufft2.jl](test/misc/test_nufft2.jl) | 1 / 0 | 1 / 0 / 0 | Count matched |
 | `tests/misc/test_padeapprox.m` | [test/misc/test_padeapprox.jl](test/misc/test_padeapprox.jl) | 3 / 0 | 3 / 0 / 0 | Count matched |
@@ -4013,4 +4018,3 @@ Julia passed all 98 review regression assertions with bundled FFTW. The FFTW 3.3
 - `tests/spinscheme/test_startMultistep.m`
 
 </details>
-

@@ -48,8 +48,9 @@ end
 Port of aaa.m: AAA and AAA-Lawson (near-minimax) real or complex rational
 approximation.  `r = aaa(F, Z)` computes the AAA rational approximant `r` (a
 function of a number or an array) to data `F` on the set of sample points `Z`.
-`F` may be given by its values at `Z`, or as a function (evaluated pointwise)
-or chebfun.  `aaa(F, Z, "degree", N)` attempts to compute the minimax
+`F` may be given by its values at `Z`, or as a chebfun, a function, or a
+simple expression string such as `"abs(x)"`. Functions and expressions
+are evaluated pointwise. `aaa(F, Z, "degree", N)` attempts to compute the minimax
 approximation of degree N (i.e., rational type (N, N)).  If `"deriv_deg", k`
 is specified, `r` is a Vector of k+1 functions: the rational approximant and
 its first k derivatives.
@@ -448,7 +449,7 @@ function _aaa_parseInputs(F, varargin...)
                 cheb_error("AAA:lengthFZ", "Inputs F and Z must have the same length.")
             end
         elseif F isa AbstractString
-            cheb_error("AAA:UnknownF", "String inputs are not supported in Julia; pass a function.")
+            F = _approx_float(vec(_approx_evalF(chebfun_str2op(F), Z)))
         else
             cheb_error("AAA:UnknownF", "Input for F not recognized.")
         end

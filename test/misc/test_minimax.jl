@@ -101,11 +101,11 @@ using Chebfun: linspace, warning_off, warning_on, msort
     p, err = minimax(f, 7; nargout = 2)
     @test abs(norm(f - p, Inf) - err) < 1e-14
 
-    # Test the usage of function handle and string inputs (strings are not
-    # supported in Julia; compare a function and a chebfun input).
-    p2, err2 = minimax(x -> exp(x), 5; nargout = 2)
-    p3, err3 = minimax(chebfun(x -> exp(x)), 5; nargout = 2)
-    @test abs(err2 - err3) < 1e-15
+    # Test the usage of function handle and string inputs.
+    _, err1 = minimax("exp(x)", 5; nargout = 2)
+    _, err2 = minimax(x -> exp(x), 5; nargout = 2)
+    _, err3 = minimax(chebfun("exp(x)"), 5; nargout = 2)
+    @test err1 == err2 && abs(err1 - err3) < 1e-15
 
     # Test the use of minimax on a singfun object (#1405)
     x = chebfun(x -> x)

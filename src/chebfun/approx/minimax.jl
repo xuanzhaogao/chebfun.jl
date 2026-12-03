@@ -9,7 +9,8 @@
 
 Port of minimax.m.  `minimax(f, m)` computes the minimax polynomial
 approximation of degree `m` to the real function `f` (Remez algorithm); `f`
-can be a chebfun or a function (evaluated pointwise).  `minimax(f, m, n)`
+can be a chebfun, a function, or a simple expression string such as
+`"exp(x)"`. Functions and expressions are evaluated pointwise. `minimax(f, m, n)`
 computes the minimax rational approximation `p/q` of type (m, n); `p` and `q`
 are chebfuns (working with `p/q` may be unstable) and `rh` is a numerically
 stable function evaluating `p/q` (barycentric representation).  A domain
@@ -49,11 +50,7 @@ function minimax(f, varargin...; nargout::Int = 1)
             deleteat!(args, domIndex)
             dom = Float64.(vec(collect(dom)))
         end
-        if f isa AbstractString
-            cheb_error("CHEBFUN:CHEBFUN:minimax:string",
-                       "String inputs are not supported in Julia; pass a function, e.g. x -> exp(x).")
-        end
-        f0 = f
+        f0 = f isa AbstractString ? chebfun_str2op(f) : f
         fHandle = x -> _approx_evalF(f0, x)
         f = chebfun(f0, dom, "splitting", "on")
     else                  # f is a chebfun input

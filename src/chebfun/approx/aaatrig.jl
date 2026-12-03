@@ -7,7 +7,8 @@
 Port of aaatrig.m: trigonometric AAA (and AAA-Lawson) real or complex rational
 approximation `r` (a function of a number or array), periodic with period
 2*pi, to data `F` on the sample points `Z`.  `F` may be given by its values at
-`Z`, or as a function (evaluated pointwise) or a chebfun.  `form` is `"odd"`
+`Z`, or as a chebfun, a function, or a simple expression string such as
+`"abs(tan(x/2))"`. Functions and expressions are evaluated pointwise. `form` is `"odd"`
 (default, csc basis) or `"even"` (cot basis).  `Z` may contain `+1im*Inf`
 and/or `-1im*Inf` to prescribe values at infinity.
 
@@ -367,7 +368,7 @@ function _aaatrig_parseInputs(F, varargin...)
                 cheb_error("CHEBFUN:aaatrig:lengthFZ", "Inputs F and Z must have the same length.")
             end
         elseif F isa AbstractString
-            cheb_error("CHEBFUN:aaatrig:UnknownF", "String inputs are not supported in Julia; pass a function.")
+            F = _approx_float(vec(_approx_evalF(chebfun_str2op(F), Z)))
         else
             cheb_error("CHEBFUN:aaatrig:UnknownF", "Input for F not recognized.")
         end
