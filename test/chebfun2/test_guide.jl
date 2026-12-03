@@ -29,13 +29,12 @@ using Chebfun: linspace, _sa_meshgrid as meshgrid
     @test norm(sum(f, 2) - chebfun(y -> sin(5 * pi * y / 4)^2 / y / 5, [0, 3])) < tol
     @test abs(sum2(f) - sum(sum(f))) < tol
     F = (x, y) -> exp(-(x^2 + y^2 + cos(4 * x * y)))
-    # (I1 = quad2d(F,-1,1,-1,1,'AbsTol',tol) is MATLAB's built-in adaptive
-    # cubature of a function handle, not a Chebfun method: not ported.)
+    I1 = quad2d(F, -1, 1, -1, 1, "AbsTol", tol)
     I2 = sum(sum(chebfun2(F)))
     I3 = sum2(chebfun2(F))
-    @test_broken false  # pass(9): needs MATLAB built-in quad2d for function handles
+    @test abs(I1 - I2) < tol
     @test abs(I2 - I3) < tol
-    @test_broken false  # pass(11): needs MATLAB built-in quad2d for function handles
+    @test abs(I1 - I3) < tol
     f = chebfun2("exp(-(x.^2 + y.^2 +4*x.*y))")
     @test abs(norm(f) - sqrt(sum2(f .^ 2))) < tol
     f = chebfun2((x, y) -> exp(-1 / (sin(x * y) + x)^2))
