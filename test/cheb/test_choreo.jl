@@ -2,11 +2,20 @@ using Chebfun, Test
 using LinearAlgebra: norm
 
 @testset "choreographies" begin
-    # MATLAB R2025a's returned radius for the three-body circle initialized at 1.03.
+    dom = [0, 2pi]
     n = 3
-    t = trigpts(15*n, [0, 2pi])
-    q = cheb.choreo(n, 0, 1.03 .* cis.(t))
-    @test abs(abs(q(0.42)) - 0.83267866309406957) < 1e-6
+    t = trigpts(15*n, dom)
+    @testset "planar circle from radius 1.03" begin
+        initial = 1.03 .* cis.(t)
+        q = cheb.choreo(n, 0, initial)
+        @test abs(q(0.42)) ≈ cbrt(inv(sqrt(3))) atol=1e-6 rtol=0
+        c = vec(trigcoeffs(q))
+        action, gradient = cheb._cheb_actiongradeval([real(c); imag(c)], n; nargout=2)
+        @test action ≈ 19.604328173642948 rtol=1e-6
+        c0 = cheb._cheb_initialorbit(initial, dom, length(t))
+        _, gradient0 = cheb._cheb_actiongradeval(c0, n; nargout=2)
+        @test norm(gradient, Inf) <= 1e-6*(1 + norm(gradient0, Inf))
+    end
 
     # MATLAB R2025a takes one step from the nearly colliding initial orbit.
     q = cheb.choreo(n, 0, 1e-9 .* cis.(t))
@@ -20,7 +29,7 @@ using LinearAlgebra: norm
     c = vec(trigcoeffs(q))
     action, gradient = cheb._cheb_actiongradeval([real(c); imag(c)], n; nargout=2)
     @test action ≈ 19.789660956576512 atol=1e-8 rtol=0
-    c0 = cheb._cheb_initialorbit(1e-3 .* cis.(t), [0, 2pi], length(t))
+    c0 = cheb._cheb_initialorbit(1e-3 .* cis.(t), dom, length(t))
     _, gradient0 = cheb._cheb_actiongradeval(c0, n; nargout=2)
     @test norm(gradient, Inf) <= 1e-6*(1 + norm(gradient0, Inf))
 
@@ -38,13 +47,14 @@ using LinearAlgebra: norm
     quadratic(c) = (a*c[1]^2/2 - 2*c[1], [a*c[1] - 2])
     @test cheb._cheb_bfgs(quadratic, [0.0]) == [1.0]
 
-    # A large coordinate scales the step tolerance only for that coordinate.
+    # Even a small step relative to the starting coordinates can leave a
+    # gradient above tolerance.
     function shifted_quadratic(c, initial)
         x = c[1] - initial[1]
         return x^2/4 - 1e-4*x, [x/2 - 1e-4, 0.0]
     end
     initial = [1e6, 0.0]
-    @test cheb._cheb_bfgs(c -> shifted_quadratic(c, initial), initial) == [1e6 + 1e-4, 0.0]
+    @test cheb._cheb_bfgs(c -> shifted_quadratic(c, initial), initial) == [1e6 + 2e-4, 0.0]
     initial = [0.0, 1e6]
     @test cheb._cheb_bfgs(c -> shifted_quadratic(c, initial), initial) == [2e-4, 1e6]
 
@@ -65,9 +75,35 @@ using LinearAlgebra: norm
             c = vec(trigcoeffs(q))
             action, gradient = cheb._cheb_actiongradevalsphere([real(c); imag(c)], n, 0, R; nargout=2)
             @test action ≈ reference rtol=1e-6
-            c0 = cheb._cheb_initialorbit(initial, [0, 2pi], length(t))
+            c0 = cheb._cheb_initialorbit(initial, dom, length(t))
             _, gradient0 = cheb._cheb_actiongradevalsphere(c0, n, 0, R; nargout=2)
             @test norm(gradient, Inf) <= 1e-6*(1 + norm(gradient0, Inf))
         end
+    end
+
+    @testset "planar five-body figure-eight" begin
+        n = 5
+        t = trigpts(15*n, dom)
+        initial = cos.(t) + 0.5im*sin.(2t)
+        q = cheb.choreo(n, 0, initial)
+        c = vec(trigcoeffs(q))
+        action, gradient = cheb._cheb_actiongradeval([real(c); imag(c)], n; nargout=2)
+        @test action ≈ 71.331244434666644 rtol=1e-6
+        c0 = cheb._cheb_initialorbit(initial, dom, length(t))
+        _, gradient0 = cheb._cheb_actiongradeval(c0, n; nargout=2)
+        @test norm(gradient, Inf) <= 1e-6*(1 + norm(gradient0, Inf))
+    end
+
+    @testset "spherical five-body figure-eight" begin
+        n = 5
+        t = trigpts(15*n, dom)
+        initial = cos.(t) + 0.5im*sin.(2t)
+        q = cheb.choreosphere(n, R, 0, initial)
+        c = vec(trigcoeffs(q))
+        action, gradient = cheb._cheb_actiongradevalsphere([real(c); imag(c)], n, 0, R; nargout=2)
+        @test action ≈ 61.803543923114418 rtol=1e-6
+        c0 = cheb._cheb_initialorbit(initial, dom, length(t))
+        _, gradient0 = cheb._cheb_actiongradevalsphere(c0, n, 0, R; nargout=2)
+        @test norm(gradient, Inf) <= 1e-6*(1 + norm(gradient0, Inf))
     end
 end

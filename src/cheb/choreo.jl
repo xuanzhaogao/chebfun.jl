@@ -9,20 +9,26 @@ trigonometric ChebFun. Supply the initial orbit as a vector `z` of complex
 samples at equispaced points on `[0, 2π)`.
 
 The computation uses trigonometric interpolation and BFGS minimization of
-the action with its analytic gradient. If the line search stalls, issue a
-warning and return the last iterate. See Montanelli and Gushterov,
+the action with its analytic gradient. The solver checks convergence using
+the gradient norm. If the line search stalls, issue a warning and return
+the last iterate. See Montanelli and Gushterov,
 *Computing planar and spherical choreographies*, SIADS 15 (2016).
 """
 function choreo(n::Integer, w::Real, z::AbstractVector)
     dom = [0, 2*pi]
     N = 15*n
-    c0 = _cheb_initialorbit(z, dom, N)
+    phase = _cheb_orbitphase(N)
+    c0 = _cheb_initialorbit(z, dom, N) .* [phase; phase]
     c = _cheb_bfgs(c -> _cheb_actiongradeval(c, n, w; nargout=2), c0)
 
-    c = c[1:N] + im*c[N+1:2*N]
+    c = phase .* (c[1:N] + im*c[N+1:2*N])
     c[1+N÷2] = 0
     return chebfun(c, dom, "coeffs", "trig")
 end
+
+# The centered coefficient constructor shifts the orbit by π. Optimize
+# in that phase so the action samples the same grid as the returned orbit.
+_cheb_orbitphase(N) = [isodd(k) ? -1 : 1 for k in -N÷2:(N-1)÷2]
 
 function _cheb_initialorbit(z, dom, N)
     q0 = chebfun(z, dom, "trig")
@@ -82,7 +88,7 @@ end
 
 # Inverse BFGS with Fletcher's bracketed line search (Practical Methods of
 # Optimization, §2.6), as used by the MATLAB quasi-Newton solver.
-function _cheb_bfgs(actiongradeval, c; step_tol=1e-6)
+function _cheb_bfgs(actiongradeval, c)
     A, G = actiongradeval(c)
     if !(A isa Real && eltype(G) <: Real && isfinite(A) && all(isfinite, G))
         throw(ArgumentError("The initial orbit must have a finite real action and gradient."))
@@ -109,11 +115,10 @@ function _cheb_bfgs(actiongradeval, c; step_tol=1e-6)
         end
         cnew, Anew, Gnew = step
 
-        s = cnew - c
-        if norm(Gnew, Inf) <= gtol ||
-           (step_tol > 0 && all(abs.(s) .<= step_tol .* (1 .+ abs.(cnew))))
+        if norm(Gnew, Inf) <= gtol
             return cnew
         end
+        s = cnew - c
         y = Gnew - G
         curvature = dot(y, s)
         if curvature > 0

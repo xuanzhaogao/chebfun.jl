@@ -12,19 +12,18 @@ stereographic plane. With `nargout=2`, also return a function `xyz(t)` that
 maps the orbit back to Cartesian coordinates on the sphere.
 
 The computation uses trigonometric interpolation, stereographic projection
-and BFGS minimization with an analytic gradient. The solve can continue past
-a small step to reach the gradient tolerance. See Montanelli and Gushterov,
+and BFGS minimization with an analytic gradient. The solver checks
+convergence using the gradient norm. See Montanelli and Gushterov,
 *Computing planar and spherical choreographies*, SIADS 15 (2016).
 """
 function choreosphere(n::Integer, R::Real, w::Real, z::AbstractVector; nargout::Int=1)
     dom = [0, 2*pi]
     N = 15*n
-    c0 = _cheb_initialorbit(z, dom, N)
-    # The spherical problem can take small steps while the gradient is
-    # still large. Keep iterating while the line search can decrease the action.
-    c = _cheb_bfgs(c -> _cheb_actiongradevalsphere(c, n, w, R; nargout=2), c0; step_tol=0.0)
+    phase = _cheb_orbitphase(N)
+    c0 = _cheb_initialorbit(z, dom, N) .* [phase; phase]
+    c = _cheb_bfgs(c -> _cheb_actiongradevalsphere(c, n, w, R; nargout=2), c0)
 
-    c = c[1:N] + im*c[N+1:2*N]
+    c = phase .* (c[1:N] + im*c[N+1:2*N])
     q = chebfun(c, dom, "coeffs", "trig")
     return nargout > 1 ? (q, t -> _cheb_plane2sphere(q(t), R)) : q
 end
@@ -76,8 +75,7 @@ function _cheb_actiongradevalsphere(c, n, w=0, R=2; nargout::Int=1)
         d = -cos.(phase).*sin.(tk) - sin.(phase).*cos.(tk)
         cu_dv = c*u + d*v
         du_cv = -d*u + c*v
-        # Keep the radius expression from MATLAB's actiongradevalsphere.
-        r = msqrt(R^2 .+ cu_dv.^2 + (-d*u + d*v).^2)
+        r = msqrt(R^2 .+ cu_dv.^2 + du_cv.^2)
         a = a0 - c
         b = b0 - d
         au_bv = a*u + b*v

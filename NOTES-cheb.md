@@ -16,14 +16,17 @@ take equispaced complex samples as the initial guess and return the orbit
 as a trigonometric ChebFun. The optional second result from `choreosphere`
 evaluates the inverse stereographic projection. Both optimizations use a
 clean-room inverse BFGS implementation with a cubic line search. MATLAB
-uses its Optimization Toolbox for the BFGS step. The action and gradient
-are ported from the Chebfun sources. [Choreography algorithm](https://arxiv.org/abs/1505.04848), [MATLAB quasi-Newton algorithm](https://www.mathworks.com/help/optim/ug/fminunc.html)
+uses its Optimization Toolbox for the BFGS step. The Julia solver can
+follow different iterates. [Choreography algorithm](https://arxiv.org/abs/1505.04848), [MATLAB quasi-Newton algorithm](https://www.mathworks.com/help/optim/ug/fminunc.html)
 
-The original spherical gradient forms one shifted radius with `-d*u+d*v`
-and differentiates it as `-d*u+c*v`. The Julia port preserves that formula.
-For example, multiplying the equatorial three-body circle by `im` can
-make the gradient complex even though the action is real. The real BFGS
-solver rejects such an initial gradient.
+The action and gradient follow the Chebfun sources with one correction
+to the spherical gradient. Its shifted radius now uses `-d*u+c*v` as
+the imaginary coordinate, consistently with the action and the radius
+derivatives. Both public solves account for the centered
+coefficient constructor's half-period shift before optimization. A shift
+by π on an odd collocation grid changes the action samples. Optimizing
+in the returned orbit's phase preserves the MATLAB phase convention and
+checks the gradient on the grid used by the returned orbit.
 
 The numerical `motto` entry calls the existing `scribble` constructor.
 The port omits the galleries' no-output plotting branches and the
@@ -83,9 +86,10 @@ With FFTW 3.3.8, replaying MATLAB's callback samples matched the lengths
 of `gamma` and `starburst`. The differences originate in the library
 evaluations of gamma and the trigonometric terms of the complex
 `starburst` callback. The same replay on `stegosaurus` hit every requested
-point and reproduced all 21 MATLAB breakpoints. Its length still differed
-in the first interval (27 coefficients versus 26), while the three
-gallery samples agreed exactly. For `motto`, both `scribble` results had
+point and reproduced all 21 MATLAB breakpoints. The first interval used
+27 coefficients versus 26 in MATLAB. Replaying MATLAB's extrapolated
+endpoints at the 65-point refinement recovered its cutoff of 26. The
+three gallery samples agreed exactly. For `motto`, both `scribble` results had
 103 pieces and length 206 before the complex exponential composition.
 The replay measured rounding differences in the exponential samples
 and differences in the sampled inputs to the composition.
@@ -93,8 +97,12 @@ and differences in the sampled inputs to the composition.
 The alternate FFTW backend exposed extra adaptive chop differences in
 `runge`, `sinefun2`, and `galleryball/gaussian`. At MATLAB's recorded sample
 points the direct `runge` callbacks agreed bit for bit. The `sinefun2`
-callbacks differed at three of 1,029 points. Replaying the recorded values
-where the constructor grids agreed left both length differences intact.
+callbacks differed at three of 1,029 points. The review replay paired the
+nearby points where the constructor grids differed by rounding. With
+those samples, the two constructors recovered bit-identical MATLAB
+coefficients. Replaying MATLAB's Gaussian samples on the last ball grid
+matched its coefficient tensor bit for bit and recovered the cutoff
+`(61, 77, 77)`. The Julia samples on that grid differ by up to `3.89e-16`.
 
 The rank-20 `airycomplex` approximation differed from MATLAB by at most
 3.01e-8 absolute. Its global `vscale` is 1.33e6, so the difference is
@@ -111,20 +119,18 @@ The Helmholtz solutions differed by 7.11e-12 at most, while MATLAB's
 residual against the exact `sin(10*x)` reached 4.41e-10 at those points.
 
 The MATLAB and Julia Bernoulli polynomials agreed at zero through degree 4.
-Both gave 0.6666666666666665 for the fourth B-spline at zero. For planar
-and spherical action comparisons with 45 and 60 Fourier modes, the
-maximum absolute action difference was 3.6e-15. The maximum absolute
-gradient difference was 2.5e-12. The spherical reconstruction agrees
-with the MATLAB script's use of centered coefficient input, which
-shifts the first Fourier mode by π on the domain `[0, 2π]`.
+Both gave 0.6666666666666665 for the fourth B-spline at zero. The original
+comparison of planar and spherical actions with 45 and 60 Fourier modes
+found a maximum absolute difference of `3.6e-15`. Before the spherical
+gradient correction, the maximum gradient difference was `2.5e-12`.
 
-The round 2 choreography solver uses Fletcher's cubic interpolation
+The choreography solver uses Fletcher's cubic interpolation
 with the sufficient-decrease constant `0.01` and the curvature constant
 `0.9`. It scales the first inverse Hessian update by the first secant
 pair. The initial gradient tolerance is absolute. After a step the
-gradient scale is `1 + norm(G0, Inf)`, and each component of the step is
-scaled by `1 + abs(cnew[i])`. If the search cannot move, Julia warns and
-returns the latest iterate.
+gradient scale is `1 + norm(G0, Inf)`. Both public solvers continue past
+small steps while the gradient exceeds this tolerance. If the search
+cannot move, Julia warns and returns the latest iterate.
 [Fletcher, §2.6](https://doi.org/10.1002/9781118723203.ch2),
 [MathWorks line search](https://www.mathworks.com/help/optim/ug/unconstrained-nonlinear-optimization-algorithms.html),
 [MathWorks tolerance details](https://www.mathworks.com/help/optim/ug/tolerance-details.html)
@@ -136,8 +142,9 @@ accepted steps. Julia reached action `19.789660956576515` and MATLAB
 reached `19.789660956576512`. The radius-`1e-9` case still took one step
 and returned action `20.307574154141449` in both solvers. A separate
 MATLAB probe initialized the circle at radius `1.03` and returned
-`abs(q(0.42)) = 0.83267866309406957`. The regression uses that reference
-with its existing `1e-6` tolerance.
+`abs(q(0.42)) = 0.83267866309406957` after stopping on step size. The
+Julia regression checks the analytic circular radius `cbrt(1/sqrt(3))`
+with the existing `1e-6` tolerance and checks action and gradient.
 
 The round 2 sweep with identical Fourier coefficients compared 15
 planar and 15 spherical starts. All planar final actions agreed within
@@ -160,22 +167,32 @@ BFGS update and line search continue past small steps to meet the
 gradient tolerance. This uses the published BFGS method and allows
 different iterates from the proprietary MATLAB optimizer.
 
-The round 3 Julia probe used the same initial Fourier coefficients as
-MATLAB and ran the current solver with both FFTW backends. The converged
-actions agree to rounding across backends. The table reports the default
-FFTW run.
+The round 4 batch compared the public Julia solves with MATLAB R2025a
+from the same initial sample formulas. Julia's action and gradient were
+evaluated from the returned orbit with the default FFTW backend. Before
+phase alignment, the corrected spherical figure-eight gradient norm rose
+from `5.57e-5` on the optimizer's grid to `6.74e-3` on the returned grid.
 
-| Spherical start, sphere radius 2 | MATLAB action | Julia action | Julia gradient infinity norm | Scaled gradient tolerance |
+| Starting orbit, `w = 0` | MATLAB action | Julia action | Julia gradient infinity norm | Scaled gradient tolerance |
 |---|---:|---:|---:|---:|
-| Three-body circle, radius 0.1, `w = 0` | 16.775301090449787 | 16.775301090449783 | 3.92e-4 | 5.42e-4 |
-| Three-body circle, radius 1.4, `w = 0` | 16.77530474172513 | 16.775301089866836 | 5.19e-7 | 1.01e-5 |
-| Five-body figure-eight, `w = 0` | 61.80354375451874 | 61.803543629178456 | 1.41e-4 | 1.43e-4 |
+| Planar three-body circle, radius 1.03 | 19.604328173642948 | 19.60432817205259 | 1.0053e-5 | 1.0157e-5 |
+| Planar five-body figure-eight | 71.331244434666644 | 71.331244413225534 | 1.10e-5 | 2.29e-5 |
+| Spherical three-body circle, initial planar radius 0.1 | 16.775301090449787 | 16.775301090449773 | 3.92e-4 | 5.42e-4 |
+| Spherical three-body circle, initial planar radius 1.4 | 16.77530474172513 | 16.7753010898669 | 6.58e-6 | 1.01e-5 |
+| Spherical five-body figure-eight | 61.803543923114418 | 61.803543629166107 | 3.31e-5 | 6.35e-5 |
 
-The relative action difference for the radius-1.4 case is `2.18e-7`.
-The rotating five-body figure-eight (`w = 1.2`) still stalls in both
-solvers. The iterates approach a singular pair separation and the
-upstream gradient can become complex. The returned actions for this
-start are `-19.1993687353` in MATLAB and `-18.7680470661` in Julia.
+All spherical rows use a sphere of radius 2. Both figure-eights start
+from `cos(t) + 0.5im*sin(2t)` on the 75-point grid. The relative action
+differences for the planar circle and spherical figure-eight are
+`8.11e-11` and `4.76e-9`. For a rotated initial spherical figure-eight,
+the corrected gradient agrees with central differences to `2.98e-8`
+in infinity norm using a coefficient perturbation of `1e-6`.
+
+The rotating spherical five-body figure-eight (`w = 1.2`) still stalls
+in both solvers. Julia's line search returns an iterate with a pair
+within `3.86e-13` of antipodal chord length, where the action is singular.
+The terminal actions for this start depend on how close the solver gets
+to the singularity.
 
 The MATLAB array batch covered all seven galleries with 14 probes. All
 sample values and shapes matched in the scratch integration. The probes
@@ -194,12 +211,13 @@ if an input is complex. The other two predicates use the real part.
 The eight upstream `test/cheb` files retain their numerical tolerances.
 ChebOp and SphereFun from the merged worktree enable all four formerly
 broken checks. The coordinate tests assert each Cartesian value of
-`cheb.xyzsphere()`. The spherical circle regressions compare the final
-action and check the scaled gradient norm.
+`cheb.xyzsphere()`. The choreography regressions compare the final
+action and check the scaled gradient norm on the orbits returned by
+the public planar and spherical solvers.
 
 | Suite | Pass | Fail | Error | Broken |
 |---|---:|---:|---:|---:|
-| `test/cheb` | 153 | 0 | 0 | 0 |
+| `test/cheb` | 159 | 0 | 0 | 0 |
 | `test/misc` | 662 | 0 | 0 | 1 |
 
 The existing broken check in `test/misc` is in the minimax test. Its guard looks for
