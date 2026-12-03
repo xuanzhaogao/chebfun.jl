@@ -322,8 +322,9 @@ function _eigs_getEigenvalues(discA, discB, k, sigma)
         lam = _eigs_deflate(lam, size(C, 1))
         idx = _eigs_nearest(lam, sigma)
         idx = _eigs_filter(idx, Matrix(P) * V, k, discA)
-        # Extract them:
-        V = V[:, idx]
+        # MATLAB indexing drops complex storage when the slice is all real.
+        # Keep real eigenvectors on the real ChebTech1 transform path.
+        V = narrowreal(V[:, idx])
         D = diagm(0 => narrowreal(values[idx]))
     else
         cheb_error("CHEBFUN:LINOP:eigs:tooLarge",
@@ -420,7 +421,7 @@ function _eigs_filter(idx, V, k, disc)
     isFun = isFunVariable(disc.source)
     while !isempty(queue)
         j = queue[1]
-        vcoeff = mat2poly(disc, V[:, idx[j]])
+        vcoeff = mat2poly(disc, narrowreal(V[:, idx[j]]))
         vcoeff = vcoeff[isFun]
         vcoeffsq = zeros(0)
         for i in eachindex(vcoeff)
