@@ -165,7 +165,7 @@ function (F::BallFunv)(args...)
         return Float64[]
     end
     Fc = F.comp
-    if length(args) == 1 && args[1] isa Union{Real,AbstractArray{<:Real}}
+    if length(args) == 1 && args[1] isa Union{Number,AbstractArray{<:Number}}
         idx = args[1]
         if all(idx .== 1)
             return Fc[1]
@@ -214,7 +214,7 @@ function subsref(f::BallFunv, index::AbstractVector)
     rest = index[2:end]
     out = subsref(f, String(ind.type), _ballfun_subsref_args(ind)...)
     if ind.type == "."
-        out = _ballfun_subsref_chain(out, rest)
+        out = _ballfun_subsref_chain(rowmat(out), rest)
         # The dot branch removes the property subscript before the common
         # recursion at the end of @ballfunv/subsref.m.
         isempty(rest) && return out

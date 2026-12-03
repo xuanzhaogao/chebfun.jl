@@ -297,6 +297,15 @@ Julia:
     `inv(x)^2`, `x^3` is `x*x*x`).  Use `mpower(x, p)` for MATLAB `.^` in
     numerical code where the last bit can matter (sample points, exponents,
     adaptive tests); `x^2` is safe (always exact rounding of x*x).
+
+    `mpower` can differ from R2025a in component signs when intermediates
+    underflow or overflow, for example with `complex(1e-290, -1e-154)^(-2.5)`,
+    `(-1e-208)^(-1.5)`, or `(-4 - 0.5im)^(1e308 + 1e308im)`. Near-unit
+    complex bases can also differ in tiny imaginary residues and therefore
+    in real versus complex storage. For example,
+    `complex(-0.6795213364376137, -0.7336557457868366)^im` rounds to a real
+    result here while MATLAB retains an imaginary part near `-2.82e-16`.
+
 28. Elementary functions: MATLAB's real `exp, log, log1p, expm1, sinh,
     cosh, tanh, asinh, acosh, atanh, asin, acos, atan, tan, sqrt` and `.^`
     are bit-identical to openlibm (fdlibm); Julia's native ones differ in

@@ -86,6 +86,15 @@ using Chebfun, Test, LinearAlgebra
     @test norm(N(chebfun(1, d)) - (0.5 - 0.5im), Inf) < 5eps()
     @test norm((N \ (0.5 - 0.5im)) - 1, Inf) < 5eps()
 
+    # These coefficients evaluate to one in MATLAB R2025a.
+    for op in ((x, u) -> (1 + 1 / (1 + (-4)^Inf)) * u,
+               (x, u) -> (1 + 1 / (1 + complex(0.0)^-1)) * u,
+               (x, u) -> (1 + 1 / (1 + complex(0.0) .^ -1)) .* u)
+        N = chebop(op, d)
+        @test norm(N(chebfun(1, d)) - 1, Inf) < 5eps()
+        @test norm((N \ 1) - 1, Inf) < 5eps()
+    end
+
     # A broadcast with real and complex values must be usable by LAPACK.
     N = chebop((x, u) -> first(svdvals([-4, 4]^[0.5 -1])) * u, d)
     @test norm(N(chebfun(1, d)) - 2.8395401478850966, Inf) < 5eps()

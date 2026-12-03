@@ -24,18 +24,18 @@ const _chebop_test_productAlias = *
     fun = u -> diff(u, 2) + b .* u .^ 3
     # Automatically vectorized
     vecFun = chebop_vectorizeOp(fun)
-    # The answer we expect (FUN above is already vectorized, so they're identical)
+    # The dotted power is wrapped for numeric arguments and agrees on ChebFuns.
     exactFun = fun
-    @test vecFun === fun
+    @test vecFun !== fun
     @test norm(exactFun(u) - vecFun(u)) == 0
 
     ## Simple case, already vectorized, with both x and u
     fun = (x, u) -> diff(u, 2) + b .* u .^ 3
     # Automatically vectorized
     vecFun = chebop_vectorizeOp(fun)
-    # The answer we expect (FUN above is already vectorized, so they're identical)
+    # The dotted power is wrapped for numeric arguments and agrees on ChebFuns.
     exactFun = fun
-    @test vecFun === fun
+    @test vecFun !== fun
     @test norm(exactFun(x, u) - vecFun(x, u)) == 0
 
     ## Vectorization needed, scalar case
@@ -78,9 +78,9 @@ const _chebop_test_productAlias = *
     fun = (x, u, v) -> [diff(u, 2) + b .* u .^ 3 + v .* u ./ h; diff(v, 2) + v .^ 2 ./ c + g .* u ./ v]
     # Automatically vectorized
     vecFun = chebop_vectorizeOp(fun)
-    # The answer we expect (FUN above is already vectorized, so they're identical)
+    # The dotted powers are wrapped for numeric arguments and agree on ChebFuns.
     exactFun = fun
-    @test vecFun === fun
+    @test vecFun !== fun
     @test norm(exactFun(x, u, v) - vecFun(x, u, v)) == 0
 
     ## System case, partially vectorized
@@ -175,6 +175,27 @@ end
     literalPower = chebop_vectorizeOp(a -> a^-2)
     @test literalPower(0.9) == Chebfun.mpower(0.9, -2)
     @test literalPower([0.9, 7.0]) == Chebfun.mpower([0.9, 7.0], -2)
+    reciprocal = chebop_vectorizeOp(a -> a^-1)
+    @test isequal(reciprocal(complex(0.0)), Inf)
+    @test isequal(reciprocal([0im, 1im]), ComplexF64[Inf, -im])
+    @test isequal(runtimePower([-4, -1, -0.25], Inf), [Inf, 1.0, 0.0])
+    @test isequal(runtimePower([0.0, Inf], [complex(Inf, Inf), complex(-1.0, Inf)]), [0.0, 0.0])
+    @test isequal(runtimePower(-4.0, complex(Inf, -Inf)), complex(NaN, NaN))
+    @test isequal(chebop_vectorizeOp(a -> a^2)(complex(1e300, 1e300)), complex(0.0, Inf))
+end
+
+@testset "chebop/vectorizeOp dotted numeric powers" begin
+    reciprocal = chebop_vectorizeOp(a -> a .^ -1)
+    @test reciprocal(complex(0.0)) === Inf
+    @test isequal(reciprocal([0im, 1im]), ComplexF64[Inf, -im])
+
+    runtimePower = chebop_vectorizeOp((a, p) -> a .^ p)
+    @test isequal(runtimePower([-4, -1, -0.25], Inf), [Inf, 1.0, 0.0])
+    @test isequal(runtimePower([-4, 4], 0.5), ComplexF64[2im, 2])
+
+    # The power is inside a fused Julia broadcast on both sides.
+    fused = chebop_vectorizeOp((a, p) -> 1 .+ identity.(a) .^ identity.(p))
+    @test isequal(fused([-4, 4], [0.5 -1]), ComplexF64[1+2im 0.75; 3 1.25])
 end
 
 _chebop_test_lateCoefficient(x) = 1.0
