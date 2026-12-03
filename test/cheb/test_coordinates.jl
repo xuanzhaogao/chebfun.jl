@@ -12,5 +12,8 @@ using Chebfun, Test
     x, y = cheb.xydisk()
     @test x(0.25, 0.5) ≈ 0.25
     @test y(0.25, 0.5) ≈ 0.5
-    @test_broken all(f -> abs(f(0.4, 0.9)) <= 1, cheb.xyzsphere()) # needs spherefun
+    x, y, z = cheb.xyzsphere()
+    @test x(0.4, 0.9) ≈ sin(0.9) * cos(0.4) atol=1e-14 rtol=0
+    @test y(0.4, 0.9) ≈ sin(0.9) * sin(0.4) atol=1e-14 rtol=0
+    @test z(0.4, 0.9) ≈ cos(0.9) atol=1e-14 rtol=0
 end

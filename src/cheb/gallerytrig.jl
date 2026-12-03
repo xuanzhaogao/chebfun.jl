@@ -36,7 +36,7 @@ function gallerytrig(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERYTRIG
         f = chebfun(fa, [-pi, pi], "trig")
     elseif name == "gibbsinterp"
         n = 20
-        fa = x -> @. 2*(x > 0) - 1
+        fa = x -> @. 2*(real(x) > 0) - 1
         f = chebfun(fa, [-pi, pi], "trig", 2*n+1)
     elseif name == "noisyfun"
         n = 200

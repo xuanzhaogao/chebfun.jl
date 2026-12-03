@@ -21,11 +21,7 @@ using SpecialFunctions: airyai
     @test f(0.25, 0.5, 0.75) ≈ fa(0.25, 0.5, 0.75)
     f, fa = cheb.gallerydisk("roundpeg"; nargout=2)
     @test f(0.25, 0.5, "polar") ≈ fa(0.25, 0.5)
-    if isdefined(Chebfun, :SphereFun)
-        @test cheb.gallerysphere("neamtu")(0.4, 0.9) isa Real
-    else
-        @test_broken cheb.gallerysphere("neamtu")(0.4, 0.9) isa Real # needs spherefun
-    end
+    @test cheb.gallerysphere("neamtu")(0.4, 0.9) isa Real
 end
 
 @testset "gallery callbacks on arrays" begin
@@ -69,9 +65,35 @@ end
         end
     end
 
-    if isdefined(Chebfun, :SphereFun)
-        _, fa = cheb.gallerysphere("neamtu"; nargout=2)
-        @test size(fa(x, y, y)) == size(x)
-        @test fa(x, y, y) ≈ (@. 1 + x^8 + exp(2*y^3) + exp(2*y^2) + 10*x*y^2) rtol=1e-13
+    _, fa = cheb.gallerysphere("neamtu"; nargout=2)
+    @test size(fa(x, y, y)) == size(x)
+    @test fa(x, y, y) ≈ (@. 1 + x^8 + exp(2*y^3) + exp(2*y^2) + 10*x*y^2) rtol=1e-13
+end
+
+@testset "gallery callbacks with complex comparisons" begin
+    x = [0.5+0.1im -0.3+0.2im; 0.05im 3+0.1im]
+    y = [0.1-0.1im 0.4+0.3im; 1.2+0.2im 0.2im]
+    cases = (
+        (cheb.gallery, "stegosaurus", (x,),
+            [0.720716794886704+0.185200361210432im -0.251110887112135+0.0722057513079289im;
+             -0.00249999739583415+0.050020835937655im 0.641154851271637-0.676585949115734im]),
+        (cheb.gallerytrig, "gibbsinterp", (x,), [1 -1; -1 1]),
+        (cheb.gallery2, "bump", (x, y),
+            [0.269609145344236-0.0371655243971244im 0.323927577498181-0.04966275869929im;
+             0 0]),
+    )
+    for (gallery, name, args, expected) in cases
+        @testset "$name" begin
+            _, fa = gallery(name; nargout=2)
+            actual = fa(args...)
+            @test size(actual) == size(expected)
+            @test actual ≈ expected atol=1e-14 rtol=0
+        end
     end
+
+    # MATLAB uses one comparison mode for the whole pair of arrays.
+    _, fa = cheb.gallery("stegosaurus"; nargout=2)
+    @test fa(complex(-0.3, 0)) == -0.03
+    @test fa([-0.3 0.5+0.1im]) ≈
+        [-0.20564165746332852 0.72071679488670437+0.18520036121043207im] atol=1e-14 rtol=0
 end

@@ -2,10 +2,10 @@
 module cheb
 
 import ..Chebfun
-using ..Chebfun: MStruct, assignColumns, ballfun, ballfun_solharm, besselroots,
+using ..Chebfun: MStruct, _mgt, assignColumns, ballfun, ballfun_solharm, besselroots,
     cheb2quasi, cheb_error, cheb_warn, chebfun, chebfun2, chebfun3, chebmatrix, chebpoly,
     conv, diskfun, diskfun_poisson, domain, helmholtz, legpoly, mcosh, merf, mexp,
-    mgamma, mhypot, mifft, mlog, mpower, mround, msinh, msqrt, msum, mtanh, narrowreal,
+    mgamma, mhypot, mifft, mlog, mmax, mpower, mround, msinh, msqrt, msum, mtanh, narrowreal,
     rowmat, simplify, trigcoeffs, trigpts
 using LinearAlgebra: I, det, dot, eigvals, ishermitian, norm, svdvals
 using Random: randn

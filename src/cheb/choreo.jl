@@ -82,7 +82,7 @@ end
 
 # Inverse BFGS with Fletcher's bracketed line search (Practical Methods of
 # Optimization, §2.6), as used by the MATLAB quasi-Newton solver.
-function _cheb_bfgs(actiongradeval, c)
+function _cheb_bfgs(actiongradeval, c; step_tol=1e-6)
     A, G = actiongradeval(c)
     if !(A isa Real && eltype(G) <: Real && isfinite(A) && all(isfinite, G))
         throw(ArgumentError("The initial orbit must have a finite real action and gradient."))
@@ -110,7 +110,8 @@ function _cheb_bfgs(actiongradeval, c)
         cnew, Anew, Gnew = step
 
         s = cnew - c
-        if norm(Gnew, Inf) <= gtol || all(abs.(s) .<= 1e-6 .* (1 .+ abs.(cnew)))
+        if norm(Gnew, Inf) <= gtol ||
+           (step_tol > 0 && all(abs.(s) .<= step_tol .* (1 .+ abs.(cnew))))
             return cnew
         end
         y = Gnew - G

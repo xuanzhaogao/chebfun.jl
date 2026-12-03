@@ -44,66 +44,71 @@ in spherical angles. For the two interpolants named `random` and the
 `noisyfun` signal, the comparison replayed the MATLAB `rng(7)` draws
 dumped as IEEE 754 hex. The public entry points still sample Julia's RNG.
 
-The Julia 1.13.0 run used the default FFTW library. The reported value
-error is the maximum absolute difference over the sample points divided
-by the larger of 1 and the maximum absolute MATLAB sample.
+The round 2 default-FFTW comparison in the scratch integration matched
+95 of 105 lengths, ranks, or sizes. Round 3 used the merged worktree,
+MATLAB R2025a, and Julia 1.13.0 with
+`CHEBFUN_FFTW_LIBRARY=/lib64/libfftw3.so.3` (FFTW 3.3.8). The value error
+is the maximum absolute difference over the sample points divided by
+the larger of 1 and the maximum absolute MATLAB sample.
 
-| Gallery | MATLAB entries | Julia entries compared | Length, rank or size matches | Maximum scaled value error |
+| Gallery | Entries | Default FFTW size matches | FFTW 3.3.8 size matches | Maximum scaled error with FFTW 3.3.8 |
 |---|---:|---:|---:|---:|
-| `gallery` | 27 | 26 | 20 | 1.24e-15 |
-| `gallerytrig` | 12 | 11 | 10 | 1.85e-14 |
-| `gallery2` | 11 | 11 | 11 | 2.03e-9 |
-| `gallery3` | 22 | 22 | 22 | 4.67e-15 |
-| `gallerydisk` | 10 | 10 | 10 | 5.87e-14 |
-| `galleryball` | 9 | 9 | 6 | 7.16e-12 |
-| `gallerysphere` | 14 | 0 | 0 | — |
-| Total | 105 | 89 | 79 | |
+| `gallery` | 27 | 21 | 22 | 3.44e-15 |
+| `gallerytrig` | 12 | 11 | 11 | 1.83e-14 |
+| `gallery2` | 11 | 11 | 11 | 2.02e-9 |
+| `gallery3` | 22 | 22 | 22 | 4.89e-15 |
+| `gallerydisk` | 10 | 10 | 10 | 5.79e-14 |
+| `galleryball` | 9 | 6 | 8 | 7.11e-12 |
+| `gallerysphere` | 14 | 14 | 14 | 5.79e-14 |
+| Total | 105 | 95 | 98 | |
 
-MATLAB produced ranks and sample values for all 14 sphere entries. Julia
-attempted every entry and requires the pending SphereFun constructor,
-`spherefun_sphharm`, and `randnfunsphere` to complete them. `blasius` and
-`tsunami` require the pending `chebop` constructor.
+FFTW 3.3.8 recovered the MATLAB lengths of `gallery/bump` (2053),
+`erf` (118), and `kahaner` (14059), and the tensor sizes of
+`galleryball/peaks` (33, 59, 63), `roundpeg` (1961, 1, 1), and
+`wave` (53, 101, 101). The literal fourth power in the `wild` recurrence
+matched MATLAB's length of 3393 in both FFTW modes. Using `mpower` for
+that step gave 3841 in the original investigation.
 
-The independent review and the round 2 recheck used ChebOp and SphereFun
-in a scratch integration. The comparison covered all 105 entries and
-found 95 length, rank, or size matches. All 16 dependency-enabled entries
-matched, including all 14 sphere ranks. The largest scaled error among
-those 16 entries was `2.00e-14` for `gallerysphere/reprodkern`. Across all
-105 entries, the largest scaled error was `2.02e-9` for `gallery2/airycomplex`.
-
-The size differences in the default Julia run were:
-
-| Entry | Julia | MATLAB |
+| Remaining size difference | Julia with FFTW 3.3.8 | MATLAB |
 |---|---:|---:|
-| `gallery/bump` | 2061 | 2053 |
-| `gallery/erf` | 120 | 118 |
 | `gallery/gamma` | 122 | 124 |
-| `gallery/kahaner` | 14089 | 14059 |
-| `gallery/motto` | 888 | 883 |
+| `gallery/motto` | 889 | 883 |
+| `gallery/runge` | 189 | 187 |
+| `gallery/sinefun2` | 807 | 854 |
 | `gallery/stegosaurus` | 188 | 187 |
 | `gallerytrig/starburst` | 389 | 391 |
-| `galleryball/peaks` | (33, 59, 65) | (33, 59, 63) |
-| `galleryball/roundpeg` | (1913, 1, 1) | (1961, 1, 1) |
-| `galleryball/wave` | (53, 101, 97) | (53, 101, 101) |
+| `galleryball/gaussian` | (61, 77, 75) | (61, 77, 77) |
 
-The rank-20 `airycomplex` comparison had a maximum absolute difference
-of 3.01e-8. The MATLAB approximation has `vscale` 1.33e6 and differs
-from its own Airy callback by as much as 1.96e-8 at the sampled points.
-The Helmholtz solutions differed by 7.15e-12 at most, while the MATLAB
-solution's residual against the exact `sin(10*x)` was as large as
-4.41e-10 at those points. The largest DiskFun differences were 1.17e-13
-absolute for `challenge` and 5.11e-14 for `poisson`.
+With FFTW 3.3.8, replaying MATLAB's callback samples matched the lengths
+of `gamma` and `starburst`. The differences originate in the library
+evaluations of gamma and the trigonometric terms of the complex
+`starburst` callback. The same replay on `stegosaurus` hit every requested
+point and reproduced all 21 MATLAB breakpoints. Its length still differed
+in the first interval (27 coefficients versus 26), while the three
+gallery samples agreed exactly. For `motto`, both `scribble` results had
+103 pieces and length 206 before the complex exponential composition.
+The replay measured rounding differences in the exponential samples
+and differences in the sampled inputs to the composition.
 
-Using the FFTW library shipped with MATLAB R2025a matched the lengths
-of `bump` (2053), `erf` (118), and `kahaner` (14059), and matched
-the sizes of `galleryball/peaks`, `roundpeg`, and `wave`. The recheck
-still found lengths 122 for `gamma`, 889 for `motto`, 188 for
-`stegosaurus`, and 389 for `starburst`. Julia's literal fourth power in the `wild` recurrence
-matched the MATLAB length of 3393 with both FFTW libraries. The
-openlibm `mpower` version selected length 3841. The reconstructed `airycomplex`
-samples in the recheck differed from Julia's direct Airy callback by
-at most 1.58e-8, compared with MATLAB's maximum residual of 1.96e-8.
-The two direct Airy callbacks agreed to 3.76e-14 absolute.
+The alternate FFTW backend exposed extra adaptive chop differences in
+`runge`, `sinefun2`, and `galleryball/gaussian`. At MATLAB's recorded sample
+points the direct `runge` callbacks agreed bit for bit. The `sinefun2`
+callbacks differed at three of 1,029 points. Replaying the recorded values
+where the constructor grids agreed left both length differences intact.
+
+The rank-20 `airycomplex` approximation differed from MATLAB by at most
+3.01e-8 absolute. Its global `vscale` is 1.33e6, so the difference is
+2.26e-14 on the constructor's scale. At the same points the Julia and
+MATLAB approximations differed from their direct Airy callbacks by up
+to 1.58e-8 and 1.96e-8, respectively. The direct callbacks agreed there
+to 3.76e-14 absolute. Replaying all 16,741 distinct MATLAB Airy samples
+in the Julia constructor matched MATLAB's row and column lengths but
+left the approximation error at 3.01e-8. The pivot order still differed.
+After two Gaussian elimination steps, the residual magnitudes of the
+two candidates for the third pivot agreed within 3.2e-15 relative.
+The rounding in complex elimination can select either conjugate point.
+The Helmholtz solutions differed by 7.11e-12 at most, while MATLAB's
+residual against the exact `sin(10*x)` reached 4.41e-10 at those points.
 
 The MATLAB and Julia Bernoulli polynomials agreed at zero through degree 4.
 Both gave 0.6666666666666665 for the fourth B-spline at zero. For planar
@@ -134,13 +139,43 @@ MATLAB probe initialized the circle at radius `1.03` and returned
 `abs(q(0.42)) = 0.83267866309406957`. The regression uses that reference
 with its existing `1e-6` tolerance.
 
-The paired sweep with identical Fourier coefficients also compared 15
+The round 2 sweep with identical Fourier coefficients compared 15
 planar and 15 spherical starts. All planar final actions agreed within
 `5.4e-11` absolute. Eleven spherical final actions agreed within
 `1.1e-8`. The other four spherical searches stalled in MATLAB and
 returned different iterates in Julia. For the rotating five-body
 figure-eight, the traces first differed by more than `1e-6` relative
 at evaluation 68, and both later encountered complex trial gradients.
+
+For the spherical three-body circle initialized at radius 1.4 on a
+sphere of radius 2, MATLAB stopped on step size. Its action was
+`16.77530474172513` and its gradient infinity norm was `0.1674492364`,
+above the scaled optimality tolerance of `1.0065e-5`. The previous
+Julia solve also stopped on step size. On MATLAB's first three accepted
+steps and gradients, the port's factored inverse BFGS update reproduced
+MATLAB's fourth search direction to `2.1e-17` in infinity norm. The
+direction difference in the end-to-end trace comes from the input
+iterates and gradients. The spherical Julia solve now lets the same
+BFGS update and line search continue past small steps to meet the
+gradient tolerance. This uses the published BFGS method and allows
+different iterates from the proprietary MATLAB optimizer.
+
+The round 3 Julia probe used the same initial Fourier coefficients as
+MATLAB and ran the current solver with both FFTW backends. The converged
+actions agree to rounding across backends. The table reports the default
+FFTW run.
+
+| Spherical start, sphere radius 2 | MATLAB action | Julia action | Julia gradient infinity norm | Scaled gradient tolerance |
+|---|---:|---:|---:|---:|
+| Three-body circle, radius 0.1, `w = 0` | 16.775301090449787 | 16.775301090449783 | 3.92e-4 | 5.42e-4 |
+| Three-body circle, radius 1.4, `w = 0` | 16.77530474172513 | 16.775301089866836 | 5.19e-7 | 1.01e-5 |
+| Five-body figure-eight, `w = 0` | 61.80354375451874 | 61.803543629178456 | 1.41e-4 | 1.43e-4 |
+
+The relative action difference for the radius-1.4 case is `2.18e-7`.
+The rotating five-body figure-eight (`w = 1.2`) still stalls in both
+solvers. The iterates approach a singular pair separation and the
+upstream gradient can become complex. The returned actions for this
+start are `-19.1993687353` in MATLAB and `-18.7680470661` in Julia.
 
 The MATLAB array batch covered all seven galleries with 14 probes. All
 sample values and shapes matched in the scratch integration. The probes
@@ -149,22 +184,23 @@ included complex input to `gallery2("airycomplex")`, polar input to
 callbacks. `gibbs` and `weierstrass` sum over harmonics, returning an
 `N×1` matrix from matrix rows or columns and a vector from a Julia
 vector. `vandermonde` returns a `1×6` row for a scalar and an `N×6` matrix
-for `N` column points.
+for `N` column points. Round 3 also checks MATLAB values and shapes for
+complex matrices passed to `stegosaurus`, `gibbsinterp`, and
+`gallery2("bump")`. The first uses magnitude and then phase ordering
+if an input is complex. The other two predicates use the real part.
 
 ## Julia tests
 
 The eight upstream `test/cheb` files retain their numerical tolerances.
-The additional checks cover coordinates, gallery outputs, and
-choreography optimization and projection. The review regressions check
-the small-radius solve, the stalled-search warning, and the scalar and
-array gallery callback results. `blasius` and `tsunami` are
-marked broken when `chebop` is unavailable. The two sphere checks are
-marked `needs spherefun`.
+ChebOp and SphereFun from the merged worktree enable all four formerly
+broken checks. The coordinate tests assert each Cartesian value of
+`cheb.xyzsphere()`. The spherical circle regressions compare the final
+action and check the scaled gradient norm.
 
 | Suite | Pass | Fail | Error | Broken |
 |---|---:|---:|---:|---:|
-| `test/cheb` | 132 | 0 | 0 | 4 |
-| `test/misc` | 627 | 0 | 0 | 1 |
+| `test/cheb` | 153 | 0 | 0 | 0 |
+| `test/misc` | 662 | 0 | 0 | 1 |
 
 The existing broken check in `test/misc` is in the minimax test. Its guard looks for
 `chebfun_constructorSplit`, while this checkout defines

@@ -1,4 +1,5 @@
 using Chebfun, Test
+using LinearAlgebra: norm
 
 @testset "choreographies" begin
     # MATLAB R2025a's returned radius for the three-body circle initialized at 1.03.
@@ -17,7 +18,11 @@ using Chebfun, Test
     q = cheb.choreo(n, 0, 1e-3 .* cis.(t))
     @test abs(q(0.42)) ≈ 0.75438498976489543 atol=1e-9 rtol=0
     c = vec(trigcoeffs(q))
-    @test cheb._cheb_actiongradeval([real(c); imag(c)], n) ≈ 19.789660956576512 atol=1e-8 rtol=0
+    action, gradient = cheb._cheb_actiongradeval([real(c); imag(c)], n; nargout=2)
+    @test action ≈ 19.789660956576512 atol=1e-8 rtol=0
+    c0 = cheb._cheb_initialorbit(1e-3 .* cis.(t), [0, 2pi], length(t))
+    _, gradient0 = cheb._cheb_actiongradeval(c0, n; nargout=2)
+    @test norm(gradient, Inf) <= 1e-6*(1 + norm(gradient0, Inf))
 
     # The first step is valid. Every new point in the next search is invalid.
     function blocked(c)
@@ -50,4 +55,19 @@ using Chebfun, Test
     # The MATLAB script reconstructs from centered coefficients, shifting
     # this first Fourier mode by π on [0, 2π].
     @test all(isapprox.(xyz(0.42), (-R*cos(0.42), -R*sin(0.42), 0); atol=1e-14))
+
+    # MATLAB reaches its gradient tolerance from 0.1 and stops on step size
+    # from 1.4. Julia should reach the gradient tolerance from both starts.
+    for (radius, reference) in ((0.1, 16.775301090449787), (1.4, 16.77530474172513))
+        @testset "spherical circle from radius $radius" begin
+            initial = radius .* cis.(t)
+            q = cheb.choreosphere(n, R, 0, initial)
+            c = vec(trigcoeffs(q))
+            action, gradient = cheb._cheb_actiongradevalsphere([real(c); imag(c)], n, 0, R; nargout=2)
+            @test action ≈ reference rtol=1e-6
+            c0 = cheb._cheb_initialorbit(initial, [0, 2pi], length(t))
+            _, gradient0 = cheb._cheb_actiongradevalsphere(c0, n, 0, R; nargout=2)
+            @test norm(gradient, Inf) <= 1e-6*(1 + norm(gradient0, Inf))
+        end
+    end
 end

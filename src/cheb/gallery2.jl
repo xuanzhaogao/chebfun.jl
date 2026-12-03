@@ -25,7 +25,8 @@ function gallery2(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY2_NAMES
         fa = z -> @. airyai(z)
         f = chebfun2(fa, [-10, 10, -5, 5])
     elseif name == "bump"
-        fa = (x, y) -> @. Float64(x^2+y^2 < 1)*mexp(-(x^2+y^2 < 1)/(1-x^2-y^2))
+        fa = (x, y) -> @. Float64(real(x^2+y^2) < 1) *
+                       mexp(-(real(x^2+y^2) < 1)/(1-x^2-y^2))
         f = chebfun2(fa, [-1, 1, -1, 1]*2)
     elseif name == "challenge"
         fa = (x, y) -> @. mexp(sin(50*x)) + sin(60*mexp(y)) + sin(70*sin(x)) +

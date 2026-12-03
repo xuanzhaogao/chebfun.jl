@@ -12,14 +12,17 @@ stereographic plane. With `nargout=2`, also return a function `xyz(t)` that
 maps the orbit back to Cartesian coordinates on the sphere.
 
 The computation uses trigonometric interpolation, stereographic projection
-and BFGS minimization with an analytic gradient. See Montanelli and Gushterov,
+and BFGS minimization with an analytic gradient. The solve can continue past
+a small step to reach the gradient tolerance. See Montanelli and Gushterov,
 *Computing planar and spherical choreographies*, SIADS 15 (2016).
 """
 function choreosphere(n::Integer, R::Real, w::Real, z::AbstractVector; nargout::Int=1)
     dom = [0, 2*pi]
     N = 15*n
     c0 = _cheb_initialorbit(z, dom, N)
-    c = _cheb_bfgs(c -> _cheb_actiongradevalsphere(c, n, w, R; nargout=2), c0)
+    # The spherical problem can take small steps while the gradient is
+    # still large. Keep iterating while the line search can decrease the action.
+    c = _cheb_bfgs(c -> _cheb_actiongradevalsphere(c, n, w, R; nargout=2), c0; step_tol=0.0)
 
     c = c[1:N] + im*c[N+1:2*N]
     q = chebfun(c, dom, "coeffs", "trig")

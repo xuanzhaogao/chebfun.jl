@@ -102,7 +102,11 @@ function gallery(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY_NAMES);
         fa = x -> @. mexp(x)*mpower(inv(mcosh(4*sin(40*x))), mexp(x))
         f = chebfun(fa)
     elseif name == "stegosaurus"
-        fa = x -> @. max(sin(x)+sin(x^2), x/10)
+        fa = x -> begin
+            a = @. sin(x) + sin(x^2)
+            b = x ./ 10
+            _cheb_gallery_max.(narrowreal(a), narrowreal(b))
+        end
         f = chebfun(fa, [0, 10], "splitting", "on")
     elseif name == "vandercheb"
         f = chebpoly(0:5)
@@ -126,6 +130,11 @@ function gallery(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY_NAMES);
     end
     return nargout > 1 ? (f, fa) : f
 end
+
+# MATLAB max compares magnitudes, then phase angles, if either input is complex.
+_cheb_gallery_max(a::Real, b::Real) = mmax(a, b)
+_cheb_gallery_max(a::Number, b::Number) =
+    isnan(b) ? a : (isnan(a) || _mgt(b, a) ? b : a)
 
 # nth-order approximation to the Daubechies scaling function phi_2.
 function _cheb_daubechies(n)

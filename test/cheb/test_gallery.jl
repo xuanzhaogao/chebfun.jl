@@ -9,15 +9,8 @@ using Chebfun: ChebfunError
                  "sinefun2", "spikycomb", "stegosaurus", "vandercheb",
                  "vandermonde", "wiggly", "wild", "zigzag")
         @testset "$name" begin
-            if name == "blasius" && !isdefined(Chebfun, :chebop)
-                @test_broken begin # needs chebop
-                    f, fa = cheb.gallery(name; nargout=2)
-                    f isa ChebFun && applicable(fa, 0.0)
-                end
-            else
-                f, fa = cheb.gallery(name; nargout=2)
-                @test f isa Union{ChebFun,Quasimatrix} && applicable(fa, 0.0)
-            end
+            f, fa = cheb.gallery(name; nargout=2)
+            @test f isa Union{ChebFun,Quasimatrix} && applicable(fa, 0.0)
         end
     end
     Random.seed!(1)
