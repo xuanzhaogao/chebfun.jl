@@ -24,6 +24,43 @@ end
     @test isequal(imag.(y[:, [1, 3]]), repeat([0.0, 0.0, 0.0, -0.0, -0.0], 1, 2))
 end
 
+@testset "MATLAB length-one FFT storage" begin
+    x = [complex(4.0, -0.0)]
+    row = reshape([x[1], complex(3.0, 0.0), complex(2.0, -0.0), complex(1.0, 0.0)], 1, :)
+    for (a, dim) in ((x, 1), (row, 1), (permutedims(row), 2))
+        for n in (nothing, 1)
+            for y in (mfft(a, n, dim), mifft(a, n, dim), mifft(a, n, dim, "nonsymmetric"))
+                @test eltype(y) === ComplexF64
+                @test isequal(y, a)
+            end
+            y = mifft(a, n, dim, "symmetric")
+            @test eltype(y) === Float64
+            @test isequal(y, real.(a))
+        end
+    end
+    for transform in (mfft, mifft)
+        @test eltype(transform([x; 2.0 + 1.0im], 1)) === Float64
+    end
+end
+
+@testset "MATLAB transform postprocessing signed zeros" begin
+    # MATLAB R2025a num2hex output, including the signed zero components.
+    q = reinterpret(Float64, 0x3fd279a74590331c)
+    values = hcat(1.0:3.0, zeros(3), ones(3))
+    expected = complex.([0.5 -0.0 -0.0; 2.0 0.0 1.0; 0.5 -0.0 -0.0],
+                        [q 0.0 0.0; 0.0 0.0 0.0; -q 0.0 0.0])
+    @test isequal(vals2coeffs(TrigTech, values), expected)
+
+    values = complex.(0.0, [-1.0, 0.0, 0.0])
+    expected = reshape(complex.(0.0, [1 / 3, -1 / 3, 1 / 3]), :, 1)
+    @test isequal(vals2coeffs(TrigTech, values), expected)
+
+    values = complex.(0.0, [2.0 1.0 -1.0; -3.0 0.0 2.0; -11.0 -1.0 -1.0])
+    expected = complex.([-0.0 0.0 0.0; 0.0 0.0 0.0; -0.0 0.0 -0.0],
+                        [-3.75 0.0 0.5; -6.5 -1.0 0.0; -0.75 0.0 -1.5])
+    @test isequal(vals2coeffs(ChebTech2, values), expected)
+end
+
 function _fft_parity_samples(n, k)
     x = [mod(i*j + i^2*j^2, 101)/19 + mod(i + 2*j, 17)/11 for i in 1:n, j in 1:k]
     z = [complex(x[i, j], mod(i*(i + 19*j), 127)/31 - 1) for i in 1:n, j in 1:k]
@@ -119,6 +156,24 @@ end
                     end
                 end
             end
+        end
+        @testset "ChebTech1 with explicitly complex input" begin
+            # MATLAB R2025a num2hex output for complex([-1; 2; 3; 4; 5], 0).
+            x = complex.([-1.0, 2.0, 3.0, 4.0, 5.0])
+            forward = vals2coeffs(ChebTech1, x)
+            backward = coeffs2vals(ChebTech1, x)
+            @test eltype(forward) === ComplexF64
+            @test eltype(backward) === ComplexF64
+            @test reinterpret(UInt64, forward) == [
+                0x4004cccccccccccd, 0x0000000000000000, 0x400605a90c73ab79, 0xbca0000000000000,
+                0xbfe4b5f949465d53, 0x0000000000000000, 0x3fe4cb7bfb4961af, 0x0000000000000000,
+                0xbfcfa4b1f1e64219, 0x3c70000000000000,
+            ]
+            @test reinterpret(UInt64, backward) == [
+                0xbff47f75adcf3719, 0xbc926ddac0f27480, 0xc00abf72a626417e, 0xbca8d0c80a59a043,
+                0x3ff0000000000000, 0x3cc0ecd3e3fb263e, 0xc021339af20e6448, 0xbccbeb4fcabf8117,
+                0x401ce6cca2a3b716, 0x3cc4000000000000,
+            ]
         end
         cases = (
             (ChebTech1, (16, 17, 32, 33, 63, 64, 65),

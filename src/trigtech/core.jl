@@ -636,8 +636,15 @@ function vals2coeffs(::Type{TrigTech}, values::AbstractMatrix)
     isSkew = vec(mmaximum(abs.(vals .+ rv); dims = 1) .== 0)
     coeffs = (1 / n) .* fftshift(_tt_fft(values), 1)
     coeffs[:, isHerm] = real.(coeffs[:, isHerm])
-    coeffs[:, isSkew] = im .* imag.(coeffs[:, isSkew])
-    coeffs = coeffs .* _tt_evenOddFix(n)
+    coeffs[:, isSkew] = im .* (imag.(coeffs[:, isSkew]) .+ 0.0)
+    phase = _tt_evenOddFix(n)
+    if eltype(coeffs) <: Complex
+        # Keep the real cross term and clear imaginary zero signs as in MATLAB.
+        coeffs = complex.(real.(coeffs) .* phase .- 0.0 .* imag.(coeffs),
+                          imag.(coeffs) .* phase .+ 0.0)
+    else
+        coeffs = coeffs .* phase
+    end
     return floatmat(coeffs)
 end
 vals2coeffs(T::Type{TrigTech}, values::AbstractVector) = vals2coeffs(T, reshape(values, :, 1))

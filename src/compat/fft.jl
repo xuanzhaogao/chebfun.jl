@@ -135,13 +135,16 @@ end
 MATLAB `fft(x)`, `fft(x, n)`, `fft(x, n, dim)` (n = `nothing` for MATLAB `[]`).
 Vectors (and 1xm rows when `dim` is not given) are transformed as vectors;
 matrices are transformed along the requested dimension. Real input -> r2c
-(MATLAB's choice). The result is real if all imaginary parts are zero.
+(MATLAB's choice). The result is real if all imaginary parts are zero,
+except that an unchanged length-one transform preserves input storage.
 """
 function mfft(x::AbstractVecOrMat, n = nothing, dim = nothing)
     x = _fft_prep(x)
     dim === nothing && (dim = (x isa AbstractMatrix && size(x, 1) == 1) ? 2 : 1)
     dim == 2 && return permutedims(mfft(permutedims(x), n, 1))
+    input_length = size(x, 1)
     x = _fft_pad(x, n)
+    size(x, 1) == 1 && return input_length == 1 ? x : narrowreal(x)
     if x isa AbstractVector
         return narrowreal(_mfft_col(x))
     end
@@ -175,6 +178,8 @@ end
 MATLAB `ifft`.  If every vector along the transformed dimension is conjugate
 symmetric (or "symmetric" is given), a complex-to-real transform is used and
 the result is real; otherwise c2c.  The result is divided by n afterwards.
+An unchanged length-one transform preserves input storage unless "symmetric"
+is given.
 """
 function mifft(x::AbstractVecOrMat, args...)
     sym = false
@@ -196,9 +201,13 @@ function mifft(x::AbstractVecOrMat, args...)
         y = mifft(permutedims(x), n, 1, sym ? "symmetric" : "nonsymmetric")
         return permutedims(y)
     end
+    input_length = size(x, 1)
     x = _fft_pad(x, n)
-    cols = x isa AbstractVector ? (x,) : eachcol(x)
     N = size(x, 1)
+    if N == 1
+        return sym ? real.(x) : input_length == 1 ? x : narrowreal(x)
+    end
+    cols = x isa AbstractVector ? (x,) : eachcol(x)
     symm = sym || all(_fft_isconjsym, cols)
     x isa AbstractVector && return symm ? _fft_c2r(x, N) ./ N : _fft_c2c(x, 1) ./ N
     k = size(x, 2)

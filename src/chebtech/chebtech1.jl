@@ -117,8 +117,8 @@ coefficients (via the FFT).  A Vector input gives a Vector.
 """
 function vals2coeffs(::Type{ChebTech1}, values::AbstractMatrix)
     n = size(values, 1)
-    n <= 1 && return floatmat(values)
-    values = floatmat(values)
+    values = _fft_prep(values)
+    n <= 1 && return values
     isEven = vec(mmaxdim(abs.(values .- flipud(values)), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
     w = 2 .* _chebtech1_rotation.(collect(0:n-1) .* pi ./ (2 * n))
@@ -126,7 +126,7 @@ function vals2coeffs(::Type{ChebTech1}, values::AbstractMatrix)
     coeffs = _fftcols(tmp; inverse = true, matlab_batch = true)
     coeffs = w .* coeffs[1:n, :]
     coeffs[1, :] = coeffs[1, :] ./ 2
-    if isreal(values)
+    if eltype(values) <: Real
         coeffs = real.(coeffs)
     elseif isreal(im .* values)
         coeffs = im .* imag.(coeffs)
@@ -146,8 +146,8 @@ Port of `chebtech1.coeffs2vals`: Chebyshev coefficients -> values at
 """
 function coeffs2vals(::Type{ChebTech1}, coeffs::AbstractMatrix)
     n, m = size(coeffs)
-    n <= 1 && return floatmat(coeffs)
-    coeffs = floatmat(coeffs)
+    coeffs = _fft_prep(coeffs)
+    n <= 1 && return coeffs
     isEven = vec(mmaxdim(abs.(coeffs[2:2:end, :]), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(coeffs[1:2:end, :]), 1) .== 0)
     # The zero phase is positive in MATLAB's negative rotation vector.
@@ -159,7 +159,7 @@ function coeffs2vals(::Type{ChebTech1}, coeffs::AbstractMatrix)
     c_weight = c_mirror .* w
     values = _fftcols(c_weight; matlab_batch = true)
     values = values[n:-1:1, :]
-    if isreal(coeffs)
+    if eltype(coeffs) <: Real
         values = real.(values)
     elseif isreal(im .* coeffs)
         values = im .* imag.(values)
