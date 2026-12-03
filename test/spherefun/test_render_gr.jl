@@ -63,6 +63,12 @@ if Base.find_package("Plots") !== nothing
                 mapped_pixels = render(ax, "mapped-fill")
                 @test count(==(0x00ff0000), mapped_pixels) > 100
                 @test count(==(0x000000ff), mapped_pixels) > 100
+                ax.props.Colormap = "gray"
+                ax.props.CLim = [-1.0, 1.0]
+                ax.props.CLimMode = "manual"
+                gray_pixels = render(ax, "mapped-fill-gray")
+                @test count(==(0x00000000), gray_pixels) > 100
+                @test count(==(0x00808080), gray_pixels) > 100
 
                 ax = Chebfun.contourf(z, "pivots", ".", [0, 0])
                 h = only(ax.output)

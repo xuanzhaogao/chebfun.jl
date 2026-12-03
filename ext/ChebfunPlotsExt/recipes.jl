@@ -28,7 +28,8 @@ _plots_color(c) = nothing
 # Plots colour gradient.
 function _plots_cmap(cm)
     cm isa AbstractMatrix && return [_plots_color(cm[k, :]) for k in 1:size(cm, 1)]
-    cm == "parula" && return nothing
+    cm in ("parula", :parula) && return nothing
+    cm in ("gray", :gray) && return _plots_cmap(repeat(linspace(0, 1, 256), 1, 3))
     return Symbol(cm)
 end
 
@@ -171,17 +172,24 @@ _plots_planarsurface(h::MStruct, ax::ChebAxes) =
     (_isrgbdata(h.CData) || all(z -> iszero(z) || isnan(z), h.ZData))
 
 function _plots_palette(cmap)
-    if cmap isa AbstractMatrix
-        return _plots_cmap(cmap)
-    elseif cmap == "parula"
+    colors = _plots_cmap(cmap)
+    if colors isa AbstractVector
+        return colors
+    elseif colors === nothing
         return _plots_cmap(_SPHEREFUN_PARULA)
-    elseif cmap == "hsv"
+    elseif colors == :hsv
         return _plots_cmap(_matlab_hsv(256))
-    elseif cmap == "winter"
+    elseif colors == :winter
         t = linspace(0, 1, 256)
         return _plots_cmap(hcat(zeros(256), t, 1 .- t ./ 2))
     end
-    return ["#" * lowercase(PlotUtils.hex(c)) for c in PlotUtils.palette(Symbol(cmap), 256)]
+    palette = try
+        PlotUtils.palette(colors, 256)
+    catch err
+        err isa ErrorException && startswith(err.msg, "Unknown ColorScheme") || rethrow()
+        return _plots_cmap(_SPHEREFUN_PARULA)
+    end
+    return ["#" * lowercase(PlotUtils.hex(c)) for c in palette]
 end
 
 function _plots_scaledcolor(palette, c, lo, hi)

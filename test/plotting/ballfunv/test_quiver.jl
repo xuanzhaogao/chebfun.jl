@@ -90,6 +90,27 @@ end
         "Uneven parameter-value pairs.") Chebfun.quiver(v, "numpts", 5, "LineWidth", 2)
 end
 
+@testset "ballfunv quiver marker names and whitespace" begin
+    v = ballfunv((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
+    for (name, shape) in (("square", :rect), ("diamond", :diamond),
+                          ("pentagram", :star5), ("hexagram", :hexagon))
+        ax = Chebfun.quiver(v, "numpts", 5, "--" * name)
+        q = only(ax.output)
+        @test q.LineStyle == "--" && q.Marker == name && q.ShowArrowHead == "off"
+        tail, markers = ChebfunPlotsExt._ballfun_quiver_series(q, ax)
+        @test tail[1][:linestyle] == :dash && tail[1][:line_z] == repeat(q.Magnitude; inner = 3)
+        @test markers[1][:markershape] == shape && markers[3] == (q.XData, q.YData, q.ZData)
+    end
+
+    for spec in ("r ", "  r")
+        ax = Chebfun.quiver(v, "numpts", 5, spec)
+        q = only(ax.output)
+        @test q.Color == [1, 0, 0] && q.ShowArrowHead == "on"
+        @test only(ChebfunPlotsExt._ballfun_quiver_series(q, ax))[1][:line_z] ==
+              repeat(q.Magnitude; inner = 7)
+    end
+end
+
 @testset "ballfunv quiver filled markers" begin
     v = ballfunv((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
     ax = Chebfun.quiver(v, "numpts", 5, "r--o", "filled")

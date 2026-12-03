@@ -20,7 +20,9 @@ _GPROPS["scatter"] = ["XData", "YData", "ZData", "CData", "SizeData", "Marker",
 
 function _quiver_linespec(s)
     _isstr(s) || return nothing
-    spec = replace(lowercase(_mstr(s)),
+    spec = replace(lowercase(strip(_mstr(s))),
+                   "square" => "s", "diamond" => "d",
+                   "pentagram" => "p", "hexagram" => "h",
                    (name => code for (name, code) in _MATLAB_COLORNAMES)...)
     return _parseLineSpec(spec)
 end
@@ -238,6 +240,7 @@ function _mcontour_matrix(h::MStruct)
     collapsed = _mcontour_collapsed_vertices(X, Y, Z)
     curves = Matrix{Float64}[]
     endpoints = Tuple{Bool,Bool}[]
+    spherefill = getfield_default(h, :_FromSphereFun, false)
 
     function oncollapsedvertex(p, level)
         j, i = C[1, p], C[2, p]
@@ -249,6 +252,9 @@ function _mcontour_matrix(h::MStruct)
     k = 1
     while k <= size(C, 2)
         next = k + Int(C[2, k]) + 1
+        if spherefill
+            _mcontour_highleft!(view(C, :, k+1:next-1), Z)
+        end
         isopen = !isempty(collapsed) && view(C, :, k+1) != view(C, :, next-1)
         ends = (isopen && oncollapsedvertex(k+1, C[1, k]),
                 isopen && oncollapsedvertex(next-1, C[1, k]))
@@ -265,6 +271,31 @@ function _mcontour_matrix(h::MStruct)
         k = next
     end
     return isempty(collapsed) ? C : reduce(hcat, curves)
+end
+
+# R2025a's filled contours follow the boundary with high values on the
+# left. Orient the trace on its sampling grid before mapping coordinates.
+function _mcontour_highleft!(curve, Z)
+    m, n = size(Z)
+    for k in 1:size(curve, 2)-1
+        x, y = curve[:, k]
+        dx, dy = curve[:, k+1] .- (x, y)
+        dx == dy == 0 && continue
+        col, row = x + dx / 2, y + dy / 2
+        # At a grid edge, either adjacent cell can give the gradient.
+        for j in max(1, ceil(Int, col) - 1):min(n - 1, floor(Int, col)),
+            i in max(1, ceil(Int, row) - 1):min(m - 1, floor(Int, row))
+            a, b, c, d = Z[i, j], Z[i, j+1], Z[i+1, j], Z[i+1, j+1]
+            u, v = col - j, row - i
+            gx = (1 - v) * (b - a) + v * (d - c)
+            gy = (1 - u) * (c - a) + u * (d - b)
+            side = dx * gy - dy * gx
+            isfinite(side) && !iszero(side) || continue
+            side < 0 && reverse!(curve; dims = 2)
+            return curve
+        end
+    end
+    return curve
 end
 
 # A mapped boundary edge may collapse to a single point at a contour level,
