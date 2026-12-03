@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  OPENBLAS_NUM_THREADS: '1'
+
+jobs:
+  tests:
+    name: Julia ${{ matrix.julia }} / ${{ matrix.group.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        julia: ['1.11', '1']
+        group:
+          - name: Utilities and galleries
+            components: misc odesolvers cheb
+          - name: Local approximations
+            components: chebtech chebtech1 chebtech2 trigtech singfun classicfun bndfun unbndfun fun deltafun domain chebpref
+          - name: ChebFun
+            components: chebfun
+          - name: Operators
+            components: linop chebmatrix chebop adchebfun treeVar stringParser functionalBlock operatorBlock trigspec
+          - name: Rectangles
+            components: chebfun2 chebfun2v chebop2
+          - name: Boxes
+            components: chebfun3 chebfun3v chebfun3t
+          - name: Sphere, disk, and ball
+            components: spherefun spherefunv diskfun diskfunv ballfun ballfunv
+          - name: Time-dependent PDEs
+            components: spinop spinop2 spinop3 spinopsphere spinpref spinpref2 spinpref3 spinprefsphere spinscheme
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.julia }}
+      - name: Run component tests
+        env:
+          CHEBFUN_TEST_COMPONENTS: ${{ matrix.group.components }}
+        run: julia --project=. -e 'using Pkg; Pkg.test(; test_args=String.(split(ENV["CHEBFUN_TEST_COMPONENTS"])), julia_args=["-O1"])'
+
+  plotting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - name: Run plotting tests
+        run: julia --project=. -e 'using Pkg; Pkg.test(; test_args=["plotting"], julia_args=["-O1"])'

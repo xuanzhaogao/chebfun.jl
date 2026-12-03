@@ -1,0 +1,75 @@
+# Chebfun.jl
+
+Chebfun.jl is a faithful Julia port of [MATLAB Chebfun](https://www.chebfun.org/).
+It represents functions by adaptive polynomial or trigonometric approximations
+and applies the original algorithms for evaluation, calculus, linear algebra,
+and differential equations. The port targets MATLAB Chebfun's accuracy and
+uses the original tolerances in its ported tests.
+
+## Installation
+
+Julia 1.11 or later is required. In a Julia session, run
+
+```julia
+using Pkg
+Pkg.add(url="https://github.com/xuanzhaogao/chebfun.jl")
+```
+
+## Quick start
+
+```julia
+using Chebfun
+
+x = chebfun(identity, [-1, 1])
+f = exp(x) .* (x.^2 - 0.25)
+roots(f), sum(f), diff(f)(0.5)
+
+# Solve u″ = -2 with u(-1) = u(1) = 0.
+N = chebop(u -> diff(u, 2), [-1, 1], "dirichlet")
+u = N \ (-2)
+
+g = chebfun2((x, y) -> cos(x * y))
+g(0.2, 0.4)
+
+s = spherefun((x, y, z) -> z)
+s(0.0, 0.0, 1.0)
+
+S = spinop("AC")
+S.tspan = [0.0, 0.04]
+u_final = spin(S, 32, 0.01, "plot", "off")
+```
+
+Install Plots with `Pkg.add("Plots")` to render Chebfun objects through the
+package extension.
+
+```julia
+using Plots
+Plots.plot(f)
+```
+
+## Documentation
+
+Start with the [getting started guide](docs/src/getting_started.md). Common
+[MATLAB-to-Julia differences](docs/src/matlab_differences.md) include
+
+- Lowercase constructors such as `chebfun` and CamelCase types such as
+  `ChebFun`.
+- Pointwise Julia callbacks by default. Use `VecOp` for a callback that
+  consumes arrays.
+- Multiple outputs selected with `nargout` where needed. Coordinate helpers
+  such as `cheb.xy()` return tuples directly.
+
+The test suite contains roughly 12,300 checks. The MATLAB `chebgui` is omitted
+by design. See [validation](docs/src/dev/validation.md) for coverage and known
+exceptions.
+
+## Attribution and citation
+
+Chebfun.jl is derived from the BSD 3-Clause MATLAB Chebfun package, copyright
+2017 The Chancellor, Masters and Scholars of the University of Oxford, and
+the Chebfun Developers. The original notice is retained in [LICENSE](LICENSE).
+
+Please acknowledge Chebfun when publishing work that uses the port. Cite
+T. A. Driscoll, N. Hale, and L. N. Trefethen (eds.),
+*Chebfun Guide*, Pafnuty Publications, Oxford, 2014.
+[Chebfun Guide](https://www.chebfun.org/docs/guide/)

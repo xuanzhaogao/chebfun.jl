@@ -1,4 +1,4 @@
-# Files of the linalg group of the chebfun component (DESIGN.md 1b): @chebfun
+# Files of the linalg group of the chebfun component: @chebfun
 # qr, svd, null, orth, pinv, rank, cond, lu, inv, mldivide, mrdivide,
 # subspace, gmres, interp1, spline, pchip, lagrange, vander and the top-level
 # randnfun, smoothie, gpr, conformal, conformal2.

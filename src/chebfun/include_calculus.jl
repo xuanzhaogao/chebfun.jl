@@ -1,4 +1,4 @@
-# Files of the chebfun "calculus" group (see DESIGN.md 1b).
+# Files of the chebfun "calculus" group.
 include("../compat/extra_chebfun_calculus.jl")
 include("calculus/helpers.jl")
 include("calculus/roots.jl")

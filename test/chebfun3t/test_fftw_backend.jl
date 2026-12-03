@@ -1,7 +1,7 @@
 using Chebfun, Test
 
 @testset "standalone FFTW matrix batching" begin
-    standalone = "/lib64/libfftw3.so.3"
+    standalone = get(ENV, "CHEBFUN_TEST_FFTW_LIBRARY", "")
     if isfile(standalone)
         previous = Chebfun.use_fftw_library(standalone)
         try
