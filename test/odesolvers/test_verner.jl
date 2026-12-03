@@ -92,6 +92,23 @@ end
     end
 
     for solver in (ode78, ode89)
+        @testset "$solver rejected step (NormControl=$mode)" for mode in ("off", "on")
+            # An oversized first step forces retries from y = 0, so AbsTol
+            # determines the scale even when a trial ends far from zero.
+            rhs = (t, y) -> -Chebfun.mexp(y[1])
+            # R2025a accepts h = 4 on ode89, so start at h = 10 for that pair.
+            h, nsteps, first_step, endpoint_tol = solver === ode78 ?
+                (4, 5, 0.71000950719925149, 1.1e-5) :
+                (10, 4, 0.95574763952179653, 6.2e-8)
+            opts = odeset("InitialStep", h, "MaxStep", h, "NormControl", mode)
+            sol = solver(rhs, [0, 10], 0, opts)
+            @test sol.stats.nsteps == nsteps
+            @test sol.stats.nfailed == 3
+            @test sol.x[2] ≈ first_step atol = 1e-10 rtol = 0
+            @test sol.x[end] == 10
+            @test abs(sol.y[end] + Chebfun.mlog(11.0)) < endpoint_tol
+        end
+
         @testset "$solver automatic initial step" begin
             d = 1e-5
             # The pulse has unit integral and vanishes outside the first interval.

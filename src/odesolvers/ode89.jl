@@ -3,7 +3,7 @@
     t, y = ode89(odefun, tspan, y0[, opts]; nargout = 2)
     t, y, te, ye, ie = ode89(odefun, tspan, y0[, opts]; nargout = 5)
 
-Solve a nonstiff initial-value problem with Verner's efficient 9(8) pair.
+Solve a nonstiff initial-value problem with Verner's robust 9(8) pair.
 The solution advances with the ninth-order formula and uses an eighth-order
 continuous extension. The calling sequence and options are as in
 [`ode45`](@ref), with default `Refine = 8`. Pass the solution structure to

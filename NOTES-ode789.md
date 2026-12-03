@@ -4,18 +4,20 @@
 
 The live SFU pages returned HTTP 404. The [archived SFU index, 2025-01-08
 15:29:39 UTC](https://web.archive.org/web/20250108152939id_/https://www.sfu.ca/~jverner/)
-lists the two requested efficient pairs. Each full coefficient file also
-contains its continuous extensions. The raw files were treated as numeric data.
+lists the efficient 8(7) and robust 9(8) pairs used here. Each full
+coefficient file also contains its continuous extensions. The raw files
+were treated as numeric data.
 
 | Archive capture (UTC) | Verner file | SHA-256 |
 | --- | --- | --- |
 | 2009-02-27 01:18:29 | [RKV87.IIa.Efficient.000000282866.081208.FLOAT40OnWeb](https://web.archive.org/web/20090227011829id_/http://www.math.sfu.ca:80/~jverner/RKV87.IIa.Efficient.000000282866.081208.FLOAT40OnWeb) | `953a81dd1fca8975f6977942bfb565bd3897e4ec9f82619f1ee55ef96360cb01` |
-| 2026-06-16 09:32:51 | [RKV98.IIa.Efficient.000000349.081209.FLOAT6040OnWeb](https://web.archive.org/web/20260616093251id_/https://www.sfu.ca/~jverner/RKV98.IIa.Efficient.000000349.081209.FLOAT6040OnWeb) | `b14441346716e86f916a1d58bdb3142abf0877a114a55663c8a50b0c3710638b` |
+| 2025-03-07 19:55:14 | [RKV98.IIa.Robust.000000351.081209.FLOAT6040OnWeb](https://web.archive.org/web/20250307195514id_/https://www.sfu.ca/~jverner/RKV98.IIa.Robust.000000351.081209.FLOAT6040OnWeb) | `035028122aea1e21215215405b131f6d0d44cb3bbadc19364709727c6316350a` |
 
 The [8(7) link under the 2025 index host](https://web.archive.org/web/20250108152939id_/https://www.sfu.ca/~jverner/RKV87.IIa.Efficient.000000282866.081208.FLOAT40OnWeb)
 redirected to a [2025-12-09 03:08:58 UTC capture with HTTP 404](https://web.archive.org/web/20251209030858id_/https://www.sfu.ca/~jverner/RKV87.IIa.Efficient.000000282866.081208.FLOAT40OnWeb).
-The 9(8) file [requested at the index timestamp](https://web.archive.org/web/20250108152939id_/https://www.sfu.ca/~jverner/RKV98.IIa.Efficient.000000349.081209.FLOAT6040OnWeb)
-redirected to the successful 2026 capture above.
+The robust 9(8) file [requested at the index timestamp](https://web.archive.org/web/20250108152939id_/https://www.sfu.ca/~jverner/RKV98.IIa.Robust.000000351.081209.FLOAT6040OnWeb)
+redirected to the March 2025 capture above. The previous calibration used
+[RKV98.IIa.Efficient.000000349.081209.FLOAT6040OnWeb, captured 2026-06-16 09:32:51 UTC](https://web.archive.org/web/20260616093251id_/https://www.sfu.ca/~jverner/RKV98.IIa.Efficient.000000349.081209.FLOAT6040OnWeb).
 
 ## Tableau verification
 
@@ -33,13 +35,14 @@ and 85 and 200 for the embedded formulas.
 | Pair | Stage row sums | Propagated weights | Embedded weights | Extension polynomial |
 | --- | ---: | ---: | ---: | ---: |
 | 8(7) | 5.60e-38 | 4.43e-37 | 1.54e-37 | 1.54e-33 |
-| 9(8) | 2.00e-39 | 3.21e-40 | 7.80e-40 | 7.58e-36 |
+| 9(8) | 6.10e-39 | 1.90e-39 | 2.49e-39 | 6.45e-35 |
 
 The local interpolation test integrated `y' = y²`, `y(0) = 1`, at 0.37 of
-one step. Halving the step from 1/32 to 1/64 gave observed exponents of
-8.096 and 9.076 in the absolute local error, consistent with orders 7 and
-8. The Julia tests repeat the order-condition checks on the rounded source
-constants and exercise `deval` values and derivatives.
+one step in 256-bit arithmetic using the archived coefficients. Halving
+the step from 1/32 to 1/64 gave observed exponents of 8.096 and 9.087 in
+the absolute local error, consistent with orders 7 and 8. The Julia tests
+repeat the order-condition checks on the rounded source constants and
+exercise `deval` values and derivatives.
 
 ## MATLAB R2025a comparison
 
@@ -65,34 +68,39 @@ are maximum absolute errors on 201 common, equally spaced points.
 | ode78 | Quadratic, RelTol 1e-9 | 11 / 11 | 1 / 1 | 199 / 199 | 3.55e-15 | 3.02e-11 | 2.44e-9 |
 | ode78 | Complex RHS, real initial value, defaults | 10 / 10 | 0 / 0 | 170 / 170 | 2.22e-16 | 2.60e-12 | 1.17e-10 |
 | ode78 | Complex RHS and initial value, RelTol 1e-9 | 10 / 10 | 0 / 0 | 170 / 170 | 4.09e-15 | 5.80e-12 | 2.62e-10 |
-| ode89 | Van der Pol, RelTol 1e-6 | 59 / 59 | 8 / 10 | 1359 / 1389 | 6.21e-7 | 2.52e-6 | 3.58e-5 |
-| ode89 | Van der Pol, defaults | 38 / 39 | 10 / 9 | 948 / 954 | 7.97e-5 | 3.10e-4 | 8.42e-3 |
-| ode89 | Van der Pol, NormControl on, RelTol 1e-6 | 57 / 58 | 13 / 14 | 1392 / 1428 | 3.78e-7 | 9.69e-7 | 2.69e-5 |
-| ode89 | Exponential, RelTol 1e-9 | 10 / 10 | 0 / 0 | 210 / 210 | 2.07e-9 | 5.64e-9 | 1.07e-7 |
-| ode89 | Quadratic, RelTol 1e-9 | 10 / 10 | 0 / 0 | 210 / 210 | 1.00e-8 | 1.03e-7 | 1.51e-5 |
-| ode89 | Complex RHS, real initial value, defaults | 10 / 10 | 0 / 0 | 210 / 210 | 6.28e-16 | 6.81e-13 | 1.41e-11 |
-| ode89 | Complex RHS and initial value, RelTol 1e-9 | 10 / 10 | 0 / 0 | 210 / 210 | 5.52e-15 | 1.52e-12 | 3.15e-11 |
+| ode89 | Van der Pol, RelTol 1e-6 | 59 / 59 | 10 / 10 | 1389 / 1389 | 3.11e-15 | 2.32e-12 | 3.21e-11 |
+| ode89 | Van der Pol, defaults | 39 / 39 | 9 / 9 | 954 / 954 | 3.11e-15 | 2.68e-12 | 3.39e-11 |
+| ode89 | Van der Pol, NormControl on, RelTol 1e-6 | 58 / 58 | 14 / 14 | 1428 / 1428 | 4.88e-15 | 1.86e-12 | 2.84e-11 |
+| ode89 | Exponential, RelTol 1e-9 | 10 / 10 | 0 / 0 | 210 / 210 | 2.84e-13 | 1.21e-10 | 7.26e-10 |
+| ode89 | Quadratic, RelTol 1e-9 | 10 / 10 | 0 / 0 | 210 / 210 | 2.66e-15 | 4.11e-12 | 1.29e-10 |
+| ode89 | Complex RHS, real initial value, defaults | 10 / 10 | 0 / 0 | 210 / 210 | 6.28e-16 | 1.30e-13 | 9.32e-12 |
+| ode89 | Complex RHS and initial value, RelTol 1e-9 | 10 / 10 | 0 / 0 | 210 / 210 | 5.52e-15 | 2.98e-13 | 2.08e-11 |
 
 Van der Pol ran over `[0,20]` from `[2,0]`, the exponential over `[0,5]`
 from 1, and the quadratic over `[0,0.85]` from 1. The complex equation was
 `y' = im*y` on `[0,1]` from 1 or `1+2im`. At MATLAB's default refined
 output times on the tight Van der Pol case, the maximum value differences
-were 7.56e-10 for `ode78` and 3.08e-6 for `ode89`.
+were 7.56e-10 for `ode78` and 2.18e-12 for `ode89`.
+
+With the robust pair, the `ode89` accepted-step times agree to within
+4.80e-14 across the seven cases. For default Van der Pol, the efficient
+pair gave 38 accepted steps and 10 rejections, with a maximum dense value
+difference of 3.10e-4. The robust pair matches R2025a's 39 accepted steps
+and 9 rejections and reduces that difference to 2.68e-12.
 
 The Chebfun wrappers produced lengths 254 and 237 in both implementations.
 Against the MATLAB solver at its refined output times, the Julia Chebfun
-errors were 7.55e-6 and 3.06e-6. The original Chebfun IVP test passed all
+errors were 7.55e-6 and 9.92e-7. The original Chebfun IVP test passed all
 ten checks in R2025a, and the Julia port passed all ten with the same
 tolerances.
 
-MathWorks documents a different pair for `ode89`, Verner's robust 9(8)
-formula. The R2025a trace had a second-stage node of 0.04, while the requested
-efficient tableau has 0.03462. The port uses the requested coefficients,
-which accounts for the remaining difference in the adaptive meshes and
-values. [MathWorks ode78 documentation](https://www.mathworks.com/help/matlab/ref/ode78.html),
+The R2025a `ode89` trace has a second-stage node of 0.04, which matches
+Verner's robust tableau. [MathWorks ode78 documentation](https://www.mathworks.com/help/matlab/ref/ode78.html),
 [MathWorks ode89 documentation](https://www.mathworks.com/help/matlab/ref/ode89.html).
 
 ## Review regression comparisons
+
+### Review round 1
 
 Both Julia solvers and MATLAB R2025a returned `[0, 1, 1]` to rounding for a
 unit-integral pulse supported on the first interval of `tspan = [0, 1e-5, 1]`.
@@ -125,5 +133,21 @@ Both implementations took 11 steps for `im*y' = y` on `[0, 1]` with
 `y(0) = 1`, `RelTol = 1e-10`, and `AbsTol = 1e-12`, using a constant scalar
 mass, a time-dependent callback, or a state-dependent callback. The absolute
 endpoint errors from `exp(-im)` were `1.21e-14` for `ode78` and `3.14e-16` for
-`ode89` in both implementations. The 14 calibration runs above reproduced
-the recorded step counts and solution differences.
+`ode89` in both implementations. The calibration at that time used the
+efficient 9(8) tableau.
+
+### Review round 3
+
+On a retry, both Verner solvers scale the error using the starting state
+and the absolute tolerance floor. The first trial still uses both the
+starting and trial states. The rejection regression solves `y' = -exp(y)`
+from zero on `[0,10]` with both values of `NormControl`. R2025a accepts an
+initial step of 4 for `ode89`, so the `ode89` regression sets
+`InitialStep = MaxStep = 10`.
+
+Julia and R2025a agree in both norm modes. For `ode78` with
+`InitialStep = MaxStep = 4`, each takes 5 steps, rejects 3, and reaches an
+absolute endpoint error of 1.096e-5 against `-log(11)`. For `ode89` at
+step 10, each takes 4 steps, rejects 3, and reaches an error of 6.136e-8.
+With the previous retry weights and the same robust tableau, `ode89`
+accepted the first retry and took 3 steps with 1 rejection.

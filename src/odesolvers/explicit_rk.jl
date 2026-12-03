@@ -232,10 +232,12 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
             # error estimate
             fE = similar(work.inc)
             _rk_comb!(fE, work.F, m.E, m.s)
+            # The Verner methods scale retries by the state at the step start.
+            start_scale = !m.fsal && !nofailed
             NNreject = false
             if normcontrol
-                normynew = norm(ynew)
-                errwt = max(max(normy, normynew), threshold[1])
+                ynorm = start_scale ? normy : max(normy, norm(ynew))
+                errwt = max(ynorm, threshold[1])
                 err = absh * (norm(fE) / errwt)
                 if nonNegative && err <= rtol && any(i -> real(ynew[i]) < 0, idxNN)
                     errNN = norm(max.(0, -real.(ynew[idxNN]))) / errwt
@@ -245,7 +247,8 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
                     end
                 end
             else
-                err = absh * _ode_infnormw(fE, _ode_errwt(y, ynew, threshold))
+                errwt = start_scale ? _ode_maxabsthr(y, threshold) : _ode_errwt(y, ynew, threshold)
+                err = absh * _ode_infnormw(fE, errwt)
                 if nonNegative && err <= rtol && any(i -> real(ynew[i]) < 0, idxNN)
                     errNN = _ode_infnormw(max.(0, -real.(ynew[idxNN])), thrNN)
                     if errNN > rtol
