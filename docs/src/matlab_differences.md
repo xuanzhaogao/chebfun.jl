@@ -80,7 +80,7 @@ and `SHA` is used by the test fixtures.
 
 ```sh
 parity_env=$(mktemp -d)
-julia --project="$parity_env" -e 'using Pkg; Pkg.develop(path="."); Pkg.add(["FFTW_jll", "SHA"])'
+julia --project="$parity_env" -e 'using Pkg; paths = [".", "lib/ChebfunCore", "lib/Chebfun1D", "lib/ChebfunOperators", "lib/ChebfunMultivariate"]; Pkg.develop([PackageSpec(path=p) for p in paths]); Pkg.add(["FFTW_jll", "SHA"])'
 ```
 
 Set the following in that environment's `LocalPreferences.toml`,
@@ -101,7 +101,7 @@ OPENBLAS_NUM_THREADS=1 julia --project="$parity_env" --startup-file=no --threads
     using Chebfun, FFTW_jll
     @show Chebfun.FFTW.version FFTW_jll.get_libfftw3_path()
     @assert Chebfun.FFTW.version == v"3.3.8"
-    include("test/chebfun3t/test_fftw_backend.jl")
+    include("lib/ChebfunMultivariate/test/chebfun3t/test_fftw_backend.jl")
 '
 ```
 

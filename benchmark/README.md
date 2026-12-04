@@ -21,8 +21,9 @@ bash benchmark/run.sh benchmark/results/"$(hostname -s)-$(date -u +%Y%m%dT%H%M%S
 `--quick` records up to two warmed timing samples per case in each
 process, with a 15-second sampling budget. Omit it for the full sampling run.
 Set `JULIA_EXECUTABLE` or
-`MATLAB_EXECUTABLE` to select a different executable. The launcher instantiates
-the isolated Julia environment, generates the MATLAB functions in temporary
+`MATLAB_EXECUTABLE` to select a different executable. The launcher refreshes
+the benchmark manifest to pick up dependency changes in the local checkout,
+instantiates the environment, generates the MATLAB functions in temporary
 storage, and runs the engines serially. Give the launcher a new output directory
 for each run. `BENCHMARK_SCRATCH` overrides the
 temporary directory root, which must already exist. The individual runners also
@@ -33,7 +34,7 @@ export OPENBLAS_NUM_THREADS=1
 export BENCH_MATLAB_CASES="$(mktemp -d)"
 export BENCH_MATLAB_DIR="$PWD/benchmark/matlab"
 export BENCH_OUT="$PWD/benchmark/results/manual-single"
-julia --startup-file=no --project=benchmark -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=benchmark -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()'
 julia --startup-file=no --project=benchmark benchmark/prepare_matlab.jl "$BENCH_MATLAB_CASES"
 julia --startup-file=no --project=benchmark --threads=1 benchmark/run_julia.jl "$BENCH_OUT" single --quick
 matlab -singleCompThread -batch 'addpath(getenv("BENCH_MATLAB_DIR"),getenv("BENCH_MATLAB_CASES")); run_matlab(getenv("BENCH_OUT"),"single",true)'

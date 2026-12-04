@@ -2,12 +2,27 @@
 
 ## Running Julia tests
 
-From the repository root, select one or more components or omit
-`test_args` to run the full suite.
+From the repository root, run the umbrella suite, select one or more original
+component names, or request every suite with `all`.
 
 ```sh
+OPENBLAS_NUM_THREADS=1 julia --project=. -e 'using Pkg; Pkg.test()'
 OPENBLAS_NUM_THREADS=1 julia --project=. -e 'using Pkg; Pkg.test(; test_args=["chebfun", "chebop"])'
+OPENBLAS_NUM_THREADS=1 julia --project=. -e 'using Pkg; Pkg.test(; test_args=["all"])'
 ```
+
+Run an individual package from the umbrella development environment:
+
+```sh
+OPENBLAS_NUM_THREADS=1 julia --project=. -e 'using Pkg; Pkg.resolve(); Pkg.instantiate(); Pkg.test("ChebfunCore")'
+```
+
+You can also activate a package directly, for example with
+`julia --project=lib/ChebfunCore -e 'using Pkg; Pkg.test()'`. Run a subset
+by passing `test_args` with component names available in that package.
+Tests that need types from several packages run in the highest package
+they exercise. Root component selection includes all tests carrying that
+component name.
 
 The `chebfun3t` FFT parity checks run when FFTW 3.3.8 is active and
 are skipped with the bundled FFTW. See [the FFTW preference setup](../matlab_differences.md#Bit-for-bit-FFT-parity-with-MATLAB).
@@ -88,11 +103,11 @@ regressions also have their own suite.
 
 ## Remaining broken checks
 
-- `test/chebfun/test_compose_chebfuns.jl`, periodic composition with a
+- `lib/ChebfunMultivariate/test/chebfun/test_compose_chebfuns.jl`, periodic composition with a
   ChebFun3 vector field. MKL and OpenBLAS produce different DEIM pivots
   after QR of identical ChebFun3 fibers. The test retains its
   `10eps()` tolerance. See [porting notes](porting_notes.md).
 
-The `test/spinscheme/test_startMultistep.jl` fallback marks the spherical
+The `lib/ChebfunSpin/test/spinscheme/test_startMultistep.jl` fallback marks the spherical
 multistep comparison broken only in an integration that lacks SphereFun.
 A full package load runs the spherical assertion.

@@ -4,30 +4,55 @@ Port the BSD-licensed Chebfun sources line by line. Preserve the algorithm,
 evaluation order, tolerance, positional arguments, and option spellings.
 Keep the substance of the MATLAB help text in Julia docstrings.
 
-## Component layout
+## Package layout
 
-`src/Chebfun.jl` loads the compatibility helpers and core types, then all
-component type files before the component method entry points. Each
-`src/<component>/include.jl` loads its implementation and exports.
-`test/<component>/runtests.jl` loads the matching tests. The
-[coverage summary](validation.md) maps components to upstream classes.
+The repository has six numerical packages under `lib/` and the `Chebfun`
+umbrella at the root. Each package has its own `Project.toml`, source entry
+point, and tests. Local dependencies use relative `[sources]` paths. The
+umbrella preserves the original exports and qualified compatibility names.
 
-| Location | Responsibility |
+| Package | Responsibility |
 | --- | --- |
-| `src/types_core.jl`, `src/pref/` | Shared types and Chebfun preferences |
-| `src/compat/` | MATLAB numeric and array semantics, structs, warnings, errors, and broadcasting |
-| `src/toplevel/`, `src/odesolvers/` | Points, transforms, quadrature, and compatible ODE solver interfaces |
-| `src/chebtech/`, `src/trigtech/`, `src/singfun/` | Local polynomial, trigonometric, and singular representations |
-| `src/classicfun/`, `src/deltafun/`, `src/chebfun/` | Mapped intervals, point distributions, piecewise and array-valued functions |
-| `src/linop/`, `src/chebop/`, `src/chebop2/` | Operator blocks and discretizations, automatic differentiation, and differential equations |
-| `src/chebfun2/`, `src/chebfun3/`, `src/spherefun/`, `src/diskfun/`, `src/ballfun/` | Multivariate representations |
-| `src/spin/`, `src/cheb/` | Time stepping for stiff PDEs, galleries and coordinate helpers |
-| `ext/ChebfunMakieExt/` | Plotting data, MATLAB-style graphics properties, and Makie rendering |
+| `ChebfunCore` | MATLAB compatibility helpers, `chebfunpref`, shared abstract types, Chebyshev and Fourier technologies, points, quadrature, transforms, and numerical matrix routines |
+| `Chebfun1D` | Singular and mapped pieces, delta distributions, domains, piecewise and array-valued functions, quasimatrices, and rational approximation |
+| `ChebfunOperators` | Linear operators and discretizations, ChebOp, automatic differentiation, syntax trees, operator parsing, and ODE and PDE solvers |
+| `ChebfunMultivariate` | Separable approximations, functions and vector fields on rectangles and boxes, ChebFun3t, and ChebOp2 |
+| `ChebfunGeometries` | Functions and vector fields on the sphere, disk, and ball |
+| `ChebfunSpin` | SPIN operators, preferences, schemes, and time-dependent PDE solvers |
+| `Chebfun` | Public compatibility API, `cheb` galleries and coordinate helpers, and the Makie extension |
 
-The 1D `chebfun` component has separate entry points for construction,
-structure, arithmetic, calculus, linear algebra, approximation, and ODEs.
-The `chebop` component separates `ad/` (automatic differentiation, syntax
-trees, and parser) from `chebop/` (operators and solvers).
+Each arrow points from a package to a direct dependency.
+
+```text
+Chebfun              → Core, 1D, Operators, Multivariate, Geometries, Spin
+ChebfunSpin          → Core, 1D, Operators, Multivariate, Geometries
+ChebfunGeometries    → Core, 1D, Operators, Multivariate
+ChebfunMultivariate  → Core, 1D, Operators
+ChebfunOperators     → Core, 1D
+Chebfun1D            → Core
+ChebfunCore
+```
+
+A shared generic has one binding. Higher packages explicitly import it and
+add methods for their own types. Public constructors live with the types
+they create. When a lower-package algorithm needs a higher-package
+constructor, the higher package registers the factory in its `__init__`.
+This applies to value discretizations in Core and to vertical concatenation,
+Kronecker products, and operator-dependent Domain methods in 1D.
+
+The numerical PSWF coefficients and `pswfpts` live in Core. The public
+`pswf` wrapper and `intmat` live in 1D because the original algorithms use
+ChebFun construction. The `trigdouble` PDE worker lives with
+`chebdouble` in Operators. The `scribble`, `scribble2`, and
+`cheblogo` entry points live in the packages that construct or render
+their results.
+
+Component source includes stay under each package's `src/<component>/`.
+The 1D source groups separate construction, structure, arithmetic, calculus,
+linear algebra, and approximation. Its ODE and PDE methods live in
+Operators. Tests that exercise a higher-level type live with that type's
+package and keep their original component name. See the
+[validation guide](validation.md) and [roadmap](roadmap.md).
 
 ## Plotting extension
 
@@ -42,7 +67,7 @@ sampled data. Keep sampling, contour matrices, and quiver scaling
 independent of the renderer. `makie.jl` connects Chebfun objects to Makie's
 conversion and recipe APIs. `render.jl` turns recorded graphics into
 Makie primitives. Numerical contour algorithms used by rootfinding
-remain in the core.
+remain with the multivariate numerical code.
 
 ## Core data model
 
@@ -102,7 +127,7 @@ where a callback is evaluated on sample points. Chebfun limits speculative
 inference when argument types are unknown and specializes dispatch when
 the types are known.
 
-`src/precompile.jl` exercises the quick-start constructors, calculus and
+The owning packages’ `src/precompile.jl` files exercise the quick-start constructors, calculus and
 arithmetic, the local polynomial, trigonometric and singular technologies,
 and a linear boundary value problem. Keep workload inputs small and check
 fresh-session latency and warmed runtime with Julia's default flags when
@@ -110,7 +135,7 @@ changing a hot path.
 
 ## Numeric compatibility
 
-- Use `mfft` and `mifft` in `src/compat/fft.jl` for transforms. They wrap
+- Use `mfft` and `mifft` in `lib/ChebfunCore/src/compat/fft.jl` for transforms. They wrap
   FFTW.jl plans and preserve MATLAB's default dimension, length handling,
   and real or conjugate-symmetric transform paths. Keep real input real
   before the transform. Select the library for

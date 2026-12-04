@@ -1,0 +1,35 @@
+name = "ChebfunSpin"
+uuid = "8dc875bb-5e2b-4f02-b7cc-6bd2f4b707ef"
+version = "0.1.0"
+authors = ["Chebfun.jl contributors"]
+
+[deps]
+Chebfun1D = "6891055f-267a-4633-9446-7d8923a68d2a"
+ChebfunCore = "2799a912-650b-41c2-b0ad-fb998c96fa12"
+ChebfunGeometries = "6f2fdbd5-6956-4c35-a49e-933673afe98d"
+ChebfunMultivariate = "badf86d0-b743-4901-9bbe-7db013b93fef"
+ChebfunOperators = "e2fc5b32-eb09-491e-9891-348b379ee119"
+FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
+SpecialFunctions = "276daf66-3868-5448-9aa4-cd146d93841b"
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+
+[sources]
+Chebfun1D = {path = "../Chebfun1D"}
+ChebfunCore = {path = "../ChebfunCore"}
+ChebfunGeometries = {path = "../ChebfunGeometries"}
+ChebfunMultivariate = {path = "../ChebfunMultivariate"}
+ChebfunOperators = {path = "../ChebfunOperators"}
+
+[compat]
+FFTW = "1.10.0"
+LinearAlgebra = "1"
+Printf = "1"
+Random = "1"
+SparseArrays = "1"
+SpecialFunctions = "2.9.2"
+Statistics = "1"
+julia = "1.11"

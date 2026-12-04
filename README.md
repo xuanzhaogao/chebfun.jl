@@ -8,12 +8,17 @@ uses the original tolerances in its ported tests.
 
 ## Installation
 
-Julia 1.11 or later is required. In a Julia session, run
+Julia 1.11 or later is required. From a checkout of the monorepo, run
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/xuanzhaogao/chebfun.jl")
+Pkg.develop(path="/path/to/chebfun.jl")
 ```
+
+On Julia 1.11, if you previously installed Chebfun with `Pkg.add(url=...)`,
+run the checkout command above in the same environment. This switches the
+installation to the checkout so Julia can resolve the local packages under
+`lib/`.
 
 ## Quick start
 
