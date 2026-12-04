@@ -30,7 +30,7 @@ using Chebfun: mpower, plot, contour, contourf
     # Check the series emitted by the public recipes, including the surface
     # and filled bands in plan view and the contour geometry in 3D.
     layers = ChebfunMakieExt._makie_alllayers
-    @test any(p -> p isa CairoMakie.Poly, CairoMakie.plot(f).plot.plots)
+    @test any(p -> p isa CairoMakie.Poly, rendered_plots(CairoMakie.plot(f)))
     @test any(r -> r.draw! === CairoMakie.surface!, layers(surf(ChebAxes(), f)))
     @test any(r -> r.draw! === CairoMakie.lines! &&
                   any(isnan, r.args[1]), layers(ax))
@@ -38,6 +38,16 @@ using Chebfun: mpower, plot, contour, contourf
     @test any(r -> r.draw! === CairoMakie.lines! && length(r.args) == 3, layers(contour3(ChebAxes(), f, 4)))
 
     flinear = diskfun((x, y) -> x)
+    numeric_color = fill(0.4, 12, 12)
+    result = CairoMakie.plot(flinear, "numpts", 12; color = numeric_color, colorrange = (-1, 1))
+    faces = only(filter(p -> p isa CairoMakie.Poly, rendered_plots(result)))
+    @test length(unique(faces.color[])) == 1
+    result = CairoMakie.surface(flinear, "numpts", 12, "edgecolor", "k";
+                                linewidth = 10, linestyle = :dash)
+    edges = only(filter(p -> p isa CairoMakie.Lines, rendered_plots(result)))
+    @test edges.linewidth[] == 10
+    @test CairoMakie.Makie.to_linestyle(edges.linestyle[]).value ==
+          CairoMakie.Makie.to_linestyle(:dash).value
     for (draw, nfaces) in ((contour, 1), (contourf, 2))
         held = plot(ChebAxes(), flinear)
         surface = only(held.output)

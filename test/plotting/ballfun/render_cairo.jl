@@ -2,8 +2,8 @@
     for (args, nsurfaces) in (((), 5), (("WedgeAz",), 3), (("WedgePol",), 5))
         fig = CairoMakie.plot(ballfun(2), args...)
         @test fig.axis isa CairoMakie.Axis3
-        @test length(fig.plot.plots) == nsurfaces
-        @test all(p -> p isa CairoMakie.Mesh, fig.plot.plots)
+        @test length(rendered_plots(fig)) == nsurfaces
+        @test all(p -> p isa CairoMakie.Mesh, rendered_plots(fig))
     end
 end
 
@@ -14,8 +14,8 @@ end
             fig = CairoMakie.plot(ax; colormap = cmap, colorrange = limits)
             palette = CairoMakie.to_colormap(cmap)
             expected = palette[min(floor(Int, length(palette) * 2 / limits[2]) + 1, length(palette))]
-            @test length(fig.plot.plots) == 3 && all(p -> p isa CairoMakie.Mesh &&
-                           all(==(expected), p.color[]), fig.plot.plots)
+            @test length(rendered_plots(fig)) == 3 && all(p -> p isa CairoMakie.Mesh &&
+                           all(==(expected), p.color[]), rendered_plots(fig))
             path = joinpath(dir, "wedge-$(cmap)-$(limits[2]).png")
             CairoMakie.save(path, fig.figure)
             @test filesize(path) > 8
@@ -31,7 +31,7 @@ end
             args = ("numpts", 5, scale, "r--o")
             ax = Chebfun.quiver(ChebAxes(), v, args...)
             fig = CairoMakie.plot(v, args...)
-            shafts, bases = fig.plot.plots
+            shafts, bases = rendered_plots(fig)
             # Inspect Float64 coordinates before Makie's conversion to points.
             layer = first(ChebfunMakieExt._makie_alllayers(ax))
             x = layer.args[1]

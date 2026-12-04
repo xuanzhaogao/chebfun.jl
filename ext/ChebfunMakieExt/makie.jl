@@ -113,12 +113,14 @@ function Makie.convert_arguments(P::Type{<:Makie.Contourf}, f::ChebFun2)
 end
 
 function Makie.convert_arguments(P::Type{<:Makie.Arrows2D}, f::Union{ChebFun2v, DiskFunv})
+    isempty(f) && return Makie.convert_arguments(P, Makie.Point2f[], Makie.Vec2f[])
     ax = quiver(ChebAxes(), f)
     x, y, _, u, v, _ = _quiver_scaled(only(ax.output))
     return Makie.convert_arguments(P, x, y, u, v)
 end
 
 function Makie.convert_arguments(P::Type{<:Makie.Arrows3D}, f::Union{ChebFun2v, ChebFun3v, SphereFunv, BallFunv})
+    isempty(f) && return Makie.convert_arguments(P, Makie.Point3f[], Makie.Vec3f[])
     ax = quiver3(ChebAxes(), f)
     x, y, z, u, v, w = _quiver_scaled(only(ax.output))
     return Makie.convert_arguments(P, x, y, z, u, v, w)
@@ -215,19 +217,26 @@ function Makie.preferred_axis_attributes(::Type{Makie.Axis3}, plot::_ChebfunPlot
 end
 
 function Makie.plot!(p::_ChebfunPlot)
-    ax = p[1][]
-    options = _makie_options(; color = p.color[], colormap = p.colormap[], colorrange = p.colorrange[],
-        linewidth = p.linewidth[], linestyle = p.linestyle[], marker = p.marker[], markersize = p.markersize[])
-    label = p.label[] isa AbstractVector ? nothing : p.label[]
-    for layer in _makie_alllayers(ax, options, label)
-        layer.draw!(p, layer.args...; layer.attributes...)
+    inputs = [:graphics, :color, :colormap, :colorrange, :linewidth, :linestyle,
+              :marker, :markersize, :label]
+    Makie.map!(p, inputs, :layerspecs) do ax, color, colormap, colorrange, linewidth,
+                                           linestyle, marker, markersize, label
+        options = _makie_options(; color, colormap, colorrange, linewidth, linestyle, marker, markersize)
+        label isa AbstractVector && (label = nothing)
+        return Makie.PlotSpec[
+            Makie.PlotSpec(Makie.func2type(layer.draw!), layer.args...; layer.attributes...)
+            for layer in _makie_alllayers(ax, options, label)
+        ]
     end
+    Makie.plotlist!(p, p.layerspecs)
     return p
 end
 
+_makie_childplots(p::_ChebfunPlot) = only(p.plots).plots
+
 # As with Makie's Series recipe, expose the labeled children to axislegend.
 function Makie.get_plots(p::_ChebfunPlot)
-    labeled = filter(child -> haskey(child.attributes, :label) && child.label[] !== nothing, p.plots)
+    labeled = filter(child -> haskey(child.attributes, :label) && child.label[] !== nothing, _makie_childplots(p))
     isempty(labeled) && p.label[] !== nothing && return [p]
     return labeled
 end
@@ -236,7 +245,7 @@ function _makie_render(ax::ChebAxes; kwargs...)
     result = Makie.plot(ax; kwargs...)
     if ax.props.Legend !== nothing && result.axis isa Makie.Axis
         plots = filter(p -> haskey(p.attributes, :label) && p.label[] isa AbstractString &&
-                            !isempty(p.label[]), result.plot.plots)
+                            !isempty(p.label[]), _makie_childplots(result.plot))
         isempty(plots) || Makie.axislegend(result.axis, plots, [p.label[] for p in plots])
     end
     return result

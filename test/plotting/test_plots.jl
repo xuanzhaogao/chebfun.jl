@@ -200,19 +200,35 @@ using Chebfun: ChebAxes, plotData
 
     # Makie forwards styles to lines, markers and axes.
     fig = CairoMakie.plot(chebfun(sin, [-1, 0, 1]))
-    @test all(p -> p isa CairoMakie.Lines, fig.plot.plots)
+    @test all(p -> p isa CairoMakie.Lines, rendered_plots(fig))
     @test fig.axis.limits[][1] == (-1.0, 1.0)
     fig = CairoMakie.plot(far1, "-o")
-    @test count(p -> p isa CairoMakie.Scatter && p.marker[] == CairoMakie.Makie.to_spritemarker(:circle), fig.plot.plots) == 3
+    @test count(p -> p isa CairoMakie.Scatter && p.marker[] == CairoMakie.Makie.to_spritemarker(:circle), rendered_plots(fig)) == 3
     fig = CairoMakie.plot(f, "r"; linewidth = 7)
-    @test all(p -> p.linewidth[] == 7 && p.color[] == CairoMakie.RGBAf(1, 0, 0, 1), fig.plot.plots)
-    @test !isempty(CairoMakie.plot(f.funs[1].onefun).plot.plots)
-    @test !isempty(CairoMakie.plot(f.funs[1]).plot.plots)
+    @test all(p -> p.linewidth[] == 7 && p.color[] == CairoMakie.RGBAf(1, 0, 0, 1), rendered_plots(fig))
+    @test !isempty(rendered_plots(CairoMakie.plot(f.funs[1].onefun)))
+    @test !isempty(rendered_plots(CairoMakie.plot(f.funs[1])))
     @test plotcoeffs(f).axis.yscale[] === log10
-    @test any(p -> p isa CairoMakie.Surface, surf(far1).plot.plots)
-    @test any(p -> p isa CairoMakie.Lines, waterfall(far1).plot.plots)
-    @test only(phaseplot(z -> z).plot.plots) isa CairoMakie.Heatmap
-    @test only(fill(chebfun(cos, [0, 2pi]), chebfun(sin, [0, 2pi]), "r").plot.plots) isa CairoMakie.Poly
-    @test any(p -> p isa CairoMakie.Arrows2D, arrowplot(exp((-0.2 + 3im) * tt)).plot.plots)
-    @test count(p -> p isa CairoMakie.Text, CairoMakie.plot(cheblogo()).plot.plots) == 7
+    @test any(p -> p isa CairoMakie.Surface, rendered_plots(surf(far1)))
+    @test any(p -> p isa CairoMakie.Lines, rendered_plots(waterfall(far1)))
+    @test only(rendered_plots(phaseplot(z -> z))) isa CairoMakie.Heatmap
+    colors = fill(0.4, 500, 500)
+    phase = CairoMakie.plot(phaseplot(ChebAxes(), z -> z); color = colors, colorrange = (-1, 1))
+    @test only(rendered_plots(phase))[3][] ≈ colors
+    @test only(rendered_plots(fill(chebfun(cos, [0, 2pi]), chebfun(sin, [0, 2pi]), "r"))) isa CairoMakie.Poly
+    @test any(p -> p isa CairoMakie.Arrows2D, rendered_plots(arrowplot(exp((-0.2 + 3im) * tt))))
+    @test count(p -> p isa CairoMakie.Text, rendered_plots(CairoMakie.plot(cheblogo()))) == 7
+
+    @testset "observable Chebfun" begin
+        input = CairoMakie.Observable(chebfun(x -> x))
+        fig = CairoMakie.plot(input)
+        displayed_range() = extrema(last(p) for p in only(rendered_plots(fig))[1][] if isfinite(last(p)))
+        @test displayed_range() == (-1, 1)
+        input[] = chebfun(x -> 2x)
+        @test displayed_range() == (-2, 2)
+        input[] = chebfun(x -> [x, 2x])
+        @test length(rendered_plots(fig)) == 2
+        input[] = chebfun(x -> x)
+        @test displayed_range() == (-1, 1)
+    end
 end

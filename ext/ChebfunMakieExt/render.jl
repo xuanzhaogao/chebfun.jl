@@ -169,19 +169,21 @@ function _makie_surface!(out, h, ax, options)
     C = _isrgbdata(h.CData) ? h.CData : _pmat(h.CData)
     palette = _makie_palette(something(options.colormap, ax.props.Colormap))
     clim = _makie_clim(ax, options)
+    getfield_default(h, :_Waterfall, false) &&
+        return _makie_waterfall!(out, X, Y, Z, h, options, palette, clim)
     alpha = _makie_alpha(h.FaceAlpha)
     planar = _makie_planarsurface(h, ax)
     if h.FaceColor != "none" && !(h.FaceColor == [1, 1, 1] && h.EdgeColor == "flat" && alpha == 1)
         color = _makie_surface_colors(h, C, palette, options.color)
         if planar
             g = _makie_tensorgrid(h.XData, h.YData, Z)
-            if g !== nothing && color isa AbstractMatrix{<:Real} && !any(isnan, C)
+            if g !== nothing && color isa AbstractMatrix{<:Real} && !any(isnan, color)
                 x, y, rows, cols = g
-                push!(out, _makie_layer(Makie.heatmap!, x, y, permutedims(C[rows, cols]);
+                push!(out, _makie_layer(Makie.heatmap!, x, y, permutedims(color[rows, cols]);
                     colormap = palette, colorrange = clim, alpha))
             elseif color isa AbstractMatrix{<:Real}
                 levels = length(palette) == 2 ? [-Inf, sum(clim) / 2] : nothing
-                _makie_planefaces!(out, X, Y, C, palette, clim; levels, alpha)
+                _makie_planefaces!(out, X, Y, color, palette, clim; levels, alpha)
             else
                 _makie_flat_surface!(out, X, Y, Z, color; planar, alpha)
             end
@@ -204,8 +206,47 @@ function _makie_surface!(out, h, ax, options)
         coords = planar ? (xs, ys) : (xs, ys, zs)
         push!(out, _makie_layer(Makie.lines!, coords...; color, colormap = palette,
             colorrange = clim, alpha = _makie_alpha(h.EdgeAlpha),
-            linewidth = 2h.LineWidth, linestyle = _MAKIE_LINESTYLES[h.LineStyle]))
+            linewidth = something(options.linewidth, 2h.LineWidth),
+            linestyle = options.linestyle === nothing ? _MAKIE_LINESTYLES[h.LineStyle] : options.linestyle))
     end
+    return out
+end
+
+# MATLAB waterfall closes each sampled row at the global minimum height.
+# Batch the independent patches in one mesh and their outlines in one path.
+function _makie_waterfall!(out, X, Y, Z, h, options, palette, clim)
+    samples = filter(isfinite, Z)
+    isempty(samples) && return out
+    base, top = extrema(samples)
+    basecolor = (base + top) / 2
+    vertices = Makie.Point3f[]
+    faces = Makie.GeometryBasics.TriangleFace{Int}[]
+    outline = Makie.Point3f[]
+    edgecolors = Float64[]
+    m, n = size(Z)
+    for i in 1:m
+        offset = length(vertices)
+        for j in 1:n
+            push!(vertices, Makie.Point3f(X[i, j], Y[i, j], Z[i, j]),
+                            Makie.Point3f(X[i, j], Y[i, j], base))
+        end
+        for j in 1:n-1
+            a = offset + 2j - 1
+            all(p -> all(isfinite, p), view(vertices, a:a+3)) || continue
+            push!(faces, (a, a+1, a+2), (a+1, a+3, a+2))
+        end
+        push!(outline, vertices[offset+2])
+        append!(outline, view(vertices, offset+1:2:offset+2n-1))
+        push!(outline, last(vertices), vertices[offset+2], Makie.Point3f(NaN, NaN, NaN))
+        push!(edgecolors, basecolor)
+        append!(edgecolors, view(Z, i, :))
+        append!(edgecolors, (basecolor, basecolor, NaN))
+    end
+    push!(out, _makie_layer(Makie.mesh!, vertices, faces; color = _makie_color(h.FaceColor),
+        shading = Makie.NoShading))
+    push!(out, _makie_layer(Makie.lines!, outline; color = edgecolors, colormap = palette,
+        colorrange = clim, linewidth = something(options.linewidth, 2h.LineWidth),
+        linestyle = options.linestyle))
     return out
 end
 

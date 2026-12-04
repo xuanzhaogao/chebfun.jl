@@ -272,6 +272,10 @@ Port of @separableApprox/surface.m: two low-level surfaces (the grid and its
 transpose) on a 200 x 200 grid.
 """
 function surface(ax::ChebAxes, f::SeparableApprox, varargin...)
+    if isempty(f)
+        ax.output = (_msurface!(ax, "surf", zeros(0, 0); lowlevel = true),)
+        return ax
+    end
     holdState = ishold(ax)
     data = surfaceData(f, varargin...)
     h1 = _msurface!(ax, "surf", data.x, data.y, data.z, data.options...; lowlevel = true)
@@ -380,6 +384,7 @@ function waterfall(ax::ChebAxes, f::SeparableApprox, varargin...)
     if isfield(data, :z)
         h = _msurface!(ax, "mesh", data.x, data.y, data.z)
         h.MeshStyle = "row"
+        h._Waterfall = true
         ax.output = (h,)
         return ax
     end
@@ -720,9 +725,8 @@ grid.
 """
 function quiver3(ax::ChebAxes, F::ChebFun3v, varargin...)
     r = quiver3Data(F, varargin...)
-    r === nothing && return ax
-    xx, yy, zz, v1, v2, v3 = r
-    h = _mquiver!(ax, xx, yy, zz, v1, v2, v3; dim3 = true)
+    samples = r === nothing ? ntuple(_ -> Float64[], 6) : r
+    h = _mquiver!(ax, samples...; dim3 = true)
     ax.output = (h,)
     return ax
 end

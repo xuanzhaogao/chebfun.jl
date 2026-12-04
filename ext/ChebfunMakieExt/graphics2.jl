@@ -71,6 +71,7 @@ function _mquiver!(ax::ChebAxes, args...; dim3::Bool = false, scale = nothing)
                  AutoScaleFactor = 0.9, MaxHeadSize = 0.2,
                  ShowArrowHead = mk === nothing ? "on" : "off",
                  DisplayName = "", Visible = "on", HandleVisibility = "on",
+                 _Quiver3D = dim3,
                  _ColorIndex = col === nothing ? ci : 0)
     isempty(rest) || _mset!(h, rest...)
     if scale !== nothing

@@ -105,12 +105,13 @@ function _makie_gridcoordinates(X, Y, m, n)
 end
 
 _is3d(h::MStruct) = h.Type in ("surface", "stem", "scatter", "isosurface") ||
+                    getfield_default(h, :_Quiver3D, false) ||
                     (h.Type == "contour" ? h.ZLocation == "data" :
                      (isfield(h, :ZData) && !isempty(h.ZData)))
 
 # Top-down surfaces share Cartesian coordinates with their 2D overlays.
 _makie_planarsurface(h::MStruct, ax::ChebAxes) =
-    h.Type == "surface" && ax.props.View == [0.0, 90.0]
+    h.Type == "surface" && !getfield_default(h, :_Waterfall, false) && ax.props.View == [0.0, 90.0]
 
 # Shaft and open arrowhead paths. quiver3 caps the head setback at 0.33 of
 # the shaft length and sizes the heads against the longest axis span of the

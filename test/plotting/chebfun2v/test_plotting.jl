@@ -1,7 +1,5 @@
 # Port of tests/chebfun2v/test_plotting.m
 # Check that the very basic plotting commands do not crash in Chebfun2v.
-# (The Julia port has the data functions quiverData/quiver3Data/surfData
-# instead of the graphics; MATLAB's check of the hold state is not applicable.)
 using Chebfun, Test, LinearAlgebra, Random
 include("../setup.jl")
 
@@ -17,4 +15,10 @@ include("../setup.jl")
         false
     end
     @test pass
+    ax = ChebAxes()
+    hold(ax, false)
+    for (draw, f) in ((Chebfun.quiver, F), (quiver3, F), (surf, G))
+        @test draw(ax, f) === ax && !ishold(ax)
+        @test draw(f) isa CairoMakie.Makie.FigureAxisPlot
+    end
 end

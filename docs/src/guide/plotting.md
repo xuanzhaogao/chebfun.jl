@@ -46,7 +46,8 @@ a `Figure`.
 | `plot(f)` for a ChebFun or quasimatrix, `plot3(f, g, h)`, `comet`, `comet3` | `Makie.plot(f)` combines `lines!` and `scatter!`. `Makie.lines(f)` draws the sampled curves as a single line plot. |
 | `semilogx`, `semilogy`, `loglog`, `plotcoeffs`, `pivotplot` | `lines!` and `scatter!` on an `Axis` with the corresponding logarithmic scale. |
 | `plotcoeffs2` | Stems drawn with `lines!` and `scatter!` on an `Axis3` with logarithmic height and magnitude tick labels. |
-| `surf`, `surface`, `mesh`, `surfc`, `waterfall` | `surface!` or `mesh!` for faces, with `lines!` for edges and contour overlays. Use `Makie.surface(f)` for direct surface plots of ChebFun2, ChebFun2v, SphereFun, DiskFun, and BallFun objects. |
+| `surf`, `surface`, `mesh`, `surfc` | `surface!` or `mesh!` for faces, with `lines!` for edges and contour overlays. Use `Makie.surface(f)` for direct surface plots of ChebFun2, ChebFun2v, SphereFun, DiskFun, and BallFun objects. |
+| `waterfall` | For a ChebFun2, `mesh!` fills the sampled cross-sections at fixed y, and `lines!` draws their outlines. A LineSpec selects pivot plots. |
 | `contour`, `contour3`, `contourf` | Chebfun draws its contour paths with `lines!` and filled bands with `poly!` or `mesh!`. `Makie.contour(f)` on a ChebFun2 uses Makie's levels and grid contour algorithm. |
 | `quiver`, `quiver3`, `arrowplot` | `lines!` and `scatter!` retain the MATLAB quiver scaling, open heads, and base markers. `arrowplot` uses `arrows2d!` for its arrowheads. `Makie.plot(F)` plots Chebfun vector fields. |
 | `plot` on ChebFun3, `slice`, `scan`, `isosurface`, `coreplot` | Domain boundaries and slices use `surface!`, isosurfaces use `mesh!`, and core coefficients use `scatter!`. Use `Makie.surface(f)` for the three default ChebFun3 slices. |
@@ -74,7 +75,8 @@ CM.plot!(ax, data)
 CM.save("overlay.png", fig)
 ```
 
-Makie renders a snapshot of the recorded graphics. An existing Makie axis
+Makie renders a snapshot of the recorded graphics. Replacing the Chebfun
+value in `Makie.plot(observable)` resamples the plot. An existing Makie axis
 keeps its own limits and scales. For mapped surfaces (`ChebFun2v`,
 `ChebFun3`, `SphereFun`, `DiskFun`, and `BallFun`), the composite recipe
 accepts `color`, `colormap`, `colorrange`, `linewidth`, and `linestyle`.

@@ -93,15 +93,15 @@ using Chebfun: ChebAxes
 
     # Makie entry points and coefficient subplot layout.
     @test length(CairoMakie.plot([ChebAxes(), ChebAxes()]).content) == 2
-    @test any(p -> p isa CairoMakie.Surface, CairoMakie.plot(f).plot.plots)
+    @test any(p -> p isa CairoMakie.Surface, rendered_plots(CairoMakie.plot(f)))
     @test CairoMakie.contour(f; levels = [1.2, 2.0]).plot isa CairoMakie.Contour
     @test CairoMakie.surface(f).plot isa CairoMakie.Surface
     @test CairoMakie.lines(chebfun(sin)).plot isa CairoMakie.Lines
-    @test !isempty(CairoMakie.plot(F).plot.plots)
-    @test length(CairoMakie.plot(f3).plot.plots) == 6
-    @test !isempty(CairoMakie.plot(u).plot.plots)
+    @test !isempty(rendered_plots(CairoMakie.plot(F)))
+    @test length(rendered_plots(CairoMakie.plot(f3))) == 6
+    @test !isempty(rendered_plots(CairoMakie.plot(u)))
     @test length(plotcoeffs(f).content) == 2
-    @test !isempty(CairoMakie.plot(chebmatrix(Any[chebfun(sin) chebfun(cos)])).plot.plots)
+    @test !isempty(rendered_plots(CairoMakie.plot(chebmatrix(Any[chebfun(sin) chebfun(cos)]))))
 end
 
 @testset "Makie layout and public graphics" begin
@@ -118,14 +118,14 @@ end
     placed = CairoMakie.surface(fig[1, 1], s, "numpts", 20)
     @test placed.axis isa CairoMakie.Axis3
     @test placed.plot isa ChebfunMakieExt._ChebfunPlot
-    mesh = only(placed.plot.plots)
+    mesh = only(rendered_plots(placed))
     @test mesh isa CairoMakie.Mesh
     points = CairoMakie.GeometryBasics.coordinates(mesh[1][])
     @test all(p -> isapprox(norm(p), 1), points)
     @test length(unique(mesh.color[])) > 1
-    @test any(p -> p isa CairoMakie.Lines, CairoMakie.contour(s; levels = [0.2]).plot.plots)
+    @test any(p -> p isa CairoMakie.Lines, rendered_plots(CairoMakie.contour(s; levels = [0.2])))
 
     f3 = chebfun3((x, y, z) -> x + y * z)
-    @test length(CairoMakie.surface(f3).plot.plots) == 3
-    @test only(isosurface(f3, [0.123], "npts", 11).plot.plots) isa CairoMakie.Mesh
+    @test length(rendered_plots(CairoMakie.surface(f3))) == 3
+    @test only(rendered_plots(isosurface(f3, [0.123], "npts", 11))) isa CairoMakie.Mesh
 end
