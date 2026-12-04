@@ -345,11 +345,58 @@ Port of the static `ultraS.convertmat`: the n x n conversion matrix from
 the C^(K1) to the C^(K2+1) basis.
 """
 function ultraS_convertmat(n, K1, K2)
-    S = sparse(1.0I, n, n)
-    for s in K1:K2
-        S = ultraS_spconvert(n, s) * S
+    return _ultraS_conversion_matrix(Int(n), K1:K2)
+end
+
+# Column j contains offsets 0, 2, ..., 2*min(number of conversions, (j-1)÷2).
+# For each conversion, update from the highest offset so both terms still read
+# the previous stage. The diagonal product precedes the superdiagonal product,
+# as in sparse multiplication.
+function _ultraS_conversion_matrix(n::Int, orders)
+    n >= 0 || throw(ArgumentError("matrix dimension must be nonnegative"))
+    isempty(orders) && return sparse(1.0I, n, n)
+    n == 0 && return spzeros(n, n)
+    bandwidth = min(length(orders), fld(n - 1, 2))
+    diagonals = Matrix{Float64}(undef, n, length(orders))
+    for (stage, lam) in enumerate(orders)
+        diagonals[1, stage] = 1.0
+        @inbounds for row in 2:n
+            diagonals[row, stage] = lam == 0 ? 0.5 : lam / (lam + (row - 1))
+        end
     end
-    return S
+
+    colptr = Vector{Int}(undef, n + 1)
+    colptr[1] = 1
+    @inbounds for col in 1:n
+        colptr[col + 1] = colptr[col] + 1 + min(bandwidth, fld(col - 1, 2))
+    end
+    rows = Vector{Int}(undef, colptr[end] - 1)
+    values = Vector{Float64}(undef, length(rows))
+    band = Vector{Float64}(undef, bandwidth + 1)
+
+    @inbounds for col in 1:n
+        band[1] = 1.0
+        limit = min(bandwidth, fld(col - 1, 2))
+        for stage in axes(diagonals, 2)
+            if stage <= limit
+                row = col - 2 * (stage - 1)
+                band[stage + 1] = -diagonals[row, stage] * band[stage]
+            end
+            for offset in min(stage - 1, limit):-1:1
+                row = col - 2 * offset
+                band[offset + 1] = diagonals[row, stage] * band[offset + 1] +
+                                   (-diagonals[row + 2, stage]) * band[offset]
+            end
+            band[1] = diagonals[col, stage] * band[1]
+        end
+        ptr = colptr[col]
+        for offset in limit:-1:0
+            rows[ptr] = col - 2 * offset
+            values[ptr] = band[offset + 1]
+            ptr += 1
+        end
+    end
+    return SparseMatrixCSC(n, n, colptr, rows, values)
 end
 
 """
@@ -358,28 +405,7 @@ end
 Port of the private static `ultraS.spconvert`: conversion from C^(lam) to
 C^(lam+1) (lam = 0: from Chebyshev T to U).
 """
-function ultraS_spconvert(n, lam)
-    I = Int[]
-    J = Int[]
-    V = Float64[]
-    if lam == 0
-        for i in 1:n
-            push!(I, i); push!(J, i); push!(V, i == 1 ? 1.0 : 0.5)
-        end
-        for i in 1:n-2
-            push!(I, i); push!(J, i + 2); push!(V, -0.5)
-        end
-    else
-        for i in 1:n
-            push!(I, i); push!(J, i)
-            push!(V, i == 1 ? 1.0 : (i == 2 ? lam / (lam + 1) : lam / (lam + (i - 1))))
-        end
-        for i in 1:n-2
-            push!(I, i); push!(J, i + 2); push!(V, -(lam / (lam + (i + 1))))
-        end
-    end
-    return sparse(I, J, V, n, n)
-end
+ultraS_spconvert(n, lam) = _ultraS_conversion_matrix(Int(n), (lam,))
 
 """
     D = diff(disc::UltraS, m)
@@ -409,15 +435,27 @@ Port of the static `ultraS.diffmat`: the n x n differentiation matrix of
 order m from Chebyshev T to C^(m) coefficients.
 """
 function ultraS_diffmat(n, m = 1)
-    if m > 0
-        D = spdiagm_super(Float64.(collect(0:n-1)), n)
-        for s in 1:m-1
-            D = spdiagm_super(fill(2.0 * s, n), n) * D
+    n = Int(n)
+    m > 0 || return sparse(1.0I, n, n)
+    return _ultraS_diffmat(n, length(1:m-1) + 1)
+end
+
+function _ultraS_diffmat(n::Int, order::Int)
+    n >= 0 || throw(ArgumentError("matrix dimension must be nonnegative"))
+    order >= n && return spzeros(n, n)
+    colptr = Vector{Int}(undef, n + 1)
+    colptr[1:order] .= 1
+    colptr[order+1:end] .= 1:n-order+1
+    rows = collect(1:n-order)
+    values = Vector{Float64}(undef, n - order)
+    @inbounds for row in eachindex(values)
+        value = Float64(row + order - 1)
+        for stage in 1:order-1
+            value = (2.0 * stage) * value
         end
-        return D
-    else
-        return sparse(1.0I, n, n)
+        values[row] = value
     end
+    return SparseMatrixCSC(n, n, colptr, rows, values)
 end
 
 # MATLAB spdiags(v, 1, n, n): superdiagonal with D(j-1, j) = v(j).

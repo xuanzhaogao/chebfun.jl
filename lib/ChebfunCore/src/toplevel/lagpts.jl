@@ -32,11 +32,9 @@ function lagpts(n::Real, int = nothing, meth = nothing, alf = nothing; nargout::
         cheb_error("CHEBFUN:lagpts:n", "First input should be a positive integer.")
     end
 
-    out(x, w, v) = nargout <= 1 ? x : (x, w, v)[1:min(nargout, 3)]
-
     # Return empty vector if n = 0.
     if n == 0
-        return out(Float64[], Float64[], Float64[])
+        return _point_grids_legacy_output(nargout, Float64[], Float64[], Float64[])
     end
     n = Int(n)
 
@@ -74,6 +72,10 @@ function lagpts(n::Real, int = nothing, meth = nothing, alf = nothing; nargout::
         cheb_error("CHEBFUN:lagpts:inf", "LAGPTS only supports semi-infinite domains.")
     end
 
+    return _point_grids_legacy_output(nargout, _lagpts_rule(n, (interval[1], interval[2]), method, alpha)...)
+end
+
+function _lagpts_rule(n::Int, interval::Tuple{R,R}, method::String, alpha::AbstractFloat) where {R<:Number}
     # Decide to use GW, REC, GLR, or RH.
     if lowercase(method) == "default"
         if n < 300
@@ -128,7 +130,7 @@ function lagpts(n::Real, int = nothing, meth = nothing, alf = nothing; nargout::
             w = w .* exp(b)
         end
     end
-    return out(x, w, v)
+    return x, w, v
 end
 
 # MATLAB strncmpi(s, t, n): true iff the first n characters agree (case

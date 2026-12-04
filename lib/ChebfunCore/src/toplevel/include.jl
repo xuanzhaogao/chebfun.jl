@@ -1,6 +1,8 @@
 # Top-level functions (chebfun/*.m).
 include("standardChop.jl")
 include("bary.jl")
+include("execution.jl")
+include("point_grids.jl")
 include("chebpts.jl")
 include("besselroots.jl")
 include("barymat.jl")

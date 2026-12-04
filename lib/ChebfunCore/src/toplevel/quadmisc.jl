@@ -9,14 +9,17 @@ Port of lobpts.m: Gauss-Jacobi-Lobatto nodes (including -1 and 1), weights
 and barycentric weights (via `jacpts(n-2, alpha+1, beta+1)`).
 """
 function lobpts(n::Integer, alp::Real = 0, bet::Real = 0; nargout::Int = 1)
-    out(x, w, v) = nargout <= 1 ? x : (x, w, v)[1:min(nargout, 3)]
+    return _point_grids_legacy_output(nargout, _lobpts_rule(Int(n), alp, bet)...)
+end
+
+function _lobpts_rule(n::Int, alp::Real, bet::Real)
     if n == 1
         cheb_error("CHEBFUN:lobpts:notSupported", "N = 1 is not supported.")
     elseif n == 2
         x = [-1.0, 1.0]
         w = 2^(1 + alp + bet) .* [beta(bet + 1, alp + 2), beta(alp + 1, bet + 2)]
         v = [-1.0, 1.0]
-        return out(x, w, v)
+        return x, w, v
     end
     # Call JACPTS():
     xi, w, v = jacpts(n - 2, alp + 1, bet + 1; nargout = 3)
@@ -38,7 +41,7 @@ function lobpts(n::Integer, alp::Real = 0, bet::Real = 0; nargout::Int = 1)
     rhs = -[sum(v); sum(v .* xi)]
     vend = [1.0 1.0; -1.0 1.0] \ rhs
     v = [vend[1]; v; vend[2]]
-    return out(x, w, v)
+    return x, w, v
 end
 
 """
@@ -50,12 +53,15 @@ Port of radaupts.m: Gauss-Jacobi-Radau nodes (including -1), weights and
 barycentric weights (via `jacpts(n-1, alpha, beta+1)`).
 """
 function radaupts(n::Integer, alp::Real = 0, bet::Real = 0; nargout::Int = 1)
-    out(x, w, v) = nargout <= 1 ? x : (x, w, v)[1:min(nargout, 3)]
+    return _point_grids_legacy_output(nargout, _radaupts_rule(Int(n), alp, bet)...)
+end
+
+function _radaupts_rule(n::Int, alp::Real, bet::Real)
     if n == 1
         x = [-1.0]
         w = [2^(1 + alp + bet) * beta(1 + alp, 1 + bet)]
         v = [1.0]
-        return out(x, w, v)
+        return x, w, v
     end
     # Call JACPTS():
     xi, w, v = jacpts(n - 1, alp, bet + 1; nargout = 3)
@@ -73,5 +79,5 @@ function radaupts(n::Integer, alp::Real = 0, bet::Real = 0; nargout::Int = 1)
     v = v ./ maximum(abs.(v))
     v1 = -sum(v)
     v = [v1; v]
-    return out(x, w, v)
+    return x, w, v
 end

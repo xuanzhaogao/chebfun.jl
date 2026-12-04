@@ -52,22 +52,25 @@ function ultrapts(n::Real, lambda::Real, int = nothing, meth = nothing; nargout:
         end
     end
 
-    out(x, w, v, t) = nargout <= 1 ? x : (x, w, v, t)[1:min(nargout, 4)]
-
     # Special cases:
     if n < 0
         cheb_error("CHEBFUN:ultrapts:n", "First input should be positive number.")
     end
     n = Int(n)
+    return _legpts_out(nargout, _ultrapts_rule(n, lambda, interval, method, method_set, nargout)...)
+end
+
+function _ultrapts_rule(n::Int, lambda::Float64, interval::Vector, method::String,
+                        method_set::Bool, nargout::Int)
     if n == 0      # Return empty vectors if n == 0
-        return out(Float64[], Float64[], Float64[], Float64[])
+        return Float64[], Float64[], Float64[], Float64[]
     elseif n == 1
         x = [0.0]
         w = [sqrt(pi) * exp(loggamma(lambda + 0.5) - loggamma(lambda + 1))]
         v = [1.0]
         t = [1.0]
         x, w = _ultrapts_rescale(x, w, interval, lambda)
-        return out(x, w, v, t)
+        return x, w, v, t
     elseif n == 2
         x = [-1.0, 1.0] ./ sqrt(2 * (1 + lambda))
         w1 = sqrt(pi) * exp(loggamma(lambda + 0.5) - loggamma(lambda + 1))
@@ -75,7 +78,7 @@ function ultrapts(n::Real, lambda::Real, int = nothing, meth = nothing; nargout:
         v = [1.0, -1.0]
         t = acos.(x)
         x, w = _ultrapts_rescale(x, w, interval, lambda)
-        return out(x, w, v, t)
+        return x, w, v, t
     end
 
     # Special lambda cases:
@@ -84,7 +87,7 @@ function ultrapts(n::Real, lambda::Real, int = nothing, meth = nothing; nargout:
         w = fill(pi / n, n)
         _, w = _ultrapts_rescale(x, w, interval, lambda)
         t = macos(x)     # (x is already scaled: complex if outside [-1, 1], as in MATLAB)
-        return out(x, w, v, t)
+        return x, w, v, t
     elseif lambda == 1      # Gauss-Chebyshev2: lambda = 1
         x = chebpts(n + 2, 2)
         x = x[2:n+1]
@@ -93,11 +96,11 @@ function ultrapts(n::Real, lambda::Real, int = nothing, meth = nothing; nargout:
         v = (1 .- x .^ 2)
         v[2:2:end] .= -v[2:2:end]
         x, w = _ultrapts_rescale(x, w, interval, lambda)
-        return out(x, w, v, t)
+        return x, w, v, t
     elseif lambda == 0.5    # Gauss-Legendre: lambda = 1/2
         x, w, v, t = legpts(n, method; nargout = 4)
         x, w = _ultrapts_rescale(x, w, interval, lambda)
-        return out(x, w, v, t)
+        return x, w, v, t
     end
 
     # Choose the method:
@@ -123,7 +126,7 @@ function ultrapts(n::Real, lambda::Real, int = nothing, meth = nothing; nargout:
     v = abs.(v)
     v[2:2:end] .= -v[2:2:end]
     v = v ./ maximum(abs.(v))
-    return out(x, w, v, t)
+    return x, w, v, t
 end
 
 function _ultrapts_rescale(x, w, interval, lambda)

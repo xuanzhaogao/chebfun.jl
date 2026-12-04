@@ -110,7 +110,7 @@ function diffmat(N, varargin...)
 
     # Scale:
     scl = (2 / (dom[end] - dom[1]))^p
-    D = scl .* D
+    D = scl isa Float64 ? (D .*= scl) : scl .* D
 
     # Boundary conditions:
     if !isempty(bc)

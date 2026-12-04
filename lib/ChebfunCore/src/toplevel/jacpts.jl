@@ -10,9 +10,11 @@
 Port of jacpts.m: Gauss-Jacobi nodes `x` (column Vector), weights `w` (MATLAB
 row vector, returned as a Vector) and barycentric weights `v` for the weight
 function (1-x)^alpha (1+x)^beta.  Outputs beyond `x` are returned (as a
-tuple) only when `nargout > 1`.
+tuple) only when `nargout > 1`. Pass `execution=ExecutionOptions(threading=:serial)`
+to force serial execution on the large asymptotic route.
 """
-function jacpts(n::Real, a::Real, b::Real, int = nothing, meth = nothing; nargout::Int = 1)
+function jacpts(n::Real, a::Real, b::Real, int = nothing, meth = nothing; nargout::Int = 1,
+                execution::ExecutionOptions = ExecutionOptions())
     interval = [-1.0, 1.0]
     method = "default"
     method_set = false
@@ -55,32 +57,42 @@ function jacpts(n::Real, a::Real, b::Real, int = nothing, meth = nothing; nargou
         interval = interval[[1, end]]
     end
 
-    out(x, w, v) = nargout <= 1 ? x : (x, w, v)[1:min(nargout, 3)]
-
     if n < 0
         cheb_error("CHEBFUN:jacpts:n", "First input should be a positive number.")
     end
     n = Int(n)
+    n == 0 && return _point_grids_legacy_output(nargout, Float64[], Float64[], Float64[])
+    selector = method_set ? QuadratureOptions(method=Symbol(lowercase(method))).method : _QUAD_AUTO
+    a, b = promote(float(a), float(b))
+    budget = _execution_budget(execution)
+    return _point_grids_legacy_output(nargout, _jacpts_rule(n, a, b, (interval[1], interval[2]), selector,
+                                           nargout > 2, budget)...)
+end
+
+function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_QuadratureMethod,
+                      barycentric::Bool, budget::Int) where {T<:AbstractFloat,R<:Number}
     if n == 0
-        return out(Float64[], Float64[], Float64[])
+        return Float64[], Float64[], Float64[]
     elseif n == 1
         x0 = (b - a) / (a + b + 2)
         x = [(interval[2] - interval[1]) / 2 * (x0 + 1) + interval[1]]
         w = [(interval[2] - interval[1])^(a + b + 1) * beta(a + 1, b + 1)]
-        return out(x, w, [1.0])
+        return x, w, [1.0]
     end
 
     # Special cases:
     if a == b
         if a == 0           # Gauss-Legendre: alpha = beta = 0
-            x, w, v = legpts(n, method; nargout = 3)
+            selector = method === _QUAD_AUTO ? _QUAD_DEFAULT : method
+            x, w, v, _ = _legpts_rule(n, _POINTS_INTERVAL, selector, 3)
             x, w = _jacpts_rescale(x, w, interval, a, b)
-            return out(x, w, v)
+            return x, w, v
         elseif a == -0.5    # Gauss-Chebyshev: alpha = beta = -.5
-            x, _, v = chebpts(n, interval, 1; nargout = 3)
+            x = _chebpts_scaleNodes(_chebpts_nodes(ChebTech1, n), interval)
+            v = _chebpts_barycentric(ChebTech1, n)
             w = fill(pi / n, n)
             _, w = _jacpts_rescale(x, w, interval, a, b)
-            return out(x, w, v)
+            return x, w, v
         elseif a == 0.5     # Gauss-Chebyshev2: alpha = beta = .5
             x = chebpts(n + 2, 2)
             x = x[2:n+1]
@@ -88,25 +100,32 @@ function jacpts(n::Real, a::Real, b::Real, int = nothing, meth = nothing; nargou
             v = (1 .- x .^ 2)
             v[2:2:end] .= -v[2:2:end]
             x, w = _jacpts_rescale(x, w, interval, a, b)
-            return out(x, w, v)
+            return x, w, v
         else                # Gauss-Gegenbauer: alpha = beta
             lambda = a + 0.5
-            x, w, v = ultrapts(n, lambda, interval; nargout = 3)
-            return out(x, w, v)
+            x, w, v = ultrapts(n, lambda, [interval...]; nargout = 3)
+            return x, w, v
         end
     end
 
+    if method === _QUAD_AUTO && _jacpts_backend_qualified(n, a, b)
+        x, w = FastGaussQuadrature.gaussjacobi(n, a, b)::Tuple{Vector{Float64},Vector{Float64}}
+        v = barycentric ? _point_grids_barycentric(x, w) : Float64[]
+        x, w = _jacpts_rescale(x, w, interval, a, b)
+        return x, w, v
+    end
+
     # Choose an algorithm:
-    if n < 20 || (n < 100 && !method_set) || lowercase(method) == "rec"
+    if n < 20 || (n < 100 && method === _QUAD_AUTO) || method === _QUAD_REC
         x, w, v = _jacpts_rec(n, a, b)       # REC (Recurrence relation)
-    elseif lowercase(method) == "gw"
+    elseif method === _QUAD_GW
         x, w, v = _jacpts_gw(n, a, b)        # GW  see [1]
     else
-        x, w, v = _jacpts_asy(n, a, b)       # HT  see [2]
+        x, w, v = _jacpts_asy(n, a, b, budget) # HT  see [2]
     end
 
     # Compute the constant for the weights:
-    if lowercase(method) != "gw"
+    if method !== _QUAD_GW
         if n >= 100
             cte1 = _jacpts_ratioOfGammaFunctions(n + a + 1, b)
             cte2 = _jacpts_ratioOfGammaFunctions(n + 1, b)
@@ -122,10 +141,85 @@ function jacpts(n::Real, a::Real, b::Real, int = nothing, meth = nothing; nargou
     x, w = _jacpts_rescale(x, w, interval, a, b)
 
     # Scale the barycentric weights:
-    v = abs.(v)
-    v[2:2:end] .= -v[2:2:end]
-    v = v ./ maximum(abs.(v))
-    return out(x, w, v)
+    if barycentric
+        v .= abs.(v)
+        for i in 2:2:length(v)
+            v[i] = -v[i]
+        end
+        v ./= maximum(abs, v)
+    end
+    return x, w, v
+end
+
+function _jacpts_grid_rule(grid::JacobiGrid{R}, n::Integer, options::QuadratureOptions,
+                           barycentric::Bool, execution::ExecutionOptions) where {R}
+    n = _point_grids_count(n)
+    a, b = grid.alpha, grid.beta
+    budget = _execution_budget(execution)
+    if abs(a) == abs(b) == 0.5 && options.method === _QUAD_AUTO
+        x, w = _jacpts_chebyshev_rule(n, a, b)
+        v = barycentric ? _point_grids_barycentric(x, w) : R[]
+        x, w = _jacpts_rescale(x, w, grid.interval, a, b)
+    else
+        x, w, v = _jacpts_rule(n, a, b, grid.interval, options.method, barycentric, budget)
+    end
+    return _point_grids_cast(R, x)::Vector{R}, _point_grids_cast(R, w)::Vector{R},
+           _point_grids_cast(R, v)::Vector{R}
+end
+
+function nodes(grid::JacobiGrid, n::Integer; options::QuadratureOptions = QuadratureOptions(),
+               execution::ExecutionOptions = ExecutionOptions())
+    return _jacpts_grid_rule(grid, n, options, false, execution)[1]
+end
+
+function quadrature(grid::JacobiGrid, n::Integer; options::QuadratureOptions = QuadratureOptions(),
+                    execution::ExecutionOptions = ExecutionOptions())
+    x, w, _ = _jacpts_grid_rule(grid, n, options, false, execution)
+    return x, w
+end
+
+function barycentric_weights(grid::JacobiGrid, n::Integer;
+                             options::QuadratureOptions = QuadratureOptions(),
+                             execution::ExecutionOptions = ExecutionOptions())
+    return _jacpts_grid_rule(grid, n, options, true, execution)[3]
+end
+
+# Ordered Gaussian T/U/V/W formulas, with endpoint-relative angles for
+# weights outside the qualified backend range.
+function _jacpts_chebyshev_rule(n::Int, a::R, b::R) where {R<:AbstractFloat}
+    if R === Float64 && n <= 65_536
+        if a == b
+            x, w = (a < 0 ? FastGaussQuadrature.gausschebyshevt(n) :
+                            FastGaussQuadrature.gausschebyshevu(n))::Tuple{Vector{R},Vector{R}}
+            @inbounds for i in 1:fld(n, 2)
+                x[i] = -x[n+1-i]
+                w[i] = w[n+1-i]
+            end
+            isodd(n) && (x[cld(n, 2)] = 0)
+            return x, w
+        end
+        return (a < 0 ? FastGaussQuadrature.gausschebyshevv(n) :
+                        FastGaussQuadrature.gausschebyshevw(n))::Tuple{Vector{R},Vector{R}}
+    end
+    x = Vector{R}(undef, n)
+    w = similar(x)
+    for i in eachindex(x)
+        k = n + 1 - i
+        if a == b
+            if a < 0
+                x[i] = sinpi(R(2i - n - 1) / (2n))
+                w[i] = R(pi) / n
+            else
+                x[i] = sinpi(R(2i - n - 1) / (2n + 2))
+                w[i] = R(pi) / (n + 1) * sinpi(R(min(i, k)) / (n + 1))^2
+            end
+        else
+            num = a < 0 ? 2k - 1 : 2k
+            x[i] = sinpi(R(2n + 1 - 2num) / (4n + 2))
+            w[i] = 4R(pi) / (2n + 1) * sinpi(R(a < 0 ? i : k) / (2n + 1))^2
+        end
+    end
+    return x, w
 end
 
 function _jacpts_rescale(x, w, interval, a, b)
@@ -226,7 +320,7 @@ function _jacpts_eval_Jac(x, n, a, b)
 end
 
 # -------------------- Hale-Townsend asymptotics --------------------
-function _jacpts_asy(n, a, b)
+function _jacpts_asy(n::Int, a::Real, b::Real, budget::Int = 1)
     if n <= 20     # Use only boundary formula:
         xbdy, wbdy, vbdy = _jacpts_asy2(n, a, b, cld(n, 2))
         xbdy2, wbdy2, vbdy2 = _jacpts_asy2(n, b, a, fld(n, 2))
@@ -242,7 +336,7 @@ function _jacpts_asy(n, a, b)
     bdyidx2 = nbdy:-1:1
 
     # Interior formula:
-    x, w, v = _jacpts_asy1(n, a, b, nbdy)
+    x, w, v = _jacpts_asy1(n, a, b, nbdy, budget)
 
     # Boundary formula (right):
     xbdy, wbdy, vbdy = _jacpts_asy2(n, a, b, nbdy)
@@ -260,60 +354,93 @@ function _jacpts_asy(n, a, b)
     return x, w, v
 end
 
-function _jacpts_asy1(n, a, b, nbdy)
+function _jacpts_asy1(n::Int, a::Real, b::Real, nbdy::Int, budget::Int = 1)
     # Approximate roots via asymptotic formula.
     K = (2 .* collect(n:-1:1) .+ a .- 0.5) .* pi ./ (2 * n + a + b + 1)
     tt = K .+ 1 / (2 * n + a + b + 1)^2 .* ((0.25 - a^2) .* cot.(0.5 .* K) .- (0.25 - b^2) .* tan.(0.5 .* K))
 
-    # First half (x > 0):
-    t = tt[tt.<=pi/2]
-    mint = t[end-nbdy+1]
-    f1 = findfirst(<(mint), t)
-    idx = 1:max((f1 === nothing ? 0 : f1) - 1, 1)
+    # Preserve the selection and convergence tests of each half.
+    right = tt[tt .<= pi / 2]
+    mint = right[end-nbdy+1]
+    f1 = findfirst(<(mint), right)
+    ridx = 1:max((f1 === nothing ? 0 : f1) - 1, 1)
+    left = pi .- tt[1:n-length(right)]
+    mint = left[nbdy]
+    f2 = findfirst(>(mint), left)
+    lidx = max(f2 === nothing ? 0 : f2, 1):length(left)
 
-    dt = [Inf]
-    j = 0
-    # Newton iteration
-    while norm(dt, Inf) > sqrt(eps()) / 100 && j < 10
-        vals, ders = _jacpts_feval_asy1(n, a, b, t, idx, false)  # Evaluate
-        dt = vals ./ ders                                       # Newton update
-        t = t .+ dt                                             # Next iterate
-        j = j + 1
-        dt = dt[idx]
+    T = eltype(tt)
+    return _jacpts_asy1_halves(n, T(a), T(b), left, lidx, right, ridx, budget)
+end
+
+function _jacpts_asy1_halves(n::Int, a::T, b::T, left::Vector{T}, lidx::UnitRange{Int},
+                             right::Vector{T}, ridx::UnitRange{Int}, budget::Int) where {T<:AbstractFloat}
+    local left_task, wr, vr
+    if T === Float64 && budget > 1 && n >= _JACPTS_THREAD_MIN
+        # Both halves own their scratch and preserve their serial reductions.
+        # Join the background half even if the current half raises an error.
+        @sync begin
+            left_task = Threads.@spawn :default _jacpts_refine_half!(n, b, a, left, lidx)
+            wr, vr = _jacpts_refine_half!(n, a, b, right, ridx)
+        end
+        wl, vl = fetch(left_task)::Tuple{Vector{T},Vector{T}}
+    else
+        wr, vr = _jacpts_refine_half!(n, a, b, right, ridx)
+        wl, vl = _jacpts_refine_half!(n, b, a, left, lidx)
     end
-    vals, ders = _jacpts_feval_asy1(n, a, b, t, idx, true)      # Once more for luck
-    t = t .+ vals ./ ders                                       # Newton update.
+    return [-cos.(left); cos.(right)], [wl; wr], [vl; vr]
+end
 
-    # Store:
-    x = cos.(t)
-    w = 1 ./ ders .^ 2
-    v = (sin.(t) ./ ders)
+const _JACPTS_THREAD_MIN = 32768
+const _JACPTS_INTERIOR_TERMS = 20
 
-    # Second half (x < 0):
-    a, b = b, a
-    t = pi .- tt[1:(n-length(x))]
-    mint = t[nbdy]
-    f2 = findfirst(>(mint), t)
-    idx = max(f2 === nothing ? 0 : f2, 1):length(t)
+struct _JacobiInterior{T}
+    n::Int
+    a::T
+    b::T
+    phi::Matrix{T}
+    phi2::Matrix{T}
+    C::T
+    C2::T
+end
 
-    dt = [Inf]
-    j = 0
-    # Newton iteration
-    while norm(dt, Inf) > sqrt(eps()) / 100 && j < 10
-        vals, ders = _jacpts_feval_asy1(n, a, b, t, idx, false)  # Evaluate.
-        dt = vals ./ ders                                       # Newton update.
-        t = t .+ dt                                             # Next iterate.
-        j = j + 1
-        dt = dt[idx]
+struct _JacobiInteriorWorkspace{T}
+    sc::Matrix{T}
+    sin_t::Vector{T}
+    cos_t::Vector{T}
+    sec_half::Vector{T}
+    vals::Vector{T}
+    ders::Vector{T}
+    next_vals::Vector{T}
+    next_ders::Vector{T}
+    corrected_cos::Vector{T}
+    correction_power::Vector{T}
+    correction_sq::Vector{T}
+end
+
+function _JacobiInteriorWorkspace(t::Vector{T}) where {T}
+    return _JacobiInteriorWorkspace(Matrix{T}(undef, _JACPTS_INTERIOR_TERMS, length(t)),
+                                    ntuple(_ -> similar(t), 10)...)
+end
+
+function _jacpts_refine_half!(n::Int, a::T, b::T, t::Vector{T}, idx::UnitRange{Int}) where {T<:AbstractFloat}
+    params = _jacpts_interior(n, a, b)
+    work = _JacobiInteriorWorkspace(t)
+    for _ in 1:10
+        vals, ders = _jacpts_feval_asy1!(work, params, t, idx, false)
+        change = zero(T)
+        @inbounds for i in eachindex(t)
+            dt = vals[i] / ders[i]
+            t[i] += dt
+            if i in idx
+                change = max(change, abs(dt))
+            end
+        end
+        change > sqrt(eps()) / 100 || break
     end
-    vals, ders = _jacpts_feval_asy1(n, a, b, t, idx, true)      # Once more for luck.
-    t = t .+ vals ./ ders                                       # Newton update.
-
-    # Store:
-    x = [-cos.(t); x]
-    w = [1 ./ ders .^ 2; w]
-    v = [sin.(t) ./ ders; v]
-    return x, w, v
+    vals, ders = _jacpts_feval_asy1!(work, params, t, idx, true)
+    t .+= vals ./ ders
+    return 1 ./ ders .^ 2, sin.(t) ./ ders
 end
 
 function _jacpts_PHI(n, a, b, M)
@@ -331,88 +458,10 @@ function _jacpts_PHI(n, a, b, M)
     return transpose(P1) .* P2
 end
 
-function _jacpts_feval_asy1(n, a, b, t, idx, flag)
-    # Number of terms in the expansion:
-    M = 20
-    L = length(t)
-    MM = 0:M-1
-
-    # The sine and cosine terms:
-    alpha = [(0.5 * (2 * n + a + b + 1 + MM[r])) * t[c] - 0.5 * (a + 0.5) * pi for r in 1:M, c in 1:L]
-    cosA = cos.(alpha)
-    sinA = sin.(alpha)
-
-    if flag   # Evaluate cos(alpha) using Taylor series.
-        k = collect(1:L)
-        if idx[1] == 1
-            k = reverse(k)
-        end
-        # Hi-lo computation to squeeze an extra digit in the computation.
-        ta = Float64.(Float32.(t))
-        tb = t .- ta
-        hi = n .* ta
-        lo = n .* tb .+ (a + b + 1) * 0.5 .* t
-        pia = 3.1415927410125732
-        pib = -8.742278000372485e-08   # pib = pi-pia;
-        # (Note that pia = double(single(pi)) is not correct to 16 digits.)
-        dh = (hi .- (k .- 0.25) .* pia) .+ lo .- 0.5 * a * pia .- (k .- 0.25 .+ 0.5 * a) .* pib
-        tmp = zeros(L)
-        sgn = 1
-        fact = 1.0
-        DH = dh
-        dh2 = dh .* dh
-        for j in 0:20
-            dc = sgn .* DH ./ fact
-            tmp = tmp .+ dc
-            sgn = -sgn
-            fact = fact * (2 * j + 3) * (2 * j + 2)
-            DH = DH .* dh2
-            if norm(dc[idx], Inf) < eps() / 2000
-                break
-            end
-        end
-        tmp[2:2:end] .= -tmp[2:2:end]                       # }
-        _, loc = mfindmax(abs.(tmp[idx]))                   #  } Fix up the sign.
-        tmp = sign(cosA[1, idx[loc]] * tmp[idx[loc]]) .* tmp # }
-        cosA[1, :] = tmp
-    end
-
-    sinT = repeat(transpose(sin.(t)), M, 1)
-    cosT = repeat(transpose(cos.(t)), M, 1)
-    cosA2 = cosA .* cosT .+ sinA .* sinT
-    sinA2 = sinA .* cosT .- cosA .* sinT
-
-    one = ones(1, L)
-    sinT = [one; cumprod(repeat(transpose(0.5 .* csc.(0.5 .* t)), M - 1, 1); dims = 1)]
-    cosT = 0.5 .* sec.(0.5 .* t)
-
-    # Pre-compute the coefficients:
-    PHI = _jacpts_PHI(n, a, b, M)
-    PHI2 = _jacpts_PHI(n - 1, a, b, M)
-
-    S = zeros(L)
-    S2 = zeros(L)
-    SC = sinT
-    for m in 0:M-1
-        l = 0:2:m
-        phi = PHI[m+1, l.+1]
-        dS1 = vec(transpose(phi) * SC[l.+1, :]) .* cosA[m+1, :]
-        phi2 = PHI2[m+1, l.+1]
-        dS12 = vec(transpose(phi2) * SC[l.+1, :]) .* cosA2[m+1, :]
-        l = 1:2:m
-        phi = PHI[m+1, l.+1]
-        dS2 = vec(transpose(phi) * SC[l.+1, :]) .* sinA[m+1, :]
-        phi2 = PHI2[m+1, l.+1]
-        dS22 = vec(transpose(phi2) * SC[l.+1, :]) .* sinA2[m+1, :]
-        if m > 10 && norm(dS1[idx] .+ dS2[idx], Inf) < eps() / 100
-            break
-        end
-        S = S .+ dS1 .+ dS2
-        S2 = S2 .+ dS12 .+ dS22
-        SC[1:m+1, :] = SC[1:m+1, :] .* transpose(cosT)
-    end
-
-    # Constant out the front:
+function _jacpts_interior(n::Int, a::T, b::T) where {T<:AbstractFloat}
+    # Pre-compute the coefficients and normalization for every Newton iterate.
+    phi = _jacpts_PHI(n, a, b, _JACPTS_INTERIOR_TERMS)
+    phi2 = _jacpts_PHI(n - 1, a, b, _JACPTS_INTERIOR_TERMS)
     dsa = 0.5 * (a^2) / n
     dsb = 0.5 * (b^2) / n
     dsab = 0.25 * (a + b)^2 / n
@@ -433,18 +482,136 @@ function _jacpts_feval_asy1(n, a, b, t, idx, flag)
     p2 = exp(s) * sqrt(2 * pi) * sqrt((n + a) * (n + b) / (2 * n + a + b)) / (2 * n + a + b + 1)
     C = p2 * (_stirling_f(n + a) * _stirling_f(n + b) / _stirling_f(2 * n + a + b)) * 2 / pi
     C2 = C * (a + b + 2 * n) * (a + b + 1 + 2 * n) / (4 * (a + n) * (b + n))
+    return _JacobiInterior(n, a, b, phi, phi2, C, C2)
+end
 
-    vals = C .* S
-    S2 = C2 .* S2
+function _jacpts_fix_cosine!(work::_JacobiInteriorWorkspace{T}, t::Vector{T}, idx::UnitRange{Int},
+                             n::Int, a::T, b::T) where {T}
+    tmp, dh, dh2 = work.corrected_cos, work.correction_power, work.correction_sq
+    pia = 3.1415927410125732
+    pib = -8.742278000372485e-08   # pi - pia
+    reverse_k = first(idx) == 1
+    fill!(tmp, zero(T))
+    @inbounds for i in eachindex(t)
+        k = reverse_k ? length(t) + 1 - i : i
+        # Hi/lo computation to squeeze an extra digit in the phase.
+        ta = Float64(Float32(t[i]))
+        tb = t[i] - ta
+        hi = n * ta
+        lo = n * tb + (a + b + 1) * 0.5 * t[i]
+        dh[i] = (hi - (k - 0.25) * pia) + lo - 0.5 * a * pia - (k - 0.25 + 0.5 * a) * pib
+        dh2[i] = dh[i] * dh[i]
+    end
+    sgn = 1
+    fact = 1.0
+    @inbounds for j in 0:20
+        change = zero(T)
+        for i in eachindex(t)
+            dc = sgn * dh[i] / fact
+            tmp[i] += dc
+            dh[i] *= dh2[i]
+            if i in idx
+                change = max(change, abs(dc))
+            end
+        end
+        change < eps() / 2000 && break
+        sgn = -sgn
+        fact = fact * (2 * j + 3) * (2 * j + 2)
+    end
+    @inbounds for i in 2:2:length(t)
+        tmp[i] = -tmp[i]
+    end
+    loc = first(idx)
+    largest = -one(T)
+    @inbounds for i in idx
+        if abs(tmp[i]) > largest
+            loc = i
+            largest = abs(tmp[i])
+        end
+    end
+    alpha = (0.5 * (2 * n + a + b + 1)) * t[loc] - 0.5 * (a + 0.5) * pi
+    tmp .*= sign(cos(alpha) * tmp[loc])
+    return nothing
+end
 
-    # Use relation for derivative:
-    ders = (n .* (a - b .- (2 * n + a + b) .* cos.(t)) .* vals .+ 2 * (n + a) * (n + b) .* S2) ./
-           (2 * n + a + b) ./ sin.(t)
-    # (MATLAB's .^ gives complex results for negative bases; take the real part.)
-    denom = 1 ./ real.(mpower.(sin.(t ./ 2), a + 0.5) .* mpower.(cos.(t ./ 2), b + 0.5))
-    vals = vals .* denom
-    ders = ders .* denom
+function _jacpts_feval_asy1!(work::_JacobiInteriorWorkspace{T}, params::_JacobiInterior{T},
+                            t::Vector{T}, idx::UnitRange{Int}, flag::Bool) where {T}
+    (; n, a, b, phi, phi2, C, C2) = params
+    (; sc, sin_t, cos_t, sec_half, vals, ders, next_vals, next_ders, corrected_cos) = work
+    L = length(t)
+    M = _JACPTS_INTERIOR_TERMS
+    flag && _jacpts_fix_cosine!(work, t, idx, n, a, b)
+    fill!(vals, zero(T))
+    fill!(ders, zero(T))
+    @inbounds for i in 1:L
+        sin_t[i], cos_t[i] = sincos(t[i])
+        sec_half[i] = 0.5 * sec(0.5 * t[i])
+        csc_half = 0.5 * csc(0.5 * t[i])
+        sc[1, i] = one(T)
+        for l in 2:M
+            sc[l, i] = sc[l-1, i] * csc_half
+        end
+    end
+    phase_offset = 0.5 * (a + 0.5) * pi
+    @inbounds for m in 1:M
+        freq = 0.5 * (2 * n + a + b + 1 + (m - 1))
+        maxterm = zero(T)
+        for i in 1:L
+            sa, ca = sincos(freq * t[i] - phase_offset)
+            if flag && m == 1
+                ca = corrected_cos[i]
+            end
+            ca2 = ca * cos_t[i] + sa * sin_t[i]
+            sa2 = sa * cos_t[i] - ca * sin_t[i]
+            even = even2 = odd = odd2 = zero(T)
+            for l in 1:2:m
+                even += phi[m, l] * sc[l, i]
+                even2 += phi2[m, l] * sc[l, i]
+            end
+            for l in 2:2:m
+                odd += phi[m, l] * sc[l, i]
+                odd2 += phi2[m, l] * sc[l, i]
+            end
+            dS1 = even * ca
+            dS2 = odd * sa
+            next_vals[i] = (vals[i] + dS1) + dS2
+            next_ders[i] = (ders[i] + even2 * ca2) + odd2 * sa2
+            if m > 11 && i in idx
+                maxterm = max(maxterm, abs(dS1 + dS2))
+            end
+            for l in 1:m
+                sc[l, i] *= sec_half[i]
+            end
+        end
+        m > 11 && maxterm < eps() / 100 && break
+        vals, next_vals = next_vals, vals
+        ders, next_ders = next_ders, ders
+    end
+
+    abn = 2 * n + a + b
+    @inbounds for i in 1:L
+        val = C * vals[i]
+        s2 = C2 * ders[i]
+        der = (n * (a - b - abn * cos_t[i]) * val + 2 * (n + a) * (n + b) * s2) / abn / sin_t[i]
+        sh, ch = sincos(t[i] / 2)
+        # MATLAB uses complex powers for negative real bases.
+        denominator = if sh >= 0 && ch >= 0
+            _mpower_real(Float64(sh), Float64(a + 0.5)) * _mpower_real(Float64(ch), Float64(b + 0.5))
+        else
+            real(mpower(sh, a + 0.5) * mpower(ch, b + 0.5))
+        end
+        scale = 1 / denominator
+        vals[i] = val * scale
+        ders[i] = der * scale
+    end
     return vals, ders
+end
+
+# Keep the qualified compatibility binding for callers of the old evaluator.
+function _jacpts_feval_asy1(n, a, b, t, idx, flag)
+    T = eltype(t)
+    return _jacpts_feval_asy1!(_JacobiInteriorWorkspace(t), _jacpts_interior(Int(n), T(a), T(b)),
+                              t, idx, flag)
 end
 
 function _jacpts_asy2(n, a, b, npts)

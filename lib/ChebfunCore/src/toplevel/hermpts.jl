@@ -18,15 +18,13 @@ function hermpts(n::Real, varargin...; nargout::Int = 1)
     method = "default"
     type = "phys"
 
-    out(x, w, v) = nargout <= 1 ? x : (x, w, v)[1:min(nargout, 3)]
-
     if n < 0
         cheb_error("CHEBFUN:hermpts:n", "First input should be a positive integer.")
     end
 
     # Return empty vector if n = 0.
     if n == 0
-        return out(Float64[], Float64[], Float64[])
+        return _point_grids_legacy_output(nargout, Float64[], Float64[], Float64[])
     end
     n = Int(n)
 
@@ -53,6 +51,10 @@ function hermpts(n::Real, varargin...; nargout::Int = 1)
         end
     end
 
+    return _point_grids_legacy_output(nargout, _hermpts_rule(n, method, type == "prob")...)
+end
+
+function _hermpts_rule(n::Int, method::String, probabilist::Bool)
     local x, w, v
     # Three cases:
     #
@@ -141,11 +143,11 @@ function hermpts(n::Real, varargin...; nargout::Int = 1)
     # Normalise so that sum(w) = sqrt(pi)
     w = (sqrt(pi) / sum(w)) .* w
 
-    if type == "prob"
+    if probabilist
         x = x .* sqrt(2)
         w = w .* sqrt(2)
     end
-    return out(x, w, v)
+    return x, w, v
 end
 
 ########################## Routines for GLR algorithm ##########################
