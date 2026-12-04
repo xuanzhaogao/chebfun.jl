@@ -46,7 +46,7 @@ jobs:
       - name: Run component tests
         env:
           CHEBFUN_TEST_COMPONENTS: ${{ matrix.group.components }}
-        run: julia --project=. -e 'using Pkg; Pkg.test(; test_args=String.(split(ENV["CHEBFUN_TEST_COMPONENTS"])), julia_args=["-O1"])'
+        run: julia --project=. -e 'using Pkg; Pkg.test(; test_args=String.(split(ENV["CHEBFUN_TEST_COMPONENTS"])))'
 
   plotting:
     runs-on: ubuntu-latest
@@ -60,4 +60,4 @@ jobs:
         env:
           DISPLAY: ""
           WAYLAND_DISPLAY: ""
-        run: julia --project=. -e 'using Pkg; Pkg.test(; test_args=["plotting"], julia_args=["-O1"])'
+        run: julia --project=. -e 'using Pkg; Pkg.test(; test_args=["plotting"])'

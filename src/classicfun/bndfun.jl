@@ -22,7 +22,7 @@ function bndfun(op = nothing, data = nothing, pref = nothing)
     data = _bndfun_parseDataInputs(data, pref)
 
     # Check the domain input.
-    dom = data.domain
+    dom = data.domain::Vector{Float64}
     if length(dom) != 2 || !(dom[2] - dom[1] > 0)
         cheb_error("CHEBFUN:BNDFUN:bndfun:badDomain",
                    "Domain argument should be a row vector with two entries in increasing order.")
