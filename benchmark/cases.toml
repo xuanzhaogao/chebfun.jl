@@ -1,0 +1,1688 @@
+# Shared Julia and MATLAB workloads. Setup and probes are outside the timer.
+
+[[case]]
+id = "smooth_runge"
+area = "construction"
+description = "Adaptive construction of a narrow smooth rational peak"
+fingerprint = "line_domain"
+julia = '''
+r = chebfun(x -> 1 / (1 + 1600*x^2))
+'''
+matlab = '''
+r = chebfun(@(x) 1./(1 + 1600*x.^2));
+'''
+
+[[case]]
+id = "smooth_piecewise"
+area = "construction"
+description = "Smooth Gaussian envelope on 256 prescribed intervals"
+fingerprint = "line_domain"
+julia = '''
+r = chebfun(x -> exp(-6*x^2)*cos(40*x), collect(-1:1/128:1))
+'''
+matlab = '''
+r = chebfun(@(x) exp(-6*x.^2).*cos(40*x), -1:1/128:1);
+'''
+
+[[case]]
+id = "oscillatory_long"
+area = "construction"
+description = "Long adaptive Chebyshev series for a chirp"
+fingerprint = "line"
+julia = '''
+r = chebfun(x -> sin(2200*x + 80*x^2))
+'''
+matlab = '''
+r = chebfun(@(x) sin(2200*x + 80*x.^2));
+'''
+
+[[case]]
+id = "fixed_vector"
+area = "construction"
+description = "Sixteen coupled functions on a fixed 2049-point grid"
+fingerprint = "line"
+julia = '''
+r = chebfun(x -> [sin(k*x) + cos((k+1)*x) for k in 1:16], 2049)
+'''
+matlab = '''
+r = chebfun(@(x) sin(x*(1:16)) + cos(x*(2:17)), 2049);
+'''
+
+[[case]]
+id = "split_breakpoints"
+area = "construction"
+description = "Automatic splitting with supplied and unsupplied corners"
+fingerprint = "line"
+julia = '''
+r = chebfun(x -> abs(x+.75) + abs(x-.25) + abs(x-.5), [-1,-.75,.5,1], "splitting", "on")
+'''
+matlab = '''
+r = chebfun(@(x) abs(x+.75) + abs(x-.25) + abs(x-.5), [-1,-.75,.5,1], 'splitting', 'on');
+'''
+
+[[case]]
+id = "endpoint_exponents"
+area = "construction"
+description = "Explicit algebraic singularities at both endpoints"
+fingerprint = "line"
+julia = '''
+r = chebfun(x -> exp(12*x) / ((1+x)^.25 * (1-x)^.5), "exps", [-.25,-.5])
+'''
+matlab = '''
+r = chebfun(@(x) exp(12*x)./((1+x).^.25 .* (1-x).^.5), 'exps', [-.25,-.5]);
+'''
+
+[[case]]
+id = "unbounded_gaussian"
+area = "construction"
+description = "Adaptive Gaussian on the whole real line"
+fingerprint = "line"
+julia = '''
+r = chebfun(x -> exp(-x^2), [-Inf, Inf])
+'''
+matlab = '''
+r = chebfun(@(x) exp(-x.^2), [-Inf Inf]);
+'''
+
+[[case]]
+id = "unbounded_rational"
+area = "construction"
+description = "Algebraic decay on a semi-infinite interval"
+fingerprint = "custom"
+julia = '''
+r = chebfun(x -> 1/(1+x)^2, [0, Inf])
+'''
+matlab = '''
+r = chebfun(@(x) 1./(1+x).^2, [0 Inf]);
+'''
+julia_probe = '''
+(length(r),), r([.125,1.5,10.0])
+'''
+matlab_probe = '''
+shape = length(r); values = r([.125;1.5;10]);
+'''
+
+[[case]]
+id = "trig_periodic"
+area = "construction"
+description = "Adaptive Fourier construction with a high carrier frequency"
+fingerprint = "line"
+julia = '''
+r = chebfun(x -> exp(cospi(3*x))*cospi(729*x), "trig")
+'''
+matlab = '''
+r = chebfun(@(x) exp(cospi(3*x)).*cospi(729*x), 'trig');
+'''
+
+[[case]]
+id = "add"
+area = "arithmetic"
+description = "Add two 64-piece Chebfuns"
+fingerprint = "line_domain"
+julia = '''
+r = f + g
+'''
+matlab = '''
+r = f + g;
+'''
+julia_setup = '''
+d = collect(-1:1/32:1)
+f = chebfun(x -> 2 + cos(27*x), d)
+g = chebfun(x -> 2 + sin(19*x), d)
+'''
+matlab_setup = '''
+d = -1:1/32:1;
+f = chebfun(@(x) 2 + cos(27*x), d);
+g = chebfun(@(x) 2 + sin(19*x), d);
+'''
+
+[[case]]
+id = "multiply"
+area = "arithmetic"
+description = "Pointwise product of two 64-piece Chebfuns"
+fingerprint = "line_domain"
+julia = '''
+r = f .* g
+'''
+matlab = '''
+r = f .* g;
+'''
+julia_setup = '''
+d = collect(-1:1/32:1)
+f = chebfun(x -> 2 + cos(27*x), d)
+g = chebfun(x -> 2 + sin(19*x), d)
+'''
+matlab_setup = '''
+d = -1:1/32:1;
+f = chebfun(@(x) 2 + cos(27*x), d);
+g = chebfun(@(x) 2 + sin(19*x), d);
+'''
+
+[[case]]
+id = "divide"
+area = "arithmetic"
+description = "Pointwise quotient of two 64-piece Chebfuns"
+fingerprint = "line_domain"
+julia = '''
+r = f ./ g
+'''
+matlab = '''
+r = f ./ g;
+'''
+julia_setup = '''
+d = collect(-1:1/32:1)
+f = chebfun(x -> 2 + cos(27*x), d)
+g = chebfun(x -> 2 + sin(19*x), d)
+'''
+matlab_setup = '''
+d = -1:1/32:1;
+f = chebfun(@(x) 2 + cos(27*x), d);
+g = chebfun(@(x) 2 + sin(19*x), d);
+'''
+
+[[case]]
+id = "compose_exp"
+area = "arithmetic"
+description = "Unary composition on 64 pieces"
+fingerprint = "line_domain"
+julia = '''
+r = exp(f)
+'''
+matlab = '''
+r = exp(f);
+'''
+julia_setup = '''
+d = collect(-1:1/32:1)
+f = chebfun(x -> 2 + cos(27*x), d)
+g = chebfun(x -> 2 + sin(19*x), d)
+'''
+matlab_setup = '''
+d = -1:1/32:1;
+f = chebfun(@(x) 2 + cos(27*x), d);
+g = chebfun(@(x) 2 + sin(19*x), d);
+'''
+
+[[case]]
+id = "compose_binary"
+area = "arithmetic"
+description = "Bivariate callback composition on 64 pieces"
+fingerprint = "line_domain"
+julia = '''
+r = compose(f, (a,b) -> cos(a*b), g)
+'''
+matlab = '''
+r = compose(f, @(a,b) cos(a.*b), g);
+'''
+julia_setup = '''
+d = collect(-1:1/32:1)
+f = chebfun(x -> 2 + cos(27*x), d)
+g = chebfun(x -> 2 + sin(19*x), d)
+'''
+matlab_setup = '''
+d = -1:1/32:1;
+f = chebfun(@(x) 2 + cos(27*x), d);
+g = chebfun(@(x) 2 + sin(19*x), d);
+'''
+
+[[case]]
+id = "sum"
+area = "calculus"
+description = "Definite integration across 128 intervals"
+fingerprint = "array"
+julia = '''
+r = sum(f)
+'''
+matlab = '''
+r = sum(f);
+'''
+julia_setup = '''
+f = chebfun(x -> exp(-4*x^2)*sin(169*x+.25), collect(-1:1/64:1))
+'''
+matlab_setup = '''
+f = chebfun(@(x) exp(-4*x.^2).*sin(169*x+.25), -1:1/64:1);
+'''
+
+[[case]]
+id = "cumsum"
+area = "calculus"
+description = "Continuous antiderivative across 128 intervals"
+fingerprint = "line_domain"
+julia = '''
+r = cumsum(f)
+'''
+matlab = '''
+r = cumsum(f);
+'''
+julia_setup = '''
+f = chebfun(x -> exp(-4*x^2)*sin(169*x+.25), collect(-1:1/64:1))
+'''
+matlab_setup = '''
+f = chebfun(@(x) exp(-4*x.^2).*sin(169*x+.25), -1:1/64:1);
+'''
+
+[[case]]
+id = "diff_second"
+area = "calculus"
+description = "Second derivative across 128 intervals"
+fingerprint = "line"
+julia = '''
+r = diff(f, 2)
+'''
+matlab = '''
+r = diff(f, 2);
+'''
+julia_setup = '''
+f = chebfun(x -> exp(-4*x^2)*sin(169*x+.25), collect(-1:1/64:1))
+'''
+matlab_setup = '''
+f = chebfun(@(x) exp(-4*x.^2).*sin(169*x+.25), -1:1/64:1);
+'''
+
+[[case]]
+id = "norm_l2"
+area = "calculus"
+description = "Continuous L2 norm across 128 intervals"
+fingerprint = "array"
+julia = '''
+r = norm(f)
+'''
+matlab = '''
+r = norm(f);
+'''
+julia_setup = '''
+f = chebfun(x -> exp(-4*x^2)*sin(169*x+.25), collect(-1:1/64:1))
+'''
+matlab_setup = '''
+f = chebfun(@(x) exp(-4*x.^2).*sin(169*x+.25), -1:1/64:1);
+'''
+
+[[case]]
+id = "max"
+area = "calculus"
+description = "Global maximum and its location"
+fingerprint = "array"
+julia = '''
+r = collect(findmax(f))
+'''
+matlab = '''
+[value, point] = max(f); r = [value;point];
+'''
+julia_setup = '''
+f = chebfun(x -> exp(-4*x^2)*sin(169*x+.25), collect(-1:1/64:1))
+'''
+matlab_setup = '''
+f = chebfun(@(x) exp(-4*x.^2).*sin(169*x+.25), -1:1/64:1);
+'''
+
+[[case]]
+id = "min"
+area = "calculus"
+description = "Global minimum and its location"
+fingerprint = "array"
+julia = '''
+r = collect(findmin(f))
+'''
+matlab = '''
+[value, point] = min(f); r = [value;point];
+'''
+julia_setup = '''
+f = chebfun(x -> exp(-4*x^2)*sin(169*x+.25), collect(-1:1/64:1))
+'''
+matlab_setup = '''
+f = chebfun(@(x) exp(-4*x.^2).*sin(169*x+.25), -1:1/64:1);
+'''
+
+[[case]]
+id = "roots_many"
+area = "roots"
+description = "All real roots of a high-degree oscillatory Chebfun"
+fingerprint = "array"
+julia = '''
+r = roots(f)
+'''
+matlab = '''
+r = roots(f);
+'''
+julia_setup = '''
+f = chebfun(x -> sin(320*x+.125))
+'''
+matlab_setup = '''
+f = chebfun(@(x) sin(320*x+.125));
+'''
+
+[[case]]
+id = "roots_trig"
+area = "roots"
+description = "Real roots of a periodic trigonometric polynomial"
+fingerprint = "array"
+julia = '''
+r = roots(f)
+'''
+matlab = '''
+r = roots(f);
+'''
+julia_setup = '''
+f = chebfun(x -> cospi(60*x) + .1*sinpi(9*x), "trig")
+'''
+matlab_setup = '''
+f = chebfun(@(x) cospi(60*x) + .1*sinpi(9*x), 'trig');
+'''
+
+[[case]]
+id = "roots_piecewise"
+area = "roots"
+description = "Real roots across 128 prescribed subintervals"
+fingerprint = "array"
+julia = '''
+r = roots(f)
+'''
+matlab = '''
+r = roots(f);
+'''
+julia_setup = '''
+f = chebfun(x -> exp(-4*x^2)*sin(169*x+.25), collect(-1:1/64:1))
+'''
+matlab_setup = '''
+f = chebfun(@(x) exp(-4*x.^2).*sin(169*x+.25), -1:1/64:1);
+'''
+
+[[case]]
+id = "quasimatrix_qr"
+area = "quasimatrix"
+description = "Continuous QR of a 24-column piecewise quasimatrix"
+fingerprint = "custom"
+julia = '''
+r = qr(A; nargout=2)
+'''
+matlab = '''
+[Q, R] = qr(A); r = {Q, R};
+'''
+julia_setup = '''
+d = collect(-1:1/8:1)
+e = sort([d; .03125])
+A = hcat([chebfun(x -> cospi(k*x) + .1*sinpi((k+1)*x), isodd(k) ? d : e) for k in 1:24]...)
+'''
+matlab_setup = '''
+d = -1:1/8:1;
+e = sort([d, .03125]);
+A = chebfun();
+for k = 1:24
+    breaks = d;
+    if mod(k,2) == 0
+        breaks = e;
+    end
+    A = [A, chebfun(@(x) cospi(k*x) + .1*sinpi((k+1)*x), breaks)];
+end
+'''
+julia_probe = '''
+Q,R = r
+size(R), [abs.(diag(R)[[1,12,24]]); sum(abs2, Q(.125))]
+'''
+matlab_probe = '''
+Q = r{1}; R = r{2}; shape = size(R); values = [abs(diag(R([1,12,24],[1,12,24]))); sum(abs(Q(.125)).^2)];
+'''
+
+[[case]]
+id = "quasimatrix_svd"
+area = "quasimatrix"
+description = "Continuous SVD of a 24-column piecewise quasimatrix"
+fingerprint = "custom"
+julia = '''
+r = svd(A)
+'''
+matlab = '''
+[U,S,V] = svd(A); r = {U,S,V};
+'''
+julia_setup = '''
+d = collect(-1:1/8:1)
+e = sort([d; .03125])
+A = hcat([chebfun(x -> cospi(k*x) + .1*sinpi((k+1)*x), isodd(k) ? d : e) for k in 1:24]...)
+'''
+matlab_setup = '''
+d = -1:1/8:1;
+e = sort([d, .03125]);
+A = chebfun();
+for k = 1:24
+    breaks = d;
+    if mod(k,2) == 0
+        breaks = e;
+    end
+    A = [A, chebfun(@(x) cospi(k*x) + .1*sinpi((k+1)*x), breaks)];
+end
+'''
+julia_probe = '''
+U,S,V = r
+size(S), [diag(S)[[1,12,24]]; sum(abs2, U(.125))]
+'''
+matlab_probe = '''
+U = r{1}; S = r{2}; shape = size(S); values = [diag(S([1,12,24],[1,12,24])); sum(abs(U(.125)).^2)];
+'''
+
+[[case]]
+id = "quasimatrix_gram"
+area = "quasimatrix"
+description = "Continuous Gram matrix of 24 piecewise columns"
+fingerprint = "array"
+julia = '''
+r = A' * A
+'''
+matlab = '''
+r = A' * A;
+'''
+julia_setup = '''
+d = collect(-1:1/8:1)
+e = sort([d; .03125])
+A = hcat([chebfun(x -> cospi(k*x) + .1*sinpi((k+1)*x), isodd(k) ? d : e) for k in 1:24]...)
+'''
+matlab_setup = '''
+d = -1:1/8:1;
+e = sort([d, .03125]);
+A = chebfun();
+for k = 1:24
+    breaks = d;
+    if mod(k,2) == 0
+        breaks = e;
+    end
+    A = [A, chebfun(@(x) cospi(k*x) + .1*sinpi((k+1)*x), breaks)];
+end
+'''
+
+[[case]]
+id = "aaa"
+area = "approximation"
+description = "AAA on 8193 real samples of a smooth nonrational function"
+fingerprint = "custom"
+julia = '''
+r = aaa(v, t, "tol", 1e-10; nargout=5)
+'''
+matlab = '''
+[g,~,~,~,s] = aaa(v, t, 'tol', 1e-10); r = {g,s};
+'''
+julia_setup = '''
+t = collect(-1:1/4096:1)
+v = exp.(sin.(3 .* t))
+'''
+matlab_setup = '''
+t = (-1:1/4096:1)'; v = exp(sin(3*t));
+'''
+julia_probe = '''
+g = r[1]; support = r[5]
+(length(support),), g([.125,.375,.6875])
+'''
+matlab_probe = '''
+g = r{1}; shape = length(r{2}); values = g([.125;.375;.6875]);
+'''
+
+[[case]]
+id = "aaatrig"
+area = "approximation"
+description = "Trigonometric AAA on 4096 samples around the circle"
+fingerprint = "custom"
+julia = '''
+r = aaatrig(v, t, "odd", "tol", 1e-10; nargout=5)
+'''
+matlab = '''
+[g,~,~,~,s] = aaatrig(v, t, 'odd', 'tol', 1e-10); r = {g,s};
+'''
+julia_setup = '''
+t = (2*pi/4096) .* collect(0:4095)
+v = exp.(cos.(t))
+'''
+matlab_setup = '''
+t = (2*pi/4096)*(0:4095)'; v = exp(cos(t));
+'''
+julia_probe = '''
+g = r[1]; support = r[5]
+(length(support),), g([.125,.375,.6875])
+'''
+matlab_probe = '''
+g = r{1}; shape = length(r{2}); values = g([.125;.375;.6875]);
+'''
+
+[[case]]
+id = "ratinterp"
+area = "approximation"
+description = "Type-2 rational interpolation, degrees 8 and 5"
+fingerprint = "custom"
+julia = '''
+r = ratinterp(f, 8, 5, nothing, "type2"; nargout=3)
+'''
+matlab = '''
+[p,q,g] = ratinterp(f, 8, 5, [], 'type2'); r = {p,q,g};
+'''
+julia_setup = '''
+f = chebfun(x -> exp(sin(3*x)) + .2*cos(7*x))
+'''
+matlab_setup = '''
+f = chebfun(@(x) exp(sin(3*x)) + .2*cos(7*x));
+'''
+julia_probe = '''
+p,q,g = r
+(length(p), length(q)), g([-.625,.125,.6875])
+'''
+matlab_probe = '''
+p = r{1}; q = r{2}; g = r{3}; shape = [length(p), length(q)]; values = g([-.625;.125;.6875]);
+'''
+
+[[case]]
+id = "chebpade"
+area = "approximation"
+description = "Chebyshev–Padé approximation, degrees 10 and 5"
+fingerprint = "custom"
+julia = '''
+r = chebpade(f, 10, 5; nargout=3)
+'''
+matlab = '''
+[p,q,g] = chebpade(f, 10, 5); r = {p,q,g};
+'''
+julia_setup = '''
+f = chebfun(x -> exp(sin(3*x)) + .2*cos(7*x))
+'''
+matlab_setup = '''
+f = chebfun(@(x) exp(sin(3*x)) + .2*cos(7*x));
+'''
+julia_probe = '''
+p,q,g = r
+(length(p), length(q)), g([-.625,.125,.6875])
+'''
+matlab_probe = '''
+p = r{1}; q = r{2}; g = r{3}; shape = [length(p), length(q)]; values = g([-.625;.125;.6875]);
+'''
+
+[[case]]
+id = "minimax"
+area = "approximation"
+description = "Polynomial minimax approximation of degree 16"
+fingerprint = "line"
+julia = '''
+r = minimax(f, 16)
+'''
+matlab = '''
+r = minimax(f, 16);
+'''
+julia_setup = '''
+f = chebfun(x -> exp(sin(3*x)) + .2*cos(7*x))
+'''
+matlab_setup = '''
+f = chebfun(@(x) exp(sin(3*x)) + .2*cos(7*x));
+'''
+
+[[case]]
+id = "remez"
+area = "approximation"
+description = "Legacy Remez entry point for degree-12 minimax approximation"
+fingerprint = "line"
+julia = '''
+r = remez(f, 12)
+'''
+matlab = '''
+r = remez(f, 12);
+'''
+julia_setup = '''
+f = chebfun(x -> exp(sin(3*x)) + .2*cos(7*x))
+'''
+matlab_setup = '''
+f = chebfun(@(x) exp(sin(3*x)) + .2*cos(7*x));
+'''
+
+[[case]]
+id = "cf"
+area = "approximation"
+description = "Degree-12 Carathéodory–Fejér approximation"
+fingerprint = "line"
+julia = '''
+r = cf(f, 12)
+'''
+matlab = '''
+r = cf(f, 12);
+'''
+julia_setup = '''
+f = chebfun(x -> exp(sin(3*x)) + .2*cos(7*x))
+'''
+matlab_setup = '''
+f = chebfun(@(x) exp(sin(3*x)) + .2*cos(7*x));
+'''
+
+[[case]]
+id = "chebpts"
+area = "quadrature"
+description = "Clenshaw–Curtis nodes and weights, 262145 points"
+fingerprint = "quad"
+julia = '''
+r = chebpts(262145; nargout=2)
+'''
+matlab = '''
+[x,w] = chebpts(262145); r = {x,w};
+'''
+
+[[case]]
+id = "chebpts_first"
+area = "quadrature"
+description = "Fejér first-kind nodes and weights, 131072 points"
+fingerprint = "quad"
+julia = '''
+r = chebpts(131072, nothing, 1; nargout=2)
+'''
+matlab = '''
+[x,w] = chebpts(131072, 1); r = {x,w};
+'''
+
+[[case]]
+id = "legpts"
+area = "quadrature"
+description = "Gauss–Legendre nodes and weights, 65536 points"
+fingerprint = "quad"
+julia = '''
+r = legpts(65536; nargout=2)
+'''
+matlab = '''
+[x,w] = legpts(65536); r = {x,w};
+'''
+
+[[case]]
+id = "jacpts"
+area = "quadrature"
+description = "Gauss–Jacobi nodes and weights, 32768 points"
+fingerprint = "quad"
+julia = '''
+r = jacpts(32768, .25, .75; nargout=2)
+'''
+matlab = '''
+[x,w] = jacpts(32768, .25, .75); r = {x,w};
+'''
+
+[[case]]
+id = "hermpts"
+area = "quadrature"
+description = "Gauss–Hermite nodes and weights, 16384 points"
+fingerprint = "quad"
+julia = '''
+r = hermpts(16384; nargout=2)
+'''
+matlab = '''
+[x,w] = hermpts(16384); r = {x,w};
+'''
+
+[[case]]
+id = "lagpts"
+area = "quadrature"
+description = "Gauss–Laguerre nodes and weights, 8192 points"
+fingerprint = "quad"
+julia = '''
+r = lagpts(8192; nargout=2)
+'''
+matlab = '''
+[x,w] = lagpts(8192); r = {x,w};
+'''
+
+[[case]]
+id = "dct"
+area = "transforms"
+description = "Sixteen DCT-II transforms of length 16384"
+fingerprint = "array"
+julia = '''
+r = chebfun_dct(u, 2)
+'''
+matlab = '''
+r = chebfun.dct(u, 2);
+'''
+julia_setup = '''
+u = [cos(k/91)*sin(j/7) + k/65536 for k in 1:16384, j in 1:16]
+'''
+matlab_setup = '''
+k = (1:16384)'; j = 1:16; u = cos(k/91)*sin(j/7) + k/65536;
+'''
+
+[[case]]
+id = "idct"
+area = "transforms"
+description = "Sixteen inverse DCT-II transforms of length 16384"
+fingerprint = "array"
+julia = '''
+r = chebfun_idct(u, 2)
+'''
+matlab = '''
+r = chebfun.idct(u, 2);
+'''
+julia_setup = '''
+u = [cos(k/91)*sin(j/7) + k/65536 for k in 1:16384, j in 1:16]
+'''
+matlab_setup = '''
+k = (1:16384)'; j = 1:16; u = cos(k/91)*sin(j/7) + k/65536;
+'''
+
+[[case]]
+id = "dct_type1"
+area = "transforms"
+description = "Sixteen DCT-I transforms of length 16384"
+fingerprint = "array"
+julia = '''
+r = chebfun_dct(u, 1)
+'''
+matlab = '''
+r = chebfun.dct(u, 1);
+'''
+julia_setup = '''
+u = [cos(k/91)*sin(j/7) + k/65536 for k in 1:16384, j in 1:16]
+'''
+matlab_setup = '''
+k = (1:16384)'; j = 1:16; u = cos(k/91)*sin(j/7) + k/65536;
+'''
+
+[[case]]
+id = "cheb2leg"
+area = "transforms"
+description = "Eight length-4096 Chebyshev-to-Legendre conversions"
+fingerprint = "array"
+julia = '''
+r = cheb2leg(u)
+'''
+matlab = '''
+r = cheb2leg(u);
+'''
+julia_setup = '''
+u = [cos(k/91)*sin(j/7)/sqrt(k) for k in 1:4096, j in 1:8]
+'''
+matlab_setup = '''
+k = (1:4096)'; j = 1:8; u = (cos(k/91)./sqrt(k))*sin(j/7);
+'''
+
+[[case]]
+id = "leg2cheb"
+area = "transforms"
+description = "Eight length-4096 Legendre-to-Chebyshev conversions"
+fingerprint = "array"
+julia = '''
+r = leg2cheb(u)
+'''
+matlab = '''
+r = leg2cheb(u);
+'''
+julia_setup = '''
+u = [cos(k/91)*sin(j/7)/sqrt(k) for k in 1:4096, j in 1:8]
+'''
+matlab_setup = '''
+k = (1:4096)'; j = 1:8; u = (cos(k/91)./sqrt(k))*sin(j/7);
+'''
+
+[[case]]
+id = "nufft1"
+area = "transforms"
+description = "Type-1 nonuniform FFT of length 32768"
+fingerprint = "array"
+julia = '''
+r = chebfun_nufft(u, t, 1)
+'''
+matlab = '''
+r = chebfun.nufft(u, t, 1);
+'''
+julia_setup = '''
+k = collect(0.0:32767)
+u = exp.(-k ./ 4096) .* cis.(k ./ 5)
+t = (k .+ .1 .* sin.(k))
+'''
+matlab_setup = '''
+k = (0:32767)'; u = exp(-k/4096).*exp(1i*k/5); t = (k + .1*sin(k)) ;
+'''
+atol = 1e-8
+
+[[case]]
+id = "nufft2"
+area = "transforms"
+description = "Type-2 nonuniform FFT of length 32768"
+fingerprint = "array"
+julia = '''
+r = chebfun_nufft(u, t, 2)
+'''
+matlab = '''
+r = chebfun.nufft(u, t, 2);
+'''
+julia_setup = '''
+k = collect(0.0:32767)
+u = exp.(-k ./ 4096) .* cis.(k ./ 5)
+t = (k .+ .1 .* sin.(k)) ./ 32768
+'''
+matlab_setup = '''
+k = (0:32767)'; u = exp(-k/4096).*exp(1i*k/5); t = (k + .1*sin(k)) / 32768;
+'''
+atol = 1e-8
+
+[[case]]
+id = "diffmat_cheb"
+area = "discretization"
+description = "Dense Chebyshev first derivative at 1024 points"
+fingerprint = "array"
+julia = '''
+r = diffmat(1024)
+'''
+matlab = '''
+r = diffmat(1024);
+'''
+
+[[case]]
+id = "diffmat_periodic"
+area = "discretization"
+description = "Dense Fourier second derivative at 1024 points"
+fingerprint = "array"
+julia = '''
+r = diffmat(1024, 2, "periodic", [-1, 1])
+'''
+matlab = '''
+r = diffmat(1024, 2, 'periodic', [-1 1]);
+'''
+
+[[case]]
+id = "ultras_diffmat"
+area = "discretization"
+description = "Sparse ultraspherical fourth derivative at order 131072"
+fingerprint = "custom"
+julia = '''
+r = ultraS_diffmat(131072, 4)
+'''
+matlab = '''
+r = ultraS.diffmat(131072, 4);
+'''
+julia_probe = '''
+size(r), [nnz(r), r[1,5], r[32000,32004], r[131068,131072]]
+'''
+matlab_probe = '''
+shape = size(r); values = [nnz(r); r(1,5); r(32000,32004); r(131068,131072)];
+'''
+
+[[case]]
+id = "ultras_convert"
+area = "discretization"
+description = "Sparse conversion from Chebyshev to ultraspherical order four"
+fingerprint = "custom"
+julia = '''
+r = ultraS_convertmat(65536, 0, 4)
+'''
+matlab = '''
+r = ultraS.convertmat(65536, 0, 4);
+'''
+julia_probe = '''
+size(r), [nnz(r), r[1,1], r[36000,36002], r[65532,65536]]
+'''
+matlab_probe = '''
+shape = size(r); values = [nnz(r); r(1,1); r(36000,36002); r(65532,65536)];
+'''
+
+[[case]]
+id = "linear_bvp_values"
+area = "operators"
+description = "Linear boundary value problem in value space"
+fingerprint = "custom"
+julia = '''
+r = solvebvp(N, f, pref)
+'''
+matlab = '''
+r = solvebvp(N, f, pref);
+'''
+julia_setup = '''
+N = chebop((x,u) -> diff(u,2) + x .* u, [0,pi])
+N.lbc = 2
+N.rbc = 3
+f = chebfun(sin, [0,pi])
+pref = cheboppref()
+pref.discretization = chebcolloc2
+'''
+matlab_setup = '''
+N = chebop(@(x,u) diff(u,2) + x.*u, [0 pi]);
+N.lbc = 2; N.rbc = 3;
+f = chebfun(@sin, [0 pi]);
+pref = cheboppref; pref.discretization = @chebcolloc2;
+'''
+julia_probe = '''
+(size(r, 2),), r([.125,1.125,2.625])
+'''
+matlab_probe = '''
+shape = size(r,2); values = r([.125;1.125;2.625]);
+'''
+
+[[case]]
+id = "linear_bvp_coeffs"
+area = "operators"
+description = "Linear boundary value problem in ultraspherical coefficient space"
+fingerprint = "custom"
+julia = '''
+r = solvebvp(N, f, pref)
+'''
+matlab = '''
+r = solvebvp(N, f, pref);
+'''
+julia_setup = '''
+N = chebop((x,u) -> diff(u,2) + x .* u, [0,pi])
+N.lbc = 2
+N.rbc = 3
+f = chebfun(sin, [0,pi])
+pref = cheboppref()
+pref.discretization = ultraS
+'''
+matlab_setup = '''
+N = chebop(@(x,u) diff(u,2) + x.*u, [0 pi]);
+N.lbc = 2; N.rbc = 3;
+f = chebfun(@sin, [0 pi]);
+pref = cheboppref; pref.discretization = @ultraS;
+'''
+julia_probe = '''
+(size(r, 2),), r([.125,1.125,2.625])
+'''
+matlab_probe = '''
+shape = size(r,2); values = r([.125;1.125;2.625]);
+'''
+
+[[case]]
+id = "nonlinear_bvp"
+area = "operators"
+description = "Newton solve of the nonlinear Carrier boundary value problem"
+fingerprint = "custom"
+julia = '''
+r = solvebvp(N, 0, pref)
+'''
+matlab = '''
+r = solvebvp(N, 0, pref);
+'''
+julia_probe = '''
+(size(r,2),), [r(-.625); r(.125); r(.6875)]
+'''
+matlab_probe = '''
+shape = size(r,2); values = [r(-.625);r(.125);r(.6875)];
+'''
+atol = 2e-9
+julia_setup = '''
+N = chebop((x,u) -> .01 .* diff(u,2) + 2 .* (1-x.^2) .* u + u.^2 - 1, [-1,1])
+N.bc = "dirichlet"
+N.init = chebfun(x -> 2*(x^2-1)*(1-2/(1+20*x^2)))
+pref = cheboppref()
+pref.discretization = ultraS
+'''
+matlab_setup = '''
+N = chebop(@(x,u) .01.*diff(u,2) + 2.*(1-x.^2).*u + u.^2 - 1, [-1 1]);
+N.bc = 'dirichlet'; N.init = chebfun(@(x) 2*(x.^2-1).*(1-2./(1+20*x.^2)));
+pref = cheboppref; pref.discretization = @ultraS;
+'''
+
+[[case]]
+id = "linop_eigs"
+area = "operators"
+description = "Ten low eigenvalues of the Dirichlet negative Laplacian"
+fingerprint = "custom"
+julia = '''
+r = eigs(L, 10, pref; nargout=1)
+'''
+matlab = '''
+r = eigs(L, 10, pref);
+'''
+julia_setup = '''
+d = domain(0,pi)
+L = -diff(d,2)
+e = functionalBlock_eval(d)
+L = addConstraint(L, chebmatrix(e(0)))
+L = addConstraint(L, chebmatrix(e(pi)))
+pref = cheboppref()
+pref.discretization = chebcolloc2
+'''
+matlab_setup = '''
+d = domain(0,pi);
+L = -diff(d,2);
+e = functionalBlock.eval(d);
+L = addConstraint(L, chebmatrix(e(0)));
+L = addConstraint(L, chebmatrix(e(pi)));
+pref = cheboppref; pref.discretization = @chebcolloc2;
+'''
+julia_probe = '''
+s = sort(vec(r); by=real)
+(length(s),), s[[1,5,10]]
+'''
+matlab_probe = '''
+[~, idx] = sort(real(r(:))); s = r(idx); shape = length(s); values = s([1,5,10]);
+'''
+
+[[case]]
+id = "chebop_eigs"
+area = "operators"
+description = "Eight low eigenvalues of a variable-coefficient Schrödinger operator"
+fingerprint = "custom"
+julia = '''
+r = eigs(N, 8; nargout=1)
+'''
+matlab = '''
+r = eigs(N, 8);
+'''
+julia_setup = '''
+N = chebop((x,u) -> -diff(u,2) + (20*x.^2).*u, [-1,1])
+N.bc = "dirichlet"
+'''
+matlab_setup = '''
+N = chebop(@(x,u) -diff(u,2) + (20*x.^2).*u, [-1 1]);
+N.bc = 'dirichlet';
+'''
+julia_probe = '''
+s = sort(vec(r); by=real)
+(length(s),), s[[1,4,8]]
+'''
+matlab_probe = '''
+[~, idx] = sort(real(r(:))); s = r(idx); shape = length(s); values = s([1,4,8]);
+'''
+
+[[case]]
+id = "chebop_expm"
+area = "operators"
+description = "Heat-semigroup action for a Gaussian initial profile"
+fingerprint = "custom"
+julia = '''
+r = expm(A, .05, u0)
+'''
+matlab = '''
+r = expm(A, .05, u0);
+'''
+julia_probe = '''
+(size(r,2),), [r(-.625); r(.125); r(.6875)]
+'''
+matlab_probe = '''
+shape = size(r,2); values = [r(-.625);r(.125);r(.6875)];
+'''
+julia_setup = '''
+A = chebop(u -> diff(u,2), [-1,1], 0)
+u0 = chebfun(x -> exp(-20*(x+.3)^2))
+'''
+matlab_setup = '''
+A = chebop(@(u) diff(u,2), [-1 1], 0);
+u0 = chebfun(@(x) exp(-20*(x+.3).^2));
+'''
+
+[[case]]
+id = "ode45"
+area = "ode"
+description = "Van der Pol oscillator with the explicit ode45 wrapper"
+fingerprint = "custom"
+julia = '''
+r = chebfun_ode45(rhs, [0,20], [2;0], opts)
+'''
+matlab = '''
+r = chebfun.ode45(rhs, [0,20], [2;0], opts);
+'''
+julia_setup = '''
+rhs = (t,y) -> [y[2]; 1*(1-y[1]^2)*y[2]-y[1]]
+opts = Chebfun.odeset("RelTol", 1e-10, "AbsTol", 1e-12)
+'''
+matlab_setup = '''
+rhs = @(t,y) [y(2); 1*(1-y(1)^2)*y(2)-y(1)];
+opts = odeset('RelTol',1e-10,'AbsTol',1e-12);
+'''
+julia_probe = '''
+(size(r,2),), vec(r([.125,3.125,17.625]))
+'''
+matlab_probe = '''
+shape = size(r,2); values = r([.125;3.125;17.625]);
+'''
+atol = 5e-8
+
+[[case]]
+id = "ode113"
+area = "ode"
+description = "Van der Pol oscillator with the multistep ode113 wrapper"
+fingerprint = "custom"
+julia = '''
+r = chebfun_ode113(rhs, [0,20], [2;0], opts)
+'''
+matlab = '''
+r = chebfun.ode113(rhs, [0,20], [2;0], opts);
+'''
+julia_setup = '''
+rhs = (t,y) -> [y[2]; 1*(1-y[1]^2)*y[2]-y[1]]
+opts = Chebfun.odeset("RelTol", 1e-10, "AbsTol", 1e-12)
+'''
+matlab_setup = '''
+rhs = @(t,y) [y(2); 1*(1-y(1)^2)*y(2)-y(1)];
+opts = odeset('RelTol',1e-10,'AbsTol',1e-12);
+'''
+julia_probe = '''
+(size(r,2),), vec(r([.125,3.125,17.625]))
+'''
+matlab_probe = '''
+shape = size(r,2); values = r([.125;3.125;17.625]);
+'''
+atol = 5e-8
+
+[[case]]
+id = "ode15s"
+area = "ode"
+description = "Stiff Van der Pol oscillator with the implicit ode15s wrapper"
+fingerprint = "custom"
+julia = '''
+r = chebfun_ode15s(rhs, [0,2], [2;0], opts)
+'''
+matlab = '''
+r = chebfun.ode15s(rhs, [0,2], [2;0], opts);
+'''
+julia_setup = '''
+rhs = (t,y) -> [y[2]; 1000*(1-y[1]^2)*y[2]-y[1]]
+opts = Chebfun.odeset("RelTol", 1e-10, "AbsTol", 1e-12)
+'''
+matlab_setup = '''
+rhs = @(t,y) [y(2); 1000*(1-y(1)^2)*y(2)-y(1)];
+opts = odeset('RelTol',1e-10,'AbsTol',1e-12);
+'''
+julia_probe = '''
+(size(r,2),), vec(r([.125,.625,1.625]))
+'''
+matlab_probe = '''
+shape = size(r,2); values = r([.125;.625;1.625]);
+'''
+atol = 5e-8
+
+[[case]]
+id = "chebfun2_adaptive"
+area = "chebfun2"
+description = "Adaptive low-rank construction of a nonseparable wave field"
+fingerprint = "surface"
+julia = '''
+r = chebfun2((x,y) -> cos(12*x*y) + sin(7*x)*cos(5*y))
+'''
+matlab = '''
+r = chebfun2(@(x,y) cos(12*x.*y) + sin(7*x).*cos(5*y));
+'''
+
+[[case]]
+id = "chebfun2_product"
+area = "chebfun2"
+description = "Pointwise product of two rectangular functions"
+fingerprint = "surface"
+julia = '''
+r = f .* g
+'''
+matlab = '''
+r = f .* g;
+'''
+julia_setup = '''
+f = chebfun2((x,y) -> cos(12*x*y) + sin(7*x)*cos(5*y))
+g = chebfun2((x,y) -> cos(8*(x+y)) + x*y)
+'''
+matlab_setup = '''
+f = chebfun2(@(x,y) cos(12*x.*y) + sin(7*x).*cos(5*y));
+g = chebfun2(@(x,y) cos(8*(x+y)) + x.*y);
+'''
+
+[[case]]
+id = "chebfun2_sum2"
+area = "chebfun2"
+description = "Full-domain double integrals for a batch of 32 fields"
+fingerprint = "array"
+julia = '''
+r = map(sum2, fields)
+'''
+matlab = '''
+r = cellfun(@(v) sum2(v), fields);
+'''
+julia_setup = '''
+f = chebfun2((x,y) -> cos(12*x*y) + sin(7*x)*cos(5*y))
+fields = [(1 + k/32) * f for k in 1:32]
+'''
+matlab_setup = '''
+f = chebfun2(@(x,y) cos(12*x.*y) + sin(7*x).*cos(5*y));
+fields = cell(32,1);
+for k = 1:32
+    fields{k} = (1 + k/32) * f;
+end
+'''
+
+[[case]]
+id = "chebfun2_integral2"
+area = "chebfun2"
+description = "Double integral over a strict subrectangle"
+fingerprint = "array"
+julia = '''
+r = integral2(f, [-.875,.5,-.5,.75])
+'''
+matlab = '''
+r = integral2(f, [-.875,.5,-.5,.75]);
+'''
+julia_setup = '''
+f = chebfun2((x,y) -> cos(12*x*y) + sin(7*x)*cos(5*y))
+g = chebfun2((x,y) -> cos(8*(x+y)) + x*y)
+'''
+matlab_setup = '''
+f = chebfun2(@(x,y) cos(12*x.*y) + sin(7*x).*cos(5*y));
+g = chebfun2(@(x,y) cos(8*(x+y)) + x.*y);
+'''
+
+[[case]]
+id = "chebfun2_roots"
+area = "chebfun2"
+description = "Isolated intersections of two smooth bivariate functions"
+fingerprint = "custom"
+julia = '''
+r = roots(f, g)
+'''
+matlab = '''
+r = roots(f, g);
+'''
+julia_setup = '''
+f = chebfun2((x,y) -> sinpi(3*x)+.125*y)
+g = chebfun2((x,y) -> y-.25*cospi(x))
+'''
+matlab_setup = '''
+f = chebfun2(@(x,y) sinpi(3*x)+.125*y);
+g = chebfun2(@(x,y) y-.25*cospi(x));
+'''
+julia_probe = '''
+order = sortperm(r[:,1])
+s = complex.(r[order,1], r[order,2])
+size(r), s[[1, (length(s)+1)÷2, length(s)]]
+'''
+matlab_probe = '''
+[~,order] = sort(r(:,1));
+s = complex(r(order,1), r(order,2));
+shape = size(r); values = s([1,floor((numel(s)+1)/2),end]);
+'''
+
+[[case]]
+id = "chebop2_poisson"
+area = "chebfun2"
+description = "Zero-Dirichlet Poisson solve on a 65 by 65 discretization"
+fingerprint = "surface"
+julia = '''
+r = chebfun2_poisson(f, 0, 65, 65)
+'''
+matlab = '''
+r = chebfun2.poisson(f, 0, 65, 65);
+'''
+julia_setup = '''
+u = chebfun2((x,y) -> (1-x^2)*(1-y^2)*cos(5*x*y))
+f = laplacian(u)
+'''
+matlab_setup = '''
+u = chebfun2(@(x,y) (1-x.^2).*(1-y.^2).*cos(5*x.*y));
+f = laplacian(u);
+'''
+
+[[case]]
+id = "chebop2_adaptive"
+area = "chebfun2"
+description = "Adaptive Dirichlet Poisson solve through the ChebOp2 operator"
+fingerprint = "surface"
+julia = '''
+r = N \ f
+'''
+matlab = '''
+r = N \ f;
+'''
+julia_setup = '''
+N = chebop2(u -> laplacian(u))
+N.bc = 0
+f = chebfun2((x,y) -> -2*pi^2*sinpi(x)*sinpi(y))
+'''
+matlab_setup = '''
+N = chebop2(@(u) laplacian(u)); N.bc = 0;
+f = chebfun2(@(x,y) -2*pi^2*sinpi(x).*sinpi(y));
+'''
+
+[[case]]
+id = "chebfun3_adaptive"
+area = "chebfun3"
+description = "Tucker construction of a smooth nonseparable function"
+fingerprint = "volume"
+julia = '''
+r = chebfun3((x,y,z) -> cos(3*x*y)*cos(z) + exp(x*y*z))
+'''
+matlab = '''
+r = chebfun3(@(x,y,z) cos(3*x.*y).*cos(z) + exp(x.*y.*z));
+'''
+
+[[case]]
+id = "chebfun3_sum3"
+area = "chebfun3"
+description = "Triple integrals for a batch of 16 Tucker approximations"
+fingerprint = "array"
+julia = '''
+r = map(sum3, fields)
+'''
+matlab = '''
+r = cellfun(@(v) sum3(v), fields);
+'''
+julia_setup = '''
+f = chebfun3((x,y,z) -> cos(3*x*y)*cos(z) + exp(x*y*z))
+fields = [(1 + k/16) * f for k in 1:16]
+'''
+matlab_setup = '''
+f = chebfun3(@(x,y,z) cos(3*x.*y).*cos(z) + exp(x.*y.*z));
+fields = cell(16,1);
+for k = 1:16
+    fields{k} = (1 + k/16) * f;
+end
+'''
+
+[[case]]
+id = "chebfun3_classic"
+area = "chebfun3"
+description = "Classic construction of a smooth coupled three-variable field"
+fingerprint = "volume"
+julia = '''
+r = chebfun3((x,y,z) -> cos(3*x*y*z) + exp(x+y-z), "classic")
+'''
+matlab = '''
+r = chebfun3(@(x,y,z) cos(3*x.*y.*z) + exp(x+y-z), 'classic');
+'''
+
+[[case]]
+id = "spherefun_adaptive"
+area = "sphere"
+description = "Adaptive double-Fourier construction from Cartesian data"
+fingerprint = "sphere"
+julia = '''
+r = spherefun((x,y,z) -> cos(7*x*y) + exp(3*z*x))
+'''
+matlab = '''
+r = spherefun(@(x,y,z) cos(7*x.*y) + exp(3*z.*x));
+'''
+
+[[case]]
+id = "spherefun_poisson"
+area = "sphere"
+description = "Poisson solve on the sphere with a 96-point grid"
+fingerprint = "sphere"
+julia = '''
+r = spherefun_poisson(f, 0, 96)
+'''
+matlab = '''
+r = spherefun.poisson(f, 0, 96);
+'''
+julia_setup = '''
+f = spherefun((l,t) -> -6*cos(l)*cos(t)*sin(t))
+'''
+matlab_setup = '''
+f = spherefun(@(l,t) -6*cos(l).*cos(t).*sin(t));
+'''
+
+[[case]]
+id = "spherefun_helmholtz"
+area = "sphere"
+description = "Helmholtz solve on the sphere from a spherical harmonic"
+fingerprint = "sphere"
+julia = '''
+r = spherefun_helmholtz(f, 4, 96)
+'''
+matlab = '''
+r = spherefun.helmholtz(f, 4, 96);
+'''
+julia_setup = '''
+f = 4 * spherefun_sphharm(5, 3)
+'''
+matlab_setup = '''
+f = 4 * spherefun.sphharm(5, 3);
+'''
+
+[[case]]
+id = "diskfun_adaptive"
+area = "disk"
+description = "Adaptive construction from an oscillatory Cartesian callback"
+fingerprint = "disk"
+julia = '''
+r = diskfun((x,y) -> cos(7*(x+y)) + sin(5*x*y))
+'''
+matlab = '''
+r = diskfun(@(x,y) cos(7*(x+y)) + sin(5*x.*y));
+'''
+
+[[case]]
+id = "diskfun_poisson"
+area = "disk"
+description = "Zero-Dirichlet Poisson solve at order 192"
+fingerprint = "disk"
+julia = '''
+r = diskfun_poisson(f, bc, 192)
+'''
+matlab = '''
+r = diskfun.poisson(f, bc, 192);
+'''
+julia_setup = '''
+f = (t,r) -> -1 + 0*t
+bc = t -> 0*t
+'''
+matlab_setup = '''
+f = @(t,r) -1 + 0*t; bc = @(t) 0*t;
+'''
+
+[[case]]
+id = "diskfun_helmholtz"
+area = "disk"
+description = "Nonzero-Dirichlet Helmholtz problem at order 160"
+fingerprint = "disk"
+julia = '''
+r = diskfun_helmholtz(f, 2, bc, 160)
+'''
+matlab = '''
+r = diskfun.helmholtz(f, 2, bc, 160);
+'''
+julia_setup = '''
+f = (t,r) -> 3*cos(r*cos(t)) + cos(r*sin(t))
+bc = t -> cos(cos(t)) + cos(sin(t))/3
+'''
+matlab_setup = '''
+f = @(t,r) 3*cos(r.*cos(t)) + cos(r.*sin(t)); bc = @(t) cos(cos(t)) + cos(sin(t))/3;
+'''
+
+[[case]]
+id = "ballfun_cartesian"
+area = "ball"
+description = "Cartesian callback represented at size 31 × 48 × 64 in spherical coordinates"
+fingerprint = "ball"
+julia = '''
+r = ballfun((x,y,z) -> cos(3*x*y*z) + exp(2*z), [31,48,64])
+'''
+matlab = '''
+r = ballfun(@(x,y,z) cos(3*x.*y.*z) + exp(2*z), [31,48,64]);
+'''
+
+[[case]]
+id = "ballfun_poisson"
+area = "ball"
+description = "Zero-forcing Poisson solve with nonconstant boundary values"
+fingerprint = "ball"
+julia = '''
+r = poisson(f, bc, 39, 40, 41)
+'''
+matlab = '''
+r = poisson(f, bc, 39, 40, 41);
+'''
+julia_setup = '''
+f = ballfun(0)
+bc = (l,t) -> sin(l)*sin(t)
+'''
+matlab_setup = '''
+f = ballfun(0); bc = @(l,t) sin(l).*sin(t);
+'''
+
+[[case]]
+id = "ballfun_helmholtz"
+area = "ball"
+description = "Nonzero-forcing Helmholtz solve in the unit ball"
+fingerprint = "ball"
+julia = '''
+r = helmholtz(f, 2, bc, 39, 40, 41)
+'''
+matlab = '''
+r = helmholtz(f, 2, bc, 39, 40, 41);
+'''
+julia_setup = '''
+f = ballfun((x,y,z) -> 4*x)
+bc = (x,y,z) -> x
+'''
+matlab_setup = '''
+f = ballfun(@(x,y,z) 4*x); bc = @(x,y,z) x;
+'''
+
+[[case]]
+id = "spin_kdv"
+area = "spin"
+description = "KdV Fourier time stepping on 512 modes with plotting off"
+fingerprint = "custom"
+julia = '''
+r = spin(S, 512, 0.000003, "plot", "off")
+'''
+matlab = '''
+r = spin(S, 512, 0.000003, 'plot', 'off');
+'''
+julia_setup = '''
+S = spinop("KdV")
+S.tspan = [0, 0.00012]
+'''
+matlab_setup = '''
+S = spinop('KdV'); S.tspan = [0, 0.00012];
+'''
+julia_probe = '''
+d = domain(r)
+x = d[1] .+ (d[end] - d[1]) .* [.125,.375,.6875]
+(length(r),), r(x)
+'''
+matlab_probe = '''
+d = domain(r); x = d(1) + (d(end)-d(1))*[.125;.375;.6875]; shape = length(r); values = r(x);
+'''
+atol = 5e-9
+
+[[case]]
+id = "spin_ac"
+area = "spin"
+description = "AC Fourier time stepping on 256 modes with plotting off"
+fingerprint = "custom"
+julia = '''
+r = spin(S, 256, 0.03125, "plot", "off")
+'''
+matlab = '''
+r = spin(S, 256, 0.03125, 'plot', 'off');
+'''
+julia_setup = '''
+S = spinop("AC")
+S.tspan = [0, 2]
+'''
+matlab_setup = '''
+S = spinop('AC'); S.tspan = [0, 2];
+'''
+julia_probe = '''
+d = domain(r)
+x = d[1] .+ (d[end] - d[1]) .* [.125,.375,.6875]
+(length(r),), r(x)
+'''
+matlab_probe = '''
+d = domain(r); x = d(1) + (d(end)-d(1))*[.125;.375;.6875]; shape = length(r); values = r(x);
+'''
+atol = 5e-9
+
+[[case]]
+id = "spin_ch"
+area = "spin"
+description = "CH Fourier time stepping on 256 modes with plotting off"
+fingerprint = "custom"
+julia = '''
+r = spin(S, 256, 0.015625, "plot", "off")
+'''
+matlab = '''
+r = spin(S, 256, 0.015625, 'plot', 'off');
+'''
+julia_setup = '''
+S = spinop("CH")
+S.tspan = [0, 0.625]
+'''
+matlab_setup = '''
+S = spinop('CH'); S.tspan = [0, 0.625];
+'''
+julia_probe = '''
+d = domain(r)
+x = d[1] .+ (d[end] - d[1]) .* [.125,.375,.6875]
+(length(r),), r(x)
+'''
+matlab_probe = '''
+d = domain(r); x = d(1) + (d(end)-d(1))*[.125;.375;.6875]; shape = length(r); values = r(x);
+'''
+atol = 5e-9
+
+[[case]]
+id = "gallery_runge"
+area = "gallery"
+description = "Construct the deterministic runge gallery entry"
+fingerprint = "custom"
+julia = '''
+r = cheb.gallery("runge")
+'''
+matlab = '''
+r = cheb.gallery('runge');
+'''
+julia_probe = '''
+(length(r),), r([-.625,.125,.6875])
+'''
+matlab_probe = '''
+shape = length(r); values = r([-.625;.125;.6875]);
+'''
+
+[[case]]
+id = "gallery_chirp"
+area = "gallery"
+description = "Construct the deterministic chirp gallery entry"
+fingerprint = "custom"
+julia = '''
+r = cheb.gallery("chirp")
+'''
+matlab = '''
+r = cheb.gallery('chirp');
+'''
+julia_probe = '''
+(length(r),), r([.125,1.625,4.625])
+'''
+matlab_probe = '''
+shape = length(r); values = r([.125;1.625;4.625]);
+'''
+
+[[case]]
+id = "gallery_wiggly"
+area = "gallery"
+description = "Construct the deterministic wiggly gallery entry"
+fingerprint = "custom"
+julia = '''
+r = cheb.gallery("wiggly")
+'''
+matlab = '''
+r = cheb.gallery('wiggly');
+'''
+julia_probe = '''
+(length(r),), r([.125,3.625,8.625])
+'''
+matlab_probe = '''
+shape = length(r); values = r([.125;3.625;8.625]);
+'''
+
+[[case]]
+id = "gallery_gaussian"
+area = "gallery"
+description = "Construct the deterministic gaussian gallery entry"
+fingerprint = "custom"
+julia = '''
+r = cheb.gallery("gaussian")
+'''
+matlab = '''
+r = cheb.gallery('gaussian');
+'''
+julia_probe = '''
+(length(r),), r([-.625,.125,.6875])
+'''
+matlab_probe = '''
+shape = length(r); values = r([-.625;.125;.6875]);
+'''
+
+[[case]]
+id = "gallery_seismograph"
+area = "gallery"
+description = "Construct the deterministic seismograph gallery entry"
+fingerprint = "custom"
+julia = '''
+r = cheb.gallery("seismograph")
+'''
+matlab = '''
+r = cheb.gallery('seismograph');
+'''
+julia_probe = '''
+(length(r),), r([-.625,.125,.6875])
+'''
+matlab_probe = '''
+shape = length(r); values = r([-.625;.125;.6875]);
+'''
