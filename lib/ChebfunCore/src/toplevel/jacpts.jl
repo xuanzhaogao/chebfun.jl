@@ -64,13 +64,19 @@ function jacpts(n::Real, a::Real, b::Real, int = nothing, meth = nothing; nargou
     n == 0 && return _point_grids_legacy_output(nargout, Float64[], Float64[], Float64[])
     selector = method_set ? QuadratureOptions(method=Symbol(lowercase(method))).method : _QUAD_AUTO
     a, b = promote(float(a), float(b))
+    d = (interval[1], interval[2])
+    if n > 1 && a == b == 0.5
+        # MATLAB's legacy call uses the preferred Chebyshev domain here.
+        return _point_grids_legacy_output(nargout, _jacpts_second_kind(chebpts(n + 2, 2), n, d, a, b)...)
+    end
     budget = _execution_budget(execution)
-    return _point_grids_legacy_output(nargout, _jacpts_rule(n, a, b, (interval[1], interval[2]), selector,
-                                           nargout > 2, budget)...)
+    rule = _jacpts_rule(n, a, b, d, selector, nargout > 2, budget; legacy=true)
+    return _point_grids_legacy_output(nargout, rule...)
 end
 
 function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_QuadratureMethod,
-                      barycentric::Bool, budget::Int) where {T<:AbstractFloat,R<:Number}
+                      barycentric::Bool, budget::Int; backend::Bool = true,
+                      legacy::Bool = false) where {T<:AbstractFloat,R<:Number}
     if n == 0
         return Float64[], Float64[], Float64[]
     elseif n == 1
@@ -93,22 +99,17 @@ function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_Quadrat
             w = fill(pi / n, n)
             _, w = _jacpts_rescale(x, w, interval, a, b)
             return x, w, v
-        elseif a == 0.5     # Gauss-Chebyshev2: alpha = beta = .5
-            x = chebpts(n + 2, 2)
-            x = x[2:n+1]
-            w = pi / (n + 1) .* (1 .- x .^ 2)
-            v = (1 .- x .^ 2)
-            v[2:2:end] .= -v[2:2:end]
-            x, w = _jacpts_rescale(x, w, interval, a, b)
-            return x, w, v
+        elseif a == 0.5 || (!legacy && Float64(a + 0.5) == 1)
+            # The Gegenbauer shift can also round a neighboring exponent to λ = 1.
+            return _jacpts_second_kind(_chebpts_nodes(ChebTech2, n + 2), n, interval, a, b)
         else                # Gauss-Gegenbauer: alpha = beta
             lambda = a + 0.5
-            x, w, v = ultrapts(n, lambda, [interval...]; nargout = 3)
-            return x, w, v
+            rule = ultrapts(n, lambda, [interval...]; nargout = 3)
+            return T === R === Float64 ? rule::NTuple{3,Vector{Float64}} : rule
         end
     end
 
-    if method === _QUAD_AUTO && _jacpts_backend_qualified(n, a, b)
+    if backend && method === _QUAD_AUTO && _jacpts_backend_qualified(n, a, b)
         x, w = FastGaussQuadrature.gaussjacobi(n, a, b)::Tuple{Vector{Float64},Vector{Float64}}
         v = barycentric ? _point_grids_barycentric(x, w) : Float64[]
         x, w = _jacpts_rescale(x, w, interval, a, b)
@@ -122,6 +123,9 @@ function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_Quadrat
         x, w, v = _jacpts_gw(n, a, b)        # GW  see [1]
     else
         x, w, v = _jacpts_asy(n, a, b, budget) # HT  see [2]
+    end
+    if T === Float64
+        x, w, v = (x, w, v)::NTuple{3,Vector{Float64}}
     end
 
     # Compute the constant for the weights:
@@ -158,13 +162,28 @@ function _jacpts_grid_rule(grid::JacobiGrid{R}, n::Integer, options::QuadratureO
     budget = _execution_budget(execution)
     if abs(a) == abs(b) == 0.5 && options.method === _QUAD_AUTO
         x, w = _jacpts_chebyshev_rule(n, a, b)
-        v = barycentric ? _point_grids_barycentric(x, w) : R[]
+        v = barycentric ? _jacpts_chebyshev_barycentric(w, a, b) : R[]
         x, w = _jacpts_rescale(x, w, grid.interval, a, b)
-    else
+    elseif R === Float64 || n <= 1
         x, w, v = _jacpts_rule(n, a, b, grid.interval, options.method, barycentric, budget)
+    else
+        # The ultraspherical and asymptotic Bessel kernels use doubles.
+        # Keep the grid endpoints and the weight scaling in grid precision.
+        x, w, v = _jacpts_rule(n, Float64(a), Float64(b), _POINTS_INTERVAL,
+                              options.method, barycentric, 1; backend=false)
+        x, w = _jacpts_rescale(_point_grids_cast(R, x), _point_grids_cast(R, w), grid.interval, a, b)
     end
     return _point_grids_cast(R, x)::Vector{R}, _point_grids_cast(R, w)::Vector{R},
            _point_grids_cast(R, v)::Vector{R}
+end
+
+function _jacpts_second_kind(points, n::Int, interval, a, b)
+    x = points[2:n+1]
+    w = pi / (n + 1) .* (1 .- x .^ 2)
+    v = 1 .- x .^ 2
+    v[2:2:end] .= -v[2:2:end]
+    x, w = _jacpts_rescale(x, w, interval, a, b)
+    return x, w, v
 end
 
 function nodes(grid::JacobiGrid, n::Integer; options::QuadratureOptions = QuadratureOptions(),
@@ -222,10 +241,30 @@ function _jacpts_chebyshev_rule(n::Int, a::R, b::R) where {R<:AbstractFloat}
     return x, w
 end
 
+function _jacpts_chebyshev_barycentric(w::Vector{R}, a::R, b::R) where {R<:AbstractFloat}
+    n = length(w)
+    v = similar(w)
+    n == 0 && return v
+    second_kind = a == b == 0.5
+    denominator = second_kind ? n + 1 : (a == b ? 2n : 2n + 1)
+    step = second_kind ? 1 : 2
+    offset = a < 0 ? 1 : 0
+    scale = zero(R)
+    @inbounds for i in eachindex(w)
+        numerator = step * (n + 1 - i) - offset
+        s = sinpi(R(min(numerator, denominator - numerator)) / R(denominator))
+        magnitude = sqrt(w[i]) * s
+        v[i] = isodd(i) ? magnitude : -magnitude
+        scale = max(scale, magnitude)
+    end
+    v ./= scale
+    return v
+end
+
 function _jacpts_rescale(x, w, interval, a, b)
     if !(interval[1] == -1 && interval[2] == 1)
-        c1 = 0.5 * (interval[1] + interval[2])
-        c2 = 0.5 * (interval[2] - interval[1])
+        c1 = (interval[1] + interval[2]) / 2
+        c2 = (interval[2] - interval[1]) / 2
         w = c2^(a + b + 1) .* w
         x = c1 .+ c2 .* x
     end
@@ -320,14 +359,15 @@ function _jacpts_eval_Jac(x, n, a, b)
 end
 
 # -------------------- Hale-Townsend asymptotics --------------------
-function _jacpts_asy(n::Int, a::Real, b::Real, budget::Int = 1)
+function _jacpts_asy(n::Int, a::T, b::T, budget::Int = 1) where {T<:Real}
     if n <= 20     # Use only boundary formula:
         xbdy, wbdy, vbdy = _jacpts_asy2(n, a, b, cld(n, 2))
         xbdy2, wbdy2, vbdy2 = _jacpts_asy2(n, b, a, fld(n, 2))
         x = [-xbdy2[end:-1:1]; xbdy]
         w = [wbdy2[end:-1:1]; wbdy]
         v = [vbdy2[end:-1:1]; vbdy]
-        return x, w, v
+        rule = (x, w, v)
+        return T === Float64 ? rule::NTuple{3,Vector{Float64}} : rule
     end
 
     # Determine switch between interior and boundary regions:
@@ -337,6 +377,9 @@ function _jacpts_asy(n::Int, a::Real, b::Real, budget::Int = 1)
 
     # Interior formula:
     x, w, v = _jacpts_asy1(n, a, b, nbdy, budget)
+    if T === Float64
+        x, w, v = (x, w, v)::NTuple{3,Vector{Float64}}
+    end
 
     # Boundary formula (right):
     xbdy, wbdy, vbdy = _jacpts_asy2(n, a, b, nbdy)

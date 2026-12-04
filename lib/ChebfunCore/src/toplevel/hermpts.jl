@@ -51,11 +51,15 @@ function hermpts(n::Real, varargin...; nargout::Int = 1)
         end
     end
 
-    return _point_grids_legacy_output(nargout, _hermpts_rule(n, method, type == "prob")...)
+    probabilist = type == "prob"
+    if n > 1 && method == "LAG"
+        return _point_grids_legacy_output(nargout, _hermpts_rule(n, Val(:lag), probabilist)...)
+    end
+    return _point_grids_legacy_output(nargout, _hermpts_rule(n, method, probabilist)...)
 end
 
 function _hermpts_rule(n::Int, method::String, probabilist::Bool)
-    local x, w, v
+    local x::Vector{Float64}, w::Vector{Float64}, v::Vector{Float64}
     # Three cases:
     #
     #  N < 20:  Use Golub-Welsch
@@ -104,42 +108,52 @@ function _hermpts_rule(n::Int, method::String, probabilist::Bool)
             ii = (div(n, 2)+1):n
             v[ii] .= -v[ii]
         end
-    elseif method == "LAG"
-        if isodd(n) # Odd n
-            nh = div(n - 1, 2)
-            x, w = lagpts(nh, 1 / 2; nargout = 2)
-            nh = Float64(nh)   # (a double in MATLAB: avoid Int overflow in nh^10)
-            w = w ./ x ./ 2
-            fac = 1.0                  # factorial(nh) (MATLAB: cumprod in double)
-            for k in 1:nh
-                fac *= k
-            end
-            w0 = pi * fac / n / gamma(nh + 1 / 2)
-            if nh > 64
-                ratio = 1 + 1 / 8 / nh + 1 / 128 / nh^2 - 5 / 1024 / nh^3 - 21 / 32768 / nh^4 +
-                        399 / 262144 / nh^5 + 869 / 4194304 / nh^6 - 39325 / 33554432 / nh^7 -
-                        334477 / 2147483648 / nh^8 + 28717403 / 17179869184 / nh^9 +
-                        59697183 / 274877906944 / nh^10
-                w0 = pi * ratio / n * sqrt(nh)
-            end
-            w = [w[end:-1:1]; w0; w]
-            x = sqrt.(x)
-            x = [-x[end:-1:1]; 0.0; x]
-        else
-            x, w = lagpts(div(n, 2), -1 / 2; nargout = 2)
-            x = sqrt.(x)
-            x = [-x[end:-1:1]; x]
-            w = [w[end:-1:1]; w] ./ 2
-        end
-        # Barycentric weights.  (In MATLAB, (-1).^(0:n-1)' .* sqrt(w) with the
-        # row vector w expands to an n x n matrix; this is mirrored here.)
-        v = (-1.0) .^ (0:n-1) .* transpose(sqrt.(w)) ./ sqrt(maximum(w))
     elseif (n < 200 && method == "default") || method == "REC"
         x, w, v = _hermpts_rec(n)
     else
         x, w, v = _hermpts_asy(n)
     end
 
+    x, w = _hermpts_normalize(x, w, probabilist)
+    return x, w, v
+end
+
+# The MATLAB LAG route returns a matrix of barycentric weights.
+function _hermpts_rule(n::Int, ::Val{:lag}, probabilist::Bool)
+    if isodd(n) # Odd n
+        nh = div(n - 1, 2)
+        x, w = _lagpts_rule(nh, (0.0, Inf), "default", 1 / 2)
+        nh = Float64(nh)   # (a double in MATLAB: avoid Int overflow in nh^10)
+        w = w ./ x ./ 2
+        fac = 1.0                  # factorial(nh) (MATLAB: cumprod in double)
+        for k in 1:nh
+            fac *= k
+        end
+        w0 = pi * fac / n / gamma(nh + 1 / 2)
+        if nh > 64
+            ratio = 1 + 1 / 8 / nh + 1 / 128 / nh^2 - 5 / 1024 / nh^3 - 21 / 32768 / nh^4 +
+                    399 / 262144 / nh^5 + 869 / 4194304 / nh^6 - 39325 / 33554432 / nh^7 -
+                    334477 / 2147483648 / nh^8 + 28717403 / 17179869184 / nh^9 +
+                    59697183 / 274877906944 / nh^10
+            w0 = pi * ratio / n * sqrt(nh)
+        end
+        w = [w[end:-1:1]; w0; w]
+        x = sqrt.(x)
+        x = [-x[end:-1:1]; 0.0; x]
+    else
+        x, w = _lagpts_rule(div(n, 2), (0.0, Inf), "default", -1 / 2)
+        x = sqrt.(x)
+        x = [-x[end:-1:1]; x]
+        w = [w[end:-1:1]; w] ./ 2
+    end
+    # Barycentric weights.  (In MATLAB, (-1).^(0:n-1)' .* sqrt(w) with the
+    # row vector w expands to an n x n matrix; this is mirrored here.)
+    v = (-1.0) .^ (0:n-1) .* transpose(sqrt.(w)) ./ sqrt(maximum(w))
+    x, w = _hermpts_normalize(x, w, probabilist)
+    return x, w, v
+end
+
+function _hermpts_normalize(x::Vector{Float64}, w::Vector{Float64}, probabilist::Bool)
     # Normalise so that sum(w) = sqrt(pi)
     w = (sqrt(pi) / sum(w)) .* w
 
@@ -147,7 +161,7 @@ function _hermpts_rule(n::Int, method::String, probabilist::Bool)
         x = x .* sqrt(2)
         w = w .* sqrt(2)
     end
-    return x, w, v
+    return x, w
 end
 
 ########################## Routines for GLR algorithm ##########################

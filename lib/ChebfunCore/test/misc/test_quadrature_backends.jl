@@ -92,6 +92,32 @@ end
     @test ChebfunCore._legpts_backend_qualified(850_000)
     @test !ChebfunCore._legpts_backend_qualified(850_001)
 
+    @testset "Legendre upper cutoff" begin
+        n = 850_000
+        x, w = quadrature(LegendreGrid(), n)
+        xa, wa, v = legpts(n; nargout=3)
+        t = angles(LegendreGrid(), n)
+        # Rounded samples from a 192-bit Newton/Legendre recurrence,
+        # normalized at the two central nodes before rounding.
+        for (j, node, weight, bary, angle) in (
+            (1, -0.9999999999959978, 1.027093791156874e-11, 4.716329119186724e-9, 2.8292048742272908e-6),
+            (2, -0.9999999999789126, 2.3908788391344993e-11, 1.6517316105358292e-8, 6.49420572139192e-6),
+            (3, -0.9999999999481751, 3.756683280638662e-11, 3.245794352117984e-8, 1.0180850379394498e-5),
+            (4, -0.9999999999037784, 5.1226631200930295e-11, 5.164564373464590e-8, 1.3872385297436416e-5),
+            (53125, -0.980785483198327, 7.210479517423124e-7, 0.08616882758868126, 0.19634850135327414),
+            (212500, -0.7071077612328764, 2.613455392282475e-6, 0.5946023213253798, 0.7853967774016777),
+        ), (k, node, angle) in ((j, node, pi-angle), (n+1-j, -node, angle))
+            @test abs(x[k] - node) <= 1e-14 && abs(xa[k] - node) <= 1e-14
+            tol = min(1e-14, 1e-10 * weight)
+            @test abs(w[k] - weight) <= tol && abs(wa[k] - weight) <= tol
+            @test abs(v[k] - (isodd(k) ? bary : -bary)) <= min(1e-14, 1e-10 * bary)
+            @test abs(t[k] - angle) <= 1e-14
+        end
+        @test abs(sum(w) - 2) <= 2e-14
+        @test abs(sum(w .* x)) <= 2e-14
+        @test abs(sum(w .* x.^2) - 2 / 3) <= 2e-14
+    end
+
     for (a, b) in ((-0.75, -0.7), (-0.75, 1.5), (0.25, 0.75), (1.5, -0.75), (1.49, 1.5)),
         n in (3, 19, 20, 42, 99, 100)
         i = quadrature_indices(n)
@@ -107,7 +133,20 @@ end
         n in (3, 42, 65_535, 65_536, 65_537)
         i = quadrature_indices(n)
         x, w = @inferred quadrature(JacobiGrid(a, b), n)
-        check_gaussian_rule(x, w, a, b, i, weighted_chebyshev_reference(n, a, b, i), 1e-14)
+        reference = weighted_chebyshev_reference(n, a, b, i)
+        check_gaussian_rule(x, w, a, b, i, reference, 1e-14)
+        v = barycentric_weights(JacobiGrid(a, b), n)
+        # The continuous maximum is at x = 0 for T/U and x = ±1/3 for
+        # V/W. Compare the nearest nodes to normalize the discrete rule.
+        peak = a == b ? (n + 1) / 2 :
+               n + 1 - ((2n + 1) * acos(a < 0 ? 1/3 : -1/3) / pi + (a < 0)) / 2
+        peaks = clamp(floor(Int, peak), 1, n):clamp(ceil(Int, peak), 1, n)
+        scale = maximum(sqrt((1 - node^2) * weight)
+                        for (node, weight) in weighted_chebyshev_reference(n, a, b, peaks))
+        @test all(zip(i, reference)) do (j, (node, weight))
+            magnitude = sqrt((1 - node^2) * weight) / scale
+            abs(v[j] - (isodd(j) ? magnitude : -magnitude)) <= min(1e-14, 1e-10 * magnitude)
+        end
         xm, wm = quadrature(JacobiGrid(a, b, (-2.0, 4.0)), n)
         @test xm == 1 .+ 3 .* x
         @test wm == 3^(a + b + 1) .* w

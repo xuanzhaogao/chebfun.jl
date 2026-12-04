@@ -59,7 +59,8 @@ LegendreGrid(a::R, b::R) where {R<:AbstractFloat} = LegendreGrid{R}((a, b))
 
 A Gauss–Jacobi grid for the weight `(b-x)^alpha * (x-a)^beta` on
 `interval = (a,b)`. The four pairs of exponents ±½ give weighted
-Gauss–Chebyshev rules.
+Gauss–Chebyshev rules. General rules use double-precision kernels with
+the interval map evaluated in the grid's precision.
 """
 struct JacobiGrid{R<:AbstractFloat}
     alpha::R

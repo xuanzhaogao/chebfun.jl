@@ -960,20 +960,28 @@ and precompile growth.
 ### Step 1 implementation results
 
 FastGaussQuadrature is pinned to 1.3.0. The Legendre adapter uses it for
-default calls with 21–850,000 points and up to three outputs. Smaller
+default node and quadrature-weight calls with 21–850,000 points. Smaller
 rules retain the recurrence because the one-ulp weight difference at
-three points failed the rank-deficient 1D QR check. Fourth-output calls
-keep the port's endpoint angles. The Jacobi adapter uses the
-backend's recurrence for nonsymmetric Float64 defaults with 3–100 points
+three points failed the rank-deficient 1D QR check. Calls requesting
+barycentric weights or angles retain the port. Reconstructing barycentric
+weights from the rounded backend nodes missed the `1e-14` tolerance at
+850,000 points. The Jacobi adapter uses the backend's recurrence for
+nonsymmetric Float64 defaults with 3–100 points
 and both exponents in `[-0.75, 1.5]`, excluding the weighted Chebyshev
 pairs. The typed port handles larger rules, symmetric special cases,
 explicit methods and parameters outside those bounds. Native weighted
 Gauss–Chebyshev T, U, V and W use the backend up to 65,536 points, with
-closed-form rules outside that range.
+closed-form rules outside that range. They compute barycentric magnitudes
+from the quadrature weights and the sine of the angles indexed from the
+nearest endpoint. The native Jacobi fallback uses reference-interval
+nodes independently of `chebfunpref`. It maps non-double intervals in the
+grid's precision, using double-precision kernels for general rules.
 
 The qualification tests compare ordered nodes and weights, including both
-tails, to 256-bit references and check moments 0–2. Mapped outputs and
-barycentric weights were checked against high precision and MATLAB R2025a.
+tails, to 192- or 256-bit references and check moments 0–2. They also check
+the ordered barycentric tails at the Legendre and weighted Chebyshev
+cutoffs. Mapped outputs and auxiliary weights were checked against high
+precision and MATLAB R2025a.
 The separate 192-bit Legendre sweep covered 10,000, 65,536, 100,000 and the
 850,000 transition. The nodes and sampled weights passed through one
 million, but the backend branch above 850,000 exceeded the moment gate.
@@ -983,74 +991,71 @@ The Jacobi interior evaluator reuses its coefficient tables and
 workspace across Newton updates. Automatic execution allows two
 independent half-rules from 32,768 points, each with its own stopping and
 sign checks. The global switch and per-call serial setting give the same
-outputs. The spawned workers perform no FFTW or BLAS calls.
+outputs. Radau and Lobatto forward the per-call setting to Jacobi.
+The spawned workers perform no FFTW or BLAS calls.
 
-Benchmarks compare `65aa9e8` with Step 1 on `ccmlin078` (Xeon Gold
-6234, Julia 1.13.0, FFTW 3.3.11, OpenBLAS and OpenMP at one thread).
-The cases use `benchmark/cases.toml`, pinned to CPU 11, with a new Julia
-process for each row. First call follows package import. The warmed
+The review replay compares `65aa9e8` with Step 1 on `ccmlin078` (Xeon
+Gold 6234, Julia 1.13.0, FFTW 3.3.11, OpenBLAS and OpenMP at one thread).
+The `benchmark/cases.toml` cases ran on CPU 14, alternating revisions
+with fresh Julia processes. First call follows package import. The warmed
 median uses 11 one-call samples, including garbage collection.
 
 | Case | Median (ms) | First call (ms) | MB per call | Allocations per call |
 | --- | ---: | ---: | ---: | ---: |
-| `chebpts` | 20.979 → 16.544 | 62.944 → 221.808 | 31.46 → 22.81 | 96 → 93 |
-| `chebpts_first` | 13.189 → 10.625 | 76.821 → 138.338 | 17.31 → 10.49 | 104 → 84 |
-| `legpts` | 3.903 → 2.269 | 179.523 → 2.282 | 12.59 → 2.43 | 176 → 20 |
-| `jacpts` | 365.766 → 54.050 | 5587.255 → 116.589 | 436.81 → 11.28 | 9,352 → 3,724 |
-| `diffmat_cheb` | 115.413 → 10.725 | 128.789 → 68.393 | 117.59 → 8.45 | 4,199,512 → 59 |
-| `ultras_diffmat` | 73.744 → 1.668 | 33.567 → 1.270 | 63.94 → 3.15 | 170 → 9 |
-| `ultras_convert` | 85.298 → 5.608 | 98.020 → 5.038 | 120.54 → 9.44 | 519 → 13 |
+| `chebpts` | 18.596 → 17.376 | 66.075 → 226.209 | 31.46 → 22.81 | 96 → 93 |
+| `chebpts_first` | 12.718 → 10.687 | 80.428 → 149.722 | 17.31 → 10.49 | 104 → 84 |
+| `legpts` | 4.079 → 2.262 | 186.585 → 2.038 | 12.59 → 2.43 | 176 → 19 |
+| `jacpts` | 239.663 → 53.724 | 5978.542 → 121.274 | 436.81 → 11.28 | 9,352 → 3,716 |
+| `diffmat_cheb` | 118.670 → 10.887 | 131.527 → 68.173 | 117.59 → 8.45 | 4,199,512 → 59 |
+| `ultras_diffmat` | 73.794 → 1.731 | 32.118 → 1.727 | 63.94 → 3.15 | 170 → 9 |
+| `ultras_convert` | 92.508 → 5.697 | 46.275 → 5.492 | 120.54 → 9.44 | 519 → 13 |
 
-The Chebyshev rules allocated less, with a higher first-call cost. In
-21 paired warmed repeats with identical results on CPU 10, the
-second-kind median was 17.59 → 14.63 ms and the first-kind median was
-10.27 → 9.46 ms. The ordered benchmark run also had a lower second-kind
-median, 47.54 → 17.69 ms. Legendre reached 1.72× in the isolated run and
-4.95× in the ordered run. Paired on CPU 10 against the retained
-asymptotic worker, the Legendre adapter took 2.22 ms versus 6.07 ms over
-21 samples. Jacobi's isolated warmed ranges were 188–429 ms and
-50.3–65.9 ms, respectively.
+The Chebyshev rules allocated less, with a higher first-call cost.
+In 21 paired warmed repeats on CPU 9, the Legendre adapter took 3.35 ms
+against 7.46 ms for the retained asymptotic worker. Jacobi's isolated
+warmed ranges were 213–428 ms before Step 1 and 50.9–62.8 ms after it.
 
 | Nodes | Legendre median (ms) | Jacobi (.25, .75) median (ms) |
 | ---: | ---: | ---: |
-| 10 | 0.00497 → 0.00498 | 0.00911 → 0.00326 |
-| 100 | 0.0174 → 0.00329 | 6.061 → 0.231 |
-| 1,000 | 0.101 → 0.0270 | 23.44 → 4.62 |
-| 1,024 | 0.101 → 0.0277 | 23.60 → 4.63 |
-| 4,096 | 0.358 → 0.109 | 74.66 → 11.63 |
-| 10,000 | 0.593 → 0.274 | 158.08 → 22.42 |
-| 16,384 | 0.961 → 0.392 | 189.53 → 27.17 |
-| 100,000 | 5.602 → 2.310 | 886.91 → 158.65 |
+| 10 | 0.004868 → 0.004657 | 0.017 → 0.003041 |
+| 100 | 0.02666 → 0.003148 | 10.05 → 0.2314 |
+| 1,000 | 0.1519 → 0.02893 | 26.45 → 4.656 |
+| 1,024 | 0.1239 → 0.02831 | 11.52 → 4.651 |
+| 4,096 | 0.3596 → 0.1288 | 57.53 → 11.98 |
+| 8,192 | 0.7154 → 0.1943 | 93.5 → 19.54 |
+| 10,000 | 0.7192 → 0.2369 | 112.9 → 23.32 |
+| 16,384 | 1.163 → 0.3787 | 133.4 → 29.91 |
+| 32,768 | 1.891 → 1.12 | 262.6 → 53.52 |
+| 100,000 | 6.595 → 3.443 | 1040 → 165.1 |
 
-With eight Julia threads pinned to CPUs 0–7, the isolated Jacobi case
-took 285.60 → 42.85 ms warmed, 6,072 → 95 ms on first call, and
-436.82 → 11.28 MB in 9,352 → 3,739 allocations. The 15-sample sweep below
-checked exact equality between the two Step 1 settings and verified
-that the FFTW and BLAS counts remained one.
+With eight Julia threads pinned to CPUs 16–23, the isolated Jacobi
+case took 278.98 → 46.08 ms warmed, 5,819 → 107 ms on first call, and
+436.81 → 11.28 MB in 9,352 → 3,731 allocations. The 11-sample sweep
+checked exact agreement between automatic and forced serial execution.
+The eight-thread tests compared FFTW and BLAS settings before and after
+calling the parallel worker.
 
 | Jacobi nodes | Baseline (ms) | Step 1 automatic (ms) | Step 1 forced serial (ms) |
 | ---: | ---: | ---: | ---: |
-| 1,024 | 14.67 | 4.63 | 4.61 |
-| 4,096 | 49.65 | 12.05 | 12.04 |
-| 8,192 | 92.79 | 18.76 | 18.44 |
-| 16,384 | 140.49 | 27.94 | 27.63 |
-| 32,768 | 265.45 | 42.69 | 52.20 |
-| 100,000 | 884.01 | 120.11 | 162.93 |
+| 1,024 | 11.30 | 7.32 | 4.67 |
+| 4,096 | 46.87 | 11.97 | 11.53 |
+| 8,192 | 77.30 | 19.70 | 18.59 |
+| 16,384 | 120.99 | 30.98 | 42.65 |
+| 32,768 | 304.84 | 44.21 | 63.82 |
+| 100,000 | 826.68 | 144.82 | 194.33 |
 
-Median `@time using Chebfun` over eight fresh processes was 1.05 →
-1.54 s. With empty user compiled caches and two precompile workers,
-`Pkg.precompile` took 235.4 s before Step 1, 283.3 s before the
-small-rule Legendre adjustment, and 437.8 s on the final pass.
-Core's share was 40.8, 96.6 and 150.3 s, respectively. Unchanged
-packages also took longer on the final pass. Core's package image
-grew from 30.0 to 74.0 MB.
+Median `@time using Chebfun` over the seven isolated cases was 1.25 →
+1.79 s. With empty user compiled caches and two workers on CPUs 4–5,
+strict `Pkg.precompile` took 262.1 → 289.4 s. Core's share was
+43.0 → 92.0 s, and its package image grew from 30.0 to 74.4 MB.
 
-The standalone suites passed 2,655 Core, 3,147 1D and 2,404 Operators
-checks. The eight-thread point and matrix checks passed all 67
-assertions. The full numerical umbrella run passed 12,202 checks with
-zero failures or errors. Julia counted the existing periodic ChebFun3
+The standalone suites passed 2,746 Core, 3,147 1D and 2,405 Operators
+checks. All 88 eight-thread point and matrix assertions passed. The
+six-shard numerical umbrella replay passed 12,294 checks with zero
+failures or errors. Julia counted the existing periodic ChebFun3
 composition check and the opt-in FFTW 3.3.8 parity skip as two broken
-checks. The original numerical tolerances were retained.
+checks. R2025a passed 286 assertions across 15 reference files. The
+original numerical tolerances were retained.
 
 ## Risks and open decisions
 

@@ -69,15 +69,17 @@ function _legpts_rule(n::Int, interval::Tuple{T,T}, method::_QuadratureMethod,
         return [(interval[1] + interval[2]) / 2], [interval[2] - interval[1]], [1.0], [pi / 2]
     elseif n == 2
         x0 = [-1.0, 1.0] ./ sqrt(3)
-        x = (interval[2] - interval[1]) / 2 .* (x0 .+ 1) .+ interval[1]
-        w = [1.0, 1.0] .* (interval[2] - interval[1]) ./ 2
-        return x, w, [1.0, -1.0], acos.(x0)
+        xm = (interval[2] - interval[1]) / 2 .* (x0 .+ 1) .+ interval[1]
+        wm = [1.0, 1.0] .* (interval[2] - interval[1]) ./ 2
+        return xm, wm, [1.0, -1.0], acos.(x0)
     end
 
+    local x::Vector{Float64}, w::Vector{Float64}, v::Vector{Float64}, t::Vector{Float64}
     t = Float64[]
-    if backend && method === _QUAD_AUTO && nargout < 4 && _legpts_backend_qualified(n)
+    # Auxiliary outputs need the port's accurate angles near the endpoints.
+    if backend && method === _QUAD_AUTO && nargout < 3 && _legpts_backend_qualified(n)
         x, w = FastGaussQuadrature.gausslegendre(n)::Tuple{Vector{Float64},Vector{Float64}}
-        v = nargout == 3 ? _point_grids_barycentric(x, w) : Float64[]
+        v = Float64[]
     else
         if n <= 20 || (n < 100 && method === _QUAD_AUTO) || method === _QUAD_REC
             x, w, v = _legpts_rec(n)
@@ -102,8 +104,7 @@ function _legpts_rule(n::Int, interval::Tuple{T,T}, method::_QuadratureMethod,
             x .= (x .+ 1) ./ 2 .* dab .+ interval[1]
             w .= dab .* w ./ 2
         else
-            x = (x .+ 1) ./ 2 .* dab .+ interval[1]
-            w = dab .* w ./ 2
+            return (x .+ 1) ./ 2 .* dab .+ interval[1], dab .* w ./ 2, v, t
         end
     end
     return x, w, v, t
@@ -114,17 +115,17 @@ function _legpts_grid_rule(grid::LegendreGrid{R}, n::Integer, options::Quadratur
     d = grid.interval
     n = _point_grids_count(n)
     if R === Float64
-        return _legpts_rule(n, d, options.method, nargout)::NTuple{4,Vector{Float64}}
+        return _legpts_rule(n, d, options.method, nargout)
     end
     x, w, v, t = _legpts_rule(n, _POINTS_INTERVAL, options.method, nargout, false)
     scale = d[2] - d[1]
-    xr = _point_grids_cast(R, x::Vector{Float64})
-    wr = _point_grids_cast(R, w::Vector{Float64})
+    xr = _point_grids_cast(R, x)
+    wr = _point_grids_cast(R, w)
     if d != _POINTS_INTERVAL
         xr .= (xr .+ 1) ./ 2 .* scale .+ d[1]
         wr .= scale .* wr ./ 2
     end
-    return xr, wr, _point_grids_cast(R, v::Vector{Float64}), _point_grids_cast(R, t::Vector{Float64})
+    return xr, wr, _point_grids_cast(R, v), _point_grids_cast(R, t)
 end
 
 nodes(grid::LegendreGrid, n::Integer; options::QuadratureOptions = QuadratureOptions()) =

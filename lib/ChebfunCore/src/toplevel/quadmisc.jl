@@ -6,13 +6,15 @@
     x, w, v = lobpts(n, alpha=0, beta=0; nargout=3)
 
 Port of lobpts.m: Gauss-Jacobi-Lobatto nodes (including -1 and 1), weights
-and barycentric weights (via `jacpts(n-2, alpha+1, beta+1)`).
+and barycentric weights (via `jacpts(n-2, alpha+1, beta+1)`). Pass
+`execution=ExecutionOptions(threading=:serial)` to force serial execution.
 """
-function lobpts(n::Integer, alp::Real = 0, bet::Real = 0; nargout::Int = 1)
-    return _point_grids_legacy_output(nargout, _lobpts_rule(Int(n), alp, bet)...)
+function lobpts(n::Integer, alp::Real = 0, bet::Real = 0; nargout::Int = 1,
+                execution::ExecutionOptions = ExecutionOptions())
+    return _point_grids_legacy_output(nargout, _lobpts_rule(Int(n), alp, bet, execution)...)
 end
 
-function _lobpts_rule(n::Int, alp::Real, bet::Real)
+function _lobpts_rule(n::Int, alp::Real, bet::Real, execution::ExecutionOptions)
     if n == 1
         cheb_error("CHEBFUN:lobpts:notSupported", "N = 1 is not supported.")
     elseif n == 2
@@ -22,7 +24,7 @@ function _lobpts_rule(n::Int, alp::Real, bet::Real)
         return x, w, v
     end
     # Call JACPTS():
-    xi, w, v = jacpts(n - 2, alp + 1, bet + 1; nargout = 3)
+    xi, w, v = jacpts(n - 2, alp + 1, bet + 1; nargout = 3, execution)
     # Nodes:
     x = [-1.0; xi; 1.0]
     # Quadrature weights:
@@ -50,13 +52,15 @@ end
     x, w, v = radaupts(n, alpha=0, beta=0; nargout=3)
 
 Port of radaupts.m: Gauss-Jacobi-Radau nodes (including -1), weights and
-barycentric weights (via `jacpts(n-1, alpha, beta+1)`).
+barycentric weights (via `jacpts(n-1, alpha, beta+1)`). Pass
+`execution=ExecutionOptions(threading=:serial)` to force serial execution.
 """
-function radaupts(n::Integer, alp::Real = 0, bet::Real = 0; nargout::Int = 1)
-    return _point_grids_legacy_output(nargout, _radaupts_rule(Int(n), alp, bet)...)
+function radaupts(n::Integer, alp::Real = 0, bet::Real = 0; nargout::Int = 1,
+                  execution::ExecutionOptions = ExecutionOptions())
+    return _point_grids_legacy_output(nargout, _radaupts_rule(Int(n), alp, bet, execution)...)
 end
 
-function _radaupts_rule(n::Int, alp::Real, bet::Real)
+function _radaupts_rule(n::Int, alp::Real, bet::Real, execution::ExecutionOptions)
     if n == 1
         x = [-1.0]
         w = [2^(1 + alp + bet) * beta(1 + alp, 1 + bet)]
@@ -64,7 +68,7 @@ function _radaupts_rule(n::Int, alp::Real, bet::Real)
         return x, w, v
     end
     # Call JACPTS():
-    xi, w, v = jacpts(n - 1, alp, bet + 1; nargout = 3)
+    xi, w, v = jacpts(n - 1, alp, bet + 1; nargout = 3, execution)
     # Nodes:
     x = [-1.0; xi]
     # Quadrature weights:

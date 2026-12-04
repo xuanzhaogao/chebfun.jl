@@ -75,7 +75,7 @@ function lagpts(n::Real, int = nothing, meth = nothing, alf = nothing; nargout::
     return _point_grids_legacy_output(nargout, _lagpts_rule(n, (interval[1], interval[2]), method, alpha)...)
 end
 
-function _lagpts_rule(n::Int, interval::Tuple{R,R}, method::String, alpha::AbstractFloat) where {R<:Number}
+function _lagpts_rule(n::Int, interval::Tuple{R,R}, method::String, alpha::T) where {R<:Number,T<:AbstractFloat}
     # Decide to use GW, REC, GLR, or RH.
     if lowercase(method) == "default"
         if n < 300
@@ -110,6 +110,9 @@ function _lagpts_rule(n::Int, interval::Tuple{R,R}, method::String, alpha::Abstr
         x, w = _lagpts_laguerreExp(n, Wmethod, alpha)
     else
         cheb_error("CHEBFUN:lagpts:inputs", "Unrecognised input string " * method * ".")
+    end
+    if T === Float64
+        x, w = (x, w)::NTuple{2,Vector{Float64}}
     end
 
     w = (gamma(alpha + 1) / sum(w)) .* w     # Normalise so that sum(w) = Gamma(alpha+1)
