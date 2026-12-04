@@ -11,6 +11,89 @@ using ChebfunMultivariate: ChebFun3, ChebFun3t
     @test mfft([1.0 2.0 3.0; 4.0 5.0 6.0], 2, 2) == [3.0 -1.0; 9.0 -1.0]
 end
 
+@testset "FFTW plan cache uses the selected thread count" begin
+    fftw = Chebfun.FFTW
+    if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
+        small = complex.(sin.(1:128), cos.(1:128))
+        large = repeat(small, 1024)
+        cache = Chebfun._fft_plan_cache()
+        original_threads = fftw.get_num_threads()
+        for num_threads in (2, 1)
+            fftw.set_num_threads(num_threads) do
+                @test mfft(small) ≈ fftw.plan_fft(small; num_threads=1) * small
+                @test mfft(large) ≈ fftw.fft(large)
+                @test fftw.get_num_threads() == num_threads
+            end
+        end
+        @test fftw.get_num_threads() == original_threads
+        @test haskey(cache, (:fwd, length(small), 1))
+        @test !haskey(cache, (:fwd, length(small), 2))
+        @test haskey(cache, (:fwd, length(large), 1))
+        @test haskey(cache, (:fwd, length(large), 2))
+    end
+end
+
+@testset "Warm FFT while another task holds the planner lock" begin
+    fftw = Chebfun.FFTW
+    if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
+        x = sin.(1:Chebfun._FFT_THREAD_THRESHOLD)
+        original_threads = fftw.get_num_threads()
+        expected = fftw.set_num_threads(2) do
+            vals2coeffs(TrigTech, x)
+        end
+        status, child = fftw.set_num_threads(2) do
+            started = Channel{Nothing}(1)
+            task = Threads.@spawn begin
+                put!(started, nothing)
+                vals2coeffs(TrigTech, x)
+            end
+            take!(started)
+            timedwait(() -> istaskdone(task), 5; pollint=0.01), task
+        end
+        # Leave the scope before fetching so a regression reports a failure.
+        @test status === :ok
+        @test fetch(child) == expected
+        @test fftw.get_num_threads() == original_threads
+    end
+end
+
+@testset "Warm FFT after changing the configured thread count" begin
+    fftw = Chebfun.FFTW
+    if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
+        n = 3 << 16
+        x = complex.(sin.(1:n), cos.(1:n))
+        cache = Chebfun._fft_plan_cache()
+        original_threads = fftw.get_num_threads()
+        try
+            fftw.set_num_threads(1)
+            expected = mfft(x)
+            fftw.set_num_threads(2)
+            mfft(x)
+            for (num_threads, plan_threads) in ((1, 1), (2, 2), (3, 2))
+                fftw.set_num_threads(num_threads)
+                selected_output = cache[(:fwd, n, plan_threads)][3]
+                other_output = cache[(:fwd, n, 3 - plan_threads)][3]
+                # Both plans can return the same values. Inspect their buffers
+                # to verify which one ran.
+                sentinel = complex(Inf, Inf)
+                selected_output[1] = other_output[1] = sentinel
+                status, child = lock(fftw.fftwlock) do
+                    task = Threads.@spawn mfft(x)
+                    timedwait(() -> istaskdone(task), 5; pollint=0.01), task
+                end
+                @test status === :ok
+                @test fetch(child) ≈ expected
+                @test selected_output[1] != sentinel
+                @test other_output[1] == sentinel
+                @test fftw.get_num_threads() == num_threads
+            end
+        finally
+            fftw.set_num_threads(original_threads)
+        end
+        @test fftw.get_num_threads() == original_threads
+    end
+end
+
 @testset "MATLAB FFT real output and signed zeros" begin
     for x in (ones(5), zeros(5), complex.(ones(5)))
         y = mfft(x)

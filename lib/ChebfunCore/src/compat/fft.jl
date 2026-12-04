@@ -12,12 +12,18 @@
 _fft_matlab_batching() = FFTW.fftw_provider == "fftw" && FFTW.version == v"3.3.8"
 _fft_nbatch(k::Integer) = _fft_matlab_batching() ? 4 * (k ÷ 4) : 0
 
-# Reuse both the estimate plan and its work buffers for each vector length.
-# Hold the lock until execution and the output copy are finished. FFTW plans
+# Task scheduling dominates the cost of short FFTs. In the FFTW ESTIMATE
+# size sweep, 16 threads first sped up all transform kinds at 2^17 points.
+const _FFT_THREAD_THRESHOLD = 1 << 17
+const _FFT_UNSPECIFIED_THREADS = typemin(Int)
+
+# Reuse the estimate plan and its work buffers for each length and thread count.
+# The unspecified count keys plans for the legacy FFTW 3.3.8 backend.
+# Hold the cache lock through execution and the output copy. FFTW plans
 # contain process-local pointers, so on Julia 1.11 use fresh plans.
 const _PLANLOCK = ReentrantLock()
 @static if VERSION >= v"1.12"
-    const _fft_plan_cache = Base.OncePerProcess(Dict{Tuple{Symbol,Int},Tuple})
+    const _fft_plan_cache = Base.OncePerProcess(Dict{Tuple{Symbol,Int,Int},Tuple})
 else
     _fft_plan_cache() = nothing
 end
@@ -32,40 +38,80 @@ function _fft_destructive_c2r_plan(input::StridedArray{ComplexF64,N},
         input, output, (1,), FFTW.ESTIMATE, FFTW.NO_TIMELIMIT)
 end
 
-function _fft_plan_buffers(kind, n, ::Type{Tin}, ::Type{Tout}) where {Tin,Tout}
+function _fft_plan_buffers(kind, n, ::Type{Tin}, ::Type{Tout}, num_threads) where {Tin,Tout}
     h = n ÷ 2 + 1
     input = Vector{Tin}(undef, kind === :c2r ? h : n)
     output = Vector{Tout}(undef, kind === :r2c ? h : n)
     plan = if kind === :fwd
-        FFTW.plan_fft(input)
+        FFTW.plan_fft(input; num_threads)
     elseif kind === :bwd
-        FFTW.plan_bfft(input)
+        FFTW.plan_bfft(input; num_threads)
     elseif kind === :r2c
-        FFTW.plan_rfft(input)
+        FFTW.plan_rfft(input; num_threads)
     elseif _fft_matlab_batching()
         _fft_destructive_c2r_plan(input, output)
     else
-        FFTW.plan_brfft(input, n)
+        FFTW.plan_brfft(input, n; num_threads)
     end
     return plan, input, output
 end
 
 function _fft_exec(kind::Symbol, n::Int, x::AbstractVector, ::Type{Tin},
                    ::Type{Tout}) where {Tin,Tout}
+    # FFTW.jl's per-plan thread option queries the current planner setting.
+    # FFTW 3.3.8 (the single-threaded MATLAB parity backend) lacks that API.
+    supports_plan_threads = FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9"
+    use_configured_threads = supports_plan_threads && n >= _FFT_THREAD_THRESHOLD
+    default_threads = supports_plan_threads ? 1 : _FFT_UNSPECIFIED_THREADS
     cache = _fft_plan_cache()
-    if cache === nothing
-        plan, input, output = _fft_plan_buffers(kind, n, Tin, Tout)
-        copyto!(input, x)
-        return mul!(output, plan, input)::Vector{Tout}
-    end
-    return lock(_PLANLOCK) do
-        plan, input, output = get!(cache, (kind, n)) do
-            _fft_plan_buffers(kind, n, Tin, Tout)
+    if cache !== nothing
+        result = lock(_PLANLOCK) do
+            # Read the current count without waiting for the planner. A
+            # scoped FFTW setting may hold that lock while awaiting this task.
+            num_threads = use_configured_threads ? Int(FFTW.get_num_threads()) : default_threads
+            buffers = get(cache, (kind, n, num_threads), nothing)
+            if buffers === nothing && use_configured_threads
+                if trylock(FFTW.fftwlock)
+                    unlock(FFTW.fftwlock)
+                else
+                    best = 0
+                    for ((cached_kind, cached_n, cached_threads), candidate) in cache
+                        if cached_kind === kind && cached_n == n && best < cached_threads < num_threads
+                            best = cached_threads
+                            buffers = candidate
+                        end
+                    end
+                end
+            end
+            buffers === nothing && return nothing
+            plan, input, output = buffers
+            copyto!(input, x)
+            mul!(output, plan, input)
+            return copy(output)::Vector{Tout}
         end
-        copyto!(input, x)
-        mul!(output, plan, input)
-        return copy(output)::Vector{Tout}
+        result === nothing || return result
     end
+
+    # Plan outside the cache lock so an FFTW thread-setting scope can call
+    # this code while a different task is waiting for FFTW's planner lock.
+    planning_threads, planned = if use_configured_threads
+        lock(FFTW.fftwlock) do
+            # Read the count again so the cache key matches the newly made plan.
+            threads = Int(FFTW.get_num_threads())
+            threads, _fft_plan_buffers(kind, n, Tin, Tout, nothing)
+        end
+    else
+        default_threads, _fft_plan_buffers(kind, n, Tin, Tout, supports_plan_threads ? 1 : nothing)
+    end
+    plan, input, output = planned
+    copyto!(input, x)
+    mul!(output, plan, input)
+    cache === nothing && return output::Vector{Tout}
+    result = copy(output)::Vector{Tout}
+    lock(_PLANLOCK) do
+        get!(cache, (kind, n, planning_threads), planned)
+    end
+    return result
 end
 
 """Unnormalized complex DFT of a vector; `sign = -1` forward, `+1` backward."""
