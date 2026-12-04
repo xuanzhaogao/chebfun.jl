@@ -13,7 +13,6 @@ Base.Experimental.@max_methods 1
 using LinearAlgebra
 using SparseArrays
 using FFTW
-using PrecompileTools: @setup_workload, @compile_workload
 using SpecialFunctions
 using Random
 using Printf
@@ -41,49 +40,17 @@ import SpecialFunctions: gamma, erf, erfc, erfcx, erfinv, erfcinv, besselj, bess
     besseli, besselk, besselh, airy, airyai, airybi, beta, loggamma, ellipk, ellipe
 import Statistics: mean, std, var, cov, median
 
-# ----------------------------------------------------------- infrastructure --
-include("compat/errors.jl")
-include("compat/mstruct.jl")
-include("compat/matlab.jl")
-include("compat/fft.jl")
-include("types_core.jl")
-include("compat/ops.jl")
-include("compat/broadcast.jl")
-include("pref/chebfunpref.jl")
+import ChebfunCore, Chebfun1D, ChebfunOperators, ChebfunMultivariate, ChebfunGeometries,
+    ChebfunSpin
+include("imports.jl")
 
-# Component types are loaded before methods so signatures can refer to them.
-include("linop/types.jl")
-include("chebop/types.jl")
-include("chebfun2/types.jl")
-include("chebfun3/types.jl")
-include("spherefun/types.jl")
-include("diskfun/types.jl")
-include("ballfun/types.jl")
-include("spin/types.jl")
-include("chebop2/types.jl")
-
-# Component entry points, in dependency order.
-include("toplevel/include.jl")
-include("odesolvers/include.jl")
-include("chebtech/include.jl")
-include("trigtech/include.jl")
-include("singfun/include.jl")
-include("classicfun/include.jl")
-include("deltafun/include.jl")
-include("chebfun/include.jl")
-include("linop/include.jl")
-include("chebop/include.jl")
-include("chebfun2/include.jl")
-include("chebfun3/include.jl")
-include("spherefun/include.jl")
-include("diskfun/include.jl")
-include("ballfun/include.jl")
-include("spin/include.jl")
-include("chebop2/include.jl")
+include("toplevel/cheblogo.jl")
 include("cheb/include.jl")
-
 include("plotting_api.jl")
 include("exports.jl")
-include("precompile.jl")
 
-end # module
+function __init__()
+    ChebfunOperators._stringParser_namespace[] = Chebfun
+end
+
+end # module Chebfun

@@ -1,0 +1,81 @@
+# Port of tests/chebfun3v/test_compose.m
+using ChebfunCore, Chebfun1D, ChebfunOperators, ChebfunMultivariate, Test, LinearAlgebra
+
+@testset "chebfun3v/compose" begin
+    pref = chebfunpref()
+    tol = 1000 * pref.cheb3Prefs.chebfun3eps
+
+    ## Compose a CHEBFUN3V F (3 components) with a CHEBFUN3 g:
+    F = chebfun3v((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z, [0, 1, 0, 1, 0, 1])
+    g = chebfun3((x, y, z) -> x + y + z)
+    h = compose(F, g)
+    h_true = chebfun3((x, y, z) -> x + y + z, [0, 1, 0, 1, 0, 1])
+    @test norm(h - h_true) < tol
+
+    ## Compose a CHEBFUN3V F (3 components) with a CHEBFUN3V G (2 components):
+    F = chebfun3v((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
+    G = chebfun3v((x, y, z) -> x + y + z, (x, y, z) -> x + z)
+    H = compose(F, G)
+    @test norm(H - G) < tol
+
+    ## Compose a CHEBFUN3V F (3 components) with a CHEBFUN3V G (3 components):
+    F = chebfun3v((x, y, z) -> x, (x, y, z) -> y, (x, y, z) -> z)
+    G = chebfun3v((x, y, z) -> x + y + z, (x, y, z) -> x + z, (x, y, z) -> x - y)
+    H = compose(F, G)
+    @test norm(H - G) < tol
+
+    ## Compose a CHEBFUN3V F (2 components) with a CHEBFUN2 g:
+    @test begin
+        F = chebfun3v((x, y, z) -> x, (x, y, z) -> y)
+        g = chebfun2((x, y) -> x + y)
+        h = compose(F, g)
+        h_true = chebfun3((x, y, z) -> x + y)
+        norm(h - h_true) < tol
+    end
+
+    ## Compose a CHEBFUN3V F (2 components) with a CHEBFUN2V G (2 components):
+    @test begin
+        F = chebfun3v((x, y, z) -> x, (x, y, z) -> y)
+        G = chebfun2v((x, y) -> x + y, (x, y) -> x - y)
+        H = compose(F, G)
+        H_true = chebfun3v((x, y, z) -> x + y, (x, y, z) -> x - y)
+        norm(H - H_true) < tol
+    end
+
+    ## Compose a CHEBFUN3V F (2 components) with a CHEBFUN2V G (3 components):
+    @test begin
+        F = chebfun3v((x, y, z) -> x, (x, y, z) -> y)
+        G = chebfun2v((x, y) -> x + y, (x, y) -> x - y, (x, y) -> x * y)
+        H = compose(F, G)
+        H_true = chebfun3v((x, y, z) -> x + y, (x, y, z) -> x - y, (x, y, z) -> x * y)
+        norm(H - H_true) < tol
+    end
+
+    ## Compose a periodic CHEBFUN3V F (2 components) with a CHEBFUN2 and CHEBFUN2V:
+    f1 = chebfun3((x, y, z) -> cos(pi * x) * sin(pi * y), "trig")
+    f2 = chebfun3((x, y, z) -> sin(pi * x) * sin(pi * y), "trig")
+    F = [f1; f2]
+    @test begin
+        g = chebfun2((x, y) -> x)
+        h = compose(F, g)
+        isPeriodicTech(h)
+    end
+
+    @test begin
+        G = chebfun2v((x, y) -> x, (x, y) -> y)
+        H = compose(F, G)
+        isPeriodicTech(H)
+    end
+
+    ## Compose a periodic CHEBFUN3V F (3 components) with a CHEBFUN3 and CHEBFUN3V:
+    f1 = chebfun3((x, y, z) -> cos(pi * x) * sin(pi * y), "trig")
+    f2 = chebfun3((x, y, z) -> sin(pi * x) * sin(pi * y), "trig")
+    F = [f1; f2; f1]
+    g = chebfun3((x, y, z) -> x)
+    h = compose(F, g)
+    @test isPeriodicTech(h)
+
+    G = chebfun3v((x, y, z) -> x, (x, y, z) -> y)
+    H = compose(F, G)
+    @test isPeriodicTech(H)
+end

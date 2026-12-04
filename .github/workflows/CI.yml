@@ -14,7 +14,7 @@ env:
 
 jobs:
   tests:
-    name: Julia ${{ matrix.julia }} / ${{ matrix.group.name }}
+    name: Julia ${{ matrix.julia }} / ${{ matrix.group.package }} ${{ matrix.group.components }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -22,31 +22,47 @@ jobs:
       matrix:
         julia: ['1.11', '1']
         group:
-          - name: Utilities and galleries
-            components: misc odesolvers cheb
-          - name: Local approximations
-            components: chebtech chebtech1 chebtech2 trigtech singfun classicfun bndfun unbndfun fun deltafun domain chebpref
-          - name: ChebFun
+          - package: ChebfunCore
+            components: ''
+          - package: Chebfun1D
+            components: misc chebpref chebtech trigtech singfun classicfun bndfun unbndfun fun deltafun domain
+          - package: Chebfun1D
             components: chebfun
-          - name: Operators
-            components: linop chebmatrix chebop adchebfun treeVar stringParser functionalBlock operatorBlock trigspec
-          - name: Rectangles
-            components: chebfun2 chebfun2v chebop2
-          - name: Boxes
+          - package: ChebfunOperators
+            components: misc odesolvers chebpref chebfun linop chebmatrix functionalBlock operatorBlock trigspec
+          - package: ChebfunOperators
+            components: chebop adchebfun treeVar stringParser
+          - package: ChebfunMultivariate
+            components: misc chebfun chebfun2 chebfun2v chebop2
+          - package: ChebfunMultivariate
             components: chebfun3 chebfun3v chebfun3t
-          - name: Sphere, disk, and ball
-            components: spherefun spherefunv diskfun diskfunv ballfun ballfunv
-          - name: Time-dependent PDEs
-            components: spinop spinop2 spinop3 spinopsphere spinpref spinpref2 spinpref3 spinprefsphere spinscheme
+          - package: ChebfunGeometries
+            components: ''
+          - package: ChebfunSpin
+            components: ''
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.julia }}
-      - name: Run component tests
+      - name: Run standalone package tests
         env:
+          CHEBFUN_TEST_PACKAGE: ${{ matrix.group.package }}
           CHEBFUN_TEST_COMPONENTS: ${{ matrix.group.components }}
-        run: julia --project=. -e 'using Pkg; Pkg.test(; test_args=String.(split(ENV["CHEBFUN_TEST_COMPONENTS"])))'
+        run: >
+          julia --project="lib/$CHEBFUN_TEST_PACKAGE"
+          -e 'using Pkg; Pkg.test(; test_args=String.(split(ENV["CHEBFUN_TEST_COMPONENTS"])))'
+
+  umbrella:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - name: Run umbrella tests
+        run: julia --project=. -e 'using Pkg; Pkg.test(; test_args=["umbrella"])'
 
   plotting:
     runs-on: ubuntu-latest

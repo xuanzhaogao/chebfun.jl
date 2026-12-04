@@ -5,7 +5,11 @@ github_actions = get(ENV, "GITHUB_ACTIONS", "") == "true"
 
 makedocs(
     sitename = "Chebfun.jl",
-    modules = [Chebfun, Chebfun.cheb],
+    modules = [
+        Chebfun, Chebfun.cheb, Chebfun.ChebfunCore, Chebfun.Chebfun1D,
+        Chebfun.ChebfunOperators, Chebfun.ChebfunMultivariate, Chebfun.ChebfunGeometries,
+        Chebfun.ChebfunSpin,
+    ],
     remotes = nothing,
     format = Documenter.HTML(
         prettyurls = github_actions,
@@ -32,6 +36,7 @@ makedocs(
         "API reference" => "api.md",
         "Contributor guide" => [
             "Architecture" => "dev/architecture.md",
+            "Roadmap" => "dev/roadmap.md",
             "Validation" => "dev/validation.md",
             "Porting notes" => "dev/porting_notes.md",
         ],

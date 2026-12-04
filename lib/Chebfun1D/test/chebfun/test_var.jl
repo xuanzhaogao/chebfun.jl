@@ -1,0 +1,17 @@
+# Port of tests/chebfun/test_var.m
+using ChebfunCore, Chebfun1D, Test, LinearAlgebra, Statistics
+
+@testset "chebfun/var" begin
+    pref = chebfunpref()
+
+    f = chebfun(Any[x -> exp(4 * pi * im * x), exp, exp], [-1, 0, 0.5, 1], pref)
+    @test abs(var(f) - exp(1) / 2) < 10 * vscale(f) * eps()
+    @test begin
+        ft = transpose(f)
+        abs(var(ft) - exp(1) / 2) < 10 * vscale(ft) * eps()
+    end
+
+    f = chebfun(x -> [sin(x), cos(x), exp(x)], [-1, -0.5, 0, 0.5, 1], pref)
+    varf_exact = [(1 - sin(2) / 2)/2 ((1 + sin(1) * cos(1)) / 2 - sin(1)^2) (1 - exp(-2))/2]
+    @test norm(var(f) - varf_exact, Inf) < 10 * vscale(f) * eps()
+end

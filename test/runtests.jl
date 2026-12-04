@@ -1,4 +1,4 @@
-# Runs the test suites of all components (test/<component>/runtests.jl).
+# Runs umbrella tests by default and the monorepo suites on request.
 using Test
 
 const TEST_COMPONENTS = [
@@ -12,12 +12,43 @@ const TEST_COMPONENTS = [
     "spinscheme", "chebop2", "plotting",
 ]
 
-# Optionally restrict to some components: julia test/runtests.jl chebtech singfun
-const selected = isempty(ARGS) ? TEST_COMPONENTS : ARGS
+const UMBRELLA_COMPONENTS = ("misc", "cheb", "plotting")
+const SUBPACKAGES = (
+    "ChebfunCore",
+    "Chebfun1D",
+    "ChebfunOperators",
+    "ChebfunMultivariate",
+    "ChebfunGeometries",
+    "ChebfunSpin",
+)
+const REPO_ROOT = dirname(@__DIR__)
+const umbrella_only = isempty(ARGS) || ARGS == ["umbrella"]
+const selected = isempty(ARGS) ? UMBRELLA_COMPONENTS :
+                 ARGS == ["umbrella"] ? ("misc", "cheb") :
+                 ARGS == ["all"] ? TEST_COMPONENTS : ARGS
+const SUITE_DIRS = umbrella_only ? (@__DIR__,) :
+    (@__DIR__, (joinpath(REPO_ROOT, "lib", pkg, "test") for pkg in SUBPACKAGES)...)
 
 @testset "Chebfun.jl" begin
-    for c in selected
-        f = joinpath(@__DIR__, c, "runtests.jl")
-        isfile(f) && include(f)
+    for component in selected
+        component in TEST_COMPONENTS || error("Unknown Chebfun test component: $component")
+        if component in ("cheb", "plotting") || umbrella_only
+            include(joinpath(@__DIR__, component, "runtests.jl"))
+            continue
+        end
+        @testset "$component" begin
+            files = String[]
+            for dir in SUITE_DIRS
+                dir = joinpath(dir, component)
+                isdir(dir) || continue
+                for file in readdir(dir)
+                    startswith(file, "test_") && endswith(file, ".jl") || continue
+                    push!(files, joinpath(dir, file))
+                end
+            end
+            for file in sort!(files; by=basename)
+                include(file)
+            end
+        end
     end
 end

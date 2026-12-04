@@ -12,13 +12,13 @@ quasimatrix
 ```
 
 ```@autodocs
-Modules = [Chebfun]
+Modules = [Chebfun.Chebfun1D]
 Private = false
 Pages = ["calculus/roots.jl", "calculus/sum.jl", "calculus/diff.jl", "calculus/cumsum.jl", "calculus/stats.jl", "linalg/qr.jl", "linalg/svd.jl"]
 ```
 
 ```@autodocs
-Modules = [Chebfun]
+Modules = [Chebfun.Chebfun1D]
 Private = false
 Pages = ["approx/aaa.jl", "approx/aaatrig.jl", "approx/cf.jl", "approx/minimax.jl", "approx/ratinterp.jl", "approx/remez.jl", "approx/trigratinterp.jl", "approx/chebpade.jl", "approx/trigpade.jl", "approx/trigremez.jl"]
 ```
@@ -36,9 +36,9 @@ chebop2
 ```
 
 ```@autodocs
-Modules = [Chebfun]
+Modules = [Chebfun.ChebfunOperators]
 Private = false
-Pages = ["odesolvers/odeset.jl", "odesolvers/deval.jl", "odesolvers/explicit_rk.jl", "odesolvers/ode78.jl", "odesolvers/ode89.jl", "odesolvers/ode113.jl", "odesolvers/ode15s.jl", "odesolvers/ode23t.jl", "odesolvers/bvp.jl", "chebfun/ode/odesolvers.jl"]
+Pages = ["odesolvers/odeset.jl", "odesolvers/deval.jl", "odesolvers/explicit_rk.jl", "odesolvers/ode78.jl", "odesolvers/ode89.jl", "odesolvers/ode113.jl", "odesolvers/ode15s.jl", "odesolvers/ode23t.jl", "odesolvers/bvp.jl", "linop/ode/odesolvers.jl"]
 ```
 
 ## Functions on rectangles and boxes
@@ -67,7 +67,7 @@ diskfun_helmholtz
 ```
 
 ```@autodocs
-Modules = [Chebfun]
+Modules = [Chebfun.ChebfunGeometries]
 Private = false
 Pages = ["ballfun/helmholtz.jl"]
 ```
@@ -75,7 +75,7 @@ Pages = ["ballfun/helmholtz.jl"]
 ## Time-dependent PDEs
 
 ```@autodocs
-Modules = [Chebfun]
+Modules = [Chebfun.ChebfunSpin]
 Private = false
 Pages = ["spin/entrypoints.jl", "spin/operators.jl", "spin/preferences.jl"]
 ```
@@ -90,7 +90,7 @@ Pages = ["coordinates.jl", "gallery.jl", "gallerytrig.jl", "gallery2.jl", "galle
 ## Points and transforms
 
 ```@autodocs
-Modules = [Chebfun]
+Modules = [Chebfun.ChebfunCore]
 Private = false
 Pages = ["toplevel/chebpts.jl", "toplevel/legpts.jl", "toplevel/jacpts.jl", "toplevel/quadmisc.jl", "toplevel/quad2d.jl", "toplevel/coeffconv.jl", "toplevel/diffmat.jl", "toplevel/cheb2leg.jl", "toplevel/leg2cheb.jl", "toplevel/jac2jac.jl"]
 ```

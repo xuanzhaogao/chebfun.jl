@@ -1,0 +1,129 @@
+# Port of tests/chebop/test_initialConditions.m
+using ChebfunCore, Chebfun1D, ChebfunOperators, Test, LinearAlgebra
+
+@testset "chebop/initialConditions" begin
+    # Checks conditions for IVP/FVP problems.
+
+    ## Setup
+    pref = cheboppref()
+    dom = [0, 1]
+    # [TODO]: This used to be 1e-12 until we had to loosen the absTol of the ODE
+    # solvers. Once/if that gets resolved, can we tighten the tolerance again?
+    tol = 5e-9
+
+    ## First order IVP
+    N = chebop((x, u) -> diff(u) + sin(u), dom)
+    N.lbc = u -> u - 0.5
+    u = N \ 0
+    @test abs(u(dom[1]) - 0.5) < tol
+
+    ## First order FVP
+    N = chebop((x, u) -> diff(u) + sin(u), dom)
+    N.rbc = u -> u - 0.5
+    u = N \ 0
+    @test abs(u(dom[end]) - 0.5) < tol
+
+    ## Second order IVP
+    N = chebop((x, u) -> diff(u, 2) + sin(u), dom)
+    N.lbc = u -> [u - 0.5; diff(u) - 1.3]
+    u = N \ 0
+    up = diff(u)
+    @test abs(u(dom[1]) - 0.5) + abs(up(dom[1]) - 1.3) < tol
+
+    ## Second order FVP
+    N = chebop((x, u) -> diff(u, 2) + sin(u), dom)
+    N.rbc = u -> [u - 0.5; diff(u) - 1.3]
+    u = N \ 0
+    up = diff(u)
+    @test abs(u(dom[end]) - 0.5) + abs(up(dom[end]) - 1.3) < tol
+
+    ## First order IVP, no x
+    N = chebop(u -> diff(u) + sin(u), dom)
+    N.lbc = u -> u - 0.5
+    u = N \ 0
+    @test abs(u(dom[1]) - 0.5) < tol
+
+    ## First order FVP, no x
+    N = chebop(u -> diff(u) + sin(u), dom)
+    N.rbc = u -> u - 0.5
+    u = N \ 0
+    @test abs(u(dom[end]) - 0.5) < tol
+
+    ## Second order IVP, no x
+    N = chebop(u -> diff(u, 2) + sin(u), dom)
+    N.lbc = u -> [u - 0.5; diff(u) - 1.3]
+    u = N \ 0
+    up = diff(u)
+    @test abs(u(dom[1]) - 0.5) + abs(up(dom[1]) - 1.3) < tol
+
+    ## Second order FVP, no x
+    N = chebop(u -> diff(u, 2) + sin(u), dom)
+    N.rbc = u -> [u - 0.5; diff(u) - 1.3]
+    u = N \ 0
+    up = diff(u)
+    @test abs(u(dom[end]) - 0.5) + abs(up(dom[end]) - 1.3) < tol
+
+    ## First order coupled IVP
+    N = chebop((x, u, v, w) -> [diff(u) + v; diff(v) + w; diff(w) + u], dom)
+    N.lbc = (u, v, w) -> [u - 0.5; v - 1.5; w + 2.5]
+    uvw = N \ [0; 1; 2]
+    u = uvw[1]; v = uvw[2]; w = uvw[3]
+    @test abs(u(dom[1]) - 0.5) + abs(v(dom[1]) - 1.5) + abs(w(dom[1]) + 2.5) < tol
+
+    ## First order coupled FVP
+    N = chebop((x, u, v, w) -> [diff(u) + v; diff(v) + w; diff(w) + u], dom)
+    N.rbc = (u, v, w) -> [u - 0.5; v - 1.5; w + 2.5]
+    uvw = N \ [0; 1; 2]
+    u = uvw[1]; v = uvw[2]; w = uvw[3]
+    @test abs(u(dom[end]) - 0.5) + abs(v(dom[end]) - 1.5) + abs(w(dom[end]) + 2.5) < tol
+
+    ## Third order coupled IVP
+    N = chebop((x, u, v, w) -> [diff(u, 3) + v; diff(v, 3) + w; diff(w, 3) + u], dom)
+    N.lbc = (u, v, w) -> [u - 0.5; v - 1.5; w + 2.5;
+                          diff(u) - 1; diff(v) - 2; diff(w) + 1;
+                          diff(u, 2); diff(v, 2) - 0.5; diff(w, 2) + 0.5]
+    uvw = N \ [0; 1; 2]
+    u = uvw[1]; v = uvw[2]; w = uvw[3]
+    up = diff(u); vp = diff(v); wp = diff(w)
+    upp = diff(u, 2); vpp = diff(v, 2); wpp = diff(w, 2)
+    @test abs(u(dom[1]) - 0.5) + abs(v(dom[1]) - 1.5) + abs(w(dom[1]) + 2.5) +
+          abs(up(dom[1]) - 1) + abs(vp(dom[1]) - 2) + abs(wp(dom[1]) + 1) +
+          abs(upp(dom[1])) + abs(vpp(dom[1]) - 0.5) + abs(wpp(dom[1]) + 0.5) < 100 * tol
+
+    ## Third order coupled FVP
+    N = chebop((x, u, v, w) -> [diff(u, 3) + v; diff(v, 3) + w; diff(w, 3) + u], dom)
+    N.rbc = (u, v, w) -> [u - 0.5; v - 1.5; w + 2.5;
+                          diff(u) - 1; diff(v) - 2; diff(w) + 1;
+                          diff(u, 2); diff(v, 2) - 0.5; diff(w, 2) + 0.5]
+    uvw = N \ [0; 1; 2]
+    u = uvw[1]; v = uvw[2]; w = uvw[3]
+    up = diff(u); vp = diff(v); wp = diff(w)
+    upp = diff(u, 2); vpp = diff(v, 2); wpp = diff(w, 2)
+    @test abs(u(dom[end]) - 0.5) + abs(v(dom[end]) - 1.5) + abs(w(dom[end]) + 2.5) +
+          abs(up(dom[end]) - 1) + abs(vp(dom[end]) - 2) + abs(wp(dom[end]) + 1) +
+          abs(upp(dom[end])) + abs(vpp(dom[end]) - 0.5) + abs(wpp(dom[end]) + 0.5) < 15 * tol
+
+    ## Incorrect number of conditions
+
+    # Too few conditions.
+    N = chebop((x, u) -> diff(u, 2) + sin(u), dom)
+    N.lbc = u -> u
+    err = try
+        mldivide(N, 0)
+        nothing
+    catch e
+        e
+    end
+    @test err isa ChebfunError && err.identifier == "CHEBFUN:CHEBOP:solveivp:numConditions"
+
+    # Too many conditions
+    N = chebop((x, u) -> diff(u) + sin(u), dom)
+    N.lbc = u -> [u; diff(u)]
+    err = try
+        mldivide(N, 0)
+        nothing
+    catch e
+        e
+    end
+    @test err isa ChebfunError && err.identifier == "CHEBFUN:CHEBOP:solveivp:numConditions"
+end

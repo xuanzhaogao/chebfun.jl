@@ -2,11 +2,12 @@
 
 ## Install Chebfun.jl
 
-Use Julia 1.11 or later. Run the following in your Julia environment.
+Use Julia 1.11 or later. From a checkout of the monorepo, run the following
+in your Julia environment.
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/xuanzhaogao/chebfun.jl")
+Pkg.develop(path="/path/to/chebfun.jl")
 ```
 
 ## Approximate and evaluate a function
