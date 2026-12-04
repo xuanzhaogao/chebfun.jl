@@ -57,6 +57,43 @@ end
     end
 end
 
+@testset "Warm FFT after changing the configured thread count" begin
+    fftw = Chebfun.FFTW
+    if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
+        n = 3 << 16
+        x = complex.(sin.(1:n), cos.(1:n))
+        cache = Chebfun._fft_plan_cache()
+        original_threads = fftw.get_num_threads()
+        try
+            fftw.set_num_threads(1)
+            expected = mfft(x)
+            fftw.set_num_threads(2)
+            mfft(x)
+            for (num_threads, plan_threads) in ((1, 1), (2, 2), (3, 2))
+                fftw.set_num_threads(num_threads)
+                selected_output = cache[(:fwd, n, plan_threads)][3]
+                other_output = cache[(:fwd, n, 3 - plan_threads)][3]
+                # Both plans can return the same values. Inspect their buffers
+                # to verify which one ran.
+                sentinel = complex(Inf, Inf)
+                selected_output[1] = other_output[1] = sentinel
+                status, child = lock(fftw.fftwlock) do
+                    task = Threads.@spawn mfft(x)
+                    timedwait(() -> istaskdone(task), 5; pollint=0.01), task
+                end
+                @test status === :ok
+                @test fetch(child) ≈ expected
+                @test selected_output[1] != sentinel
+                @test other_output[1] == sentinel
+                @test fftw.get_num_threads() == num_threads
+            end
+        finally
+            fftw.set_num_threads(original_threads)
+        end
+        @test fftw.get_num_threads() == original_threads
+    end
+end
+
 @testset "MATLAB FFT real output and signed zeros" begin
     for x in (ones(5), zeros(5), complex.(ones(5)))
         y = mfft(x)
