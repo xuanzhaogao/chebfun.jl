@@ -342,17 +342,15 @@ on old coefficients. Preserve exact parity zeros and endpoint handling.
 
 ### Transform plans
 
-Keep the per-plan FFT thread fix from `c4aeabe` and its follow-ups while
-introducing the typed path. The existing FFT helper chooses one thread for
-lengths below `2^17` and permits the configured count from that length
-up on supported backends. This is an empirical starting point for the
-legacy FFT path. Batched DCTs, real transforms and conversions need their
-own thresholds. The old baseline alone cannot attribute every slowdown
-to FFT scheduling.
+Keep the warm-plan reuse from `c4aeabe` and its follow-ups. The existing
+FFT helper uses `num_threads=1` below `2^17` on supported backends. Replace
+that planning path to meet the shared-settings contract below. Use the
+legacy length threshold as a benchmark reference. Batched DCTs, real
+transforms and conversions need their own thresholds.
 
 | Path | Candidate change and numerical check |
 | --- | --- |
-| Chebyshev transforms and DCT/DST | Use typed FFTW real-to-real plans in the first dimension for the routes selected below. Fuse reversal, scaling and symmetry correction. Keep the existing route for layouts where r2r regresses runtime or the optional parity path needs its original grouping. |
+| Chebyshev transforms and DCT/DST | Use typed FFTW real-to-real plans in the first dimension for the routes selected below. Fuse reversal, scaling and symmetry correction. Keep the existing algorithms for layouts where r2r regresses runtime and preserve the optional parity path's original grouping. Apply the planning contract to both numerical routes. |
 | `chebpts` / Clenshaw–Curtis and Fejér | Write nodes and weights directly to requested outputs. Retain the corresponding quadrature formula. Avoid complex round trips and redundant spectrum expansion when the real/symmetric structure is known. Skip weights entirely for node-only calls. Verify weight sums, endpoint factors, symmetry and polynomial moments. |
 | `leg2cheb`, `cheb2leg` | Retain fast Toeplitz–Hankel and direct branches. Separate setup (low-rank factors and Toeplitz spectrum) from apply. Reuse setup by size, direction, precision and normalization when callers opt into a reusable plan. Preallocate Cholesky columns and use typed, batched FFT workspaces across the rank terms and refill padding in place. Separate setup and apply timing. Verify both directions, normalization options and round trips near branch thresholds. |
 | NDCT/NUFFT | Reuse plans, low-rank factors, phase arrays and dense-complex scratch on repeated applications to a fixed grid. Evaluate native typed plan objects through `mul!` or a typed equivalent. Preserve the legacy pair of apply/adjoint callbacks and solver stopping rules where requested. |
@@ -372,18 +370,37 @@ bytes. Share immutable plan handles only within their layout/precision
 contract. Hold its lock for bookkeeping and lease buffers exclusively,
 then release it before planning or execution. Return leases in `finally`,
 and copy results only when returning storage that would otherwise be
-reused. Serialize planning through FFTW.jl and retain a strong plan
-reference throughout execution. The operation's owning task prepares
-plans and buffers before spawning library workers. Worker execution
-uses only those prepared plans. When a caller uses
-`FFTW.set_num_threads(f, n)`, the scope owns the planner lock. The task
-holding that lock may plan directly. If it spawns and waits for child
-tasks, pass explicit plans and workspaces prepared before the fork.
-A cache miss on a child would need that lock even for a one-thread
-plan. Verify ordinary concurrent misses, planning on the lock-owning
-task, and prepared child execution under the scope. Keep FFTW 3.3.8 on
-the existing backend path with its current plan/grouping rules.
+reused. Retain a strong plan reference throughout execution. Reuse a
+compatible cached plan verified to use one thread regardless of the
+caller's current setting. On a miss, the owning task uses `trylock` on
+FFTW.jl's planner lock and checks the configured count under that lock.
+Create a one-thread plan only when the backend can verify the count is
+already one. Omit `num_threads` when planning. In FFTW.jl 1.10.0 that
+keyword temporarily changes the shared count, even with the planner
+lock held. Use a version-qualified lock binding or a supported upstream
+API with the same guarantee. [FFTW.jl planner implementation](https://github.com/JuliaMath/FFTW.jl/blob/v1.10.0/src/fft.jl#L176-L201),
 [FFTW thread safety](https://www.fftw.org/doc/Thread-safety.html).
+
+On a miss with an unavailable lock or an unverifiable or non-one count,
+use a serial transform kernel independent of FFTW and threaded BLAS.
+Qualify this fallback for supported sizes and tolerances before enabling
+the route. Existing FFT-based fallbacks need the same safe planning or
+serial kernel. The owning task prepares all plans and buffers before
+spawning workers. A caller's `FFTW.set_num_threads(f, n)` scope owns the
+planner lock, so child tasks under that scope use prepared workspaces,
+cached plans or the nonblocking serial fallback. Keep FFTW 3.3.8 on its
+existing comparison backend with its original grouping and qualify any
+use of that backend in a worker separately.
+
+For acceptance, observe the caller's planner count from another task
+throughout cold planning with the count set to one and again on a cold
+miss with the count above one. Verify the count stays at its starting
+value, BLAS settings stay fixed, and a cold miss completes while the
+caller holds the lock and waits. Exercise concurrent misses and
+prepared execution under the same scope. The four-thread scratch probe
+observed only 1 during guarded planning and only 3 on the fallback
+route. Its negative control using `num_threads=1` observed both 3 and 1.
+The fallback probe used a small direct DCT-II reference.
 
 ### Work partitioning
 
@@ -405,8 +422,8 @@ Snapshot the global switch at entry and propagate the resulting budget
 through inner calls. Each chunk runs serially, uses prepared one-thread
 FFT plans and avoids threaded BLAS. Work that needs internally threaded
 backend calls stays outside chunk workers. A forced-serial path uses
-serial kernels and one-thread plans. Core never sets global FFTW or BLAS
-thread settings, including through a dependency's initialization.
+serial kernels or verified one-thread plans. Core never sets global
+FFTW or BLAS thread settings, including through a dependency's initialization.
 Julia schedules the tasks alongside the caller's tasks. Callbacks remain
 serial because they may mutate state or start their own tasks.
 
@@ -489,7 +506,9 @@ entry points. Aim for at least 2× warmed improvement on the measured large
 Clenshaw, DCT-II and dense derivative cases, and at least 5× for direct
 sparse differentiation, with output-scale storage for both matrix
 paths. Confirm the DCT timing with setup, then against the original
-transform and coefficient/value tests. Add tasks only where they beat
+transform and coefficient/value tests. Apply the warmed speed target to
+the full first-kind adapter and keep the second-kind route
+layout-dependent. Add tasks only where they beat
 serial SIMD or serial batching repeatably. The initial target is at
 least 1.2× over the corresponding serial kernel above its chosen
 threshold. A four-task REDFT10 probe on the Xeon, using independent
@@ -500,7 +519,8 @@ without changing FFTW/BLAS settings. Include partitioning and setup
 before setting the crossover. Aim for at least 2× warmed improvement
 for the large default Legendre node/weight route on the same host.
 Retain shape-specific fallbacks for DCT-I where the allocation reduction
-yields little time savings. Use the measured plan-apply times to guide
+yields little time savings. Measure the cost of the serial fallback with
+a non-one caller planner count. Use the measured plan-apply times to guide
 basis and NUFFT work, with separate end-to-end regression gates.
 
 ## Reuse of existing Julia packages
@@ -528,24 +548,28 @@ nodes and quadrature weights together, and timed setup plus apply unless a
 reusable plan is specified. They used the input expressions in
 `benchmark/cases.toml`, with affinity to logical CPU 11 for the paired
 MATLAB cases and medians of up to nine warmed, one-call samples
-(BenchmarkTools, `evals=1`, 0.8 s sampling budget). The ordered first calls
-include JIT and exclude package import. Reproduce with a temporary
-project pinned to the versions above and redirect the calls using the
-mappings below. Measure plan-only reuse with its own buffers and the same
-inputs. The evaluation scripts and raw samples are in
-`/tmp/codex-core-design2/` for this review.
+(BenchmarkTools, `evals=1`, 0.8 s sampling budget). For this review, run
+the scripts in `/tmp/codex-core-design2/` from the checkout root with
+`julia --project=/tmp/codex-core-design2/latest --startup-file=no --threads=1`
+and `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1`. Use `tests_serial.jl --base`
+for the baseline, `tests_serial.jl --parity` with `HERM_SCALE=1 TRANSPOSE=1`
+for the package replay, and `fft_tests.jl --fft vals2coeffs coeffs2vals dct dst`
+for direct FFTW. The order probes are `laguerre_order.jl` and
+`laguerre_matlab.jl` (fixture generated by `check.m`). Run
+`planner_cold.jl` with `--threads=4`. The `latest/` manifest pins
+FastTransforms 0.17.7.
 
 | Chebfun API | Candidate and Phase 2 decision | Original test checks and adapter |
 | --- | --- | --- |
 | `legpts` | **Wrap** `gausslegendre` for default nodes and weights. | 30/30. Derive normalized alternating barycentric weights from `sqrt(w*(1-x)*(1+x))` on the reference interval, then map nodes and weights. At one million nodes the barycentric max difference was `1.1e-14` and the last angle from `acos(x)` had relative error `2.5e-6`. Keep the existing worker for the fourth output. |
 | `jacpts` | **Wrap** `gaussjacobi` for validated Float64 defaults. | 30/30 with one-point, symmetric second-kind and method routes retained. Use the same barycentric identity, and scale interval weights by half-width to the power `α+β+1`. Keep symmetric special cases and fallbacks. With `α,β=(-0.99,-0.98)` the normalized first moment missed by `9.9e-12` at 42 nodes. At `max(α,β) ≥ 5` the package rejects `n > 4000`. |
 | `hermpts` | **Keep our own**. | 15/16 with `gausshermite`. At `n=42` the second-moment error is `2.220446e-15` against a strict `< 2.220446e-15` bound even after mass normalization. For three outputs, `unweightedgausshermite` supplies the factor for `sqrt(w_unweighted)*exp(-x^2/2)` before underflow. Chebfun's `prob` scales physicist nodes **and** weights by `sqrt(2)`. The package's `normalize=true` gives unit mass. Both Chebfun convention checks passed through the scaling adapter. |
-| `lagpts` | **Wrap** `gausslaguerre` for qualified default Float64 sizes and parameters. | 14/14, including both semi-infinite interval orientations. Use the full rule and alternating normalized `sqrt(x*w)` before shifting or reflecting. Keep the shift's exponential weight factor and reverse outputs together on reflection. At 2,000 nodes, `α=5,12` yielded nonfinite nodes, and `α=-0.9` missed total mass by `4.9e-13` relative. Keep fallback routes for such ranges. |
+| `lagpts` | **Wrap** `gausslaguerre` for qualified default Float64 sizes and parameters. | 14/14, including both semi-infinite interval orientations. Form alternating normalized `sqrt(x*w)` on the full reference rule. For `[-Inf, b]` use `b - x`, `exp(b)*w` and the original barycentric weights, preserving every index. At `n=42, b=1` the nodes run from about `0.966` to `-148.944`, with all three outputs checked in order. At 2,000 nodes, `α=5,12` yielded nonfinite nodes, and `α=-0.9` missed total mass by `4.9e-13` relative. Keep fallback routes for such ranges. |
 | `radaupts` | **Keep our own** adapter over the selected Jacobi kernel. | 9/9 with `gaussradau(n)` and its weighted overload. Interior barycentric magnitudes are proportional to `sqrt(w*(1-x))`, with the endpoint recovered from the zero sum. The weighted package route uses a tridiagonal eigensolve. Keeping the existing shifted-Jacobi construction gives one implementation across weights and retains its endpoint formulas. |
 | `lobpts` | **Keep our own** adapter over the selected Jacobi kernel. | 9/9 with `gausslobatto(n)` for Legendre and the existing weighted route. Interior barycentric magnitudes are proportional to `sqrt(w)`, with endpoints from the zeroth and first sums. The package has a Legendre rule, and its large unweighted case loses the port's symmetric ultraspherical fast path. |
 | `chebpts` | **Keep our own** grids and Clenshaw–Curtis/Fejér formulas. **Adopt** `gausschebyshevt/u/v/w` for native weighted Gauss–Jacobi rules. | 22/22 substituting T nodes and U interior nodes plus endpoints while retaining the original integration and barycentric weights. The four Gaussian rules reproduced moments 0–2 of their respective Jacobi measures within `4.5e-16` absolute at 42 points. Preserve native angles, symmetry, domain and piecewise mapping. |
-| `vals2coeffs` | **Wrap** FFTW REDFT10/00 for first/second kind. | FastTransforms `chebyshevtransform` needs row reversal, dimension 1 and parity cleanup. The uncorrected second-kind shim failed the exact-zero assertion with residual `7.0e-17`. The direct FFTW shim with parity cleanup passed all 22 forward checks. |
-| `coeffs2vals` | **Wrap** FFTW REDFT01/00 for first/second kind. | All 22 inverse checks passed for `ichebyshevtransform` with order adaptation and for the direct FFTW shim. Restore increasing-node order, scale the constant and last modes as appropriate, and enforce real/imaginary and even/odd symmetry. Bypass the plan for empty and length-one inputs. |
+| `vals2coeffs` | **Wrap** FFTW REDFT10 for first kind. **Keep our own** second-kind default and qualify REDFT00 per layout. | FastTransforms `chebyshevtransform` needs row reversal, dimension 1 and parity cleanup. The uncorrected second-kind shim failed the exact-zero assertion with residual `7.0e-17`. The direct FFTW shim with parity cleanup passed all 22 forward checks. |
+| `coeffs2vals` | **Wrap** FFTW REDFT01 for first kind. **Keep our own** second-kind default and qualify REDFT00 per layout. | All 22 inverse checks passed for `ichebyshevtransform` with order adaptation and for the direct FFTW shim. Restore increasing-node order, scale the constant and last modes as appropriate, and enforce real/imaginary and even/odd symmetry. Bypass the plan for empty and length-one inputs. |
 | `chebfun_dct/idct` | **Wrap** FFTW REDFT00/10/01/11 for I–IV. | 32/32, including inverse and complex checks. Divide raw results by two and use the port's inverse scale. The shim retained the V–VIII branches. |
 | `chebfun_dst/idst` | **Wrap** FFTW RODFT00/10/01/11 for I–IV. | 31/31 with the same forward half-scale and the existing inverse factors. The shim retained the V–VIII branches and the existing IDST-VIII error. |
 | `cheb2leg` | **Keep our own** pending a safe FastTransforms dependency route. | 12/12 with the library plan. Preserve the one-row no-op and map `norm*` to `normleg=true`. Plan reuse saves work and storage. |
@@ -606,11 +630,8 @@ uses the three warmed columns.
   million were 703/745 ms for α=0/0.3. At 10,000 points, Radau took
   81/64 ms and Lobatto 22/45 ms. The default switches should account
   for size, parameter range, speed and accuracy.
-- On the 16,384 × 16 input, first-kind FastTransforms forward/inverse
-  took 3.92/2.88 ms versus 14.99/13.68 ms for the port, including
-  order and parity handling. Second-kind times were 24.90/23.94 ms
-  versus 23.20/20.03 ms. The DCT-I candidate cut Julia allocation
-  from 56.6 MB to 2.1 MB at this size. Direct FFTW DST I–IV took
+- The standalone DCT-I candidate cut Julia allocation
+  from 56.6 MB to 2.1 MB at 16,384 × 16. Direct FFTW DST I–IV took
   24.23/2.42/2.38/2.39 ms versus 33.08/68.89/27.08/90.67 ms.
 - For single-column order 4,096, the port took 59/52/53/66 ms for
   `ultra2ultra/jac2jac/cheb2jac/jac2cheb`. The corresponding
@@ -622,14 +643,54 @@ uses the three warmed columns.
   three Jacobi conversions took 166–168 ms versus 337–431 ms.
   NUFFT III (1,024) took 8.31/4.60 ms with a 2.79 ms prepared apply.
   At degree 150 Padua generation took 1.17/0.085 ms.
-- Ordered first calls in the same run were 6.18/0.54 s for the
-  Jacobi benchmark, 105/3.2 ms for DCT-II, 777/209 ms for `cheb2leg`,
-  and 2.06/0.43 s for NUFFT I. In separate fresh processes the Jacobi
-  port and direct `gaussjacobi` took 28.5 and 11.0 s on their first
-  calls after import. Both still need targeted precompile workload
-  coverage to meet the 1 s target. Large GC-heavy cases had substantial variation.
-  For example, the DCT-II port ranged from 17.15 to 73.71 ms and
-  the candidate from 2.45 to 2.64 ms.
+
+The direct FFTW Chebyshev adapter timings below include planning, row
+reversal, endpoint scaling and symmetry handling on the same
+16,384 × 16 Float64 input as the DCT benchmark. `bench_cheb_fftw.jl`
+ran three times on CPU 11, with nine one-call samples per route per
+run and the order reversed with the `reverse` flag on the second run.
+Times are medians of
+the three run medians in ms, with their ranges in parentheses.
+
+| Chebyshev transform | Julia port | Direct FFTW adapter | Julia allocation, port / adapter |
+| --- | ---: | ---: | ---: |
+| First-kind values to coefficients | 49.28 (48.90–50.22) | 4.74 (3.89–5.41) | 63.3 / 10.5 MB |
+| First-kind coefficients to values | 28.32 (18.39–28.35) | 3.31 (3.25–5.18) | 55.8 / 6.3 MB |
+| Second-kind values to coefficients | 27.44 (25.64–30.88) | 24.65 (24.18–24.72) | 60.8 / 10.5 MB |
+| Second-kind coefficients to values | 23.80 (23.66–25.01) | 24.16 (23.99–24.53) | 52.4 / 6.3 MB |
+
+First-kind FFTW improved both directions even against the fastest
+observed port samples (14.77 ms forward, 13.68 ms inverse). Second-kind
+FFTW reduced allocation, while timings overlapped and the inverse
+median was slightly higher. Keep the current second-kind algorithm as
+the default at this layout pending repeatable end-to-end wins. The four
+FFTW results differed from the port by at most `2.7e-16` in relative
+max norm. In the original `bench.jl` run, the full FastTransforms
+adapters took 3.92/2.88 ms forward/inverse for first kind and
+24.90/23.94 ms for second kind. The paired port times in that run were
+14.99/13.68 and 23.20/20.03 ms.
+
+The original ordered first-call timings were plan-primed for the
+candidate. The matched first-call medians below use three separate fresh
+processes per route on CPU 11 via `cold_transforms.jl`, passing a case
+(`dct`, `cheb2leg` or `nufft1`) and route (`port` or `candidate`).
+Both routes for
+each case import the same packages and prepare inputs before timing.
+The timed call includes JIT, plan construction and application. Times
+are in seconds.
+
+| Case | Plan-primed run, port / candidate | Fresh after import, port / candidate |
+| --- | ---: | ---: |
+| DCT-II, 16,384 × 16 | 0.105 / 0.0032 | 1.08 / 1.18 |
+| `cheb2leg`, 4,096 × 8 | 0.777 / 0.209 | 6.34 / 0.238 |
+| NUFFT I, 32,768 | 2.06 / 0.43 | 2.75 / 4.37 |
+
+The ordered Jacobi calls took 6.18/0.54 s. In separate fresh processes
+the Jacobi port and direct `gaussjacobi` took 28.5/11.0 s after
+import. Both need targeted precompile workload coverage for the 1 s
+target. Large GC-heavy cases varied. For example, the warmed DCT-II
+port ranged from 17.15 to 73.71 ms in the original run and the
+candidate from 2.45 to 2.64 ms.
 
 ### Dependencies and execution
 
@@ -708,8 +769,8 @@ generic.
 | Step | Files and integration boundary | Required checks |
 | --- | --- | --- |
 | 0. Record the post-fix baseline | Use the existing `benchmark/cases.toml` plus first-call and allocation probes. Record source revision, FFT library, Julia/compiler flags, hardware and affinity. | Separate the impact of the FFT fix from the Phase 2 changes. Establish numerical and performance baselines on the same hardware. |
-| 1. Typed workers for point rules and matrices | Introduce the FastGaussQuadrature adapters for eligible default Legendre, Jacobi and Laguerre cases at the existing boundaries. Keep typed port fallbacks for remaining outputs, methods and parameter ranges. Land direct sparse changes separately in Operators' `linop/coeffsdiscretization.jl`. | Core `misc`, collocation and Operators tests, including BVP/eigenvalue tests when sparse assembly changes. Check auxiliary outputs, endpoint accuracy, dependency load and first calls. |
-| 2. Typed transform plans | Start with FFTW r2r alongside `compat/fft.jl` and the Chebyshev technology transforms. Retain our basis and NUFFT kernels until the backend gate above is met. Add workspaces to separate their setup and apply paths. | Transform, parity, round-trip, shape, mixed-real and concurrent workspace checks. Run the existing `Warm FFT while another task holds the planner lock` and `Warm FFT after changing the configured thread count` regressions in `lib/ChebfunMultivariate/test/chebfun3t/test_fftw_backend.jl`. Exercise fixed/adaptive constructions in dependent packages. Compare cold planning and warm execution. |
+| 1. Typed workers for point rules and matrices | Introduce the FastGaussQuadrature adapters for eligible default Legendre, Jacobi and Laguerre cases at the existing boundaries. Keep typed port fallbacks for remaining outputs, methods and parameter ranges. Land direct sparse changes separately in Operators' `linop/coeffsdiscretization.jl`. | Core `misc`, collocation and Operators tests, including BVP/eigenvalue tests when sparse assembly changes. Check reflected Laguerre output order, auxiliary outputs, endpoint accuracy, dependency load and first calls. |
+| 2. Typed transform plans | Add guarded FFTW planning and qualify the serial fallback alongside `compat/fft.jl`. Start r2r with first-kind Chebyshev and eligible DCT/DST routes. Use second-kind r2r only after layout-specific gains. Keep basis and NUFFT kernels and separate their setup and apply paths. | Transform, parity, round-trip, shape, mixed-real and concurrent workspace checks. Run the warm planner-lock and thread-count regressions in `lib/ChebfunMultivariate/test/chebfun3t/test_fftw_backend.jl`. Observe caller settings during cold planning and verify nonblocking fallback under the caller lock. Check fixed/adaptive constructions and benchmark full adapters and matched fresh-process calls. |
 | 3. Native Chebyshev series | Add native types and options alongside `types_core.jl`, `compat/ops.jl` and `pref/chebfunpref.jl`. Start with numeric construction and evaluation. Adopt typed workers in `chebtech/{core,chebtech1,chebtech2}.jl` and `toplevel/{bary,standardChop}.jl`, then extend arithmetic, calculus and adaptive construction. | `chebtech`, `chebtech1`, `chebtech2`, preference, 1D/mixed operation suites. Check `@inferred` on concrete native calls and measure allocation for ordinary legacy and native entry points. |
 | 4. Native Fourier series and parallel kernels | Apply the verified design in `trigtech/{core,feval,arith,calculus,misc}.jl`. Enable automatic task threading per kernel at the measured crossover after its serial version is accepted. Keep compatibility `values`, `coeffs`, `isReal` and copy-before-modify semantics. | TrigTech, geometry and SPIN suites. Check Nyquist, exact-node behavior, real/complex mixtures, concurrent calls, both serial controls, unchanged backend settings and bounded scratch. |
 | 5. Facade and downstream adoption | Update `ChebfunCore.jl`, umbrella `src/{imports,exports}.jl` and `precompile.jl` in owners as each path lands. Run ported compatibility tests from the umbrella using its re-exported and qualified legacy bindings. Update their imports and runner ownership as needed, preserving assertions, tolerances and fixtures. Keep Core-only native/kernel tests standalone to avoid a test dependency cycle. In the next package phase, change the 1D local piece constructors and consumers to hold native series. | Run all numerical integration suites with original tolerances. Confirm legacy defaults, custom callbacks, warning/error IDs and direct field operations still work. Re-run benchmarks and precompile measurements. |
@@ -790,7 +851,10 @@ and precompile growth.
 - **Dependency behavior.** Pin qualified backend versions and retest
   defaults, mapped rules, parity and platform loading on upgrades. A new
   backend needs verified plan and scratch ownership, predictable import
-  latency and unchanged process-wide FFTW and BLAS settings.
+  latency and unchanged process-wide FFTW and BLAS settings throughout
+  planning and execution. A version-dependent FFTW planner lock or a
+  cold miss with the caller's non-one count requires a qualified serial
+  fallback before rollout.
 - **Precision coverage.** Qualify single-precision quadrature and basis
   conversion per backend and parameter range before expanding the native
   API guarantee.
