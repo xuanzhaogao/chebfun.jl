@@ -56,5 +56,8 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1'
-      - name: Run plotting tests
+      - name: Run CairoMakie tests headlessly
+        env:
+          DISPLAY: ""
+          WAYLAND_DISPLAY: ""
         run: julia --project=. -e 'using Pkg; Pkg.test(; test_args=["plotting"])'

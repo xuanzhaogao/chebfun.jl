@@ -8,20 +8,20 @@ using Chebfun: _sa_meshgrid as meshgrid, contour, contourf
     y = collect(-1:0.1:1)
     xx, yy = meshgrid(x, y)
     @test all(ax -> ax isa ChebAxes,
-              (contour3(f), contour3(f, 5), contour3(f, [0.4, 0.4]),
-               contour3(f, "numpts", 100), contour3(f, "pivots", "r.-"),
-               contour3(xx, yy, f)))
+              (contour3(ChebAxes(), f), contour3(ChebAxes(), f, 5), contour3(ChebAxes(), f, [0.4, 0.4]),
+               contour3(ChebAxes(), f, "numpts", 100), contour3(ChebAxes(), f, "pivots", "r.-"),
+               contour3(ChebAxes(), xx, yy, f)))
     f = diskfun((x, y) -> x)
-    @test size(only(contour3(f, "numpts", 35).output).ZData) == (35, 35)
+    @test size(only(contour3(ChebAxes(), f, "numpts", 35).output).ZData) == (35, 35)
     for draw in (contour, contour3)
-        ax = draw(f, "numpts", 35, "pivots", "r.-")
+        ax = draw(ChebAxes(), f, "numpts", 35, "pivots", "r.-")
         @test size(only(ax.output).ZData) == (200, 200)
         @test any(h -> h.Type == "line" && h.Marker == ".", ax.children)
         @test !ishold(ax)
     end
     for draw in (contour, contourf, contour3)
         # R2025a automatic levels and number of vertices per contour segment.
-        C, h = draw(f; nargout = 2)
+        C, h = draw(ChebAxes(), f; nargout = 2)
         @test h.LevelList == 0.2 .* collect(-5:4)
         @test size(C) == (2, 2632)
         counts = [61, 61, 110, 110, 157, 157, 204, 204, 497, 406, 314, 218, 120]
@@ -42,31 +42,31 @@ using Chebfun: _sa_meshgrid as meshgrid, contour, contourf
         @test C[:, 1] == [0.3, 360]
         @test maximum(abs, C[1, 2:end] .- 0.3) < 10eps()
         @test collect(extrema(C[2, 2:end])) ≈ [-0.9538136559892407, 0.9538136559892407]
-        C, h = draw(xx, yy, f, [0.3, 0.3]; nargout = 2)
+        C, h = draw(ChebAxes(), xx, yy, f, [0.3, 0.3]; nargout = 2)
         @test !isempty(C) && h.LevelList == [0.3]
     end
 end
 
 @testset "diskfun/contour levels and options" begin
     radial = 0.6 * diskfun((x, y) -> x^2 + y^2)
-    C, h = contour(radial; nargout = 2)
+    C, h = contour(ChebAxes(), radial; nargout = 2)
     @test h.LevelStep == 0.05
     @test h.LevelList ≈ 0.05 .* collect(1:12) atol=eps() rtol=0
     @test size(C) == (2, 2412)
     for (endpoint, step) in ((prevfloat(0.6), 0.05), (nextfloat(0.6), 0.1),
                              (prevfloat(1.2), 0.1), (1.2, 0.2))
-        h = ChebfunPlotsExt._mcontour!(ChebAxes(), "contour", [0, 1], [0, 1],
+        h = ChebfunMakieExt._mcontour!(ChebAxes(), "contour", [0, 1], [0, 1],
                                       [0 endpoint; 0 endpoint])
         @test h.LevelStep == step
     end
 
     f = diskfun((x, y) -> x)
-    C, h = contour(f, "LevelStep", 0.4, "LineWidth", 1, "ShowText", "on"; nargout = 2)
+    C, h = contour(ChebAxes(), f, "LevelStep", 0.4, "LineWidth", 1, "ShowText", "on"; nargout = 2)
     @test h.LevelStep == 0.4 && h.LevelList ≈ [-0.8, -0.4, 0, 0.4, 0.8]
     @test h.LineWidth == 1 && h.ShowText == "on"
     @test size(C) == (2, 1374)
 
-    C, h = contourf(f, "numpts", 35, "--"; nargout = 2)
+    C, h = contourf(ChebAxes(), f, "numpts", 35, "--"; nargout = 2)
     @test size(h.XData) == size(h.YData) == size(h.ZData) == (35, 35)
     @test h.LineStyle == "--"
     @test maximum(abs, h.ZData .- h.XData) <= 4eps()

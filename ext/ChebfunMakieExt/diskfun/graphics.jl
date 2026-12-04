@@ -61,10 +61,10 @@ for kind in (:contour, :contourf, :contour3)
         With `nargout=2`, return the contour matrix and its graphics handle.
         """
         $kind(f::DiskFun, args...; nargout::Int = 1) =
-            $kind(ChebAxes(), f, args...; nargout)
+            _makie_render($kind(ChebAxes(), f, args...; nargout))
         $kind(theta::AbstractArray{<:Number}, r::AbstractArray{<:Number},
               f::DiskFun, args...; nargout::Int = 1) =
-            $kind(ChebAxes(), theta, r, f, args...; nargout)
+            _makie_render($kind(ChebAxes(), theta, r, f, args...; nargout))
         $kind(ax::ChebAxes, f::DiskFun, args...; nargout::Int = 1) =
             _diskfun_drawcontour!(ax, $(String(kind)),
                 _diskfun_contourData(f, args...; kind = $(String(kind)), holdState = ishold(ax)), nargout)
@@ -160,4 +160,3 @@ function _diskfun_drawquiver!(ax::ChebAxes, data::MStruct)
     return ax
 end
 
-RecipesBase.@recipe _diskfunv_recipe(F::DiskFunv, args...) = quiver(ChebAxes(), F, args...)

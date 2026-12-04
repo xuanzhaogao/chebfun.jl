@@ -1,9 +1,9 @@
-# Shared plotting API bindings. The implementations live in ChebfunPlotsExt.
+# Shared plotting API bindings. The implementations live in ChebfunMakieExt.
 
-"""Abstract type for MATLAB-style axes. Load Plots.jl to construct axes."""
+"""Abstract type for MATLAB-style axes. Load CairoMakie.jl to construct axes."""
 abstract type ChebAxes end
 
-"""Abstract type for plotted syntax-tree data. Load Plots.jl to enable plotting."""
+"""Abstract type for plotted syntax-tree data. Load CairoMakie.jl to enable plotting."""
 abstract type TreeVarPlot end
 
 for name in (
@@ -18,7 +18,7 @@ for name in (
     :surfData, :surface, :surfaceData, :surfc, :treeVar_plotTree, :waterfall,
     :waterfallData,
 )
-    doc = "Load Plots.jl to enable `$name`."
+    doc = "Load CairoMakie.jl to enable `$name`."
     @eval @doc $doc function $name end
 end
 

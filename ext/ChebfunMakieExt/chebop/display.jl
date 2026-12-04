@@ -5,7 +5,7 @@ Draw the structure of a linear CHEBOP, using a diagonal for multiplication
 blocks and a filled rectangle per subinterval for other nonzero blocks.
 See `spy(linop(N))` for the discretization's sparsity pattern.
 """
-spy(N::ChebOp) = spy(ChebAxes(), N)
+spy(N::ChebOp) = _makie_render(spy(ChebAxes(), N))
 
 function spy(ax::ChebAxes, N::ChebOp)
     A = linop(N)
@@ -52,7 +52,7 @@ line specifications. A nonpositive scale disables automatic scaling.
 Markers specified in a LineSpec suppress arrowheads. The quiver object is
 stored in `ax.output`.
 """
-quiver(N::ChebOp, varargin...) = quiver(ChebAxes(), N, varargin...)
+quiver(N::ChebOp, varargin...) = _makie_render(quiver(ChebAxes(), N, varargin...))
 
 function quiver(ax::ChebAxes, N::ChebOp, varargin...)
     # Default values:

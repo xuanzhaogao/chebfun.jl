@@ -23,22 +23,22 @@ include("../setup.jl")
     A = [I+D abs(x) M; S 0 E(2); D x.^2 I]
     @test size(A) == (3, 3)
 
-    pass[1] = doesNotCrash(() -> Chebfun.plot(A))
+    pass[1] = doesNotCrash(() -> Chebfun.plot(ChebAxes(), A))
 
     pass[2] = try
-        loglog(A)
+        loglog(ChebAxes(), A)
         false
     catch ME
         lowercase(ME.message) == lowercase("loglog plot of infinite blocks is not supported.")
     end
     pass[3] = try
-        semilogx(A)
+        semilogx(ChebAxes(), A)
         false
     catch ME
         lowercase(ME.message) == lowercase("semilogx plot of infinite blocks is not supported.")
     end
     pass[4] = try
-        semilogy(A)
+        semilogy(ChebAxes(), A)
         false
     catch ME
         lowercase(ME.message) == lowercase("semilogy plot of infinite blocks is not supported.")
@@ -49,29 +49,29 @@ include("../setup.jl")
     g = chebfun(exp, d)
     A = [f g; 2*f 3*g]
 
-    pass[5] = doesNotCrash(() -> Chebfun.plot(A, ".-"))
-    pass[6] = doesNotCrash(() -> loglog(A))
-    pass[7] = doesNotCrash(() -> semilogx(A))
-    pass[8] = doesNotCrash(() -> semilogy(A))
+    pass[5] = doesNotCrash(() -> Chebfun.plot(ChebAxes(), A, ".-"))
+    pass[6] = doesNotCrash(() -> loglog(ChebAxes(), A))
+    pass[7] = doesNotCrash(() -> semilogx(ChebAxes(), A))
+    pass[8] = doesNotCrash(() -> semilogy(ChebAxes(), A))
     @test all(pass[1:8])
 
     # (Extra checks.)  Function blocks are plotted as a quasimatrix in
     # column-major block order; operator blocks give the SPY of the matrix.
-    ax = Chebfun.plot(A, ".-")
+    ax = Chebfun.plot(ChebAxes(), A, ".-")
     @test length(ax.output[1]) == 4
     @test ax.output[1][2].YData[2:end] ≈ 2 .* ax.output[1][1].YData[2:end]
-    ax = Chebfun.plot([I+D abs(x) M; S 0 E(2); D x.^2 I])
+    ax = Chebfun.plot(ChebAxes(), [I+D abs(x) M; S 0 E(2); D x.^2 I])
     @test ax.props.YDir == "reverse" && startswith(ax.props.XLabel, "piecewise dimension")
     @test ax.props.XLabel == "piecewise dimension = [6,6]"   # (abs(x): a breakpoint at 0)
     @test length(ax.children) == 5   # the nonzeros and 2 + 2 block separators
-    ax = loglog(A)
+    ax = loglog(ChebAxes(), A)
     @test ax.props.XScale == "log" && ax.props.YScale == "log"
 
     # PLOT(REAL(V), '-', IMAG(V), '--') for eigenfunctions of a CHEBOP:
     pass[9] = doesNotCrash() do
         N = chebop((x, u) -> diff(u, 2) + 1im * diff(u), [-1, 1], 0)
         V, Dd = eigs(N, 2; nargout = 2)
-        Chebfun.plot(real(V), "-", imag(V), "--")
+        Chebfun.plot(ChebAxes(), real(V), "-", imag(V), "--")
     end
     @test pass[9]
 end

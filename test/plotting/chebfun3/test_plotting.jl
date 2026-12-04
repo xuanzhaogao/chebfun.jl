@@ -1,42 +1,35 @@
 # Port of tests/chebfun3/test_plotting.m
-# (Graphics are not ported: the data functions plotData, sliceData,
-# isosurfaceData, scanData and surfData of the MATLAB plotting methods are
-# checked not to crash.)
 using Chebfun, Test, LinearAlgebra
 include("../setup.jl")
 
 @testset "chebfun3/plotting" begin
-    doesNotCrash(fn) = try
-        fn()
-        true
-    catch
-        false
-    end
-
     f1 = chebfun3((x, y, z) -> x * y * z, [-1, 2, -1, 2, -1, 2])
+    # exp(cos(i x y z)) = exp(cosh(x y z)) is real-valued, as in MATLAB.
     f2 = chebfun3((x, y, z) -> exp(cos(1im * x * y * z)))
 
-    for f in (f1, f2)
-        @test doesNotCrash(() -> plotData(f))
-        @test doesNotCrash(() -> sliceData(f, "noslider"))
-        @test doesNotCrash(() -> sliceData(f, 0.5, -0.3, 0.9))
-        @test doesNotCrash(() -> isosurfaceData(f, "noslider"))
-        @test doesNotCrash(() -> isosurfaceData(f, [0.5, -0.6]))
-        @test doesNotCrash(() -> scanData(f))
-        @test doesNotCrash(() -> scanData(f, 1))
-        @test doesNotCrash(() -> scanData(f, 1, "hold"))
-        @test doesNotCrash(() -> scanData(f, 3))
-        @test doesNotCrash(() -> scanData(f, "hold"))
-        @test doesNotCrash(() -> scanData(f, 2, "hold"))
-        @test doesNotCrash(() -> isosurfaceData(f))
-        @test doesNotCrash(() -> sliceData(f))
+    FigureAxisPlot = CairoMakie.Makie.FigureAxisPlot
+    for (f, name) in ((f1, "nonstandard domain"), (f2, "hyperbolic cosine field"))
+        @testset "$name" begin
+            for (sample, draw, result_type, argsets) in (
+                (plotData, Chebfun.plot, FigureAxisPlot, ((),)),
+                (sliceData, Chebfun.slice, FigureAxisPlot, (("noslider",), (0.5, -0.3, 0.9), ())),
+                (isosurfaceData, Chebfun.isosurface, FigureAxisPlot, (("noslider",), ([0.5, -0.6],), ())),
+                (scanData, Chebfun.scan, AbstractVector{<:FigureAxisPlot},
+                 ((), (1,), (1, "hold"), (3,), ("hold",), (2, "hold"))),
+                (surfData, Chebfun.surf, CairoMakie.Figure, ((),)),
+            ), args in argsets
+                @testset "$draw$args" begin
+                    @test begin
+                        sample(f, args...)
+                        true
+                    end
+                    @test draw(f, args...) isa result_type
+                end
+            end
+        end
     end
-    @test doesNotCrash(() -> surfData(f1))
-    # (f2 is exp(cos(i x y z)) = exp(cosh(x y z)): real-valued in exact
-    # arithmetic, as in MATLAB its values are real.)
-    @test doesNotCrash(() -> surfData(f2))
 
-    @test begin
+    @testset "mapped domain" begin
         dom = [0, 1, 0, 2pi, pi / 4, pi / 2]
         r = chebfun3((r, t, p) -> r, dom)
         t = chebfun3((r, t, p) -> t, dom)
@@ -45,6 +38,10 @@ include("../setup.jl")
         y = r .* sin(t) .* cos(p)
         z = r .* sin(p)
         density = sin(10 * t) .* cos(10 * r) + 1
-        doesNotCrash(() -> plotData(x, y, z, density))
+        @test begin
+            plotData(x, y, z, density)
+            true
+        end
+        @test Chebfun.plot(x, y, z, density) isa FigureAxisPlot
     end
 end

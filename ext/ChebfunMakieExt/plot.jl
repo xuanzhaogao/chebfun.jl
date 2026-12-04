@@ -2,18 +2,20 @@
 #
 # Data functions: they record in a `ChebAxes` what MATLAB draws (see
 # graphics.jl) and return the axes; the MATLAB outputs (graphics handles) are
-# in `ax.output`.  `Chebfun.plot` is not exported (with Plots.jl loaded,
-# `plot(f, ...)` is a recipe that calls it).
+# in `ax.output`.  `Makie.plot(f, ...)` uses the same graphics data.
 
 _pfieldor(s::MStruct, k::Symbol, default) = isfield(s, k) ? getproperty(s, k) : default
 
 """
-    ax = Chebfun.plot(f, args...)
+    result = Chebfun.plot(f, args...)
     ax = Chebfun.plot(ax::ChebAxes, f, args...)
 
-Port of @chebfun/plot.m: the data of a basic linear plot of the CHEBFUN `f`
-(MATLAB `plot(f, ...)`), recorded in a [`ChebAxes`](@ref) (a fresh one, or
-`ax`, honouring `hold(ax)`).  All MATLAB call forms are supported:
+Plot the CHEBFUN `f` as in MATLAB's `@chebfun/plot.m`. The first form
+returns a Makie `FigureAxisPlot` that can be destructured as
+`fig, axis, curve`. Pass a [`ChebAxes`](@ref) to record the graphics and
+return that same axes object, respecting its hold state.
+
+Supported MATLAB call forms include
 
 * `plot(f)`: `f` against its independent variable (a complex `f` is plotted
   as `plot(real(f), imag(f))`); `plot(f, g)`: `g` against `f`;
@@ -33,7 +35,7 @@ curves, the marks at the grid points (`LineStyle = "none"`), the dotted jump
 lines, the delta functions and the (NaN) legend entries.  Axis limits are set
 as MATLAB does (`get(ax, "xlim")`, `ax.props.XLimMode`).
 """
-plot(varargin...) = plot(ChebAxes(), varargin...)
+plot(varargin...) = _makie_render(plot(ChebAxes(), varargin...))
 
 function plot(ax::ChebAxes, varargin...)
     # MATLAB dispatches here when any argument is a CHEBFUN; otherwise it is
@@ -501,7 +503,7 @@ function _chebfun_plot_plotDeltasForOneFunction(ax::ChebAxes, varargin...)
                           "linestyle", "none", "handlevisibility", "off")
             _mset!(hjj, "color", hj[1].Color)
             _mset!(hjj, "markerfacecolor", hj[1].Color)
-            # (Same colour as the delta line, also for the Plots.jl recipes.)
+            # (Same colour as the delta line, also when rendered.)
             hjj[1]._ColorIndex = hj[1]._ColorIndex
         end
     end
@@ -519,7 +521,7 @@ follow, as for [`Chebfun.plot`](@ref).  `ax.output = (hLine, hPoint, hJump,
 hDummy)`.  (Also the lower-level FUN and tech classes: `plot3(f, g, h)` for
 CHEBTECHs, ...)
 """
-plot3(f, g, h, varargin...) = plot3(ChebAxes(), f, g, h, varargin...)
+plot3(f, g, h, varargin...) = _makie_render(plot3(ChebAxes(), f, g, h, varargin...))
 
 function plot3(ax::ChebAxes, f::AbstractChebfun, g::AbstractChebfun, h::AbstractChebfun,
                varargin...)
@@ -659,7 +661,7 @@ end
 Port of @chebfun/loglog.m: as [`Chebfun.plot`](@ref), with logarithmic
 x- and y-axes (`ax.props.XScale == ax.props.YScale == "log"`).
 """
-loglog(varargin...) = loglog(ChebAxes(), varargin...)
+loglog(varargin...) = _makie_render(loglog(ChebAxes(), varargin...))
 function loglog(ax::ChebAxes, varargin...)
     # Standard chebfun/plot:
     plot(ax, varargin...)
@@ -674,7 +676,7 @@ end
 Port of @chebfun/semilogx.m: as [`Chebfun.plot`](@ref), with a logarithmic
 x-axis.
 """
-semilogx(varargin...) = semilogx(ChebAxes(), varargin...)
+semilogx(varargin...) = _makie_render(semilogx(ChebAxes(), varargin...))
 function semilogx(ax::ChebAxes, varargin...)
     # Standard chebfun/plot:
     plot(ax, varargin...)
@@ -690,7 +692,7 @@ Port of @chebfun/semilogy.m: as [`Chebfun.plot`](@ref), with a logarithmic
 y-axis; y-data of the lines, points and jumps that are only slightly negative
 (> -eps*vscale) are replaced by their absolute values.
 """
-semilogy(varargin...) = semilogy(ChebAxes(), varargin...)
+semilogy(varargin...) = _makie_render(semilogy(ChebAxes(), varargin...))
 function semilogy(ax::ChebAxes, varargin...)
     # Standard CHEBFUN/PLOT():
     plot(ax, varargin...)

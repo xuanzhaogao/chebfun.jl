@@ -120,7 +120,7 @@ spherical action and gradient use the same shifted imaginary coordinate
 ## Graphics
 
 The plotting extension records MATLAB-style graphics properties and passes
-the data to Plots recipes. Tick-aligned limits, automatic contour levels,
+the data to Makie drawing primitives. Tick-aligned limits, automatic contour levels,
 3D annotation, and interactive animation can differ from MATLAB.
 `movie` returns frames and `comet` records the final state. The
 numerical contours needed by rootfinding stay in the core package.

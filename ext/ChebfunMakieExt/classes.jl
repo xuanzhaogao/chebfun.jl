@@ -2,8 +2,7 @@
 # CHEBFUN2V, CHEBFUN3 and CHEBFUN3V classes: ports of the graphics parts of
 # their MATLAB plot methods, built on the data functions of those components
 # (surfData, contourData, waterfallData, quiverData, sliceData, ...).  Each
-# returns a ChebAxes (see plot.jl); the RecipesBase recipes at the end make
-# `plot(f)` work with Plots.jl.
+# records graphics on a ChebAxes before rendering.
 
 # ------------------------------------------------------------- CHEBMATRIX --
 
@@ -228,12 +227,12 @@ semilogy(ax::ChebAxes, f::ADChebfun, varargin...) = semilogy(ax, f.func, varargi
 for fn in (:contour, :contour3, :pivotplot, :plotcoeffs2, :quiver, :quiver3,
            :slice, :isosurface, :scan, :coreplot)
     @eval begin
-        $fn(f, varargin...) = $fn(ChebAxes(), f, varargin...)
+        $fn(f, varargin...) = _makie_render($fn(ChebAxes(), f, varargin...))
         $fn(ax::ChebAxes, f, varargin...) = throw(MethodError($fn, (ax, f, varargin...)))
     end
 end
 
-contourf(f, varargin...; kwargs...) = contourf(ChebAxes(), f, varargin...; kwargs...)
+contourf(f, varargin...; kwargs...) = _makie_render(contourf(ChebAxes(), f, varargin...; kwargs...))
 contourf(ax::ChebAxes, f, varargin...) = throw(MethodError(contourf, (ax, f, varargin...)))
 
 # Draw the data of a SEPARABLEAPPROX surface plot (surfData MStruct).
@@ -273,6 +272,10 @@ Port of @separableApprox/surface.m: two low-level surfaces (the grid and its
 transpose) on a 200 x 200 grid.
 """
 function surface(ax::ChebAxes, f::SeparableApprox, varargin...)
+    if isempty(f)
+        ax.output = (_msurface!(ax, "surf", zeros(0, 0); lowlevel = true),)
+        return ax
+    end
     holdState = ishold(ax)
     data = surfaceData(f, varargin...)
     h1 = _msurface!(ax, "surf", data.x, data.y, data.z, data.options...; lowlevel = true)
@@ -381,6 +384,7 @@ function waterfall(ax::ChebAxes, f::SeparableApprox, varargin...)
     if isfield(data, :z)
         h = _msurface!(ax, "mesh", data.x, data.y, data.z)
         h.MeshStyle = "row"
+        h._Waterfall = true
         ax.output = (h,)
         return ax
     end
@@ -473,8 +477,8 @@ end
 Port of @separableApprox/plotcoeffs.m: two axes (MATLAB subplots), the
 coefficients of the column slices and of the row slices.
 """
-function plotcoeffs(f::SeparableApprox, varargin...)
-    ax1 = plotcoeffs(ChebAxes(), f.cols, varargin...)
+function plotcoeffs(ax::ChebAxes, f::SeparableApprox, varargin...)
+    ax1 = plotcoeffs(ax, f.cols, varargin...)
     _mtitle!(ax1, "Column slices")
     ax2 = plotcoeffs(ChebAxes(), f.rows, varargin...)
     _mtitle!(ax2, "Row slices")
@@ -615,9 +619,7 @@ end
     ax = isosurface([ax,] f::ChebFun3, args...)
 
 Port of @chebfun3/isosurface.m (without the GUI): the level surface(s) of
-`f` (three levels with `"noslider"`).  The `"isosurface"` objects hold the
-volume data and the level; the surfaces are not triangulated (the Plots.jl
-recipe does not draw them).
+`f` (three levels with `"noslider"`).  The graphics objects hold the sampled volume and isovalues.
 """
 function isosurface(ax::ChebAxes, f::ChebFun3, varargin...)
     holdState = ishold(ax)
@@ -640,29 +642,33 @@ end
 Port of @chebfun3/scan.m: the slices of `f` in direction `dim` shown one
 after the other (9 frames, or 3 slices held in one axes with `"hold"`).
 """
-function scan(f::ChebFun3, varargin...)
+function scan(ax::ChebAxes, f::ChebFun3, varargin...)
     d = scanData(f, varargin...)
+    holdState = ishold(ax)
     frames = ChebAxes[]
-    ax = ChebAxes()
-    for s in d.slices
-        if !d.isHold
-            ax = ChebAxes()
+    try
+        for s in d.slices
+            if !d.isHold && !isempty(frames)
+                ax = ChebAxes()
+            end
+            xs = d.dim == 1 ? [s] : Float64[]
+            ys = d.dim == 2 ? [s] : Float64[]
+            zs = d.dim == 3 ? [s] : Float64[]
+            _mslice!(ax, d.xx, d.yy, d.zz, d.v, xs, ys, zs)
+            _mshading!(ax, "interp")
+            if !d.isReal
+                _axset!(ax, "CLim", [-pi, pi])
+                ax.props.Colormap = "hsv"
+            end
+            d.isHold ? hold(ax, true) : push!(frames, ax)
         end
-        xs = d.dim == 1 ? [s] : Float64[]
-        ys = d.dim == 2 ? [s] : Float64[]
-        zs = d.dim == 3 ? [s] : Float64[]
-        _mslice!(ax, d.xx, d.yy, d.zz, d.v, xs, ys, zs)
-        _mshading!(ax, "interp")
-        if !d.isReal
-            _axset!(ax, "CLim", [-pi, pi])
-            ax.props.Colormap = "hsv"
-        end
-        d.isHold ? hold(ax, true) : push!(frames, ax)
+    finally
+        d.isHold && hold(ax, holdState)
     end
     d.isHold && push!(frames, ax)
     return frames
 end
-scan(ax::ChebAxes, f::ChebFun3, varargin...) = scan(f, varargin...)
+scan(f::ChebFun3, varargin...) = _makie_render.(scan(ChebAxes(), f, varargin...))
 
 """
     axs = surf(f::ChebFun3)
@@ -703,13 +709,13 @@ end
 Port of @chebfun3/plotcoeffs.m: three axes (MATLAB subplots) with the
 coefficients of the columns, rows and tubes.
 """
-function plotcoeffs(f::ChebFun3, varargin...)
+function plotcoeffs(ax::ChebAxes, f::ChebFun3, varargin...)
     _, fCols, fRows, fTubes = tucker(f; nargout = 4)
     axs = ChebAxes[]
     for (F, t) in ((fCols, "Cols"), (fRows, "Rows"), (fTubes, "Tubes"))
-        ax = plotcoeffs(ChebAxes(), F, varargin...)
-        _mtitle!(ax, t)
-        push!(axs, ax)
+        a = plotcoeffs(isempty(axs) ? ax : ChebAxes(), F, varargin...)
+        _mtitle!(a, t)
+        push!(axs, a)
     end
     axs[1].props.XLabel = ""
     axs[3].props.XLabel = " "
@@ -717,38 +723,34 @@ function plotcoeffs(f::ChebFun3, varargin...)
 end
 
 """
-    ax = quiver3([ax,] F::ChebFun3v)
+    quiver3([ax,] F::ChebFun3v[, scale][, LineSpec], args...)
 
-Port of @chebfun3v/quiver3.m: arrows of the vector field on a 7 x 7 x 7
-grid.
+Plot the vector field on a uniform 7 × 7 × 7 grid with limits set to its
+domain, as in MATLAB's `@chebfun3v/quiver3.m`. A positive `scale` stretches
+the automatically scaled arrows. Use `0` or `"off"` to plot unscaled
+vectors. A marker in `LineSpec` replaces each arrowhead with a marker at
+the arrow base. Use `.` to omit both the marker and the arrowhead.
 """
 function quiver3(ax::ChebAxes, F::ChebFun3v, varargin...)
-    r = quiver3Data(F, varargin...)
-    r === nothing && return ax
-    xx, yy, zz, v1, v2, v3 = r
-    h = _mquiver!(ax, xx, yy, zz, v1, v2, v3; dim3 = true)
-    ax.output = (h,)
-    return ax
-end
-
-# ------------------------------------------------------------------ recipes --
-
-RecipesBase.@recipe _chebmatrix_recipe(A::AbstractChebMatrix, args...) = plot(ChebAxes(), A, args...)
-RecipesBase.@recipe _adchebfun_recipe(f::ADChebfun, args...) = plot(ChebAxes(), f, args...)
-RecipesBase.@recipe _sepapprox_recipe(f::SeparableApprox, args...) = plot(ChebAxes(), f, args...)
-RecipesBase.@recipe _chebfun2v_recipe(F::ChebFun2v, args...) = quiver(ChebAxes(), F, args...)
-RecipesBase.@recipe _chebfun3_recipe(f::ChebFun3, args...) = plot(ChebAxes(), f, args...)
-RecipesBase.@recipe _chebfun3v_recipe(F::ChebFun3v, args...) = quiver3(ChebAxes(), F, args...)
-
-# Several axes (MATLAB subplots / frames): one subplot each.
-RecipesBase.@recipe function _chebaxesvec_recipe(axs::AbstractVector{<:ChebAxes})
-    layout --> length(axs)
-    for (k, ax) in enumerate(axs)
-        RecipesBase.@series begin
-            subplot := k
-            ax
+    samples = quiver3Data(F, varargin...)
+    if samples === nothing
+        empty = ntuple(_ -> Float64[], 6)
+        ax.output = (_mquiver!(ax, empty...; dim3 = true),)
+        return ax
+    end
+    scale = nothing
+    if !isempty(varargin)
+        arg = first(varargin)
+        if arg isa Real || _mstrcmpi(arg, "off")
+            scale = arg isa Real ? arg : 0
+            varargin = Base.tail(varargin)
         end
     end
+    h = _mquiver!(ax, samples..., varargin...; dim3 = true, scale)
+    dom = F.components[1].domain
+    _axset!(ax, "XLim", dom[1:2], "YLim", dom[3:4], "ZLim", dom[5:6])
+    ax.output = (h,)
+    return ax
 end
 
 """

@@ -154,7 +154,7 @@ a surface at height -1 coloured by `arg f(z)` (`CData`, smoothed unless
 viewed from above.  Pass `ax::ChebAxes` first to draw into existing axes
 (with `hold`, its limits are used).
 """
-phaseplot(f, varargin...) = phaseplot(ChebAxes(), f, varargin...)
+phaseplot(f, varargin...) = _makie_render(phaseplot(ChebAxes(), f, varargin...))
 
 function phaseplot(axes::ChebAxes, f, varargin...)
     nargin = 1 + length(varargin)

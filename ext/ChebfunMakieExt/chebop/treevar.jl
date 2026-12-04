@@ -12,8 +12,7 @@ end
 
 Layout of a syntax tree computed by `treeVar_plotTree`: node coordinates
 `x`, `y`, labels, colours (`:dependent`, `:independent` or `:node`) and the
-edges (pairs of node indices).  A RecipesBase recipe plots it
-(`plot(treeVar_plotTree(t.tree))` with Plots.jl loaded).
+edges (pairs of node indices).  Use `Makie.plot(treeVar_plotTree(t.tree))` to render it.
 """
 TreeVarPlot(x, y, labels, kinds, edges) = _TreeVarPlot(x, y, labels, kinds, edges)
 
@@ -22,8 +21,7 @@ TreeVarPlot(x, y, labels, kinds, edges) = _TreeVarPlot(x, y, labels, kinds, edge
 
 Port of the static method `treeVar.plotTree`: lay out the syntax tree for
 plotting (as in MATLAB: the root at the top, children spread by halving
-distances) and return a `TreeVarPlot` (plot it with a RecipesBase-aware
-plotting package).
+distances) and return a `TreeVarPlot`.
 """
 function treeVar_plotTree(tree, varNames = nothing)
     # Number of variables involved in the problem
@@ -97,22 +95,3 @@ function _treeVar_plotTreePlot!(p, tree, varNames)
     return p
 end
 
-RecipesBase.@recipe function _treeVar_recipe(p::TreeVarPlot)
-    legend --> false
-    xlims --> (0, 1)
-    ylims --> (0, 1)
-    ticks --> nothing
-    title --> "Function evaluation tree"
-    for (a, b) in p.edges
-        RecipesBase.@series begin
-            seriestype := :path
-            linecolor --> :steelblue
-            [p.x[a], p.x[b]], [p.y[a], p.y[b]]
-        end
-    end
-    seriestype := :scatter
-    markersize --> 8
-    series_annotations --> p.labels
-    p.x, p.y
-end
-RecipesBase.@recipe _treeVar_recipe(t::TreeVar) = treeVar_plotTree(t.tree)

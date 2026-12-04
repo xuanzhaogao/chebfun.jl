@@ -15,10 +15,10 @@ include("../setup.jl")
 
     # (MATLAB's doesNotCrash rethrows errors.)
     for cm in (cm1, cm2, cm3, cm4)
-        ax = plotcoeffs(cm)
+        ax = plotcoeffs(ChebAxes(), cm)
         @test ax isa ChebAxes && length(ax.output[1]) == length(cm.blocks)
     end
     # The coefficients of each block:
-    ax = plotcoeffs(cm1)
+    ax = plotcoeffs(ChebAxes(), cm1)
     @test ax.output[1][1].YData == vec(abs.(Chebfun.chebcoeffs(sin(x - 0.32))))
 end

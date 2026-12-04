@@ -6,18 +6,18 @@ using Chebfun: _sa_meshgrid as meshgrid
     f = chebfun2((x, y) -> cos(x * y))
     x = collect(-1:0.1:1)
     xx, yy = meshgrid(x)
-    @test Chebfun.contour(f) isa ChebAxes
-    @test Chebfun.contour(f, 5) isa ChebAxes
-    @test Chebfun.contour(f, [0, 0]) isa ChebAxes
-    @test Chebfun.contour(f, "numpts", 100) isa ChebAxes
-    @test Chebfun.contour(f, "pivots", "r.-") isa ChebAxes
-    @test Chebfun.contour(xx, yy, f) isa ChebAxes
-    @test Chebfun.contourf(f) isa ChebAxes
-    @test Chebfun.contourf(f, 5) isa ChebAxes
-    @test Chebfun.contourf(f, [0, 0]) isa ChebAxes
-    @test Chebfun.contourf(f, "numpts", 100) isa ChebAxes
-    @test Chebfun.contourf(f, "pivots", ".") isa ChebAxes
-    @test Chebfun.contourf(xx, yy, f) isa ChebAxes
+    @test Chebfun.contour(ChebAxes(), f) isa ChebAxes
+    @test Chebfun.contour(ChebAxes(), f, 5) isa ChebAxes
+    @test Chebfun.contour(ChebAxes(), f, [0, 0]) isa ChebAxes
+    @test Chebfun.contour(ChebAxes(), f, "numpts", 100) isa ChebAxes
+    @test Chebfun.contour(ChebAxes(), f, "pivots", "r.-") isa ChebAxes
+    @test Chebfun.contour(ChebAxes(), xx, yy, f) isa ChebAxes
+    @test Chebfun.contourf(ChebAxes(), f) isa ChebAxes
+    @test Chebfun.contourf(ChebAxes(), f, 5) isa ChebAxes
+    @test Chebfun.contourf(ChebAxes(), f, [0, 0]) isa ChebAxes
+    @test Chebfun.contourf(ChebAxes(), f, "numpts", 100) isa ChebAxes
+    @test Chebfun.contourf(ChebAxes(), f, "pivots", ".") isa ChebAxes
+    @test Chebfun.contourf(ChebAxes(), xx, yy, f) isa ChebAxes
 end
 
 @testset "chebfun2/contours on a supplied grid" begin
@@ -38,16 +38,16 @@ end
 @testset "chebfun2/mapped contour samples" begin
     x, y = chebfun2((x, y) -> x), chebfun2((x, y) -> y)
     for (draw, span) in ((Chebfun.contour, 0.5), (contour3, 0.5), (Chebfun.contourf, 1.0))
-        ax = draw(x / 2, y / 2, x, "LineWidth", 0.5)
+        ax = draw(ChebAxes(), x / 2, y / 2, x, "LineWidth", 0.5)
         h = only(ax.output)
         @test size(h.ZData) == (200, 200)
         @test extrema(h.XData) == extrema(h.YData) == (-0.5, 0.5)
         @test extrema(h.ZData) == (-span, span)
         @test maximum(abs, h.ZData .- (2span) .* h.XData) <= 4eps()
         if draw === contour3
-            series = ChebfunPlotsExt._plots_series(h, ax)
-            @test !isempty(series) && all(s -> s[2][:seriestype] == :path3d &&
-                                          first(s[3][3]) in h.LevelList, series)
+            series = ChebfunMakieExt._makie_layers(h, ax)
+            @test !isempty(series) && all(s -> s.draw! === CairoMakie.lines! &&
+                                          all(z -> isnan(z) || z in h.LevelList, s.args[3]), series)
         end
     end
 end

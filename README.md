@@ -39,12 +39,12 @@ S.tspan = [0.0, 0.04]
 u_final = spin(S, 32, 0.01, "plot", "off")
 ```
 
-Install Plots with `Pkg.add("Plots")` to render Chebfun objects through the
-package extension.
+Install CairoMakie with `Pkg.add("CairoMakie")` to render Chebfun objects
+through the package extension.
 
 ```julia
-using Plots
-Plots.plot(f)
+import CairoMakie
+CairoMakie.plot(f)
 ```
 
 ## Documentation

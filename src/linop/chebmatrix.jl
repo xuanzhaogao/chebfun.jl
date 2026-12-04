@@ -1334,7 +1334,7 @@ function deflationFun(Nu::Union{AbstractChebfun,AbstractChebMatrix}, u,
     return mtimes(Nu, 1 / normFun + alp)
 end
 
-# (chebmatrix/spy is ported in the plotting component: ext/ChebfunPlotsExt/classes.jl.)
+# (chebmatrix/spy is ported in the plotting component: ext/ChebfunMakieExt/classes.jl.)
 
 # Broadcasting: dotted operations with CHEBMATRIX objects are evaluated
 # eagerly with the MATLAB-named methods (see src/compat/broadcast.jl).
