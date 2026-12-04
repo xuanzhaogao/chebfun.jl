@@ -116,8 +116,9 @@ function main(args)
         FFTW.set_num_threads(1)
     else
         cores = physical_cores isa Int ? physical_cores : Sys.CPU_THREADS
-        BLAS.set_num_threads(min(cores, Threads.nthreads()))
-        # This is the default FFTW.jl setting. Record it for both configurations.
+        thread_budget = min(cores, Threads.nthreads())
+        BLAS.set_num_threads(thread_budget)
+        FFTW.set_num_threads(thread_budget)
     end
     Chebfun.warning_off("CHEBFUN:CHEBFUN:remez")
     write_metadata(joinpath(out, "julia_metadata.tsv"), [

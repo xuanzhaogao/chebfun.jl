@@ -16,7 +16,7 @@ export CHEBFUN_MATLAB_PATH=/mnt/home/xgao1/project/chebfun_jl/chebfun
 export JULIA_EXECUTABLE=/mnt/home/xgao1/.juliaup/bin/julia
 
 matlab_with_module() (
-    module load matlab/R2025a
+    module load matlab/R2025a || exit $?
     command matlab "$@"
 )
 export -f matlab_with_module

@@ -33,6 +33,9 @@ function compare_case(c, jl, ml)
     end
     field(row, key) = row === nothing ? "" : row[key]
     julia_time, matlab_time = field(jl, "median_s"), field(ml, "median_s")
+    julia_coefficients, matlab_coefficients = field(jl, "coefficients"), field(ml, "coefficients")
+    coefficients_equal = isempty(julia_coefficients) || isempty(matlab_coefficients) ?
+                         nothing : julia_coefficients == matlab_coefficients
     ratio, delta, shape_equal = nothing, nothing, nothing
     details = String[]
     verdict = "error"
@@ -67,8 +70,7 @@ function compare_case(c, jl, ml)
     return (; id, area, verdict, julia_time, matlab_time, ratio, delta, shape_equal,
             julia_first=field(jl, "first_s"), matlab_first=field(ml, "first_s"),
             julia_shape=field(jl, "shape"), matlab_shape=field(ml, "shape"),
-            julia_coefficients=field(jl, "coefficients"),
-            matlab_coefficients=field(ml, "coefficients"),
+            julia_coefficients, matlab_coefficients, coefficients_equal,
             atol, rtol, details=join(details, ". "), description=c["description"])
 end
 
@@ -92,15 +94,16 @@ function write_markdown(io, results, config, mode)
         summary(io, area, filter(r -> r.area == area, results))
     end
     summary(io, "**Overall**", results)
-    println(io, "\n| Case | Area | Julia median | MATLAB median | Speedup | Julia first | MATLAB first | Max abs. difference | Shape equal | Julia / MATLAB coeffs | Result |")
-    println(io, "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- | ---: | :--- |")
+    println(io, "\n| Case | Area | Julia median | MATLAB median | Speedup | Julia first | MATLAB first | Max abs. difference | Shape equal | Julia / MATLAB coeffs | Coefficients equal | Result |")
+    println(io, "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- | ---: | :--- | :--- |")
     for r in results
         vals = format_number.((r.julia_time, r.matlab_time, r.ratio, r.julia_first, r.matlab_first, r.delta))
         shape_equal = r.shape_equal === nothing ? "—" : r.shape_equal ? "yes" : "no"
-        coefficients = isempty(r.julia_coefficients) || isempty(r.matlab_coefficients) ?
+        coefficients = r.coefficients_equal === nothing ?
                        "—" : "$(r.julia_coefficients) / $(r.matlab_coefficients)"
+        coefficients_equal = r.coefficients_equal === nothing ? "—" : r.coefficients_equal ? "yes" : "no"
         println(io, "| $(r.id) | $(r.area) | ", join(vals, " | "),
-                " | $shape_equal | $coefficients | $(r.verdict) |")
+                " | $shape_equal | $coefficients | $coefficients_equal | $(r.verdict) |")
     end
     issues = filter(r -> !isempty(r.details), results)
     if !isempty(issues)
@@ -117,11 +120,11 @@ function csv_cell(value)
 end
 
 function write_csv(io, results)
-    println(io, "case,area,julia_median_s,matlab_median_s,matlab_over_julia,julia_first_s,matlab_first_s,max_abs_difference,shape_equal,julia_shape,matlab_shape,julia_coefficients,matlab_coefficients,status,atol,rtol,description,details")
+    println(io, "case,area,julia_median_s,matlab_median_s,matlab_over_julia,julia_first_s,matlab_first_s,max_abs_difference,shape_equal,julia_shape,matlab_shape,julia_coefficients,matlab_coefficients,coefficients_equal,status,atol,rtol,description,details")
     for r in results
         fields = (r.id, r.area, r.julia_time, r.matlab_time, r.ratio, r.julia_first, r.matlab_first,
                   r.delta, r.shape_equal, r.julia_shape, r.matlab_shape, r.julia_coefficients,
-                  r.matlab_coefficients, r.verdict, r.atol,
+                  r.matlab_coefficients, r.coefficients_equal, r.verdict, r.atol,
                   r.rtol, r.description, r.details)
         println(io, join(csv_cell.(fields), ','))
     end

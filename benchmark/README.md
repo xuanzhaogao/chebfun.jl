@@ -56,9 +56,10 @@ The launcher runs two configurations in separate processes.
 - `single` uses MATLAB `-singleCompThread` and Julia `--threads=1`, one OpenBLAS
   thread, and one FFTW thread.
 - `default` uses MATLAB's default settings and Julia `--threads=auto`. Julia
-  requests one BLAS thread per physical core up to the Julia thread count.
-  FFTW.jl uses its default bundled FFTW and default one-thread FFT plans in this
-  configuration. MATLAB manages its FFT threads internally.
+  sets the same physical-core budget for BLAS and its bundled FFTW, capped by
+  the Julia thread count, before planning FFTs. Julia records both library
+  thread settings. MATLAB manages its FFT threads internally and records its
+  computational thread limit.
 
 Each configuration directory contains the engines' TSV results, metadata, and
 logs, plus `comparison.md` and `comparison.csv`. The reports show the MATLAB
@@ -69,8 +70,9 @@ integer structure (such as length, rank, or dimensions) exactly and compare
 values using absolute and relative tolerances specified in the case list.
 The default is `1e-10` for each term.
 For cases marked `line_domain`, the shape is the number of pieces. The report
-shows both coefficient counts because library rounding can affect adaptive
-chopping. For adaptive time integrators, the probe compares components at fixed physical
+shows both coefficient counts and whether they match. Coefficient equality is
+informational because library rounding can affect adaptive chopping. For
+adaptive time integrators, the probe compares components at fixed physical
 times because each solver can use a different internal mesh. QR and SVD probes
 use sign-invariant summaries. Speedup geometric means include agreeing cases.
 With both engines' results and metadata present, the comparison writes both
