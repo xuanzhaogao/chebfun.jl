@@ -86,8 +86,11 @@ function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_Quadrat
         return x, w, [1.0]
     end
 
+    # Native grids retain BigFloat here when narrowing would reach -1.
+    high_precision = T !== Float64 && !legacy
+
     # Special cases:
-    if a == b
+    if a == b && !high_precision
         if a == 0           # Gauss-Legendre: alpha = beta = 0
             selector = method === _QUAD_AUTO ? _QUAD_DEFAULT : method
             x, w, v, _ = _legpts_rule(n, _POINTS_INTERVAL, selector, 3)
@@ -117,7 +120,9 @@ function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_Quadrat
     end
 
     # Choose an algorithm:
-    if n < 20 || (n < 100 && method === _QUAD_AUTO) || method === _QUAD_REC
+    if high_precision
+        x, w, v = _jacpts_rec(n, a, b, eps(T))
+    elseif n < 20 || (n < 100 && method === _QUAD_AUTO) || method === _QUAD_REC
         x, w, v = _jacpts_rec(n, a, b)       # REC (Recurrence relation)
     elseif method === _QUAD_GW
         x, w, v = _jacpts_gw(n, a, b)        # GW  see [1]
@@ -129,14 +134,15 @@ function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_Quadrat
     end
 
     # Compute the constant for the weights:
-    if method !== _QUAD_GW
-        if n >= 100
+    if high_precision || method !== _QUAD_GW
+        if n >= 100 && !high_precision
             cte1 = _jacpts_ratioOfGammaFunctions(n + a + 1, b)
             cte2 = _jacpts_ratioOfGammaFunctions(n + 1, b)
             C = 2^(a + b + 1) * (cte2 / cte1)
         else
+            n1 = high_precision ? T(n + 1) : n + 1
             C = 2^(a + b + 1) * exp(loggamma(n + a + 1) - loggamma(n + a + b + 1) +
-                                    loggamma(n + b + 1) - loggamma(n + 1))
+                                    loggamma(n + b + 1) - loggamma(n1))
         end
         w = C .* w
     end
@@ -167,11 +173,15 @@ function _jacpts_grid_rule(grid::JacobiGrid{R}, n::Integer, options::QuadratureO
     elseif R === Float64 || n <= 1
         x, w, v = _jacpts_rule(n, a, b, grid.interval, options.method, barycentric, budget)
     else
-        # The ultraspherical and asymptotic Bessel kernels use doubles.
-        # Keep the grid endpoints and the weight scaling in grid precision.
-        x, w, v = _jacpts_rule(n, Float64(a), Float64(b), _POINTS_INTERVAL,
-                              options.method, barycentric, 1; backend=false)
-        x, w = _jacpts_rescale(_point_grids_cast(R, x), _point_grids_cast(R, w), grid.interval, a, b)
+        af, bf = Float64(a), Float64(b)
+        if min(af, bf) == -1
+            x, w, v = _jacpts_rule(n, a, b, grid.interval, _QUAD_REC, barycentric, 1; backend=false)
+        else
+            # The ultraspherical and asymptotic Bessel kernels use doubles.
+            # Keep the grid endpoints and the weight scaling in grid precision.
+            x, w, v = _jacpts_rule(n, af, bf, _POINTS_INTERVAL, options.method, barycentric, 1; backend=false)
+            x, w = _jacpts_rescale(_point_grids_cast(R, x), _point_grids_cast(R, w), grid.interval, a, b)
+        end
     end
     return _point_grids_cast(R, x)::Vector{R}, _point_grids_cast(R, w)::Vector{R},
            _point_grids_cast(R, v)::Vector{R}
@@ -306,9 +316,9 @@ function _jacpts_gw(n, a, b)
 end
 
 # -------------------- Recurrence + Newton --------------------
-function _jacpts_rec(n, a, b)
-    x1, ders1 = _jacpts_rec_main(n, a, b, true)   # Nodes and P_n'(x)
-    x2, ders2 = _jacpts_rec_main(n, b, a, false)  # Nodes and P_n'(x)
+function _jacpts_rec(n, a, b, tol = sqrt(eps()) / 1000)
+    x1, ders1 = _jacpts_rec_main(n, a, b, true, tol)   # Nodes and P_n'(x)
+    x2, ders2 = _jacpts_rec_main(n, b, a, false, tol)  # Nodes and P_n'(x)
     x = [-x2[end:-1:1]; x1]
     ders = [ders2[end:-1:1]; ders1]
     w = 1 ./ ((1 .- x .^ 2) .* ders .^ 2)         # Quadrature weights
@@ -316,14 +326,14 @@ function _jacpts_rec(n, a, b)
     return x, w, v
 end
 
-function _jacpts_rec_main(n, a, b, flag)
+function _jacpts_rec_main(n, a, b, flag, tol)
     r = flag ? collect(cld(n, 2):-1:1) : collect(fld(n, 2):-1:1)
     C = (2 .* r .+ a .- 0.5) .* pi ./ (2 * n + a + b + 1)
     T = C .+ 1 / (2 * n + a + b + 1)^2 .* ((0.25 - a^2) .* cot.(0.5 .* C) .- (0.25 - b^2) .* tan.(0.5 .* C))
     x = cos.(T)
     dx = [Inf]
     l = 0
-    while norm(dx, Inf) > sqrt(eps()) / 1000 && l < 10
+    while norm(dx, Inf) > tol && l < 10
         l = l + 1
         P, PP = _jacpts_eval_Jac(x, n, a, b)
         dx = -P ./ PP

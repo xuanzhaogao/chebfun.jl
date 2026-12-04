@@ -125,7 +125,7 @@ function _chebpts_weights(::Type{ChebTech1}, n::Int)
         end
         c[j] = moment * exp(im * ((j - 1) * pi / n))
     end
-    return real.(mifft(c))
+    return real.(mifft(c))::Vector{Float64}
 end
 
 function _chebpts_weights(::Type{ChebTech2}, n::Int)

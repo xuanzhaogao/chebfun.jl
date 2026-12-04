@@ -119,20 +119,21 @@ rot180(A::AbstractMatrix) = A[end:-1:1, end:-1:1]
 
 """Port of chebcolloc1.diffmat(N, k): differentiation matrix on 1st-kind points."""
 function chebcolloc1_diffmat(N::Integer, k::Integer = 1)
-    k == 1 && return _chebcolloc_first_derivative(barywts(ChebTech1, N), angles(ChebTech1, N))
-    x = chebpts(ChebTech1, N)
-    w = barywts(ChebTech1, N)
-    t = angles(ChebTech1, N)
-    return chebcolloc_baryDiffMat(x, w, k, t)
+    return _chebcolloc_diffmat(ChebTech1, N, k)
 end
 
 """Port of chebcolloc2.diffmat(N, k): differentiation matrix on 2nd-kind points."""
 function chebcolloc2_diffmat(N::Integer, k::Integer = 1)
-    k == 1 && return _chebcolloc_first_derivative(barywts(ChebTech2, N), angles(ChebTech2, N))
-    x = chebpts(ChebTech2, N)
-    w = barywts(ChebTech2, N)
-    t = angles(ChebTech2, N)
-    return chebcolloc_baryDiffMat(x, w, k, t)
+    return _chebcolloc_diffmat(ChebTech2, N, k)
+end
+
+function _chebcolloc_diffmat(::Type{T}, N::Integer, k::Integer) where {T<:ChebTech}
+    w = barywts(T, N)
+    t = angles(T, N)
+    if k == 1 && w isa Vector{Float64} && t isa Vector{Float64}
+        return _chebcolloc_first_derivative(w, t)
+    end
+    return chebcolloc_baryDiffMat(chebpts(T, N), w, k, t)
 end
 
 """

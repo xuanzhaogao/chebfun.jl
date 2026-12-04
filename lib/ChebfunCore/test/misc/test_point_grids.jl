@@ -1,4 +1,5 @@
 using ChebfunCore, Test, FFTW, LinearAlgebra
+using SpecialFunctions: beta
 
 @testset "Typed point grids" begin
     for grid in (ChebyshevGrid{1}((0.0, 3.0)), ChebyshevGrid{2}((0.0, 3.0)),
@@ -65,22 +66,75 @@ end
     end
 end
 
+@testset "Jacobi exponents near the integrability boundary" begin
+    setprecision(BigFloat, 256) do
+        a = big"-0.99999999999999999999"
+        single_mass = big(2)^(a + 1) / (a + 1)
+        symmetric_mass = big(2)^(2a + 1) * beta(a + 1, a + 1)
+        cases = ((a, zero(a), single_mass), (zero(a), a, single_mass), (a, a, symmetric_mass))
+        for n in (2, 100), (alpha, beta_exponent, mass) in cases
+            x, w = @inferred quadrature(JacobiGrid(alpha, beta_exponent), n)
+            @test issorted(x) && allunique(x) && all(t -> -1 < t < 1, x)
+            @test all(isfinite, w) && all(>(0), w)
+            @test abs(sum(w) / mass - 1) < big"1e-40"
+        end
+    end
+end
+
 @testset "Point-rule worker inference" begin
     core = ChebfunCore
     interval = (-1.0, 1.0)
     auto = QuadratureOptions().method
+    execution = ExecutionOptions()
+    @test (@inferred core._chebpts_outputs(ChebTech1, 17, interval, Val(4))) isa NTuple{4,Vector{Float64}}
     @test (@inferred core._legpts_rule(256, interval, auto, 2)) isa NTuple{4,Vector{Float64}}
     @test (@inferred core._jacpts_rule(256, 0.25, 0.75, interval, auto, false, 1)) isa NTuple{3,Vector{Float64}}
     @test (@inferred core._jacpts_asy(256, 0.25, 0.75, 1)) isa NTuple{3,Vector{Float64}}
     @test (@inferred core._lagpts_rule(64, (0.0, Inf), "default", 0.0)) isa NTuple{3,Vector{Float64}}
     @test (@inferred core._hermpts_rule(64, "default", false)) isa NTuple{3,Vector{Float64}}
     @test (@inferred core._hermpts_rule(64, Val(:lag), false)) isa Tuple{Vector{Float64},Vector{Float64},Matrix{Float64}}
+    @test (@inferred core._radaupts_rule(42, 0.25, 0.75, execution)) isa NTuple{3,Vector{Float64}}
+    @test (@inferred core._lobpts_rule(42, 0.25, 0.75, execution)) isa NTuple{3,Vector{Float64}}
+    real_rule = NTuple{4,Vector{Float64}}
+    complex_angles = Tuple{Vector{Float64},Vector{Float64},Vector{Float64},Vector{ComplexF64}}
+    @test (@inferred complex_angles core._ultrapts_rule(42, 0.3, [-1.0, 1.0], "default", false, 4)) isa real_rule
+    @test (@inferred real_rule core._ultrapts_rule(42, 0.0, [1.0, 3.0], "default", false, 4)) isa complex_angles
+    x, _, _, t = ultrapts(42, 0.0, [1.0, 3.0]; nargout=4)
+    @test t == core.macos(x) && all(>(0), imag.(t))
 end
 
 @testset "Delegated Jacobi execution policy" begin
     serial = ExecutionOptions(threading=:serial)
     @test radaupts(32769; nargout=3, execution=serial) == radaupts(32769; nargout=3)
     @test lobpts(32770, 0.25, 0.4; nargout=3, execution=serial) == lobpts(32770, 0.25, 0.4; nargout=3)
+end
+
+@testset "Second-kind quadrature compatibility domain" begin
+    prior = chebfunpref()
+    try
+        domain = [-1 + 0.1im, 1 + 0.1im]
+        chebfunpref_setDefaults("domain", domain)
+        points = chebpts(5, domain, 2)[2:4]
+        @test radaupts(4, 0.5, -0.5)[2:end] == points
+        @test lobpts(5, -0.5, -0.5)[2:4] == points
+        @test ultrapts(3, 1.0) == points
+        alpha = ((Int64(1) << 54) + 1) // (Int64(1) << 55)
+        @test radaupts(4, alpha, -1//2)[2:end] == points
+        @test lobpts(5, alpha - 1, -1//2)[2:4] == points
+    finally
+        chebfunpref_setDefaults(prior)
+    end
+end
+
+@testset "Chebyshev collocation with BigInt counts" begin
+    core = ChebfunCore
+    n = big(5)
+    for (T, diffmat) in ((ChebTech1, core.chebcolloc1_diffmat), (ChebTech2, core.chebcolloc2_diffmat))
+        x, w, t = chebpts(T, n), core.barywts(T, n), core.angles(T, n)
+        D = diffmat(n)
+        @test D isa Matrix{BigFloat} && size(D) == (5, 5)
+        @test isequal(D, core.chebcolloc_baryDiffMat(x, w, 1, t))
+    end
 end
 
 @testset "Fused Chebyshev quadrature and first derivatives" begin
