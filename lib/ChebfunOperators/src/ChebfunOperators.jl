@@ -77,4 +77,17 @@ export AbstractChebMatrix, adchebfun, ADChebfun, adchebfun_taylorTesting,
     UltraS, ultraS, ultraS_convertmat, ultraS_diffmat, ultraS_multmat, ultraS_spconvert,
     ultraS_sphankel, ValsDiscretization, valsDiscretization_points, wronskian
 
+export chebcolloc1, chebcolloc2, chebmatrix, linop, operatorBlock_outer, operatorBlock_mult,
+    operatorBlock_cumsum, operatorBlock_diff, operatorBlock_eye, functionalBlock_feval,
+    operatorBlock_fred, functionalBlock_sum, operatorBlock_volt, operatorBlock_zeros
+
+function __init__()
+    ChebfunCore._tech_valsdisc_factories[] = (chebcolloc1, chebcolloc2, TrigColloc)
+    Chebfun1D._chebfun_operator_factories[] = (;
+        chebmatrix, linop, operatorBlock_outer, operatorBlock_mult, operatorBlock_cumsum,
+        operatorBlock_diff, operatorBlock_eye, functionalBlock_feval, operatorBlock_fred,
+        functionalBlock_sum, operatorBlock_volt, operatorBlock_zeros)
+    return nothing
+end
+
 end # module ChebfunOperators

@@ -12,7 +12,7 @@ const TEST_COMPONENTS = [
     "spinscheme", "chebop2", "plotting",
 ]
 
-const UMBRELLA_COMPONENTS = ("misc", "cheb", "plotting")
+const UMBRELLA_COMPONENTS = ("misc", "cheb", "spinop", "plotting")
 const SUBPACKAGES = (
     "ChebfunCore",
     "Chebfun1D",
@@ -24,7 +24,7 @@ const SUBPACKAGES = (
 const REPO_ROOT = dirname(@__DIR__)
 const umbrella_only = isempty(ARGS) || ARGS == ["umbrella"]
 const selected = isempty(ARGS) ? UMBRELLA_COMPONENTS :
-                 ARGS == ["umbrella"] ? ("misc", "cheb") :
+                 ARGS == ["umbrella"] ? ("misc", "cheb", "spinop") :
                  ARGS == ["all"] ? TEST_COMPONENTS : ARGS
 const SUITE_DIRS = umbrella_only ? (@__DIR__,) :
     (@__DIR__, (joinpath(REPO_ROOT, "lib", pkg, "test") for pkg in SUBPACKAGES)...)

@@ -150,10 +150,10 @@ using ChebfunCore: extractColumns, isPeriodicTech, mnorm
     @test !isPeriodicTech(extractColumns(H, 2))                 # pass(15)
 
     ## Test composition with a CHEBFUN2:
-    if isdefined(Chebfun1D, :chebfun2)
+    if isdefined(ChebfunMultivariate, :chebfun2)
         Fr = chebfun(t -> [cos(t), sin(t)], [-pi, pi])  # Two real columns.
         Fc = chebfun(t -> exp(im * t), [-pi, pi])       # One complex column.
-        g = Chebfun1D.chebfun2((x, y) -> x^2 + y^2)
+        g = ChebfunMultivariate.chebfun2((x, y) -> x^2 + y^2)
         h_true = chebfun(t -> 1 + 0 * t, [-pi, pi])
         hr = compose(Fr, g)
         hc = compose(Fc, g)
@@ -162,7 +162,7 @@ using ChebfunCore: extractColumns, isPeriodicTech, mnorm
 
         ## Test composition of a periodic CHEBFUN with a CHEBFUN2:
         F = chebfun(t -> [cos(t), sin(t)], [-pi, pi], "trig")
-        g = Chebfun1D.chebfun2((x, y) -> x + y)
+        g = ChebfunMultivariate.chebfun2((x, y) -> x + y)
         h_true = chebfun(t -> cos(t) + sin(t), [-pi, pi], "trig")
         h = compose(F, g)
         @test norm(h - h_true) < 100 * eps()                    # pass(18)
@@ -170,7 +170,7 @@ using ChebfunCore: extractColumns, isPeriodicTech, mnorm
 
         ## Test composition [periodic, nonperiodic] with a CHEBFUN2:
         F = [chebfun(t -> cos(t), [-pi, pi], "trig") chebfun(t -> sin(t), [-pi, pi])]
-        g = Chebfun1D.chebfun2((x, y) -> x + y)
+        g = ChebfunMultivariate.chebfun2((x, y) -> x + y)
         h = compose(F, g)
         @test !isPeriodicTech(h)                                # pass(20)
     end

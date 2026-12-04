@@ -1,5 +1,3 @@
-_trigtech_valsdisc() = TrigColloc
-
 # Port of @valsDiscretization: discretizations based on function values
 # (collocation): @chebcolloc, @chebcolloc1, @chebcolloc2, @trigcolloc.
 
@@ -572,6 +570,8 @@ _disc_diffmat(::ChebColloc2, N, k) = chebcolloc2_diffmat(N, k)
 _disc_cumsummat(::ChebColloc1, N) = chebcolloc1_cumsummat(N)
 _disc_cumsummat(::ChebColloc2, N) = chebcolloc2_cumsummat(N)
 # (cumsummat(N, disc) with a discretization constructor, see toplevel.)
+cumsummat(::typeof(chebcolloc1), N::Integer) = chebcolloc1_cumsummat(N)
+cumsummat(::typeof(chebcolloc2), N::Integer) = chebcolloc2_cumsummat(N)
 cumsummat(::typeof(trigcolloc), N::Integer) = trigcolloc_cumsummat(N)
 
 """

@@ -53,7 +53,7 @@ using ChebfunCore: vscale, isPeriodicTech
 
     # #1234 (horizontal concatenation of row CHEBFUNs gives a CHEBMATRIX,
     # ported with the chebop component).
-    if isdefined(Chebfun1D, :chebmatrix)
+    if isdefined(ChebfunOperators, :chebmatrix)
         x = chebfun("x", pref)
         f = [transpose(x) [0 0]]
         @test f isa ChebfunOperators.ChebMatrix && all(size(f.blocks) .== (1, 3))

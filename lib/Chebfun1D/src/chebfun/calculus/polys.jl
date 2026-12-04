@@ -360,7 +360,7 @@ the rank-1 operator `u -> f * integral(g u)` (an operatorBlock).
 """
 function kron(f::AbstractChebfun, g::AbstractChebfun, varargin...)
     if _calc_isempty(f) || _calc_isempty(g)
-        return chebfun2()      # Return empty CHEBFUN2.
+        return _chebfun_multivariate_factories[].chebfun2()      # Return empty CHEBFUN2.
     end
     fDom = domain(f)
     gDom = domain(g)
@@ -374,9 +374,9 @@ function kron(f::AbstractChebfun, g::AbstractChebfun, varargin...)
                    "Inconsistent sizes for the Kronecker product of CHEBFUNs.")
     if length(varargin) == 0
         if isinf(nf)
-            return chebfun2_outerProduct(g, f)
+            return _chebfun_multivariate_factories[].chebfun2_outerProduct(g, f)
         else
-            return chebfun2_outerProduct(f, g)
+            return _chebfun_multivariate_factories[].chebfun2_outerProduct(f, g)
         end
     elseif length(varargin) == 1
         (_calc_isstr(varargin[1]) && _calc_str(varargin[1]) in ("op", "operator")) ||
@@ -392,7 +392,7 @@ function kron(f::AbstractChebfun, g::AbstractChebfun, varargin...)
             cheb_error("CHEBFUN:CHEBFUN:kron:columnsAndRows",
                        "chebfun/kron with an operator output only supports inputs such " *
                        "that the first input is a column chebfun, and the second is a row chebfun.")
-        return operatorBlock_outer(f, g, fDom)
+        return _chebfun_operator_factories[].operatorBlock_outer(f, g, fDom)
     else
         cheb_error("CHEBFUN:CHEBFUN:kron:nargin", "Too many input arguments.")
     end
@@ -403,7 +403,7 @@ end
 
 The multiplication operator (operatorBlock) `u -> f .* u`.
 """
-diag(f::ChebFun) = operatorBlock_mult(f)
+diag(f::ChebFun) = _chebfun_operator_factories[].operatorBlock_mult(f)
 
 """
     fzero(f::ChebFun)

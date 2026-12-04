@@ -39,6 +39,7 @@ import SpecialFunctions: gamma, erf, erfc, erfcx, erfinv, erfcinv, besselj, bess
     besseli, besselk, besselh, airy, airyai, airybi, beta, loggamma, ellipk, ellipe
 import Statistics: mean, std, var, cov, median
 
+import Chebfun1D
 include("imports.jl")
 
 include("chebfun2/types.jl")
@@ -66,5 +67,12 @@ export AdChebFun2, adchebfun2, biharm, biharmonic, cdr, chebcoeffs2, chebcoeffs3
     normalizePivots, normalizeRowsAndCols, outerProd, pivots, pol2cart, poldec, potential,
     randnfun2, root, scribble2, SeparableApprox, set, singleSignTest, solvepde, sph2cart, sphere,
     squeeze, std2, std3, sum2, sum3, sumdisk, surfacearea, trace, tucker, txm, unfold, vertscale
+
+export chebfun2_outerProduct
+
+function __init__()
+    Chebfun1D._chebfun_multivariate_factories[] = (; chebfun2, chebfun2_outerProduct)
+    return nothing
+end
 
 end # module ChebfunMultivariate

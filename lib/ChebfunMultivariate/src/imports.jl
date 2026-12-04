@@ -13,12 +13,12 @@ import ChebfunCore: hscale, _chebpts_scaleNodes, _evalpt, _evalpt_narrow, _isemp
     ValsCoeffs, VecOp, vscale, warning_off
 
 import Chebfun1D: _ChebfunStrOps, _mspline, _str2op_parse, _str2op_symvar!, _subsref_chain,
-    _subsref_iscomposable, AbstractChebfun, BndFun, chebfun, ChebFun, chebfun2,
-    chebfun2_outerProduct, chebfun_str2op, chebmatrix, chebpoly, createMap, disp, Domain, domain,
-    find, fred, integral, interp1, isSubset, linop, mellipj, mellipke, normal, num2cell,
+    _subsref_iscomposable, AbstractChebfun, BndFun, chebfun, ChebFun,
+    chebfun_str2op, chebpoly, createMap, disp, Domain, domain,
+    find, fred, integral, interp1, isSubset, mellipj, mellipke, normal, num2cell,
     numColumns, overlap, permute, quasi2cheb, Quasimatrix, quasimatrix, resetPointValues,
     splitting, subsasgn, subsref, vertcat, volt, why
 
-import ChebfunOperators: _chebmatrix_is_multivariate, AbstractChebMatrix, append, chebop, deal, double, eig, inner, linearize,
+import ChebfunOperators: _chebmatrix_is_multivariate, AbstractChebMatrix, append, chebmatrix, chebop, deal, double, eig, inner, linearize, linop,
     matrix, nargin, norms, numVars, ode45, odeset, outer, rhs, scale, seed, ultraS_convertmat,
     ultraS_diffmat, ultraS_multmat

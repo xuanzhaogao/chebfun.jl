@@ -109,11 +109,11 @@ using ChebfunCore, Chebfun1D, ChebfunOperators, ChebfunMultivariate, ChebfunGeom
 
     # Tests 24-32 compose a chebfun with chebfun2, chebfun3, spherefun and
     # diskfun objects; they run once those components are ported.
-    if isdefined(Chebfun1D, :chebfun2) && isdefined(ChebfunMultivariate, :chebfun3) &&
+    if isdefined(ChebfunMultivariate, :chebfun2) && isdefined(ChebfunMultivariate, :chebfun3) &&
        isdefined(ChebfunGeometries, :spherefun) && isdefined(ChebfunGeometries, :diskfun)
         tol = eps()
         # Test that g(f) with g = chebfun and f = chebfun2 works.
-        f = Chebfun1D.chebfun2((x, y) -> x + y)
+        f = ChebfunMultivariate.chebfun2((x, y) -> x + y)
         g = chebfun(t -> t, [-2, 2])
         h = g(f)
         @test norm(h - f) < 10 * tol

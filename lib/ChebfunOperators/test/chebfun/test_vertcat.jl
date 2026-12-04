@@ -10,7 +10,7 @@ using Chebfun1D: numColumns
     x = chebfun("x", pref)
     xt = x'
 
-    if isdefined(Chebfun1D, :chebmatrix)
+    if isdefined(ChebfunOperators, :chebmatrix)
         # [CHEBFUN ; DOUBLE]
         f = [x; 1]
         @test f isa ChebfunOperators.ChebMatrix && all(size(f.blocks) .== (2, 1)) &&
@@ -51,7 +51,7 @@ using Chebfun1D: numColumns
     @test ok
 
     # #1234
-    if isdefined(Chebfun1D, :chebmatrix)
+    if isdefined(ChebfunOperators, :chebmatrix)
         f = [x; [0, 0]]
         @test f isa ChebfunOperators.ChebMatrix && all(size(f.blocks) .== (3, 1))
     end

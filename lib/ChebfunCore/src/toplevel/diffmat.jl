@@ -511,6 +511,3 @@ function introw(n::Integer, dom = [-1.0, 1.0])
     _, r = chebpts(n, dom; nargout = 2)
     return r
 end
-
-cumsummat(::typeof(chebcolloc1), N::Integer) = chebcolloc1_cumsummat(N)
-cumsummat(::typeof(chebcolloc2), N::Integer) = chebcolloc2_cumsummat(N)

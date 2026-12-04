@@ -11,7 +11,7 @@ import ChebfunCore: hscale, _tofloat, _tofloatarr, abstractQR, alias, and, angle
     uminus, uplus, vals2coeffs, ValsCoeffs, VecOp, vscale
 
 import Chebfun1D: Fun, _ChebfunStrOps, _str2op_parse, _str2op_symvar!, _subsref_chain,
-    _subsref_iscolon, _subsref_subs, atan2, BndFun, chebfun, ChebFun, chebfun2, createMap, disp,
+    _subsref_iscolon, _subsref_subs, atan2, BndFun, chebfun, ChebFun, createMap, disp,
     domain, Domain, find, integral, isSubset, measure, normal, numColumns, quasimatrix,
     randnfun, splitting, subsref, vertcat
 
@@ -24,9 +24,9 @@ import ChebfunMultivariate: _chebfun2_evaluate, _chebfun2_isdouble, _chebfun2_my
     _sa_fevalop, _sa_fevalshape, _sa_fminsearch, _sa_halton, _sa_iscolon, _sa_iscomposable,
     _sa_isemptyarg, _sa_isnumericarg, _sa_isstr, _sa_jacnorm, _sa_maxabs, _sa_meshgrid,
     _sa_nargin1, _sa_pivlocs, _sa_pivvec, _sa_streq, _sa_svd, _sa_tochebfun, _sa_tocol,
-    _sa_tonummat, AdChebFun2, biharm, biharmonic, cdr, chebcoeffs2, ChebFun2, chebfun2eps,
-    ChebFun2v, chebfun3, ChebFun3, chebfun3eps, ChebFun3v, chebop2_bartelsStewart, chol, coeffs2,
-    coeffs3, cumsum2, curl, diffx, diffy, divergence, divgrad, domainarea, fevalm, flipdim, grad,
+    _sa_tonummat, AdChebFun2, biharm, biharmonic, cdr, chebcoeffs2, chebfun2, ChebFun2,
+    chebfun2eps, ChebFun2v, chebfun3, ChebFun3, chebfun3eps, ChebFun3v, chebop2_bartelsStewart,
+    chol, coeffs2, coeffs3, cumsum2, curl, diffx, diffy, divergence, divgrad, domainarea, fevalm, flipdim, grad,
     gradient, integral2, jacobian, lap, laplacian, max2, max3, mean2, mean3, min2, min3,
     minandmax2, minandmax2est, NumVec, pivots, randnfun2, root, SeparableApprox, set, sphere,
     sum2, sum3, trace

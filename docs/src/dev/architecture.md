@@ -34,11 +34,11 @@ ChebfunCore
 ```
 
 A shared generic has one binding. Higher packages explicitly import it and
-add methods for their own types. A few constructors require a declaration
-below the package that owns the returned type. Examples are `chebmatrix`
-for vertical concatenation and `chebfun2` for the Kronecker product. The
-declarations keep those operations in the package that owns their inputs.
-The operator-dependent Domain methods use the same pattern.
+add methods for their own types. Public constructors live with the types
+they create. When a lower-package algorithm needs a higher-package
+constructor, the higher package registers the factory in its `__init__`.
+This applies to value discretizations in Core and to vertical concatenation,
+Kronecker products, and operator-dependent Domain methods in 1D.
 
 The numerical PSWF coefficients and `pswfpts` live in Core. The public
 `pswf` wrapper and `intmat` live in 1D because the original algorithms use

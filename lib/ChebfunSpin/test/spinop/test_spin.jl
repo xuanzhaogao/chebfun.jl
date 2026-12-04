@@ -26,12 +26,9 @@ end
     ref = spin(S, N, dt, "plot", "off")
     x = trigpts(N, S.domain)
 
-    for (name, op) in (("Base", u -> Base.diff(u.^2, 2)),
-                       ("Chebfun", u -> Base.diff(u.^2, 2)))
-        @testset "$name.diff" begin
-            S.nonlin = op
-            @test last(discretize(S, N))[2] == -1.0
-            @test spin(S, N, dt, "plot", "off")(x) == ref(x)
-        end
+    @testset "Base.diff" begin
+        S.nonlin = u -> Base.diff(u.^2, 2)
+        @test last(discretize(S, N))[2] == -1.0
+        @test spin(S, N, dt, "plot", "off")(x) == ref(x)
     end
 end

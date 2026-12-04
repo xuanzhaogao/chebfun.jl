@@ -9,7 +9,7 @@ using ChebfunCore: mnorm, mtimes
 
 @testset "chebfun/mtimes" begin
     pref = chebfunpref()
-    has_chebfun2 = isdefined(Chebfun1D, :chebfun2)
+    has_chebfun2 = isdefined(ChebfunMultivariate, :chebfun2)
 
     # MATLAB's vectorised evaluation of a pointwise op at the points xs: a
     # Vector for a scalar op, an n x m Matrix for an array-valued op.
@@ -261,8 +261,8 @@ using ChebfunCore: mnorm, mtimes
         f = chebfun(x -> x^2, pref)
         g = chebfun(y -> sin(y), pref)
 
-        h1 = Chebfun1D.chebfun2((x, y) -> x^2 * sin(y))
-        h2 = Chebfun1D.chebfun2((x, y) -> y^2 * sin(x))
+        h1 = ChebfunMultivariate.chebfun2((x, y) -> x^2 * sin(y))
+        h2 = ChebfunMultivariate.chebfun2((x, y) -> y^2 * sin(x))
 
         @test norm(h1 - kron(f', g)) < tol                      # pass(64)
         @test norm(h2 - kron(f, g')) < tol                      # pass(65)
@@ -274,8 +274,8 @@ using ChebfunCore: mnorm, mtimes
         f = chebfun(x -> x^2, d[1:2], pref)
         g = chebfun(y -> sin(y), d[3:4], pref)
 
-        h1 = Chebfun1D.chebfun2((x, y) -> x^2 * sin(y), d)
-        h2 = Chebfun1D.chebfun2((x, y) -> y^2 * sin(x), [d[3:4]; d[1:2]])
+        h1 = ChebfunMultivariate.chebfun2((x, y) -> x^2 * sin(y), d)
+        h2 = ChebfunMultivariate.chebfun2((x, y) -> y^2 * sin(x), [d[3:4]; d[1:2]])
 
         @test norm(h1 - kron(f', g)) < 10 * tol                 # pass(68)
         @test norm(h2 - kron(f, g')) < 10 * tol                 # pass(69)
@@ -287,8 +287,8 @@ using ChebfunCore: mnorm, mtimes
         F = [1 x x .^ 2 x .^ 4]
         G = [1 cos(x) sin(x) x .^ 5]
 
-        h1 = Chebfun1D.chebfun2((x, y) -> 1 + x * cos(y) + x^2 * sin(y) + x^4 * y^5)
-        h2 = Chebfun1D.chebfun2((x, y) -> 1 + y * cos(x) + y^2 * sin(x) + y^4 * x^5)
+        h1 = ChebfunMultivariate.chebfun2((x, y) -> 1 + x * cos(y) + x^2 * sin(y) + x^4 * y^5)
+        h2 = ChebfunMultivariate.chebfun2((x, y) -> 1 + y * cos(x) + y^2 * sin(x) + y^4 * x^5)
 
         @test norm(h1 - kron(F', G)) < tol                      # pass(72)
         @test norm(h2 - kron(F, G')) < tol                      # pass(73)
@@ -301,8 +301,8 @@ using ChebfunCore: mnorm, mtimes
         d = [-2, 1, -1, 1]
         F = [1 x x .^ 2 x .^ 4]
         G = [1 cos(y) sin(y) y .^ 5]
-        h1 = Chebfun1D.chebfun2((x, y) -> 1 + x * cos(y) + x^2 * sin(y) + x^4 * y^5, d)
-        h2 = Chebfun1D.chebfun2((x, y) -> 1 + y * cos(x) + y^2 * sin(x) + y^4 * x^5, [d[3:4]; d[1:2]])
+        h1 = ChebfunMultivariate.chebfun2((x, y) -> 1 + x * cos(y) + x^2 * sin(y) + x^4 * y^5, d)
+        h2 = ChebfunMultivariate.chebfun2((x, y) -> 1 + y * cos(x) + y^2 * sin(x) + y^4 * x^5, [d[3:4]; d[1:2]])
 
         @test norm(h1 - kron(F', G)) < 1e1 * tol                # pass(76)
         @test norm(h2 - kron(F, G')) < 1e1 * tol                # pass(77)
@@ -312,7 +312,7 @@ using ChebfunCore: mnorm, mtimes
         # Row quasimatrices and chebfun2
         x = chebfun(x -> x, [-1, 1], pref)
         F = [1 x x .^ 2 x .^ 4]
-        h1 = Chebfun1D.chebfun2((x, y) -> 1 + x * cos(y) + x^2 * sin(y) + x^4 * y^5)
+        h1 = ChebfunMultivariate.chebfun2((x, y) -> 1 + x * cos(y) + x^2 * sin(y) + x^4 * y^5)
 
         @test norm(F' * h1 - (h1' * F)') < tol                  # pass(80)
     end

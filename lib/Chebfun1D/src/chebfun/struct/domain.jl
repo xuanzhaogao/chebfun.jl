@@ -241,42 +241,47 @@ function poly(v::Union{Number,AbstractVecOrMat{<:Number}}, d::Domain)
 end
 
 # ----------------------------------------------------------------------------
-# Deprecated operator methods (return LINOPs).  They need the chebop
-# component (linop, operatorBlock, functionalBlock), which is ported later.
+# Deprecated operator methods (return LINOPs). ChebfunOperators supplies
+# both the block constructors and linop.
+
+function _domain_operator(block::Symbol, args...)
+    factories = _chebfun_operator_factories[]
+    return factories.linop(getproperty(factories, block)(args...))
+end
 
 """Port of DOMAIN/CUMSUM (deprecated): indefinite integration operator.
 Use `operatorBlock_cumsum`."""
-cumsum(d::Domain, varargin...) = linop(operatorBlock_cumsum(Vector(d), varargin...))
+cumsum(d::Domain, varargin...) = _domain_operator(:operatorBlock_cumsum, Vector(d), varargin...)
 
 """Port of DOMAIN/DIAG (deprecated): pointwise multiplication operator.
 Use `operatorBlock_mult`."""
-diag(f, d::Domain) = linop(operatorBlock_mult(f, Vector(d)))
-diag(f::AbstractChebfun, d::Domain) = linop(operatorBlock_mult(f, Vector(d)))
+diag(f, d::Domain) = _domain_operator(:operatorBlock_mult, f, Vector(d))
+diag(f::AbstractChebfun, d::Domain) = _domain_operator(:operatorBlock_mult, f, Vector(d))
 
 """Port of DOMAIN/DIFF (deprecated): differentiation operator.  Use
 `operatorBlock_diff`."""
-diff(d::Domain, varargin...) = linop(operatorBlock_diff(Vector(d), varargin...))
+diff(d::Domain, varargin...) = _domain_operator(:operatorBlock_diff, Vector(d), varargin...)
 
 """Port of DOMAIN/EYE (deprecated): identity operator.  Use
 `operatorBlock_eye`."""
-eye(d::Domain) = linop(operatorBlock_eye(Vector(d)))
+eye(d::Domain) = _domain_operator(:operatorBlock_eye, Vector(d))
 
 """Port of DOMAIN/FEVAL (deprecated): evaluation functional.  Use
 `functionalBlock_feval`."""
-feval(d::Domain, loc, varargin...) = linop(functionalBlock_feval(loc, Vector(d), varargin...))
+feval(d::Domain, loc, varargin...) = _domain_operator(:functionalBlock_feval, loc, Vector(d), varargin...)
 
 """Port of DOMAIN/FRED (deprecated): Fredholm integral operator.  Use
 `operatorBlock_fred`."""
-fred(k, d::Domain, varargin...) = linop(operatorBlock_fred(k, Vector(d), varargin...))
+fred(k, d::Domain, varargin...) = _domain_operator(:operatorBlock_fred, k, Vector(d), varargin...)
 
 """Port of DOMAIN/SUM (deprecated): integration functional.  Use
 `functionalBlock_sum`."""
-sum(d::Domain) = linop(functionalBlock_sum(Vector(d)))
+sum(d::Domain) = _domain_operator(:functionalBlock_sum, Vector(d))
 
 """Port of DOMAIN/VOLT (deprecated): Volterra integral operator.  Use
 `operatorBlock_volt`."""
-volt(k, d::Domain, varargin...) = linop(operatorBlock_volt(k, Vector(d), varargin...))
+volt(k, d::Domain, varargin...) = _domain_operator(:operatorBlock_volt, k, Vector(d), varargin...)
 
 """Port of DOMAIN/ZEROS (deprecated): zero operator.  Use
 `operatorBlock_zeros`."""
-Base.zeros(d::Domain) = linop(operatorBlock_zeros(Vector(d)))
+Base.zeros(d::Domain) = _domain_operator(:operatorBlock_zeros, Vector(d))

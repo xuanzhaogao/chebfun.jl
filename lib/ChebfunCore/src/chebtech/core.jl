@@ -216,8 +216,16 @@ make(::Type{ChebTech2}, args...) = chebtech2(args...)
 make(f::ChebTech, args...) = make(typeof(f), args...)
 
 """`returnValsDisc(ChebTech1)`: the value discretization (`chebcolloc1` / `chebcolloc2`)."""
-returnValsDisc(::Type{ChebTech1}) = chebcolloc1
-returnValsDisc(::Type{ChebTech2}) = chebcolloc2
+returnValsDisc(::Type{ChebTech1}) = _chebtech_valsdisc(1)
+returnValsDisc(::Type{ChebTech2}) = _chebtech_valsdisc(2)
+
+function _chebtech_valsdisc(kind)
+    factories = _tech_valsdisc_factories[]
+    factories === nothing &&
+        cheb_error("CHEBFUN:CHEBTECH:returnValsDisc:notAvailable",
+                   "The Chebyshev collocation discretization is not available.")
+    return factories[kind]
+end
 
 """
     f, values = populate(f::ChebTech, op, data, pref)

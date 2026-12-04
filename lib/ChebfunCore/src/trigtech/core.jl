@@ -242,7 +242,8 @@ isPeriodicTech(f::TrigTech) = true
 
 """Port of `trigtech.returnValsDisc` (the trigcolloc discretization)."""
 function returnValsDisc(::Type{TrigTech})
-    applicable(_trigtech_valsdisc) && return _trigtech_valsdisc()
+    factories = _tech_valsdisc_factories[]
+    factories === nothing || return factories[3]
     cheb_error("CHEBFUN:TRIGTECH:returnValsDisc:notAvailable",
                "The trigcolloc discretization is not available.")
 end

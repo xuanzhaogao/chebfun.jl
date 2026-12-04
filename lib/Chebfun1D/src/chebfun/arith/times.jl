@@ -110,7 +110,7 @@ function mtimes(f::AbstractChebfun, g::AbstractChebfun)
     elseif fIsTrans && !gIsTrans      # Row times column.
         return innerProduct(conj(f), g)
     else                              # Column times row.
-        return chebfun2_outerProduct(f, g)
+        return _chebfun_multivariate_factories[].chebfun2_outerProduct(f, g)
     end
 end
 

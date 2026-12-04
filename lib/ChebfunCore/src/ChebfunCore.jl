@@ -52,7 +52,7 @@ include("precompile.jl")
 
 export abstractQR, and, assignColumns, bary, barymat, baryWeights, besselroots,
     cancelExponents, cell2mat, cheb2jac, cheb2leg, cheb_error, cheb_warn, chebcoeffs,
-    chebcoeffs2chebvals, chebcoeffs2legcoeffs, chebcoeffs2legvals, chebcolloc1, chebcolloc2,
+    chebcoeffs2chebvals, chebcoeffs2legcoeffs, chebcoeffs2legvals,
     chebfun_dct, chebfun_dlt, chebfun_dst, chebfun_idct, chebfun_idlt, chebfun_idst,
     chebfun_inufft, chebfun_ndct, chebfun_nufft, chebfun_nufft2, chebfuneps, ChebfunError,
     ChebfunPref, chebfunpref, chebfunpref_factoryDefaultPrefs, chebfunpref_getFactoryDefaults,

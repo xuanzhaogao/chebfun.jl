@@ -138,7 +138,7 @@ function _chebfun_vertcat(varargin...)
     end
     if any(numElements .> 1)
         for k in eachindex(varargin)
-            varargin[k] = chebmatrix(_cat_isCheb_num2cell(varargin[k]))
+            varargin[k] = _chebfun_operator_factories[].chebmatrix(_cat_isCheb_num2cell(varargin[k]))
         end
         out = vcat(varargin...)
         cheb_warn("CHEBFUN:CHEBFUN:vertcat:join",
@@ -152,7 +152,7 @@ function _chebfun_vertcat(varargin...)
         args = [transpose(v) for v in varargin]
         return adjoint(_chebfun_horzcat(args...))
     else
-        return chebmatrix(reshape(varargin, :, 1))
+        return _chebfun_operator_factories[].chebmatrix(reshape(varargin, :, 1))
     end
 end
 
