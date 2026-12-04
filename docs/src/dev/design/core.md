@@ -50,8 +50,8 @@ MATLAB in both modes.
 | `chebpts` 262,145; first kind 131,072 | 11.29 / 5.44 | 0.324 / 0.231; 1.17 / 0.231 | 31.5 / 17.3 |
 | `legpts` 65,536 | 1.44 | 1.02 / 1.09 | 12.6 |
 | `jacpts` 32,768, α=0.25, β=0.75 | 115.75 | 0.968 / 0.729 | 436.8 |
-| DCT-II, inverse II, DCT-I, 16 × 16,384 each | 15.54 / 9.26 / 11.20 | 0.526 / 0.104; 1.15 / 0.158; 0.786 / 0.125 | 67.5 / 62.1 / 56.6 |
-| `cheb2leg`, `leg2cheb`, 8 × 4,096 each | 51.62 / 59.68 | 0.489 / 0.023; 0.314 / 0.025 | 315.0 / 317.3 |
+| DCT-II, inverse II, DCT-I, each with 16 columns of length 16,384 | 15.54 / 9.26 / 11.20 | 0.526 / 0.104; 1.15 / 0.158; 0.786 / 0.125 | 67.5 / 62.1 / 56.6 |
+| `cheb2leg`, `leg2cheb`, each with 8 columns of length 4,096 | 51.62 / 59.68 | 0.489 / 0.023; 0.314 / 0.025 | 315.0 / 317.3 |
 | NUFFT types 1 and 2, 32,768 | 14.23 / 11.61 | 0.791 / 0.393; 0.831 / 0.379 | 91.2 / 79.7 |
 | `diffmat` Chebyshev, 1,024 × 1,024 | 86.48 | 0.232 / 0.212 | 117.6 |
 | `ultraS_diffmat` 131,072, order 4 | 11.76 | 0.436 / 0.526 | 63.9 |
@@ -170,12 +170,15 @@ caller leaves it unspecified, real or complex output. Subsequent batches
 must keep the component width and be convertible to the selected output
 type, with a shape or conversion error on mismatch. Specify a complex
 output type for callbacks that can start real and later return complex
-values. Dispatch on the concrete callback in the sampling worker. Native
-evaluation promotes with the input coordinates. The compatibility path
-retains its runtime promotion and exception behavior. Specialized quadrature,
-roots and basis conversions can keep their existing double implementations
-until separately validated for single precision. The compatibility entry
-points retain double conversion and the current real narrowing behavior.
+values. Dispatch on the concrete callback in the sampling worker. Support
+`BigFloat` and `Complex{BigFloat}` coordinates in direct evaluation of
+stored series at the caller's active precision. This widens the evaluation
+arithmetic for the stored coefficients. BigFloat series construction and
+transforms are deferred pending a separate plan for arbitrary-precision
+transforms. Specialized quadrature, roots, extrema and basis conversions
+can use double precision until their single-precision paths are validated.
+Legacy constructors still convert to double. The compatibility path retains
+its runtime promotion, real narrowing and exception behavior.
 
 ### Preference normalization
 
@@ -210,11 +213,10 @@ behavior.
 
 ## Native API and compatibility
 
-The native names below are proposed Core exports. Distinct constructor
-and operation names let old bindings stay available in the umbrella and
-during the downstream transition. Base and LinearAlgebra generics retain
-a single binding. Independent functions represent independent kinds of
-work and give callers a stable result type.
+Core exports the new names below and adds methods to the existing Base
+and LinearAlgebra generics. Distinct constructor and operation names let
+old bindings stay available in the umbrella and during the downstream
+transition. Independent operations give callers a stable result type.
 
 | MATLAB-style call in `Chebfun` | Proposed `ChebfunCore` call and result |
 | --- | --- |
@@ -224,13 +226,43 @@ work and give callers a stable result type.
 | `chebpts(n; nargout=1/2/3/4)`, `trigpts`, `legpts`, `jacpts`, other point families | `nodes(grid,n)`, `quadrature(grid,n) -> (x,w)`, `barycentric_weights(grid,n)`, and `angles(grid,n)` where defined. Use grid values such as `ChebyshevGrid{K,R}`, `LegendreGrid{R}` and `JacobiGrid{R}` with a typed interval. Put Jacobi parameters in the grid and method selection in a typed quadrature option. A shared worker can produce nodes plus auxiliary data in one pass when the legacy caller asks for several outputs. |
 | `vals2coeffs`, `coeffs2vals`, `chebfun_dct/idct/dst/idst`, `leg2cheb/cheb2leg`, `chebfun_nufft` | `values_to_coefficients!`, `coefficients_to_values!`, `cosine_transform[!]`, analogous sine and inverse operations, `convert_basis[!]`, and typed plan/apply interfaces for reusable nonuniform transforms. Use explicit kinds, direction and normalization. |
 | `standardChop`, `prolong`, `diffmat`, `ultraS_diffmat/convertmat` | `chop_index` with optional workspace, `resize_series`, `differentiation_matrix(grid,n; order)`. Core handles numerical collocation. Operators owns the ultraspherical public methods. |
-| `plus`, `times`, `diff`, `sum`, `roots`, `vscale` | Define `+`, `-`, scalar multiplication/division, calculus and queries with their Julia meanings. Use pointwise broadcast methods through the native series operations and keep MATLAB matrix-product interpretation in its adapter. Preserve legacy result and error shapes. |
+| `plus`, `minus`, `mtimes`, `times`, `rdivide` | `+`, `-`, scalar multiplication/division and pointwise broadcast through the native series operations. The adapter handles MATLAB matrix products. |
+| `diff(f,k,1)`, `cumsum(f)`, `sum(f,1)` | `diff(f,k)` (order defaults to 1), `cumsum(f)` (one primitive anchored at `−1`), `sum(f)` (integral over `[-1,1]`). The first two return a series of the same family and scalar/component layout. `sum` returns one number or a vector of component integrals, including a vector of length one for one-column storage. |
+| `roots(f,...)` | `roots(f)` returns the sorted real roots in `[-1,1]`, initially as `Vector{Float64}` for a scalar series or `Vector{Vector{Float64}}` in component order. Use `[0.0]` for an identically zero component and an empty vector for a nonzero constant. Complex/out-of-domain roots and legacy option parsing stay on the compatibility path in this phase. |
+| `minandmax`, `min`, `max` | `extrema(f)` returns `(lo, hi)` for real-valued series, with numbers for scalar output and vectors for component output. `minimum`/`maximum` return one of these values. `findmin`/`findmax` return `(value, coordinate)` with both entries scalar or both component vectors. Complex extrema by magnitude stay on the compatibility path in this phase. |
+| `norm`, `vscale` | `LinearAlgebra.norm(f)` and `norm(f, 2)` return one real number, the square root of the integral of the sum of squared component magnitudes. Other norm orders and matrix/operator norms are deferred in Core. `vscale(f)` gives a real scalar or a vector of per-component sample scales. |
+| `length`, `disp` | `length(f) == ncoefficients(f)` counts coefficient rows, including Fourier modes in the stored convention. `show(io, f)` and `show(io, MIME"text/plain"(), f)` summarize the family, coefficient count, component width and value type without sampling. |
 
-Expose `eltype(f)` for its scalar value type, `ncoefficients(f)` for
-degree storage and `ncomponents(f)` for output width. Functions are
-callable objects. Coefficient indexing and iteration are available through
-`coefficients(f)`. Equality compares the stored expansion and output kind,
-with sampled numerical agreement checked using `isapprox` on values.
+Expose `eltype(f)` for its scalar value type at real coordinates and
+`ncomponents(f)` for output width. Call the series to evaluate it. Index
+and iterate over the array returned by `coefficients(f)`. Equality
+compares the stored expansion and output kind. Use `isapprox` on values
+to check sampled numerical agreement.
+
+For `cumsum(f::FourierSeries)`, compare the magnitude of the zero-frequency
+coefficient in each component `j` with `10 * vscale_j * eps(R)`. Signal
+`DomainError` if any component exceeds the threshold, since its primitive
+cannot remain periodic. Set accepted roundoff means to zero, divide the
+nonzero-frequency modes by `im * π * k`, and choose the constant term so
+the primitive is zero at `−1` in every component. Promote even-length
+storage to an odd length when the resulting Nyquist sine requires
+separate positive and negative modes. The Chebyshev primitive uses the
+same anchor and supports nonzero means. `diff(f, 0)` returns `f`.
+
+The compatibility adapter selects the continuous or column operation
+before entering a worker. `diff(f,k,dim)` and `sum(f,dim)` use continuous
+calculus for `dim=1`. The column variants difference or reduce the columns
+to another legacy series. `cumsum(f,2)` means a column prefix sum for
+`ChebTech`, where the second argument is `dim`. For `TrigTech` it means
+order two of the continuous integral. `cumsum(f,m,2)` on `TrigTech`
+applies `m` column prefix sums. The legacy Fourier integral keeps its
+order-specific mode factors and Nyquist treatment, checks the input mean,
+anchors the returned primitive at `−1`, and preserves
+`CHEBFUN:TRIGTECH:cumsum:meanNotZero`. The order-two call can succeed
+when the first anchored primitive has nonzero mean, so preserve the
+direct worker. The adapters restore integral and extrema rows,
+`minandmax`'s two-row matrices and NaN-padded multicomponent roots.
+`ChebFun` keeps its own norm methods.
 
 Native mutating methods validate output shape and element type at entry.
 They reject unsupported aliases between destination, coordinates,
@@ -246,16 +278,37 @@ order or family. Avoid making arbitrary user integers type parameters.
 
 ### Evaluation, chopping and coefficient operations
 
+Native scalar points and homogeneous vectors accept `Float32`, `Float64`,
+`BigFloat` and their complex counterparts. Convert fixed-width integer
+coordinates to the coefficient's real precision. For floating coordinates
+`X`, compute at `promote_type(R, real(X))`, where `R` is the real
+coefficient type and `real(X)` denotes the real component type of `X`.
+Use the complex counterpart for a complex coordinate type or complex output
+kind. A Chebyshev series with `Float32` coefficients at `Float32` points
+gives `Float32` output. One with `ComplexF32` coefficients at `Float64`
+points gives `ComplexF64` output. `evaluate!` requires a destination of the
+promoted value type. Apply the same precision rule to the direct Fourier
+recurrence. Run the BigFloat recurrences serially.
+
 Keep the scalar Clenshaw recurrence for single points and small batches.
 For large batches, move the degree loop outside a cache-sized block of
 points. Use `@simd` over the independent point updates, reusing the two
 recurrence buffers. Write directly into output columns through views.
-Preserve the NDCT path for large degree *and* large point count and
-benchmark its crossover again after the kernel change. Test endpoints,
-extrapolation, nonfinite inputs, and complex coefficients. Try explicit
-`muladd` in a separate benchmark and gate it on the parity checks. The
-initial kernel uses ordinary IEEE operations and Base SIMD. A new SIMD
-dependency would require a measured benefit over that kernel.
+Use typed Clenshaw for all native Chebyshev inputs outside the initial
+NDCT eligibility rule. Its constants, recurrence buffers and result use
+the promoted types without a hard-coded `Float64` floor. Native NDCT is
+eligible only for finite `Float64` coefficients and an entire `Float64`
+coordinate batch of finite real points in `[-1,1]`, and only above a
+verified crossover in coefficient count and batch size. Complex or mixed
+precision, and batches containing any extrapolation or nonfinite point,
+take Clenshaw. The current NDCT drops the imaginary part of `acos(x)` and
+uses `ComplexF64` scratch. With `T₁(x) = x` padded to 4,001 coefficients
+at 4,001 points, it returned approximately `1` at `1.5` and `0` at
+`0.3im`, and narrowed `BigFloat` coordinates to `Float64`. Qualify any
+future extension of the NDCT gate separately. Try explicit `muladd` in a
+separate benchmark and gate it on the parity checks. The initial kernel
+uses ordinary IEEE operations and Base SIMD. A new SIMD dependency would
+require a measured benefit over that kernel.
 
 In barycentric evaluation, use a blocked streaming loop with a denominator
 per point and numerator per component. Hoist shared node and weight work.
@@ -413,7 +466,7 @@ where specified. Allocations include Julia-managed memory only.
 | Clenshaw, 33 coefficients × 64 points | 3.60 µs, 576 B | 0.46 µs buffered SIMD, 0 B. Four tasks took 5.50 µs. | Elementwise identical for the tested inputs. |
 | Clenshaw, 129 × 4,096 | 1,383 µs, 32.8 kB | 91.6 µs buffered SIMD, 0 B. Four tasks took 213 µs. | Same recurrence, blocking 64 points at a time. |
 | Clenshaw, 129 × 16,384 | 5,583 µs, 131 kB | 366 µs buffered SIMD, 0 B. Four tasks took 213 µs, 2.0 kB. | Elementwise identical for the tested inputs. |
-| Real DCT-II, 16 × 16,384 | 27.0 ms, 67.5 MB | 2.24 ms preplanned batch on one thread, 0 B. Four FFT threads took 0.83 ms, 2.0 kB. | FFTW REDFT10 along dimension 1, scaled by ½. Max difference from the port was 1.82e-12. |
+| Real DCT-II, 16 columns of length 16,384 | 27.0 ms, 67.5 MB | 2.24 ms preplanned batch on one thread, 0 B. Four FFT threads took 0.83 ms, 2.0 kB. | FFTW REDFT10 along dimension 1, scaled by ½. Max difference from the port was 1.82e-12. |
 | First Chebyshev derivative, 1,024 × 1,024 | 144 ms, 117.6 MB | 17.9 ms fused assembly, 8.45 MB | Full matrix equal to `diffmat(1024)`, also checked at sizes 2, 3, 16 and 17. |
 | Ultraspherical derivative, 131,072, order 4 | 36.6 ms, 63.9 MB | 0.67 ms direct CSC, 3.15 MB | Sparse matrix equal to `ultraS_diffmat(131072, 4)`. |
 | `standardChop`, 16,384 with a roundoff tail | 223 µs, 429 kB | 71.8 µs reusable envelope, 8.9 kB | Same cutoff for tested zeros, constants, decays and decays with a roundoff tail. The ramp still allocates. |
@@ -471,6 +524,25 @@ and record changed adaptive lengths/ranks. Investigate threshold changes
 against approximation error and downstream convergence. Count the
 existing documented broken/skipped checks explicitly. The optional
 FFTW 3.3.8 bit-parity test still exercises the compatibility backend.
+
+For native evaluation, sweep coefficient count and batch size independently
+below, at and above the legacy 4,000 cutoffs and any proposed crossover.
+Compare NDCT with typed Clenshaw on identical inputs against a
+higher-precision reference, including endpoints, grids clustered near them
+and high-degree series. Use padded `T₁` and multicolumn series to check
+route selection, values, shapes and promoted types across the crossover.
+Include Float32 in both mixed-precision orders, BigFloat, complex
+coefficients and coordinates, and batches with a single extrapolation or
+nonfinite point. Include eligibility checks and setup in end-to-end
+timings, and report plan reuse separately. Keep an input family on
+Clenshaw until NDCT passes the accuracy checks and wins end to end.
+
+For calculus and queries, verify scalar, one-column and multicomponent
+shapes, the continuous/column dispatch, primitive anchoring and the
+Fourier mean rejection boundary.
+Verify that differentiating the native primitive recovers the even-length
+Nyquist input and that legacy `cumsum(f,2)` still works when the anchored
+first primitive has nonzero mean.
 
 For timings, repeat warmed samples on a fixed host and environment,
 including `single`, launcher `default` and a bounded native task/FFT
