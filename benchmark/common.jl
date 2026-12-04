@@ -7,6 +7,10 @@ const RESULT_FIELDS = (
     "samples", "allocs", "bytes", "shape", "real", "imag", "coefficients", "error",
 )
 
+# The lowest admissible count is independent of the target and wall-time cap.
+sampling_policy(quick) = quick ? (min_samples=1, max_samples=2, seconds=15) :
+                                (min_samples=5, max_samples=100, seconds=30)
+
 function load_cases()
     cases = TOML.parsefile(CASE_FILE)["case"]
     ids = [c["id"] for c in cases]

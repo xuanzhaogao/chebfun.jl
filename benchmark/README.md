@@ -8,7 +8,7 @@ multivariate functions and PDEs, SPIN, and deterministic gallery examples.
 
 ## Run locally
 
-Use Julia 1.11 or newer and a MATLAB installation with `timeit`. The benchmark
+Use Julia 1.11 or newer and a MATLAB installation. The benchmark
 was developed against Julia 1.13 and MATLAB R2025a. Set
 `CHEBFUN_MATLAB_PATH` to the root of a MATLAB Chebfun checkout. Start a quick run
 from this repository's root.
@@ -18,8 +18,9 @@ export CHEBFUN_MATLAB_PATH=/path/to/matlab/chebfun
 bash benchmark/run.sh benchmark/results/"$(hostname -s)-$(date -u +%Y%m%dT%H%M%SZ)" --quick
 ```
 
-`--quick` records two timed samples per case after the first call in each
-process. Omit it for the full sampling run. Set `JULIA_EXECUTABLE` or
+`--quick` records up to two warmed timing samples per case in each
+process, with a 15-second sampling budget. Omit it for the full sampling run.
+Set `JULIA_EXECUTABLE` or
 `MATLAB_EXECUTABLE` to select a different executable. The launcher instantiates
 the isolated Julia environment, generates the MATLAB functions in temporary
 storage, and runs the engines serially. Give the launcher a new output directory
@@ -44,12 +45,18 @@ julia --startup-file=no --project=benchmark benchmark/compare.jl "$BENCH_OUT"
 Setup prepares operands, solver options, and input arrays before timing. Each
 case's first call includes any JIT compilation it triggers in that process.
 Earlier cases and setup can warm shared code. Package import, input setup, and
-fingerprinting are outside the timed region. Full Julia runs record
-BenchmarkTools median and minimum times and allocation counts and bytes, with
-one evaluation per sample and up to 100 samples or roughly 3 seconds per case.
-Full MATLAB runs use `timeit` with one output and report its median. Quick
-MATLAB runs use two `tic`/`toc` samples and also report their minimum.
-MATLAB allocation fields and full-mode sample count and minimum are blank.
+fingerprinting are outside the timed region. Both engines record the
+median, minimum, and count of warmed samples. Each sample times one call
+with one output. Julia uses BenchmarkTools and also records allocations
+and bytes. MATLAB measures the calls with `tic`/`toc` so that the count
+and wall-time budget are observable.
+
+Full runs take up to 100 samples per case per engine, with a 30-second
+sampling budget. The budget is checked between samples, so a call in progress
+can extend the trial past the budget. Full-mode speedups require at least
+five warmed samples on each side. If either engine falls short, the reports
+show the sample counts and medians, flag insufficient samples, and omit
+the case's speedup. Quick mode accepts one or two samples.
 
 The launcher runs two configurations in separate processes.
 
@@ -65,7 +72,9 @@ Each configuration directory contains the engines' TSV results, metadata, and
 logs, plus `comparison.md` and `comparison.csv`. The reports show the MATLAB
 median divided by the Julia median and the maximum absolute difference across
 the sampled values. The comparison verifies that both engines used the same
-configuration, sampling mode, and case-list SHA-256. Fingerprints compare
+configuration, sampling mode, and case-list SHA-256. Each engine records its
+sampling budget and Chebfun checkout's Git HEAD, or `unavailable` when the
+source has no accessible Git metadata. Fingerprints compare
 integer structure (such as length, rank, or dimensions) exactly and compare
 values using absolute and relative tolerances specified in the case list.
 The default is `1e-10` for each term.
@@ -74,11 +83,12 @@ shows both coefficient counts and whether they match. Coefficient equality is
 informational because library rounding can affect adaptive chopping. For
 adaptive time integrators, the probe compares components at fixed physical
 times because each solver can use a different internal mesh. QR and SVD probes
-use sign-invariant summaries. Speedup geometric means include agreeing cases.
+use sign-invariant summaries. Speedup geometric means include eligible,
+agreeing cases. The summary reports how many cases contributed to each mean.
 With both engines' results and metadata present, the comparison writes both
 reports and exits with a failure status for any missing case, runtime error, or
 fingerprint mismatch. If an engine fails to produce its result files, check the
-configuration's logs. Treat quick mode as a pipeline check since two samples
+configuration's logs. Treat quick mode as a pipeline check since so few samples
 give a noisy timing estimate.
 
 ## Flatiron cluster

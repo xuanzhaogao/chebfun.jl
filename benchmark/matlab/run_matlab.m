@@ -21,7 +21,8 @@ mode = 'full';
 if quick
     mode = 'quick';
 end
-[cases, digest] = benchmark_cases();
+[cases, digest, policies] = benchmark_cases();
+sampling = policies.(mode);
 metadata = open_output(fullfile(out,'matlab_metadata.tsv'));
 metadata_cleanup = onCleanup(@() fclose(metadata));
 write_row(metadata, 'key', 'value');
@@ -51,7 +52,11 @@ end
 write_row(metadata, 'fftw_threads', fftw_threads);
 write_row(metadata, 'OPENBLAS_NUM_THREADS', getenv('OPENBLAS_NUM_THREADS'));
 write_row(metadata, 'chebfun_path', source);
+write_row(metadata, 'chebfun_git_revision', checkout_revision(source));
 write_row(metadata, 'cases_sha256', digest);
+write_row(metadata, 'min_samples', sampling.min_samples);
+write_row(metadata, 'max_samples', sampling.max_samples);
+write_row(metadata, 'sampling_budget_s', sampling.seconds);
 clear metadata_cleanup
 
 fid = open_output(fullfile(out,'matlab.tsv'));
@@ -76,21 +81,7 @@ for k = 1:size(cases,1)
             coefficients = length(result);
         end
         assert(all(isfinite(values(:))), 'Nonfinite fingerprint.');
-        if quick
-            times = zeros(2,1);
-            for j = 1:numel(times)
-                timer = tic;
-                result = work();
-                times(j) = toc(timer);
-            end
-            med = median(times);
-            best = min(times);
-            samples = numel(times);
-        else
-            med = timeit(work, 1);
-            best = '';
-            samples = '';
-        end
+        [med, best, samples] = measure_warmed(work, sampling);
         write_row(fid, id, area, 'ok', first, med, best, samples, '', '', ...
             number_list(shape), number_list(real(values)), number_list(imag(values)), coefficients, '');
         fprintf('MATLAB %s\n', id);
@@ -103,6 +94,23 @@ for k = 1:size(cases,1)
 end
 fprintf('MATLAB: %d passed, %d errors\n', size(cases,1)-errors, errors);
 assert(errors == 0, '%d MATLAB cases failed. See matlab.tsv.', errors);
+end
+
+function [med, best, samples] = measure_warmed(work, sampling)
+% One call with one output per sample, the same as the BenchmarkTools trial.
+times = zeros(sampling.max_samples,1);
+budget = tic;
+for samples = 1:numel(times)
+    timer = tic;
+    result = work();
+    times(samples) = toc(timer);
+    if toc(budget) >= sampling.seconds
+        break
+    end
+end
+times = times(1:samples);
+med = median(times);
+best = min(times);
 end
 
 function [shape, values] = fingerprint(r, mode, probe)
@@ -156,6 +164,16 @@ function value = command_text(command)
 value = strtrim(output);
 if status ~= 0 || isempty(value)
     value = 'unavailable';
+end
+end
+
+function revision = checkout_revision(path)
+git_entry = fullfile(path, '.git');
+revision = 'unavailable';
+if isfolder(git_entry) || isfile(git_entry)
+    quote = char(39);
+    quoted_path = [quote, strrep(path, quote, [quote, '"', quote, '"', quote]), quote];
+    revision = command_text(['git -C ', quoted_path, ' rev-parse --verify HEAD 2>/dev/null']);
 end
 end
 

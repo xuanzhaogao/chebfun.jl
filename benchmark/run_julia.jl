@@ -58,16 +58,16 @@ function fingerprint(r, mode, probe)
     error("Unknown fingerprint mode: $mode")
 end
 
-function measure(work, quick)
+function measure(work, sampling)
     # Use one evaluation per sample so a slow case cannot inflate a tuned batch.
-    samples, seconds = quick ? (2, 15.0) : (100, 3.0)
+    samples, seconds = sampling.max_samples, sampling.seconds
     bench = @benchmarkable $work() evals=1 samples=samples seconds=seconds
     trial = run(bench; warmup=false)
     mid, best = median(trial), minimum(trial)
     return (mid.time * 1e-9, best.time * 1e-9, length(trial), mid.allocs, mid.memory)
 end
 
-function run_case(io, c, quick)
+function run_case(io, c, sampling)
     id, area = c["id"], c["area"]
     first_time = ""
     try
@@ -79,7 +79,7 @@ function run_case(io, c, quick)
         shape, values = fingerprint(result, mode, probe)
         coefficients = mode == "line_domain" ? length(result) : ""
         all(isfinite, values) || error("Nonfinite fingerprint")
-        timing = Base.invokelatest(measure, work, quick)
+        timing = Base.invokelatest(measure, work, sampling)
         write_row(io, (id, area, "ok", first_time, timing..., join(shape, ','),
                        join(real.(values), ','), join(imag.(values), ','), coefficients, ""))
         println("Julia $id")
@@ -107,8 +107,19 @@ function linux_cpu()
     end
 end
 
+function checkout_revision(path)
+    ispath(joinpath(path, ".git")) || return "unavailable"
+    try
+        return readchomp(pipeline(`git -C $path rev-parse --verify HEAD`; stderr=devnull))
+    catch err
+        err isa InterruptException && rethrow()
+        return "unavailable"
+    end
+end
+
 function main(args)
     out, config, quick = parse_run_args(args)
+    sampling = sampling_policy(quick)
     physical_cores = linux_cpu()
     if config == "single"
         Threads.nthreads() == 1 || error("Use Julia --threads=1 for single")
@@ -128,6 +139,9 @@ function main(args)
         "physical_cores" => physical_cores, "logical_cpus" => Sys.CPU_THREADS,
         "cases_sha256" => case_digest(),
         "version" => VERSION, "chebfun_version" => pkgversion(Chebfun),
+        "chebfun_git_revision" => checkout_revision(pkgdir(Chebfun)),
+        "min_samples" => sampling.min_samples, "max_samples" => sampling.max_samples,
+        "sampling_budget_s" => sampling.seconds,
         "benchmarktools_version" => pkgversion(BenchmarkTools),
         "blas" => BLAS.get_config(), "blas_version" => pkgversion(LinearAlgebra.OpenBLAS_jll),
         "fftw_version" => FFTW.version, "fftw_provider" => FFTW.get_provider(),
@@ -142,7 +156,7 @@ function main(args)
     passed = open(joinpath(out, "julia.tsv"), "w") do io
         write_row(io, RESULT_FIELDS)
         flush(io)
-        count(c -> run_case(io, c, quick), cases)
+        count(c -> run_case(io, c, sampling), cases)
     end
     println("Julia: $passed passed, $(length(cases) - passed) errors")
     return passed == length(cases) ? 0 : 1
