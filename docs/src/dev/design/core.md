@@ -249,13 +249,25 @@ storage to an odd length when the resulting Nyquist sine requires
 separate positive and negative modes. The Chebyshev primitive uses the
 same anchor and supports nonzero means. `diff(f, 0)` returns `f`.
 
+For native `diff(f::FourierSeries, k)` with even length `N = 2m`, the
+stored Nyquist coefficient `a` represents `a * cos(π * m * x)`, including
+when `a` is complex. For odd `k`, if any component has a nonzero Nyquist
+coefficient, expand the series to length `N + 1`. Put `a / 2` in each of
+the `−m` and `+m` modes for every component, then multiply each mode `j`
+by `(im * π * j)^k`. The two differentiated Nyquist modes represent a
+sine term. Even orders can keep the single cosine coefficient because
+the two mode factors agree. A zero Nyquist row needs no expansion.
+
 The compatibility adapter selects the continuous or column operation
 before entering a worker. `diff(f,k,dim)` and `sum(f,dim)` use continuous
-calculus for `dim=1`. The column variants difference or reduce the columns
-to another legacy series. `cumsum(f,2)` means a column prefix sum for
-`ChebTech`, where the second argument is `dim`. For `TrigTech` it means
-order two of the continuous integral. `cumsum(f,m,2)` on `TrigTech`
-applies `m` column prefix sums. The legacy Fourier integral keeps its
+calculus for `dim=1`. Legacy `TrigTech` differentiation keeps MATLAB's
+even-length storage and multiplies the stored Nyquist row by
+`(im * π * (−N/2))^k`, with the existing real-column handling. The column
+variants difference or reduce the columns to another legacy series.
+`cumsum(f,2)` means a column prefix sum for `ChebTech`, where the second
+argument is `dim`. For `TrigTech` it means order two of the continuous integral.
+`cumsum(f,m,2)` on `TrigTech` applies `m` column prefix sums.
+The legacy Fourier integral keeps its
 order-specific mode factors and Nyquist treatment, checks the input mean,
 anchors the returned primitive at `−1`, and preserves
 `CHEBFUN:TRIGTECH:cumsum:meanNotZero`. The order-two call can succeed
@@ -499,7 +511,7 @@ generic.
 | --- | --- | --- |
 | 0. Record the post-fix baseline | Use the existing `benchmark/cases.toml` plus first-call and allocation probes. Record source revision, FFT library, Julia/compiler flags, hardware and affinity. | Separate the impact of the FFT fix from the Phase 2 changes. Establish numerical and performance baselines on the same hardware. |
 | 1. Typed workers for point rules and matrices | Keep `toplevel/{chebpts,legpts,jacpts,diffmat,colloc}.jl` entry points. Introduce typed parsing barriers, fixed-output workers and native grid operations. Land any direct sparse changes separately in Operators' `linop/coeffsdiscretization.jl`. | Core `misc`, collocation and Operators tests, including BVP/eigenvalue tests when sparse assembly changes. Re-run the corresponding benchmark cases. |
-| 2. Typed transform plans | Add native plans and workspaces alongside `compat/fft.jl` and use them in `toplevel/{transforms,nufft,leg2cheb,cheb2leg}.jl`, then in the Chebyshev and Fourier technology transforms. Keep the compatibility fallback for any failing kind. | Transform, parity, round-trip, shape, mixed-real and concurrent workspace checks. Exercise fixed/adaptive constructions in dependent packages. Compare cold planning and warm execution. |
+| 2. Typed transform plans | Add native plans and workspaces alongside `compat/fft.jl` and use them in `toplevel/{transforms,nufft,leg2cheb,cheb2leg}.jl`, then in the Chebyshev and Fourier technology transforms. Keep the compatibility fallback for any failing kind. | Transform, parity, round-trip, shape, mixed-real and concurrent workspace checks. Run the existing `Warm FFT while another task holds the planner lock` and `Warm FFT after changing the configured thread count` regressions in `lib/ChebfunMultivariate/test/chebfun3t/test_fftw_backend.jl`. They cover lock contention and reuse of a lower-thread plan when the requested count is unavailable. Exercise fixed/adaptive constructions in dependent packages. Compare cold planning and warm execution. |
 | 3. Native Chebyshev series | Add native types and options alongside `types_core.jl`, `compat/ops.jl` and `pref/chebfunpref.jl`. Start with numeric construction and evaluation. Adopt typed workers in `chebtech/{core,chebtech1,chebtech2}.jl` and `toplevel/{bary,standardChop}.jl`, then extend arithmetic, calculus and adaptive construction. | `chebtech`, `chebtech1`, `chebtech2`, preference, 1D/mixed operation suites. Check `@inferred` on concrete native calls and measure allocation for ordinary legacy and native entry points. |
 | 4. Native Fourier series and parallel kernels | Apply the verified design in `trigtech/{core,feval,arith,calculus,misc}.jl`. Add threading per kernel only after its serial version is accepted. Keep compatibility `values`, `coeffs`, `isReal` and copy-before-modify semantics. | TrigTech, geometry and SPIN suites. Check Nyquist, exact-node behavior, real/complex mixtures, concurrent calls, serial/parallel agreement and bounded scratch. |
 | 5. Facade and downstream adoption | Update `ChebfunCore.jl`, umbrella `src/{imports,exports}.jl` and `precompile.jl` in owners as each path lands. Run ported compatibility tests from the umbrella using its re-exported and qualified legacy bindings. Update their imports and runner ownership as needed, preserving assertions, tolerances and fixtures. Keep Core-only native/kernel tests standalone to avoid a test dependency cycle. In the next package phase, change the 1D local piece constructors and consumers to hold native series. | Run all numerical integration suites with original tolerances. Confirm legacy defaults, custom callbacks, warning/error IDs and direct field operations still work. Re-run benchmarks and precompile measurements. |
@@ -540,6 +552,13 @@ Clenshaw until NDCT passes the accuracy checks and wins end to end.
 For calculus and queries, verify scalar, one-column and multicomponent
 shapes, the continuous/column dispatch, primitive anchoring and the
 Fourier mean rejection boundary.
+Differentiate the even-length Fourier series for `a * cos(π * x)`
+directly, with `a = 1` and `a = 1 + 2im`. At off-grid points such as
+`x = 1/4` and `x = 1/2`, check the native first and third derivatives
+against `−a * π * sin(π * x)` and `a * π^3 * sin(π * x)`, respectively.
+Check the second derivative against `−a * π^2 * cos(π * x)`. Compare
+legacy `TrigTech` derivatives at the same points against MATLAB, including
+the zero first derivative for the real Nyquist-only input at `x = 1/2`.
 Verify that differentiating the native primitive recovers the even-length
 Nyquist input and that legacy `cumsum(f,2)` still works when the anchored
 first primitive has nonzero mean.
