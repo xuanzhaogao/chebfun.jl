@@ -10,6 +10,37 @@ _tomat(u::Number) = fill(u, 1, 1)
 _fromat(y, u::AbstractVector) = vec(y)
 _fromat(y, u) = y
 
+const _CHEBFUN_DCT_KINDS = (FFTW.REDFT00, FFTW.REDFT10, FFTW.REDFT01, FFTW.REDFT11)
+const _CHEBFUN_DST_KINDS = (FFTW.RODFT00, FFTW.RODFT10, FFTW.RODFT01, FFTW.RODFT11)
+const _CHEBFUN_R2R_INVERSE = (1, 3, 2, 4)
+
+function _chebfun_r2r(u, kind, sine::Bool, inverse::Bool)
+    n = size(u, 1)
+    isempty(u) && return Matrix{float(eltype(u))}(u)
+    _fft_matlab_batching() && return nothing
+    actual = inverse ? _CHEBFUN_R2R_INVERSE[kind] : kind
+    kinds = sine ? _CHEBFUN_DST_KINDS : _CHEBFUN_DCT_KINDS
+    scale = inverse ? inv(n + (kind == 1 ? (sine ? 1 : -1) : 0)) : 0.5
+    if n == 1
+        factor = actual == 4 ? sqrt(2.0) : actual == 3 || (!sine && actual == 1) ? 1.0 : 2.0
+        # IDCT-I retains the port's division by zero at length one.
+        y = (scale * factor) .* u
+        if sine && kind == 1 && !isreal(u) && all(iszero ∘ real, u)
+            return imag(y)
+        end
+        return narrowreal(y)
+    end
+    parity = actual == 2 ? :coefficients :
+             actual == 3 || (!sine && actual == 1) ? :values : :none
+    y = _r2r_transform(u, kinds[actual], scale; parity)
+    y === nothing && return nothing
+    if sine && kind == 1
+        isreal(u) && return real(y)
+        all(iszero ∘ real, u) && return imag(y)
+    end
+    return narrowreal(y)
+end
+
 """
     y = chebfun_dct(u, type=2)
 
@@ -19,6 +50,10 @@ the columns of `u`, computed via the Chebyshev coefficient/value transforms.
 chebfun_dct(u, type::Integer = 2) = _fromat(_chebfun_dct(_tomat(u), type), u)
 
 function _chebfun_dct(u::AbstractMatrix, type::Integer)
+    if 1 <= type <= 4
+        native = _chebfun_r2r(u, type, false, false)
+        native === nothing || return native
+    end
     n, m = size(u)
     T = float(eltype(u))
     if type == 1
@@ -74,6 +109,10 @@ Port of @chebfun/idct.m: inverse discrete cosine transform of type 1..8.
 chebfun_idct(u, type::Integer = 2) = _fromat(_chebfun_idct(_tomat(u), type), u)
 
 function _chebfun_idct(u::AbstractMatrix, type::Integer)
+    if 1 <= type <= 4
+        native = _chebfun_r2r(u, type, false, true)
+        native === nothing || return native
+    end
     n, m = size(u)
     T = float(eltype(u))
     if type == 1
@@ -115,6 +154,10 @@ Port of @chebfun/dst.m: discrete sine transform of type 1..8.
 chebfun_dst(u, type::Integer = 1) = _fromat(_chebfun_dst(_tomat(u), type), u)
 
 function _chebfun_dst(u::AbstractMatrix, type::Integer)
+    if 1 <= type <= 4
+        native = _chebfun_r2r(u, type, true, false)
+        native === nothing || return native
+    end
     n, m = size(u)
     T = float(eltype(u))
     if type == 1
@@ -169,6 +212,10 @@ Port of @chebfun/idst.m: inverse discrete sine transform of type 1..7.
 chebfun_idst(u, type::Integer = 1) = _fromat(_chebfun_idst(_tomat(u), type), u)
 
 function _chebfun_idst(u::AbstractMatrix, type::Integer)
+    if 1 <= type <= 4
+        native = _chebfun_r2r(u, type, true, true)
+        native === nothing || return native
+    end
     n, m = size(u)
     if type == 1
         y = (2 / (n + 1)) .* _chebfun_dst(u, 1)

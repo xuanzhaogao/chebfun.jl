@@ -11,12 +11,26 @@ using ChebfunMultivariate: ChebFun3, ChebFun3t
     @test mfft([1.0 2.0 3.0; 4.0 5.0 6.0], 2, 2) == [3.0 -1.0; 9.0 -1.0]
 end
 
-@testset "FFTW plan cache uses the selected thread count" begin
+@testset "FFTW cache preserves recently used workspaces under pressure" begin
+    C = ChebfunCore
+    cache = C._FFTWorkspaceCache{Int,C._FFTWorkspace}()
+    work = C._FFTWorkspace(nothing, zeros(2), zeros(2))
+    for key in (1, 2)
+        C._fft_return(cache, key, work; entries=2)
+    end
+    @test C._fft_take(cache, 1) === work
+    C._fft_return(cache, 1, work; entries=2)
+    C._fft_return(cache, 3, work; entries=2)
+    @test sort!(collect(keys(cache.idle))) == [1, 3]
+    @test cache.bytes == 2 * C._fft_workspace_bytes(work)
+end
+
+@testset "FFTW plan cache only retains verified one-thread plans" begin
     fftw = ChebfunCore.FFTW
     if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
         small = complex.(sin.(1:128), cos.(1:128))
         large = repeat(small, 1024)
-        cache = ChebfunCore._fft_plan_cache()
+        cache = ChebfunCore._fft_workspace_cache().idle
         original_threads = fftw.get_num_threads()
         for num_threads in (2, 1)
             fftw.set_num_threads(num_threads) do
@@ -29,16 +43,16 @@ end
         @test haskey(cache, (:fwd, length(small), 1))
         @test !haskey(cache, (:fwd, length(small), 2))
         @test haskey(cache, (:fwd, length(large), 1))
-        @test haskey(cache, (:fwd, length(large), 2))
+        @test !haskey(cache, (:fwd, length(large), 2))
     end
 end
 
 @testset "Warm FFT while another task holds the planner lock" begin
     fftw = ChebfunCore.FFTW
     if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
-        x = sin.(1:ChebfunCore._FFT_THREAD_THRESHOLD)
+        x = sin.(1:(1 << 17))
         original_threads = fftw.get_num_threads()
-        expected = fftw.set_num_threads(2) do
+        expected = fftw.set_num_threads(1) do
             vals2coeffs(TrigTech, x)
         end
         status, child = fftw.set_num_threads(2) do
@@ -62,21 +76,18 @@ end
     if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
         n = 3 << 16
         x = complex.(sin.(1:n), cos.(1:n))
-        cache = ChebfunCore._fft_plan_cache()
+        cache = ChebfunCore._fft_workspace_cache().idle
         original_threads = fftw.get_num_threads()
         try
             fftw.set_num_threads(1)
             expected = mfft(x)
-            fftw.set_num_threads(2)
-            mfft(x)
-            for (num_threads, plan_threads) in ((1, 1), (2, 2), (3, 2))
+            for num_threads in (1, 2, 3)
                 fftw.set_num_threads(num_threads)
-                selected_output = cache[(:fwd, n, plan_threads)][3]
-                other_output = cache[(:fwd, n, 3 - plan_threads)][3]
-                # Both plans can return the same values. Inspect their buffers
-                # to verify which one ran.
+                selected_output = cache[(:fwd, n, 1)].output
+                # A serial fallback can return the same values. Inspect the
+                # workspace to verify the cached one-thread plan ran.
                 sentinel = complex(Inf, Inf)
-                selected_output[1] = other_output[1] = sentinel
+                selected_output[1] = sentinel
                 status, child = lock(fftw.fftwlock) do
                     task = Threads.@spawn mfft(x)
                     timedwait(() -> istaskdone(task), 5; pollint=0.01), task
@@ -84,7 +95,6 @@ end
                 @test status === :ok
                 @test fetch(child) ≈ expected
                 @test selected_output[1] != sentinel
-                @test other_output[1] == sentinel
                 @test fftw.get_num_threads() == num_threads
             end
         finally

@@ -877,6 +877,155 @@ JULIA_NUM_PRECOMPILE_TASKS=2 JULIA_DEPOT_PATH="$cache:" \
 | Rational approximation | [BaryRational.jl](https://github.com/macd/BaryRational.jl) for AAA. Check support-point selection, cleanup, pole/residue outputs and tolerances. |
 | Nonuniform transforms | [FINUFFT.jl](https://github.com/ludvigak/FINUFFT.jl) or [NFFT.jl](https://github.com/JuliaMath/NFFT.jl). Check grid and mode conventions, adjoints, plan reuse, accuracy and controllable threading. |
 
+## Phase 2, step 2 implementation
+
+FastTransforms 0.17.7 is a required Core dependency. Core starts it during
+initialization so it can read FFTW's planner count immediately before loading
+the dependency, then restore that count if it changed. If FastTransforms is
+already loaded or the active backend lacks the query (FFTW 3.3.8), Core
+restores FFTW.jl's fresh-load default of one thread. The FastTransforms C
+library uses `CHEBFUN_FASTTRANSFORMS_THREADS` when set, otherwise the first
+value of `OMP_NUM_THREADS`, with one thread as the default. Its basis
+conversions run outside Julia chunk workers. Core's transform chunks use
+prepared one-thread FFTW plans. The transform precompile workload runs in
+the FastTransforms extension, after the dependency has added its methods
+to the shared FFT and linear algebra generics. The FFTW 3.3.8 preference
+also makes the selected system threading library's symbols visible to
+FastTransforms, which links FFTW's base library.
+
+The compatibility FFT and r2r caches lease process-local workspaces and
+evict the least recently used idle workspace when they reach capacity.
+New FFTW plans use the caller's existing one-thread setting. A cold miss
+under a foreign planner lock or a non-one count uses the port with a serial
+radix-2 or Bluestein FFT. FFTW 3.3.8 keeps the original grouping and ported
+algorithms for bit parity. DCT and DST I–IV use native r2r, as do first-kind
+Chebyshev conversions. First-kind adapters retain their compatibility
+double precision. Second-kind transforms retain the port.
+
+The six basis conversions use size-, parameter-, option- and
+precision-specific FastTransforms plans. Cache entries lease the native
+handle through the whole apply. The combined Legendre normalization and
+transpose applies the normalization diagonal to the input, as in the
+port. The ultraspherical zero-parameter limit retains its existing Jacobi
+scaling.
+
+At length 4,096 with `(α,β)=(0.25,0.75)`, seven pointwise comparisons
+against a 256-bit recurrence, including both endpoints, gave scaled
+`cheb2jac` errors of `2.69e-8` for the port, `2.69e-8` for MATLAB
+R2025a and `1.35e-13` for the new adapter.
+
+With a single FFTW/BLAS thread, the length-1,024 type-III NUFFT probe
+took 9.34 ms on the port and 4.60 ms with FastTransforms, with seven
+128-bit direct evaluations giving scaled errors of `6.25e-15` and
+`6.08e-15`. A paired sweep at 1,024, 2,048, 4,096 and 8,192
+points gave 2.3–3.1× speedups and scaled errors below `6.1e-15`
+with the new adapter. FastTransforms handles square Float64 grids
+with at least 1,024 entries, points in `[0,1]`, and frequency magnitudes
+at most the grid length. Other layouts and calls without guarded
+planning use the port. The ordered Padua adapter took 0.026 ms at
+degree 150 versus 1.22 ms for the port, and 0.067 ms at odd degree 151
+versus 1.20 ms. The mapped coordinates agreed within `1.8e-15` across
+degrees 1, 2, 6, 7, 150, 151 and 500. It restores the odd-degree order
+and the original checkerboard mask. Its `Int` method lives alongside
+the transforms so the generic port in `chebpts.jl` can remain with its
+quadrature owner.
+
+The port remains the default for NUFFT I and II. Three paired repeat
+medians at length 32,768 were 30.18–31.54 ms for type I versus
+27.78–28.90 ms with FastTransforms, including planning in both paths.
+At length 1,024, the port was faster in two of three repeats. Type II
+medians at length 32,768 were 21.10–27.27 ms versus 25.79–27.48 ms,
+with a clearer advantage for the port at length 1,024. Both candidates
+matched the port's pointwise error against a 128-bit direct DFT at the
+large layout.
+
+At 16,384 × 16 the eight-thread r2r sweep gave 3.44 ms for serial
+DCT-II versus 2.48 ms with column chunks. At 65,536 × 16 it gave
+19.21 versus 12.35 ms. All 15 tested serial and automatic layouts
+agreed exactly. Small and single-column layouts stay serial.
+
+### Transform measurements
+
+The before revision was `65aa9e8`. Both runs used Julia 1.13.0, bundled
+FFTW 3.3.11, one FFTW, OpenBLAS and OpenMP thread, and the Xeon Gold
+6234 workstation `ccmlin078`. Julia ran on CPU 11 with one thread and
+CPUs 10–17 with eight threads. The input cases are from
+`benchmark/cases.toml`, with DST-II and the four coefficient adapters
+using the same 16,384 × 16 matrix as DCT-II. Each cell gives the median
+of 11 warmed single calls in ms, Julia MB allocated, allocation count,
+and the ordered first call in ms. Timing ranges overlapped for several
+unchanged kernels on the shared host.
+
+| Case | 1 thread before | 1 thread after | 8 threads before | 8 threads after |
+| --- | ---: | ---: | ---: | ---: |
+| DCT-II | 70.18 / 67.51 / 273 / 2558 | 2.80 / 2.10 / 9 / 8 | 29.14 / 67.51 / 273 / 945 | 1.86 / 2.10 / 99 / 16 |
+| IDCT-II | 72.56 / 62.14 / 296 / 1396 | 2.64 / 2.10 / 9 / 7 | 36.01 / 62.14 / 296 / 514 | 1.47 / 2.10 / 99 / 6 |
+| DCT-I | 60.85 / 56.63 / 341 / 97 | 23.41 / 2.10 / 9 / 32 | 28.79 / 56.63 / 341 / 39 | 14.72 / 2.10 / 99 / 20 |
+| DST-II | 73.80 / 78.00 / 293 / 896 | 2.77 / 2.10 / 8 / 18 | 23.25 / 78.00 / 293 / 352 | 2.30 / 2.10 / 98 / 16 |
+| `cheb2leg` | 321.23 / 314.99 / 8024 / 9501 | 18.74 / 0.26 / 9 / 163 | 104.47 / 314.99 / 8024 / 3534 | 18.56 / 0.26 / 9 / 164 |
+| `leg2cheb` | 299.26 / 317.28 / 7728 / 2958 | 18.44 / 0.26 / 9 / 294 | 109.13 / 317.29 / 7728 / 1140 | 19.21 / 0.26 / 9 / 292 |
+| NUFFT I | 74.78 / 91.24 / 405 / 5969 | 73.18 / 91.24 / 445 / 2317 | 30.65 / 91.24 / 405 / 2313 | 58.25 / 91.24 / 445 / 2300 |
+| NUFFT II | 69.94 / 79.70 / 313 / 51 | 28.96 / 79.70 / 353 / 93 | 24.22 / 79.70 / 313 / 24 | 23.85 / 79.70 / 353 / 96 |
+| `chebpts` | 29.12 / 31.46 / 96 / 973 | 19.91 / 31.46 / 97 / 606 | 20.44 / 31.46 / 96 / 635 | 20.83 / 31.46 / 97 / 574 |
+| `chebpts`, first kind | 25.01 / 17.31 / 104 / 846 | 8.09 / 17.31 / 108 / 146 | 9.58 / 17.31 / 104 / 323 | 8.20 / 17.31 / 108 / 143 |
+| First-kind values → coefficients | 60.64 / 63.32 / 263 / 52 | 2.75 / 2.10 / 9 / 11 | 22.36 / 63.32 / 263 / 22 | 1.71 / 2.10 / 99 / 9 |
+| First-kind coefficients → values | 51.21 / 55.84 / 283 / 50 | 2.63 / 2.10 / 9 / 12 | 15.87 / 55.84 / 283 / 20 | 1.69 / 2.10 / 99 / 9 |
+| Second-kind values → coefficients | 74.15 / 60.82 / 275 / 99 | 30.34 / 60.82 / 339 / 50 | 27.07 / 60.82 / 275 / 38 | 29.23 / 60.82 / 339 / 50 |
+| Second-kind coefficients → values | 67.93 / 52.44 / 323 / 72 | 26.12 / 52.44 / 387 / 43 | 21.68 / 52.44 / 323 / 26 | 26.69 / 52.44 / 387 / 43 |
+
+In three paired runs on CPU 0, the medians of the run medians for the
+retained kernels were 30.84 → 31.30 ms for NUFFT I, 26.71 → 25.37 ms
+for NUFFT II, and 13.77 → 13.87 ms for `chebpts`. The first NUFFT I
+runs were much noisier (56.37 and 79.81 ms). The eight-thread repeat
+gave 34.06 → 35.91 ms for NUFFT I, 27.21 → 28.68 ms for NUFFT II,
+and 14.28 → 16.42 ms for `chebpts`, with overlapping timing ranges.
+The ordered first calls in the table include plan creation and any compilation left after package
+precompilation. In three fresh one-thread processes after Core import
+on CPU 22, the first-kind forward median fell from 123.9 to 6.4 ms.
+The inverse median fell from 117.5 to 6.3 ms.
+
+The clean `Pkg.precompile("ChebfunCore"; strict=true)` stage took
+61.46 s before and 156.18 s with the new dependency and workload.
+Both runs used two precompile workers with installed source and artifact
+trees and separate empty package caches. After that stage, compiling
+the remaining umbrella packages took another 180.13 s. The median
+`@time using Chebfun` across three paired precompiled processes on
+CPU 0 rose from 1.37 to 3.32 s. The timed import allocated 70.60 and
+214.67 MiB respectively.
+
+Late backend method additions also raised the first
+`chebfun(identity)` call on CPU 0 from 0.051 to 2.97 s. A targeted
+Chebfun1D extension compiles the constructors after FastTransforms
+loads. It took 13.1 s to precompile and brought the first call down
+to 0.38 s, including residual recompilation.
+
+### Upstream issue draft
+
+**FastTransforms initialization changes the process-wide FFTW planner count**
+
+FastTransforms.jl 0.17.7, FFTW.jl 1.10.0 and FFTW 3.3.11 on Linux x86-64.
+Start a fresh Julia process with one Julia thread and run:
+
+```julia
+using FFTW
+before = FFTW.get_num_threads()
+import FastTransforms
+@show before FFTW.get_num_threads() Sys.CPU_THREADS
+```
+
+On a process that reports 32 logical CPUs, `before` is 1 and
+`FFTW.get_num_threads()` after import is 16. A caller-selected setting
+is also overwritten. FastTransforms initializes its C FFTW interface
+and then calls `ft_fftw_plan_with_nthreads(ceil(Int, Sys.CPU_THREADS/2))`.
+The C library and FFTW.jl can share the same FFTW planner state. The
+initializer also sets the C library's OpenMP count from the CPU count,
+overriding its OpenMP environment default.
+
+Please preserve the caller's FFTW planner count when loading
+FastTransforms and honor the OpenMP runtime default. An explicit
+FastTransforms thread option could control plans that need a
+different budget.
+
 ## Incremental migration and acceptance
 
 Land independently revertible changes. Keep one set of legacy bindings
@@ -891,7 +1040,7 @@ generic.
 | --- | --- | --- |
 | 0. Record the post-fix baseline | Use the existing `benchmark/cases.toml` plus first-call and allocation probes. Record source revision, FFT library, Julia/compiler flags, hardware and affinity. | Separate the impact of the FFT fix from the Phase 2 changes. Establish numerical and performance baselines on the same hardware. |
 | 1. Typed workers for point rules and matrices | Introduce FastGaussQuadrature adapters for pointwise-qualified default Legendre and Jacobi rules at the existing boundaries. Keep typed port fallbacks for remaining outputs, methods and ranges. Retain the Laguerre port. Land direct sparse changes separately in Operators' `linop/coeffsdiscretization.jl`. | Core `misc`, collocation and Operators tests, including BVP/eigenvalue tests when sparse assembly changes. Require pointwise tail-node and weight checks for each adopted quadrature family, including native weighted Chebyshev rules when introduced. Verify auxiliary outputs and mapped ordering. Time the full adapters and cover their first-call compilation in the precompile workload. |
-| 2. Typed transform plans | Add guarded FFTW planning and qualify the serial fallback alongside `compat/fft.jl`. Start r2r with first-kind Chebyshev and eligible DCT/DST routes. Use second-kind r2r only after layout-specific gains. Keep basis and NUFFT kernels and separate their setup and apply paths. | Transform, parity, round-trip, shape, complex input including purely imaginary DST-I/IDST-I, and concurrent workspace checks. Run the warm planner-lock and thread-count regressions in `lib/ChebfunMultivariate/test/chebfun3t/test_fftw_backend.jl`. Observe caller settings during cold planning and verify nonblocking fallback under the caller lock. Check fixed/adaptive constructions and benchmark full adapters and matched fresh-process calls. |
+| 2. Typed transform plans | Add guarded FFTW planning and qualify the serial fallback alongside `compat/fft.jl`. Start r2r with first-kind Chebyshev and eligible DCT/DST routes. Use second-kind r2r only after layout-specific gains. Use the qualified FastTransforms basis, NUFFT and Padua adapters described above. Keep separate setup and apply paths. | Transform, parity, round-trip, shape, complex input including purely imaginary DST-I/IDST-I, and concurrent workspace checks. Run the warm planner-lock and thread-count regressions in `lib/ChebfunMultivariate/test/chebfun3t/test_fftw_backend.jl`. Observe caller settings during cold planning and verify nonblocking fallback under the caller lock. Check fixed/adaptive constructions and benchmark full adapters and matched fresh-process calls. |
 | 3. Native Chebyshev series | Add native types and options alongside `types_core.jl`, `compat/ops.jl` and `pref/chebfunpref.jl`. Start with numeric construction and evaluation. Adopt typed workers in `chebtech/{core,chebtech1,chebtech2}.jl` and `toplevel/{bary,standardChop}.jl`, then extend arithmetic, calculus and adaptive construction. | `chebtech`, `chebtech1`, `chebtech2`, preference, 1D/mixed operation suites. Check `@inferred` on concrete native calls and measure allocation for ordinary legacy and native entry points. |
 | 4. Native Fourier series and parallel kernels | Apply the verified design in `trigtech/{core,feval,arith,calculus,misc}.jl`. Enable automatic task threading per kernel at the measured crossover after its serial version is accepted. Keep compatibility `values`, `coeffs`, `isReal` and copy-before-modify semantics. | TrigTech, geometry and SPIN suites. Check Nyquist, exact-node behavior, real/complex mixtures, concurrent calls, both serial controls, unchanged backend settings and bounded scratch. |
 | 5. Facade and downstream adoption | Update `ChebfunCore.jl`, umbrella `src/{imports,exports}.jl` and `precompile.jl` in owners as each path lands. Run ported compatibility tests from the umbrella using its re-exported and qualified legacy bindings. Update their imports and runner ownership as needed, preserving assertions, tolerances and fixtures. Keep Core-only native/kernel tests standalone to avoid a test dependency cycle. In the next package phase, change the 1D local piece constructors and consumers to hold native series. | Run all numerical integration suites with original tolerances. Confirm legacy defaults, custom callbacks, warning/error IDs and direct field operations still work. Re-run benchmarks and precompile measurements. |

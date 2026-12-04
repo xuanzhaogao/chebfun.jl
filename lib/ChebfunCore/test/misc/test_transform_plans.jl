@@ -1,0 +1,186 @@
+using ChebfunCore, FFTW, LinearAlgebra, Test
+
+@testset "One-thread transform plans and nonblocking cold misses" begin
+    if FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9"
+        n = 119
+        x = sin.(1:n)
+        reference = setprecision(BigFloat, 128) do
+            Float64[sum(x[j] * cospi((BigFloat(j) - 0.5) * k / n) for j in eachindex(x))
+                    for k in 0:n-1]
+        end
+        original = FFTW.get_num_threads()
+        blas = BLAS.get_num_threads()
+
+        status, task = FFTW.set_num_threads(3) do
+            child = Threads.@spawn chebfun_dct(x)
+            status = timedwait(() -> istaskdone(child), 5; pollint=0.01)
+            @test FFTW.get_num_threads() == 3
+            status, child
+        end
+        @test status === :ok
+        @test fetch(task) ≈ reference atol=2e-13
+        @test FFTW.get_num_threads() == original
+        @test BLAS.get_num_threads() == blas
+
+        status, tasks = FFTW.set_num_threads(1) do
+            expected = chebfun_dct(x)
+            children = [Threads.@spawn(chebfun_dct(x)) for _ in 1:4]
+            status = timedwait(() -> all(istaskdone, children), 5; pollint=0.01)
+            @test expected ≈ reference atol=2e-13
+            @test FFTW.get_num_threads() == 1
+            status, children
+        end
+        @test status === :ok
+        @test all(y -> isapprox(y, reference; atol=2e-13), fetch.(tasks))
+    end
+end
+
+@testset "Native r2r adapters" begin
+    for T in (Float32, Float64, ComplexF32, ComplexF64), n in (2, 19, 32)
+        u = T[sin(i*j) for i in 1:n, j in 1:3]
+        T <: Complex && (u .+= im .* reverse(u; dims=1))
+        for (f, inverse) in ((chebfun_dct, chebfun_idct), (chebfun_dst, chebfun_idst)), k in 1:4
+            @test inverse(f(u, k), k) ≈ u
+        end
+    end
+    @test chebfun_dst(im .* [1., 2., 3.]) ≈ [2 + 2sqrt(2), -2, 2sqrt(2) - 2]
+    @test isreal(chebfun_idst(im .* [1., 2., 3.]))
+    @test isempty(chebfun_dct(Float64[]))
+    @test chebfun_dct([4.0], 1) == [2.0]
+end
+
+@testset "Basis workspace precision and normalization" begin
+    for T in (Float32, Float64, BigFloat)
+        x = T[1, -2, 3, -1, 4, 2, 3, 1]
+        basis = Matrix{T}(I, length(x), length(x))
+        A = leg2cheb(basis)
+        scaled = x .* sqrt.(T.(0:length(x)-1) .+ T(0.5))
+        @test cheb2leg(leg2cheb(x, "normalize"), "norm") ≈ x
+        @test leg2cheb(x, "transpose", "norm") ≈ transpose(A) * scaled
+        @test leg2cheb(complex.(x, reverse(x))) ≈ complex.(A*x, A*reverse(x))
+        @test eltype(cheb2leg(x)) === T
+    end
+    @test cheb2leg([3.0], "norm") == [3.0]
+    @test leg2cheb([3.0], "norm", "transpose") == [3sqrt(0.5)]
+end
+
+@testset "Legacy basis inputs" begin
+    c = [1.0, 2.0, 3.0]
+    @test cheb2jac(Any[c...], 0.25, 0.75) ≈ cheb2jac(c, 0.25, 0.75)
+    @test cheb2leg(Real[c...]) ≈ cheb2leg(c)
+    @test eltype(cheb2leg(Float16.(c))) === Float64
+    @test eltype(leg2cheb(Float16.(c))) === Float64
+
+    for convert_basis in (cheb2leg, leg2cheb, c -> cheb2jac(c, 0.25, 0.75))
+        @test all(isnan, convert_basis([0.0, NaN, 1.0]))
+    end
+    @test isequal(cheb2leg([0.0, Inf, 1.0]), [NaN, Inf, NaN])
+    @test isequal(leg2cheb([0.0, Inf, 1.0]), [NaN, Inf, NaN])
+    @test all(isnan, cheb2jac([0.0, Inf, 1.0], 0.25, 0.75))
+end
+
+@testset "Large Chebyshev to Jacobi pointwise accuracy" begin
+    c = [cos(k/91)*sin(1/7)/sqrt(k) for k in 1:4096]
+    j = cheb2jac(c, 0.25, 0.75)
+    setprecision(BigFloat, 256) do
+        a, b = BigFloat(0.25), BigFloat(0.75)
+        for x in BigFloat[-1, -0.999, -0.9, 0, 0.3, 0.999, 1]
+            p0, p1 = one(x), ((a-b) + (a+b+2)*x) / 2
+            t0, t1 = one(x), x
+            actual = j[1]*p0 + j[2]*p1
+            expected = c[1]*t0 + c[2]*t1
+            for k in 2:length(c)-1
+                z = 2k + a + b
+                p = ((z-1)*((z-2)*z*x + a^2-b^2)*p1 -
+                     2(k+a-1)*(k+b-1)*z*p0) / (2k*(k+a+b)*(z-2))
+                t = 2x*t1 - t0
+                actual += j[k+1]*p
+                expected += c[k+1]*t
+                p0, p1 = p1, p
+                t0, t1 = t1, t
+            end
+            @test abs(actual-expected) <= 4e-13 * max(1, abs(expected))
+        end
+    end
+end
+
+@testset "Padua order and mask" begin
+    for n in (1, 2, 7, 150, 151)
+        dom = [-2.0, 3.0, -4.0, 5.0]
+        port, portmask = invoke(paduapts, Tuple{Integer,Any}, n, dom; nargout=2)
+        points, mask = paduapts(n, dom; nargout=2)
+        @test maximum(abs, points-port) <= 2e-15
+        @test mask == portmask
+    end
+end
+
+@testset "Batched type III NUFFT" begin
+    n = 1024
+    k = 0:n-1
+    c = exp.(-k ./ 128) .* cis.(k ./ 5)
+    x = (k .+ 0.1 .* sin.(k)) ./ n
+    omega = k .+ 0.2 .* sin.(k)
+    y, plan = chebfun_nufft(c, x, omega, 3; nargout=2)
+    @test plan === nothing
+    setprecision(BigFloat, 128) do
+        for i in (1, 2, 7, 17, n÷5, n÷2, n)
+            expected = sum(Complex{BigFloat}(c[j]) * cispi(-2BigFloat(x[i])*omega[j])
+                           for j in 1:n)
+            @test abs(y[i] - expected) <= 1e-12 * max(1, abs(expected))
+        end
+    end
+end
+
+@testset "Prepared r2r chunks under a caller FFTW scope" begin
+    if VERSION >= v"1.12" && Threads.nthreads() > 1 &&
+       (FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9")
+        C = ChebfunCore
+        x = [sin(i*j/7) for i in 1:16384, j in 1:8]
+        serial = C._r2r_transform(x, FFTW.REDFT10, 0.5; threading=false)
+        expected = chebfun_dct(x)
+        @test expected ≈ serial
+        status, task = FFTW.set_num_threads(3) do
+            child = Threads.@spawn chebfun_dct(x)
+            status = timedwait(() -> istaskdone(child), 5; pollint=0.01)
+            @test FFTW.get_num_threads() == 3
+            status, child
+        end
+        @test status === :ok
+        @test fetch(task) == expected
+    end
+end
+
+@testset "Cold planning leaves caller backend settings visible" begin
+    if Threads.nthreads() > 1 && (FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9")
+        for (count, n) in ((1, 1031), (3, 1049))
+            FFTW.set_num_threads(count) do
+                active = Threads.Atomic{Bool}(true)
+                ready = Threads.Atomic{Bool}(false)
+                observer = Threads.@spawn begin
+                    counts = Set{Int}()
+                    blas_counts = Set{Int}()
+                    while active[]
+                        push!(counts, FFTW.get_num_threads())
+                        push!(blas_counts, BLAS.get_num_threads())
+                        ready[] = true
+                        yield()
+                    end
+                    counts, blas_counts
+                end
+                while !ready[]
+                    yield()
+                end
+                expected_blas = BLAS.get_num_threads()
+                try
+                    x = sin.(1:n)
+                    @test chebfun_idct(chebfun_dct(x)) ≈ x
+                finally
+                    active[] = false
+                end
+                observed, observed_blas = fetch(observer)
+                @test observed == Set([count])
+                @test observed_blas == Set([expected_blas])
+            end
+        end
+    end
+end

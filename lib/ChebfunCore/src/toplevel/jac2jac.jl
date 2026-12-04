@@ -9,7 +9,13 @@ fast fractional conversions of Townsend, Webb & Olver.  `c_jac` is a Vector
 or a matrix (one column per function).
 """
 function jac2jac(c_jac::AbstractVecOrMat, alpha::Real, beta::Real, gam::Real, delta::Real)
-    C = Matrix{promote_type(Float64, eltype(c_jac))}(_tomat(c_jac))
+    C = _tomat(c_jac)
+    size(C, 1) < 2 && return _fromat(Matrix{promote_type(Float64, eltype(C))}(C), c_jac)
+    if all(p -> isfinite(p) && p > -1, (alpha, beta, gam, delta))
+        native = _basis_convert(:jac2jac, C, alpha, beta, gam, delta)
+        native === nothing || return _fromat(native, c_jac)
+    end
+    C = Matrix{promote_type(Float64, eltype(c_jac))}(C)
     C, A, B = _jac2jac_integerConversion(C, alpha, beta, gam, delta)
     if abs(A - gam) > 1e-15
         C = _jac2jac_fractionalConversion(C, A, B, gam)
@@ -193,6 +199,9 @@ function cheb2jac(c_cheb::AbstractVecOrMat, alpha::Real, beta::Real)
     elseif alpha == -0.5 && beta == -0.5
         scl = [1; cumprod(_jac2jac_colon(1 / 2, 1, 1 / 2 + N - 2) ./ collect(1:N-1))]   # P_n^(-1/2,-1/2)(1)
         c_jac = C ./ scl
+    elseif N >= 2 && isfinite(alpha) && isfinite(beta) && alpha > -1 && beta > -1 &&
+           (native = _basis_convert(:cheb2jac, C, alpha, beta)) !== nothing
+        c_jac = native
     elseif N <= 512
         c_jac = _cheb2jac_direct(C, alpha, beta)
     else
@@ -296,6 +305,9 @@ function jac2cheb(c_jac::AbstractVecOrMat, alpha::Real, beta::Real)
     N = size(C, 1)
     if alpha == 0 && beta == 0
         c_cheb = leg2cheb(C)
+    elseif N >= 2 && isfinite(alpha) && isfinite(beta) && alpha > -1 && beta > -1 &&
+           (native = _basis_convert(:jac2cheb, C, alpha, beta)) !== nothing
+        c_cheb = native
     elseif N <= 512
         c_cheb = _jac2cheb_direct(C, alpha, beta)
     else

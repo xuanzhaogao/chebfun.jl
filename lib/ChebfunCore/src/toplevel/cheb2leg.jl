@@ -33,9 +33,10 @@ function cheb2leg(c_cheb::AbstractVecOrMat, varargin...)
     normalize = _cheb2leg_hasopt(varargin, "normalize", 4)
     C = _tomat(c_cheb)
     N = size(C, 1)
-    if N < 2
-        c_leg = C
-    elseif N < 513     # <-- determined experimentally
+    N < 2 && return _fromat(C, c_cheb)
+    native = _basis_convert(:cheb2leg, C; normleg=normalize)
+    native === nothing || return _fromat(native, c_cheb)
+    if N < 513     # <-- determined experimentally
         c_leg = _cheb2leg_direct(C, normalize)
     else
         c_leg = _cheb2leg_fast(C, normalize)

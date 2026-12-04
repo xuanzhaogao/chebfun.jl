@@ -2,6 +2,7 @@
 include("standardChop.jl")
 include("bary.jl")
 include("chebpts.jl")
+include("padua_transform.jl")
 include("besselroots.jl")
 include("barymat.jl")
 include("colloc.jl")

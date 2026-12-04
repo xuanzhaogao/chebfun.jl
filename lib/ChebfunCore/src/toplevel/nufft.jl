@@ -92,6 +92,8 @@ function _nufft_type2(c, x, tol)
 end
 
 function _nufft_type3(c, x, omega, tol)
+    native = _nufft_native_type3(c, x, omega, tol)
+    native === nothing || return native, nothing
     # Type-III NUFFT: f_j = sum_k c_k exp(-2 pi i x_j omega_k).
     x = x isa Number ? [x] : x
     omega = omega isa Number ? [omega] : vec(omega)
@@ -113,6 +115,32 @@ function _nufft_type3(c, x, omega, tol)
         f = f .+ u[:, s] .* tmp1[t]
     end
     return f, nothing
+end
+
+# FastTransforms' prepared type III batches the inner type I transforms.
+# Keep its mutable scratch local and inherit the guarded one-thread planner.
+_nufft_native_type3(c, x, omega, tol) = nothing
+
+function _nufft_native_type3(c::AbstractVector{<:Union{Float64,ComplexF64}},
+                             x::AbstractVector{Float64}, omega::AbstractVector{Float64},
+                             tol::Float64)
+    isassigned(_basis_backend) || return nothing
+    n = length(c)
+    n >= 1024 && length(x) == length(omega) == n || return nothing
+    _fft_matlab_batching() && return nothing
+    all(isfinite, c) && all(t -> 0 <= t <= 1, x) &&
+        all(t -> abs(t) <= n, omega) || return nothing
+    # At exact grids the port and dependency have separate degenerate
+    # low-rank formulas. Keep the port's existing behavior there.
+    any(t -> !isinteger(n*t), x) && any(t -> !isinteger(t), omega) || return nothing
+    plan = _fft_try_plan(() -> _basis_backend[].plan_nufft3(x, omega, tol))
+    plan === nothing && return nothing
+    return _nufft_apply_type3(plan, c)
+end
+
+function _nufft_apply_type3(plan, c)
+    f = Vector{ComplexF64}(undef, length(c))
+    return mul!(f, plan, Vector{ComplexF64}(c))
 end
 
 function _nufft_algorithmicParameters(x, N, tol = nothing; nout = 3)
