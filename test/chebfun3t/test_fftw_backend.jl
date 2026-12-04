@@ -11,6 +11,28 @@ using Chebfun: ChebTech1, ChebTech2, TrigTech, ChebFun3, ChebFun3t,
     @test mfft([1.0 2.0 3.0; 4.0 5.0 6.0], 2, 2) == [3.0 -1.0; 9.0 -1.0]
 end
 
+@testset "FFTW plan cache uses the selected thread count" begin
+    fftw = Chebfun.FFTW
+    if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
+        small = complex.(sin.(1:128), cos.(1:128))
+        large = repeat(small, 1024)
+        cache = Chebfun._fft_plan_cache()
+        original_threads = fftw.get_num_threads()
+        for num_threads in (2, 1)
+            fftw.set_num_threads(num_threads) do
+                @test mfft(small) ≈ fftw.plan_fft(small; num_threads=1) * small
+                @test mfft(large) ≈ fftw.fft(large)
+                @test fftw.get_num_threads() == num_threads
+            end
+        end
+        @test fftw.get_num_threads() == original_threads
+        @test haskey(cache, (:fwd, length(small), 1))
+        @test !haskey(cache, (:fwd, length(small), 2))
+        @test haskey(cache, (:fwd, length(large), 1))
+        @test haskey(cache, (:fwd, length(large), 2))
+    end
+end
+
 @testset "MATLAB FFT real output and signed zeros" begin
     for x in (ones(5), zeros(5), complex.(ones(5)))
         y = mfft(x)
