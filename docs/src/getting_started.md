@@ -39,3 +39,11 @@ u(0.25)
 
 For graphics, add CairoMakie to your environment and follow the
 [plotting guide](guide/plotting.md).
+
+## Threaded Julia sessions
+
+With OpenBLAS, workloads that make many small matrix calls, such as
+piecewise quasimatrix SVD, can run faster with one BLAS thread. Start Julia
+with `OPENBLAS_NUM_THREADS=1 julia --threads=auto` to keep Julia's worker
+threads available. In an existing session, use `LinearAlgebra.BLAS.set_num_threads(1)`
+after loading `LinearAlgebra`.
