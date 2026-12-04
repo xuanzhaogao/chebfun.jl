@@ -37,6 +37,7 @@ makedocs(
         "Contributor guide" => [
             "Architecture" => "dev/architecture.md",
             "Roadmap" => "dev/roadmap.md",
+            "ChebfunCore design proposal" => "dev/design/core.md",
             "Validation" => "dev/validation.md",
             "Porting notes" => "dev/porting_notes.md",
         ],
