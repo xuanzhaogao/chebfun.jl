@@ -113,7 +113,12 @@ end
 
 Port of CHEBOP/NARGIN: the number of input arguments to N.OP (0 if empty).
 """
-nargin(N::ChebOp) = _isemptyval(N.op) ? 0 : _chebop_nargin(N.op)
+function nargin(N::ChebOp)
+    # Arity only needs the stored callback. Accessing N.op constructs a
+    # callable wrapper, which compiles anew for each operator closure type.
+    op = getfield(N, :op)
+    return _isemptyval(op) ? 0 : _chebop_nargin(op)
+end
 
 """
     nVars = numVars(N)

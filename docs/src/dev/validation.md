@@ -14,7 +14,7 @@ OPENBLAS_NUM_THREADS=1 julia --project=. -e 'using Pkg; Pkg.test(; test_args=["a
 Run an individual package from the umbrella development environment:
 
 ```sh
-OPENBLAS_NUM_THREADS=1 julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test("ChebfunCore")'
+OPENBLAS_NUM_THREADS=1 julia --project=. -e 'using Pkg; Pkg.resolve(); Pkg.instantiate(); Pkg.test("ChebfunCore")'
 ```
 
 You can also activate a package directly, for example with

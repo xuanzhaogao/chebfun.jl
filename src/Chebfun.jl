@@ -50,6 +50,7 @@ include("plotting_api.jl")
 include("exports.jl")
 
 function __init__()
+    Core.setglobal!(Chebfun1D._ChebfunStrOps, :Chebfun, Chebfun)
     ChebfunOperators._stringParser_namespace[] = Chebfun
 end
 

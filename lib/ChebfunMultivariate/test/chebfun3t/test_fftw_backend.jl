@@ -12,11 +12,11 @@ using ChebfunMultivariate: ChebFun3, ChebFun3t
 end
 
 @testset "FFTW plan cache uses the selected thread count" begin
-    fftw = Chebfun.FFTW
+    fftw = ChebfunCore.FFTW
     if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
         small = complex.(sin.(1:128), cos.(1:128))
         large = repeat(small, 1024)
-        cache = Chebfun._fft_plan_cache()
+        cache = ChebfunCore._fft_plan_cache()
         original_threads = fftw.get_num_threads()
         for num_threads in (2, 1)
             fftw.set_num_threads(num_threads) do
@@ -34,9 +34,9 @@ end
 end
 
 @testset "Warm FFT while another task holds the planner lock" begin
-    fftw = Chebfun.FFTW
+    fftw = ChebfunCore.FFTW
     if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
-        x = sin.(1:Chebfun._FFT_THREAD_THRESHOLD)
+        x = sin.(1:ChebfunCore._FFT_THREAD_THRESHOLD)
         original_threads = fftw.get_num_threads()
         expected = fftw.set_num_threads(2) do
             vals2coeffs(TrigTech, x)
@@ -58,11 +58,11 @@ end
 end
 
 @testset "Warm FFT after changing the configured thread count" begin
-    fftw = Chebfun.FFTW
+    fftw = ChebfunCore.FFTW
     if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
         n = 3 << 16
         x = complex.(sin.(1:n), cos.(1:n))
-        cache = Chebfun._fft_plan_cache()
+        cache = ChebfunCore._fft_plan_cache()
         original_threads = fftw.get_num_threads()
         try
             fftw.set_num_threads(1)

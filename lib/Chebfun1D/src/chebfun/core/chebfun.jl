@@ -887,6 +887,8 @@ end
 module _ChebfunStrOps
 import ..Chebfun1D
 import ..Chebfun1D: AbstractChebfun, erfc, erfcx, fix, nextpow2
+# The umbrella sets this binding when it loads.
+global Chebfun::Module
 const i = im
 const j = im
 const inf = Inf

@@ -12,7 +12,7 @@ checkout and make `matlab` available on PATH. Optionally set
 
 ```sh
 export CHEBFUN_MATLAB="$HOME/src/chebfun"
-julia --project=dev/matlab_compare -e 'using Pkg; Pkg.instantiate()'
+julia --project=dev/matlab_compare -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()'
 OPENBLAS_NUM_THREADS=1 julia --project=dev/matlab_compare \
     dev/matlab_compare/run.jl dev/matlab_compare/cases_core.jl --tol=1e-13
 ```
