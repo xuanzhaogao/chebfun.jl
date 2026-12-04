@@ -33,6 +33,30 @@ end
     end
 end
 
+@testset "Warm FFT while another task holds the planner lock" begin
+    fftw = Chebfun.FFTW
+    if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
+        x = sin.(1:Chebfun._FFT_THREAD_THRESHOLD)
+        original_threads = fftw.get_num_threads()
+        expected = fftw.set_num_threads(2) do
+            vals2coeffs(TrigTech, x)
+        end
+        status, child = fftw.set_num_threads(2) do
+            started = Channel{Nothing}(1)
+            task = Threads.@spawn begin
+                put!(started, nothing)
+                vals2coeffs(TrigTech, x)
+            end
+            take!(started)
+            timedwait(() -> istaskdone(task), 5; pollint=0.01), task
+        end
+        # Leave the scope before fetching so a regression reports a failure.
+        @test status === :ok
+        @test fetch(child) == expected
+        @test fftw.get_num_threads() == original_threads
+    end
+end
+
 @testset "MATLAB FFT real output and signed zeros" begin
     for x in (ones(5), zeros(5), complex.(ones(5)))
         y = mfft(x)

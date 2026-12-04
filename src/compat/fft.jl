@@ -15,22 +15,29 @@ _fft_nbatch(k::Integer) = _fft_matlab_batching() ? 4 * (k ÷ 4) : 0
 # Task scheduling dominates the cost of short FFTs. In the FFTW ESTIMATE
 # size sweep, 16 threads first sped up all transform kinds at 2^17 points.
 const _FFT_THREAD_THRESHOLD = 1 << 17
+const _FFT_UNSPECIFIED_THREADS = typemin(Int)
 
-function _fft_plan_threads(n::Int)
-    # FFTW.jl's per-plan thread option queries the current planner setting.
-    # FFTW 3.3.8 (the single-threaded MATLAB parity backend) lacks that API.
-    FFTW.fftw_provider == "fftw" && FFTW.version < v"3.3.9" && return nothing
-    n < _FFT_THREAD_THRESHOLD && return 1
-    # Read outside our cache lock and wait out any scoped planner override.
-    return Int(lock(FFTW.get_num_threads, FFTW.fftwlock))
+function _fft_get_plan_threads(; wait_for_planner::Bool)
+    if wait_for_planner
+        lock(FFTW.fftwlock)
+    elseif !trylock(FFTW.fftwlock)
+        return _FFT_UNSPECIFIED_THREADS
+    end
+    try
+        return Int(FFTW.get_num_threads())
+    finally
+        unlock(FFTW.fftwlock)
+    end
 end
 
 # Reuse the estimate plan and its work buffers for each length and thread count.
-# Hold the lock until execution and the output copy are finished. FFTW plans
+# The unspecified count keys legacy plans and the most recently used large
+# plan for each transform. The latter can execute while the planner is busy.
+# Hold the cache lock through execution and the output copy. FFTW plans
 # contain process-local pointers, so on Julia 1.11 use fresh plans.
 const _PLANLOCK = ReentrantLock()
 @static if VERSION >= v"1.12"
-    const _fft_plan_cache = Base.OncePerProcess(Dict{Tuple{Symbol,Int,Union{Nothing,Int}},Tuple})
+    const _fft_plan_cache = Base.OncePerProcess(Dict{Tuple{Symbol,Int,Int},Tuple})
 else
     _fft_plan_cache() = nothing
 end
@@ -65,13 +72,24 @@ end
 
 function _fft_exec(kind::Symbol, n::Int, x::AbstractVector, ::Type{Tin},
                    ::Type{Tout}) where {Tin,Tout}
-    num_threads = _fft_plan_threads(n)
+    # FFTW.jl's per-plan thread option queries the current planner setting.
+    # FFTW 3.3.8 (the single-threaded MATLAB parity backend) lacks that API.
+    supports_plan_threads = FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9"
+    use_configured_threads = supports_plan_threads && n >= _FFT_THREAD_THRESHOLD
     cache = _fft_plan_cache()
-    key = (kind, n, num_threads)
+    selected_threads = if use_configured_threads
+        _fft_get_plan_threads(; wait_for_planner=cache === nothing)
+    else
+        supports_plan_threads ? 1 : _FFT_UNSPECIFIED_THREADS
+    end
+    lookup_key = (kind, n, selected_threads)
     if cache !== nothing
         result = lock(_PLANLOCK) do
-            buffers = get(cache, key, nothing)
+            buffers = get(cache, lookup_key, nothing)
             buffers === nothing && return nothing
+            if use_configured_threads && selected_threads != _FFT_UNSPECIFIED_THREADS
+                cache[(kind, n, _FFT_UNSPECIFIED_THREADS)] = buffers
+            end
             plan, input, output = buffers
             copyto!(input, x)
             mul!(output, plan, input)
@@ -82,13 +100,22 @@ function _fft_exec(kind::Symbol, n::Int, x::AbstractVector, ::Type{Tin},
 
     # Plan outside the cache lock so an FFTW thread-setting scope can call
     # this code while a different task is waiting for FFTW's planner lock.
+    planning_threads = if use_configured_threads && selected_threads == _FFT_UNSPECIFIED_THREADS
+        _fft_get_plan_threads(; wait_for_planner=true)
+    else
+        selected_threads
+    end
+    num_threads = supports_plan_threads ? planning_threads : nothing
     plan, input, output = _fft_plan_buffers(kind, n, Tin, Tout, num_threads)
     copyto!(input, x)
     mul!(output, plan, input)
     cache === nothing && return output::Vector{Tout}
     result = copy(output)::Vector{Tout}
     lock(_PLANLOCK) do
-        get!(cache, key, (plan, input, output))
+        buffers = get!(cache, (kind, n, planning_threads), (plan, input, output))
+        if use_configured_threads
+            cache[(kind, n, _FFT_UNSPECIFIED_THREADS)] = buffers
+        end
     end
     return result
 end
