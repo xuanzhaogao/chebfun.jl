@@ -15,6 +15,11 @@ using Pkg
 Pkg.develop(path="/path/to/chebfun.jl")
 ```
 
+On Julia 1.11, if you previously installed Chebfun with `Pkg.add(url=...)`,
+run the checkout command above in the same environment. This switches the
+installation to the checkout so Julia can resolve the local packages under
+`lib/`.
+
 ## Quick start
 
 ```julia

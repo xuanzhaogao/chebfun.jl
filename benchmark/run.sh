@@ -28,7 +28,7 @@ if [[ ${2:-} == --quick ]]; then
 fi
 
 julia=("$julia_cmd" --startup-file=no --project="$bench_dir")
-OPENBLAS_NUM_THREADS=1 "${julia[@]}" --threads=1 -e 'using Pkg; Pkg.instantiate()'
+OPENBLAS_NUM_THREADS=1 "${julia[@]}" --threads=1 -e 'using Pkg; Pkg.resolve(); Pkg.instantiate()'
 OPENBLAS_NUM_THREADS=1 "${julia[@]}" --threads=1 "$bench_dir/prepare_matlab.jl" "$scratch"
 export BENCH_MATLAB_DIR="$bench_dir/matlab"
 export BENCH_MATLAB_CASES="$scratch"

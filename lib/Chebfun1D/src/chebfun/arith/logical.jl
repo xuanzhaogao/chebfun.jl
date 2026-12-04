@@ -88,9 +88,13 @@ const _LogicalArg = Union{AbstractChebfun,Number}
     eq(f, g)   /  f .== g
 
 Port of @chebfun/eq.m: a chebfun which is 1 where `f == g` and 0 elsewhere
-(`f`, `g` scalar-valued chebfuns or scalars).
+(`f` and `g` are scalar-valued chebfuns or scalars, with at least one
+chebfun).
 """
-function eq(f::_LogicalArg, g::_LogicalArg)
+eq(f::AbstractChebfun, g::_LogicalArg) = _chebfun_eq(f, g)
+eq(f::Number, g::AbstractChebfun) = _chebfun_eq(f, g)
+
+function _chebfun_eq(f, g)
     if _arith_isempty(f)
         return f
     elseif _arith_isempty(g)
@@ -125,7 +129,10 @@ end
 
 Port of @chebfun/ne.m: a chebfun which is 1 where `f != g` and 0 elsewhere.
 """
-function ne(f::_LogicalArg, g::_LogicalArg)
+ne(f::AbstractChebfun, g::_LogicalArg) = _chebfun_ne(f, g)
+ne(f::Number, g::AbstractChebfun) = _chebfun_ne(f, g)
+
+function _chebfun_ne(f, g)
     if _arith_isempty(f)
         return f
     elseif _arith_isempty(g)
@@ -161,7 +168,10 @@ end
 
 Port of @chebfun/lt.m: a chebfun which is 1 where `f < g` and 0 elsewhere.
 """
-function lt(f::_LogicalArg, g::_LogicalArg)
+lt(f::AbstractChebfun, g::_LogicalArg) = _chebfun_lt(f, g)
+lt(f::Number, g::AbstractChebfun) = _chebfun_lt(f, g)
+
+function _chebfun_lt(f, g)
     if _arith_isempty(f)
         return f
     elseif _arith_isempty(g)
@@ -191,7 +201,10 @@ end
 
 Port of @chebfun/le.m: a chebfun which is 1 where `f <= g` and 0 elsewhere.
 """
-function le(f::_LogicalArg, g::_LogicalArg)
+le(f::AbstractChebfun, g::_LogicalArg) = _chebfun_le(f, g)
+le(f::Number, g::AbstractChebfun) = _chebfun_le(f, g)
+
+function _chebfun_le(f, g)
     if _arith_isempty(f)
         return f
     elseif _arith_isempty(g)
@@ -221,14 +234,16 @@ end
 
 Port of @chebfun/gt.m: `lt(g, f)`.
 """
-gt(f::_LogicalArg, g::_LogicalArg) = lt(g, f)
+gt(f::AbstractChebfun, g::_LogicalArg) = lt(g, f)
+gt(f::Number, g::AbstractChebfun) = lt(g, f)
 
 """
     ge(f, g)   /  f .>= g
 
 Port of @chebfun/ge.m: `le(g, f)`.
 """
-ge(f::_LogicalArg, g::_LogicalArg) = le(g, f)
+ge(f::AbstractChebfun, g::_LogicalArg) = le(g, f)
+ge(f::Number, g::AbstractChebfun) = le(g, f)
 
 # --------------------------------------------------------------- any / all --
 # MATLAB any/all of a FUN or of a matrix as a 1 x m Bool matrix.

@@ -95,6 +95,10 @@ Private = false
 Pages = ["toplevel/chebpts.jl", "toplevel/legpts.jl", "toplevel/jacpts.jl", "toplevel/quadmisc.jl", "toplevel/quad2d.jl", "toplevel/coeffconv.jl", "toplevel/diffmat.jl", "toplevel/cheb2leg.jl", "toplevel/leg2cheb.jl", "toplevel/jac2jac.jl"]
 ```
 
+```@docs
+intmat
+```
+
 ## Plotting
 
 See the [plotting guide](guide/plotting.md) for the extension's entry points.

@@ -297,12 +297,12 @@ iszero(f::BallFun) = count(!iszero, f.coeffs) == 0
 Vertical concatenation of three BALLFUN objects: a BALLFUNV (port of
 @ballfun/vertcat.m).
 """
-function vertcat(varargin::BallFun...)
-    nargin = length(varargin)
+function vertcat(f::BallFun, varargin::BallFun...)
+    nargin = 1 + length(varargin)
     if nargin == 1
-        return varargin[1]
+        return f
     elseif nargin == 3
-        return ballfunv(varargin...)
+        return ballfunv(f, varargin...)
     else
         cheb_error("BALLFUN:vertcat:tooManyInputs",
                    "Can only vertically concatenate three BALLFUN objects.")
