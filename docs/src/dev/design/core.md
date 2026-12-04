@@ -897,17 +897,23 @@ The compatibility FFT and r2r caches lease process-local workspaces and
 evict the least recently used idle workspace when they reach capacity.
 New FFTW plans use the caller's existing one-thread setting. A cold miss
 under a foreign planner lock or a non-one count uses the port with a serial
-radix-2 or Bluestein FFT. FFTW 3.3.8 keeps the original grouping and ported
-algorithms for bit parity. DCT and DST I–IV use native r2r, as do first-kind
-Chebyshev conversions. First-kind adapters retain their compatibility
-double precision. Second-kind transforms retain the port.
+radix-2 or Bluestein FFT. The serial fallback scales extreme inputs by a
+power of two to protect intermediates and clears imaginary roundoff on
+forward transforms of circularly conjugate-symmetric inputs. FFTW 3.3.8
+keeps the original grouping and ported algorithms for bit parity. DCT and
+DST I–IV use native r2r, as do first-kind Chebyshev conversions. The four
+type-IV adapters widen single-precision inputs to match the MATLAB
+double-precision embedding. Singleton IDCT-I applies the port's real
+narrowing before the singular inverse scale. First-kind adapters retain
+their compatibility double precision. Second-kind transforms retain the port.
 
 The six basis conversions use size-, parameter-, option- and
 precision-specific FastTransforms plans. Cache entries lease the native
-handle through the whole apply. The combined Legendre normalization and
-transpose applies the normalization diagonal to the input, as in the
-port. The ultraspherical zero-parameter limit retains its existing Jacobi
-scaling.
+handle through the whole apply. BigFloat conversion packs both components
+at the plan's precision before the in-place multiply. The combined
+Legendre normalization and transpose applies the normalization diagonal
+to the input, as in the port. The ultraspherical zero-parameter limit
+retains its existing Jacobi scaling.
 
 At length 4,096 with `(α,β)=(0.25,0.75)`, seven pointwise comparisons
 against a 256-bit recurrence, including both endpoints, gave scaled
@@ -919,10 +925,18 @@ took 9.34 ms on the port and 4.60 ms with FastTransforms, with seven
 128-bit direct evaluations giving scaled errors of `6.25e-15` and
 `6.08e-15`. A paired sweep at 1,024, 2,048, 4,096 and 8,192
 points gave 2.3–3.1× speedups and scaled errors below `6.1e-15`
-with the new adapter. FastTransforms handles square Float64 grids
-with at least 1,024 entries, points in `[0,1]`, and frequency magnitudes
-at most the grid length. Other layouts and calls without guarded
-planning use the port. The ordered Padua adapter took 0.026 ms at
+with the new adapter. The dispatch gate covers square Float64 grids
+from 1,024 to 8,192 entries, with `x` in `[0,1]` and frequencies in
+`[0,n]`. With zero-based index `k`, it requires
+`abs(n*x[k] - k) ≤ 1/8` and `abs(ω[k] - k) ≤ 1/4`, with nonzero
+jitter in each grid. A paired review sweep used sinusoidal, alternating
+and mixed jitter, eleven lengths through 8,192, and nine samples
+including planning. Median speedups were 1.2–3.2×. Errors at sampled
+points against 128-bit direct sums were comparable to the port and below
+`1.7e-12` in scaled maximum norm, including a highest-frequency-only input.
+Other layouts and calls without guarded planning use the port. At length
+2,048 the negative half-shifted frequency grid still has a maximum error
+of `1.66e-3` on the port. The ordered Padua adapter took 0.026 ms at
 degree 150 versus 1.22 ms for the port, and 0.067 ms at odd degree 151
 versus 1.20 ms. The mapped coordinates agreed within `1.8e-15` across
 degrees 1, 2, 6, 7, 150, 151 and 500. It restores the odd-degree order
@@ -958,20 +972,20 @@ unchanged kernels on the shared host.
 
 | Case | 1 thread before | 1 thread after | 8 threads before | 8 threads after |
 | --- | ---: | ---: | ---: | ---: |
-| DCT-II | 70.18 / 67.51 / 273 / 2558 | 2.80 / 2.10 / 9 / 8 | 29.14 / 67.51 / 273 / 945 | 1.86 / 2.10 / 99 / 16 |
-| IDCT-II | 72.56 / 62.14 / 296 / 1396 | 2.64 / 2.10 / 9 / 7 | 36.01 / 62.14 / 296 / 514 | 1.47 / 2.10 / 99 / 6 |
-| DCT-I | 60.85 / 56.63 / 341 / 97 | 23.41 / 2.10 / 9 / 32 | 28.79 / 56.63 / 341 / 39 | 14.72 / 2.10 / 99 / 20 |
-| DST-II | 73.80 / 78.00 / 293 / 896 | 2.77 / 2.10 / 8 / 18 | 23.25 / 78.00 / 293 / 352 | 2.30 / 2.10 / 98 / 16 |
-| `cheb2leg` | 321.23 / 314.99 / 8024 / 9501 | 18.74 / 0.26 / 9 / 163 | 104.47 / 314.99 / 8024 / 3534 | 18.56 / 0.26 / 9 / 164 |
-| `leg2cheb` | 299.26 / 317.28 / 7728 / 2958 | 18.44 / 0.26 / 9 / 294 | 109.13 / 317.29 / 7728 / 1140 | 19.21 / 0.26 / 9 / 292 |
-| NUFFT I | 74.78 / 91.24 / 405 / 5969 | 73.18 / 91.24 / 445 / 2317 | 30.65 / 91.24 / 405 / 2313 | 58.25 / 91.24 / 445 / 2300 |
-| NUFFT II | 69.94 / 79.70 / 313 / 51 | 28.96 / 79.70 / 353 / 93 | 24.22 / 79.70 / 313 / 24 | 23.85 / 79.70 / 353 / 96 |
-| `chebpts` | 29.12 / 31.46 / 96 / 973 | 19.91 / 31.46 / 97 / 606 | 20.44 / 31.46 / 96 / 635 | 20.83 / 31.46 / 97 / 574 |
-| `chebpts`, first kind | 25.01 / 17.31 / 104 / 846 | 8.09 / 17.31 / 108 / 146 | 9.58 / 17.31 / 104 / 323 | 8.20 / 17.31 / 108 / 143 |
-| First-kind values → coefficients | 60.64 / 63.32 / 263 / 52 | 2.75 / 2.10 / 9 / 11 | 22.36 / 63.32 / 263 / 22 | 1.71 / 2.10 / 99 / 9 |
-| First-kind coefficients → values | 51.21 / 55.84 / 283 / 50 | 2.63 / 2.10 / 9 / 12 | 15.87 / 55.84 / 283 / 20 | 1.69 / 2.10 / 99 / 9 |
-| Second-kind values → coefficients | 74.15 / 60.82 / 275 / 99 | 30.34 / 60.82 / 339 / 50 | 27.07 / 60.82 / 275 / 38 | 29.23 / 60.82 / 339 / 50 |
-| Second-kind coefficients → values | 67.93 / 52.44 / 323 / 72 | 26.12 / 52.44 / 387 / 43 | 21.68 / 52.44 / 323 / 26 | 26.69 / 52.44 / 387 / 43 |
+| DCT-II | 21.74 / 67.51 / 273 / 370 | 2.77 / 2.10 / 9 / 8 | 23.06 / 67.51 / 273 / 379 | 1.20 / 2.10 / 99 / 15 |
+| IDCT-II | 26.46 / 62.14 / 296 / 513 | 2.67 / 2.10 / 9 / 7 | 25.25 / 62.14 / 296 / 516 | 1.23 / 2.10 / 99 / 6 |
+| DCT-I | 22.48 / 56.63 / 341 / 38 | 23.43 / 2.10 / 9 / 33 | 28.13 / 56.63 / 341 / 40 | 6.77 / 2.10 / 99 / 16 |
+| DST-II | 29.50 / 78.00 / 293 / 278 | 2.81 / 2.10 / 8 / 15 | 27.09 / 78.00 / 293 / 272 | 2.17 / 2.10 / 98 / 14 |
+| `cheb2leg` | 137.83 / 315.00 / 8024 / 3057 | 20.10 / 0.26 / 9 / 168 | 124.51 / 315.00 / 8024 / 2985 | 20.77 / 0.26 / 9 / 177 |
+| `leg2cheb` | 132.56 / 317.28 / 7728 / 1139 | 20.62 / 0.26 / 9 / 296 | 115.02 / 317.28 / 7728 / 1168 | 22.67 / 0.26 / 9 / 312 |
+| NUFFT I | 32.98 / 91.24 / 405 / 2125 | 36.46 / 91.24 / 445 / 2200 | 25.51 / 91.24 / 405 / 2139 | 73.86 / 91.24 / 445 / 2300 |
+| NUFFT II | 24.04 / 79.70 / 313 / 28 | 28.40 / 79.70 / 353 / 98 | 24.34 / 79.70 / 313 / 21 | 26.14 / 79.70 / 353 / 108 |
+| `chebpts` | 20.92 / 31.46 / 96 / 163 | 18.55 / 31.46 / 97 / 166 | 24.54 / 31.46 / 96 / 173 | 19.24 / 31.46 / 97 / 171 |
+| `chebpts`, first kind | 9.54 / 17.31 / 104 / 142 | 10.50 / 17.31 / 108 / 142 | 10.52 / 17.31 / 104 / 143 | 10.60 / 17.31 / 108 / 149 |
+| First-kind values → coefficients | 20.18 / 63.32 / 263 / 25 | 2.82 / 2.10 / 9 / 9 | 18.98 / 63.32 / 263 / 22 | 1.23 / 2.10 / 99 / 8 |
+| First-kind coefficients → values | 18.98 / 55.84 / 283 / 18 | 2.68 / 2.10 / 9 / 9 | 21.29 / 55.84 / 283 / 19 | 1.15 / 2.10 / 99 / 8 |
+| Second-kind values → coefficients | 27.69 / 60.82 / 275 / 42 | 29.32 / 60.82 / 339 / 42 | 27.23 / 60.82 / 275 / 38 | 25.73 / 60.82 / 339 / 43 |
+| Second-kind coefficients → values | 21.72 / 52.44 / 323 / 26 | 26.16 / 52.44 / 387 / 41 | 21.33 / 52.44 / 323 / 26 | 20.92 / 52.44 / 387 / 50 |
 
 In three paired runs on CPU 0, the medians of the run medians for the
 retained kernels were 30.84 → 31.30 ms for NUFFT I, 26.71 → 25.37 ms
@@ -979,6 +993,10 @@ for NUFFT II, and 13.77 → 13.87 ms for `chebpts`. The first NUFFT I
 runs were much noisier (56.37 and 79.81 ms). The eight-thread repeat
 gave 34.06 → 35.91 ms for NUFFT I, 27.21 → 28.68 ms for NUFFT II,
 and 14.28 → 16.42 ms for `chebpts`, with overlapping timing ranges.
+The fix-round eight-thread repeats on CPUs 10–17 gave 29.71 → 28.80 ms
+for NUFFT I, 21.71 → 21.43 ms for NUFFT II, and 14.00 → 14.07 ms for
+`chebpts`. This sweep measured the same retained kernels in isolation
+from the allocation-heavy basis benchmarks.
 The ordered first calls in the table include plan creation and any compilation left after package
 precompilation. In three fresh one-thread processes after Core import
 on CPU 22, the first-kind forward median fell from 123.9 to 6.4 ms.
@@ -998,6 +1016,13 @@ Late backend method additions also raised the first
 Chebfun1D extension compiles the constructors after FastTransforms
 loads. It took 13.1 s to precompile and brought the first call down
 to 0.38 s, including residual recompilation.
+
+The fix-round rerun with cached package images on CPU 10 measured
+median imports of 1.08 s before and 3.42 s after, and median first
+`chebfun(identity)` calls of 54 ms and 401 ms. Fresh first-kind
+forward and inverse calls went from 153/155 ms to 6.6/6.3 ms.
+Clean Core precompilation with two workers on CPUs 10 and 11 took
+60.62 s before and 158.15 s after.
 
 ### Upstream issue draft
 

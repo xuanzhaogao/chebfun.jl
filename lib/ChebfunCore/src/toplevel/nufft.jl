@@ -126,10 +126,16 @@ function _nufft_native_type3(c::AbstractVector{<:Union{Float64,ComplexF64}},
                              tol::Float64)
     isassigned(_basis_backend) || return nothing
     n = length(c)
-    n >= 1024 && length(x) == length(omega) == n || return nothing
+    1024 <= n <= 8192 && length(x) == length(omega) == n || return nothing
     _fft_matlab_batching() && return nothing
-    all(isfinite, c) && all(t -> 0 <= t <= 1, x) &&
-        all(t -> abs(t) <= n, omega) || return nothing
+    all(isfinite, c) || return nothing
+    # The measured layouts have one point and frequency per uniform grid
+    # cell, with bounded jitter. Frequencies must also stay in the
+    # low-rank approximation's interval [0, n].
+    for (k, (point, freq)) in enumerate(zip(x, omega))
+        0 <= point <= 1 && abs(n*point - (k-1)) <= 0.125 || return nothing
+        0 <= freq <= n && abs(freq - (k-1)) <= 0.25 || return nothing
+    end
     # At exact grids the port and dependency have separate degenerate
     # low-rank formulas. Keep the port's existing behavior there.
     any(t -> !isinteger(n*t), x) && any(t -> !isinteger(t), omega) || return nothing

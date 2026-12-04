@@ -16,14 +16,19 @@ const _CHEBFUN_R2R_INVERSE = (1, 3, 2, 4)
 
 function _chebfun_r2r(u, kind, sine::Bool, inverse::Bool)
     n = size(u, 1)
+    # MATLAB's type-IV embedding uses a double-precision work array.
+    if kind == 4 && eltype(u) <: Union{Float32,ComplexF32}
+        u = Matrix{promote_type(eltype(u), Float64)}(u)
+    end
     isempty(u) && return Matrix{float(eltype(u))}(u)
     _fft_matlab_batching() && return nothing
     actual = inverse ? _CHEBFUN_R2R_INVERSE[kind] : kind
     kinds = sine ? _CHEBFUN_DST_KINDS : _CHEBFUN_DCT_KINDS
     scale = inverse ? inv(n + (kind == 1 ? (sine ? 1 : -1) : 0)) : 0.5
     if n == 1
+        # Use the port's DCT-I narrowing before dividing by zero.
+        !sine && inverse && kind == 1 && return nothing
         factor = actual == 4 ? sqrt(2.0) : actual == 3 || (!sine && actual == 1) ? 1.0 : 2.0
-        # IDCT-I retains the port's division by zero at length one.
         y = (scale * factor) .* u
         if sine && kind == 1 && !isreal(u) && all(iszero ∘ real, u)
             return imag(y)
@@ -72,7 +77,7 @@ function _chebfun_dct(u::AbstractMatrix, type::Integer)
         y = y[end:-1:1, :]
     elseif type == 4
         # DCT-IV
-        v = zeros(T, 2n, m)
+        v = zeros(promote_type(T, Float64), 2n, m)
         v[2:2:end, :] = u
         y = _chebfun_dct(v, 3)
         y = y[1:n, :]
@@ -116,7 +121,17 @@ function _chebfun_idct(u::AbstractMatrix, type::Integer)
     n, m = size(u)
     T = float(eltype(u))
     if type == 1
-        y = (2 / (n - 1)) .* _chebfun_dct(u, 1)
+        v = _chebfun_dct(u, 1)
+        if n == 1 && eltype(v) <: Complex
+            # MATLAB preserves a zero component in a nonzero complex
+            # entry when scaling by Inf. A zero entry gives real NaN.
+            return map(v) do z
+                re, imaginary = reim(z)
+                iszero(imaginary) && return complex(Inf * re, imaginary)
+                return complex(iszero(re) ? re : Inf * re, Inf * imaginary)
+            end
+        end
+        y = (2 / (n - 1)) .* v
     elseif type == 2
         y = (2 / n) .* _chebfun_dct(u, 3)
     elseif type == 3

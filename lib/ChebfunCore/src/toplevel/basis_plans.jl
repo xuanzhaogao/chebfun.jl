@@ -95,21 +95,24 @@ function _basis_convert(::Type{R}, kind, C, parameters, normleg, trans) where {R
     end
 
     try
-        return _basis_apply(R, work, C, normleg && !normalized)
+        return _basis_apply(R, work, C, normleg && !normalized, bits)
     finally
         _fft_return(cache, key, work; limit=512 << 20, entries=16)
     end
 end
 
-function _basis_apply(::Type{R}, work::_BasisWorkspace, C, prescale) where {R}
+_basis_pack(::Type{R}, x, bits) where {R} = convert(R, x)
+_basis_pack(::Type{BigFloat}, x, bits) = BigFloat(x; precision=bits)
+
+function _basis_apply(::Type{R}, work::_BasisWorkspace, C, prescale, bits) where {R}
     iscomplex = eltype(C) <: Complex
     # Pack both components as columns for the same real basis matrix.
     n, m = size(C)
     buf = Matrix{R}(undef, n, iscomplex ? 2m : m)
     @inbounds for j in 1:m, i in 1:n
-        buf[i, j] = real(C[i, j])
+        buf[i, j] = _basis_pack(R, real(C[i, j]), bits)
         if iscomplex
-            buf[i, j+m] = imag(C[i, j])
+            buf[i, j+m] = _basis_pack(R, imag(C[i, j]), bits)
         end
     end
     if prescale

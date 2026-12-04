@@ -32,15 +32,30 @@ end
 
 _fft_serial_roots(n) = [cispi(-2k / n) for k in 0:n÷2-1]
 
+function _fft_serial_input_scale(x, growth_bits)
+    # Leave ordinary inputs untouched. A power-of-two scale provides
+    # headroom without rounding normal components.
+    scale = ldexp(1.0, -growth_bits)
+    limit = floatmax(Float64) * scale
+    return any(z -> max(abs(real(z)), abs(imag(z))) > limit, x) ? scale : 1.0
+end
+
 function _fft_serial_dft(x::Vector{ComplexF64}, backward::Bool)
     n = length(x)
     if ispow2(n)
-        return _fft_serial_radix2!(x, _fft_serial_roots(n), backward)
+        scale = _fft_serial_input_scale(x, trailing_zeros(n) + 2)
+        scale != 1 && (x .*= scale)
+        _fft_serial_radix2!(x, _fft_serial_roots(n), backward)
+        scale != 1 && (x ./= scale)
+        return x
     end
 
     # jk = (j²+k²−(j−k)²)/2. Reduce the square modulo 2n before
     # converting the angle to floating point to keep chirps accurate.
     m = nextpow(2, 2n - 1)
+    # Both forward FFTs and the unnormalized backward FFT can each
+    # grow by up to m before the convolution is divided by m.
+    scale = _fft_serial_input_scale(x, 3trailing_zeros(m) + 3)
     roots = _fft_serial_roots(m)
     sign = backward ? 1 : -1
     chirps = [cispi(sign * mod(widemul(k, k), 2n) / n) for k in 0:n-1]
@@ -48,7 +63,7 @@ function _fft_serial_dft(x::Vector{ComplexF64}, backward::Bool)
     b = zeros(ComplexF64, m)
     b[1] = 1
     @inbounds for k in 1:n
-        a[k] = x[k] * chirps[k]
+        a[k] = (x[k] * scale) * chirps[k]
     end
     @inbounds for k in 2:n
         b[k] = b[m-k+2] = conj(chirps[k])
@@ -58,7 +73,7 @@ function _fft_serial_dft(x::Vector{ComplexF64}, backward::Bool)
     a .*= b
     _fft_serial_radix2!(a, roots, true)
     @inbounds for k in 1:n
-        x[k] = (a[k] / m) * chirps[k]
+        x[k] = ((a[k] / m) * chirps[k]) / scale
     end
     return x
 end
@@ -81,6 +96,12 @@ function _fft_serial(kind::Symbol, n::Int, x::AbstractVector)
     full = _fft_serial_dft(Vector{ComplexF64}(x), kind === :bwd)
     if kind === :r2c
         resize!(full, n ÷ 2 + 1)
+    end
+    if kind !== :bwd && _fft_isconjsym(x) && all(isfinite, x)
+        # Circular conjugate symmetry makes the full forward DFT real.
+        # Project away roundoff before mfft decides the output type.
+        full .= real.(full)
+    elseif kind === :r2c
         full[1] = complex(real(full[1]))
         iseven(n) && (full[end] = complex(real(full[end])))
     end

@@ -22,6 +22,31 @@ using ChebfunCore, FFTW, LinearAlgebra, Test
         @test FFTW.get_num_threads() == original
         @test BLAS.get_num_threads() == blas
 
+        cache = ChebfunCore._fft_workspace_cache()
+        for (kind, len) in ((:r2c, 37), (:r2c, 5), (:fwd, 5))
+            ChebfunCore._fft_take(cache, (kind, len, 1))
+        end
+        status, task = FFTW.set_num_threads(3) do
+            child = Threads.@spawn begin
+                large = ChebfunCore.mfft([1e308; zeros(36)])
+                constant = ChebfunCore.mfft(ones(5))
+                symmetric = ChebfunCore.mfft(ComplexF64[1, 2+3im, 4+im, 4-im, 2-3im])
+                large, constant, symmetric
+            end
+            status = timedwait(() -> istaskdone(child), 5; pollint=0.01)
+            @test FFTW.get_num_threads() == 3
+            status, child
+        end
+        @test status === :ok
+        large, constant, symmetric = fetch(task)
+        @test large isa Vector{Float64}
+        @test all(isfinite, large)
+        @test maximum(abs, large ./ 1e308 .- 1) <= 4eps()
+        @test constant isa Vector{Float64}
+        @test constant ≈ [5, 0, 0, 0, 0] atol=4eps()
+        @test symmetric isa Vector{Float64}
+        @test symmetric ≈ real.(FFTW.fft(ComplexF64[1, 2+3im, 4+im, 4-im, 2-3im]))
+
         status, tasks = FFTW.set_num_threads(1) do
             expected = chebfun_dct(x)
             children = [Threads.@spawn(chebfun_dct(x)) for _ in 1:4]
@@ -47,6 +72,26 @@ end
     @test isreal(chebfun_idst(im .* [1., 2., 3.]))
     @test isempty(chebfun_dct(Float64[]))
     @test chebfun_dct([4.0], 1) == [2.0]
+    @test chebfun_idct(ComplexF64[4], 1) isa Vector{Float64}
+    @test chebfun_idct(ComplexF64[4], 1) == [Inf]
+    y = chebfun_idct(permutedims(ComplexF64[4, 2im, 0, 4+2im, -2im]), 1)
+    @test isequal(y, permutedims([complex(Inf, 0), complex(0, Inf), complex(NaN, 0),
+                                complex(Inf, Inf), complex(0, -Inf)]))
+    for u in (Float32[1, 2, 3], ComplexF32[1-4im, 2+5im, 3+6im], Float32[4])
+        n = length(u)
+        for (f, inverse, phase) in ((chebfun_dct, chebfun_idct, cospi),
+                                    (chebfun_dst, chebfun_idst, sinpi))
+            expected = setprecision(BigFloat, 128) do
+                [sum(u[j] * phase((BigFloat(j)-0.5)*(BigFloat(k)-0.5)/n)
+                     for j in 1:n) for k in 1:n]
+            end
+            for (transform, scale) in ((f, 1), (inverse, 2 / n))
+                y = transform(u, 4)
+                @test eltype(y) === (eltype(u) <: Real ? Float64 : ComplexF64)
+                @test y ≈ scale .* expected rtol=4eps()
+            end
+        end
+    end
 end
 
 @testset "Basis workspace precision and normalization" begin
@@ -62,6 +107,20 @@ end
     end
     @test cheb2leg([3.0], "norm") == [3.0]
     @test leg2cheb([3.0], "norm", "transpose") == [3sqrt(0.5)]
+
+    low = setprecision(BigFloat, 16) do
+        BigFloat[0, 0, 1]
+    end
+    setprecision(BigFloat, 256) do
+        expected = BigFloat[-1, 0, 4] ./ 3
+        r = cheb2leg(low)
+        z = cheb2leg(complex.(low, low))
+        @test all(x -> precision(x) == 256, r)
+        @test all(x -> precision(real(x)) == precision(imag(x)) == 256, z)
+        @test r ≈ expected rtol=8eps(BigFloat)
+        @test z ≈ complex.(expected, expected) rtol=8eps(BigFloat)
+        @test low == [0, 0, 1] && all(x -> precision(x) == 16, low)
+    end
 end
 
 @testset "Legacy basis inputs" begin
@@ -122,6 +181,13 @@ end
     omega = k .+ 0.2 .* sin.(k)
     y, plan = chebfun_nufft(c, x, omega, 3; nargout=2)
     @test plan === nothing
+    if !ChebfunCore._fft_matlab_batching()
+        @test ChebfunCore._nufft_native_type3(c, x, omega, eps()) == y
+    end
+    # Keep the same qualified jitter, with one frequency just below zero.
+    omega_negative = copy(omega)
+    omega_negative[1] = -0.125
+    @test ChebfunCore._nufft_native_type3(c, x, omega_negative, eps()) === nothing
     setprecision(BigFloat, 128) do
         for i in (1, 2, 7, 17, n÷5, n÷2, n)
             expected = sum(Complex{BigFloat}(c[j]) * cispi(-2BigFloat(x[i])*omega[j])
@@ -129,6 +195,15 @@ end
             @test abs(y[i] - expected) <= 1e-12 * max(1, abs(expected))
         end
     end
+
+    n = 2048
+    k = 0:n-1
+    c = [zeros(n-1); 1]
+    x = (k .+ 0.5) ./ n
+    omega = k .+ 0.5
+    @test ChebfunCore._nufft_native_type3(c, x, -omega, eps()) === nothing
+    @test ChebfunCore._nufft_native_type3(c, x, k .+ 0.125, eps()) === nothing
+    @test chebfun_nufft(c, x, -omega, 3) == chebfun_nufft(c, x, reshape(-omega, :, 1), 3)
 end
 
 @testset "Prepared r2r chunks under a caller FFTW scope" begin
