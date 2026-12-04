@@ -68,7 +68,14 @@ using Chebfun: ChebAxes
     @test length(ax.output[1]) == 3 && ax.props.Title == "Three level surfaces"
     frames = scan(ChebAxes(), f3)
     @test length(frames) == 9
-    @test length(scan(ChebAxes(), f3, 2, "hold")) == 1
+    for state in (false, true)
+        ax = hold(ChebAxes(), state)
+        @test only(scan(ax, f3, 2, "hold")) === ax
+        @test length(ax.children) == 3
+        @test ishold(ax) == state
+        slice(ax, f3, [], 0, [])
+        @test length(ax.children) == (state ? 4 : 1)
+    end
     axs = surf(ChebAxes(), f3)
     @test length(axs) == 3
     ax = coreplot(ChebAxes(), f3)

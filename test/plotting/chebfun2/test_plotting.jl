@@ -55,6 +55,18 @@ using Chebfun: linspace, _sa_meshgrid as meshgrid
         @test all(allequal(p[2] for p in outline[a+1:b-1]) for (a, b) in zip([0; ends], ends))
     end
 
+    @testset "waterfall on an offset domain" begin
+        lo, hi = 1e9, 1e9 + 1
+        f = chebfun2((x, y) -> y, [lo, hi, -1, 1])
+        plots = rendered_plots(waterfall(f))
+        mesh = only(filter(p -> p isa CairoMakie.Mesh, plots))[1][]
+        points = CairoMakie.GeometryBasics.coordinates(mesh)
+        @test extrema(first, points) == (lo, hi)
+        @test length(unique(first.(points))) == 200
+        outline = only(filter(p -> p isa CairoMakie.Lines, plots))[1][]
+        @test extrema(first, filter(p -> isfinite(p[1]), outline)) == (lo, hi)
+    end
+
     @testset "empty native Makie plots" begin
         f = chebfun2()
         surface = CairoMakie.surface(f)

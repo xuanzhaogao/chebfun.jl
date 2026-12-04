@@ -185,6 +185,8 @@ using Chebfun: ChebAxes, plotData
     frames = scribble2("A", 2; nargout = 0)
     @test length(frames) == 2 && all(ax -> only(ax.children).Type == "contour", frames)
     @test frames[end].props.Title == "Rank = 2"
+    @test CairoMakie.plot(frames) isa CairoMakie.Figure
+    @test only(rendered_plots(CairoMakie.plot(last(frames)))) isa CairoMakie.Lines
     @test ChebfunMakieExt._chebsnake_fhweights(6, 2) == [1, -3, 4, -4, 4, -3, 1]
     snake = ChebfunMakieExt._chebsnake_snake([0, 0.1, 0.2 + 0.1im, 0.3], 1)
     @test abs(snake(-1)) < 1e-14 && snake(1) ≈ 0.3

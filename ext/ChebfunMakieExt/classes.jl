@@ -644,21 +644,26 @@ after the other (9 frames, or 3 slices held in one axes with `"hold"`).
 """
 function scan(ax::ChebAxes, f::ChebFun3, varargin...)
     d = scanData(f, varargin...)
+    holdState = ishold(ax)
     frames = ChebAxes[]
-    for s in d.slices
-        if !d.isHold && !isempty(frames)
-            ax = ChebAxes()
+    try
+        for s in d.slices
+            if !d.isHold && !isempty(frames)
+                ax = ChebAxes()
+            end
+            xs = d.dim == 1 ? [s] : Float64[]
+            ys = d.dim == 2 ? [s] : Float64[]
+            zs = d.dim == 3 ? [s] : Float64[]
+            _mslice!(ax, d.xx, d.yy, d.zz, d.v, xs, ys, zs)
+            _mshading!(ax, "interp")
+            if !d.isReal
+                _axset!(ax, "CLim", [-pi, pi])
+                ax.props.Colormap = "hsv"
+            end
+            d.isHold ? hold(ax, true) : push!(frames, ax)
         end
-        xs = d.dim == 1 ? [s] : Float64[]
-        ys = d.dim == 2 ? [s] : Float64[]
-        zs = d.dim == 3 ? [s] : Float64[]
-        _mslice!(ax, d.xx, d.yy, d.zz, d.v, xs, ys, zs)
-        _mshading!(ax, "interp")
-        if !d.isReal
-            _axset!(ax, "CLim", [-pi, pi])
-            ax.props.Colormap = "hsv"
-        end
-        d.isHold ? hold(ax, true) : push!(frames, ax)
+    finally
+        d.isHold && hold(ax, holdState)
     end
     d.isHold && push!(frames, ax)
     return frames
@@ -718,15 +723,32 @@ function plotcoeffs(ax::ChebAxes, f::ChebFun3, varargin...)
 end
 
 """
-    ax = quiver3([ax,] F::ChebFun3v)
+    quiver3([ax,] F::ChebFun3v[, scale][, LineSpec], args...)
 
-Port of @chebfun3v/quiver3.m: arrows of the vector field on a 7 x 7 x 7
-grid.
+Plot the vector field on a uniform 7 × 7 × 7 grid with limits set to its
+domain, as in MATLAB's `@chebfun3v/quiver3.m`. A positive `scale` stretches
+the automatically scaled arrows. Use `0` or `"off"` to plot unscaled
+vectors. A marker in `LineSpec` replaces each arrowhead with a marker at
+the arrow base. Use `.` to omit both the marker and the arrowhead.
 """
 function quiver3(ax::ChebAxes, F::ChebFun3v, varargin...)
-    r = quiver3Data(F, varargin...)
-    samples = r === nothing ? ntuple(_ -> Float64[], 6) : r
-    h = _mquiver!(ax, samples...; dim3 = true)
+    samples = quiver3Data(F, varargin...)
+    if samples === nothing
+        empty = ntuple(_ -> Float64[], 6)
+        ax.output = (_mquiver!(ax, empty...; dim3 = true),)
+        return ax
+    end
+    scale = nothing
+    if !isempty(varargin)
+        arg = first(varargin)
+        if arg isa Real || _mstrcmpi(arg, "off")
+            scale = arg isa Real ? arg : 0
+            varargin = Base.tail(varargin)
+        end
+    end
+    h = _mquiver!(ax, samples..., varargin...; dim3 = true, scale)
+    dom = F.components[1].domain
+    _axset!(ax, "XLim", dom[1:2], "YLim", dom[3:4], "ZLim", dom[5:6])
     ax.output = (h,)
     return ax
 end

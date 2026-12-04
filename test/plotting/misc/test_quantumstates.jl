@@ -5,6 +5,14 @@ include("../setup.jl")
     V = chebfun(zero, [-1, 1])
     expected = (0.1 * pi / 2)^2 .* [1, 4]
     @test quantumstates(V, 2) ≈ expected
+    # Makie can activate the extension before any rendering backend is loaded.
+    previous = CairoMakie.Makie.current_backend()
+    try
+        CairoMakie.Makie.set_active_backend!(missing)
+        @test quantumstates(V, 2) ≈ expected
+    finally
+        CairoMakie.Makie.set_active_backend!(previous)
+    end
     activeLines(ax) = [h for h in ax.children if h.Type == "line" &&
                        h.LineStyle != "none" && any(isfinite, h.YData)]
     ax = quantumstates(V, 2; nargout = 0)

@@ -7,12 +7,15 @@
 _pfieldor(s::MStruct, k::Symbol, default) = isfield(s, k) ? getproperty(s, k) : default
 
 """
-    ax = Chebfun.plot(f, args...)
+    result = Chebfun.plot(f, args...)
     ax = Chebfun.plot(ax::ChebAxes, f, args...)
 
-Port of @chebfun/plot.m: the data of a basic linear plot of the CHEBFUN `f`
-(MATLAB `plot(f, ...)`), recorded in a [`ChebAxes`](@ref) (a fresh one, or
-`ax`, honouring `hold(ax)`).  All MATLAB call forms are supported:
+Plot the CHEBFUN `f` as in MATLAB's `@chebfun/plot.m`. The first form
+returns a Makie `FigureAxisPlot` that can be destructured as
+`fig, axis, curve`. Pass a [`ChebAxes`](@ref) to record the graphics and
+return that same axes object, respecting its hold state.
+
+Supported MATLAB call forms include
 
 * `plot(f)`: `f` against its independent variable (a complex `f` is plotted
   as `plot(real(f), imag(f))`); `plot(f, g)`: `g` against `f`;

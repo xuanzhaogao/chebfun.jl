@@ -219,16 +219,17 @@ function _makie_waterfall!(out, X, Y, Z, h, options, palette, clim)
     isempty(samples) && return out
     base, top = extrema(samples)
     basecolor = (base + top) / 2
-    vertices = Makie.Point3f[]
+    # Keep the original coordinates until Makie rescales them for rendering.
+    vertices = Makie.Point3d[]
     faces = Makie.GeometryBasics.TriangleFace{Int}[]
-    outline = Makie.Point3f[]
+    outline = Makie.Point3d[]
     edgecolors = Float64[]
     m, n = size(Z)
     for i in 1:m
         offset = length(vertices)
         for j in 1:n
-            push!(vertices, Makie.Point3f(X[i, j], Y[i, j], Z[i, j]),
-                            Makie.Point3f(X[i, j], Y[i, j], base))
+            push!(vertices, Makie.Point3d(X[i, j], Y[i, j], Z[i, j]),
+                            Makie.Point3d(X[i, j], Y[i, j], base))
         end
         for j in 1:n-1
             a = offset + 2j - 1
@@ -237,7 +238,7 @@ function _makie_waterfall!(out, X, Y, Z, h, options, palette, clim)
         end
         push!(outline, vertices[offset+2])
         append!(outline, view(vertices, offset+1:2:offset+2n-1))
-        push!(outline, last(vertices), vertices[offset+2], Makie.Point3f(NaN, NaN, NaN))
+        push!(outline, last(vertices), vertices[offset+2], Makie.Point3d(NaN, NaN, NaN))
         push!(edgecolors, basecolor)
         append!(edgecolors, view(Z, i, :))
         append!(edgecolors, (basecolor, basecolor, NaN))
@@ -332,7 +333,7 @@ function _makie_contour!(out, h, ax, options)
     clim = _makie_clim(ax, options)
     dim3 = _makie_is3d(ax)
     base = dim3 ? get(ax, "ZLim")[1] : nothing
-    if h.Fill == "on"
+    if getfield_default(h, :Fill, "off") == "on"
         # Filled bands follow the grid geometry, including curvilinear grids.
         if base === nothing
             _makie_planefaces!(out, X, Y, Z, palette, clim; levels = h.LevelList)
@@ -356,11 +357,12 @@ function _makie_contour!(out, h, ax, options)
     C = _mcontour_matrix(h)
     x, y, z, values = Float64[], Float64[], Float64[], Float64[]
     midpoints, labels = Int[], String[]
+    showText = getfield_default(h, :ShowText, "off") == "on"
     k = 1
     while k <= size(C, 2)
         level, count = C[:, k]
         idx = k+1:k+Int(count)
-        if h.ShowText == "on"
+        if showText
             push!(midpoints, length(x) + cld(length(idx), 2))
             push!(labels, @sprintf("%g", level))
         end
