@@ -8,13 +8,15 @@ function _trigtech_chebyshev_column(c, project::Bool)
     return approximate(Chebyshev1, samples; value_type=ComplexF64)
 end
 
-function _trigtech_series_roots(f, j)
-    c = view(f.coeffs, :, j)
+function _trigtech_root_coefficients(f, j)
+    project = _trigtech_realcol(f.kind, j)
+    c = _trigtech_projected_column(view(f.coeffs, :, j), project)
     isempty(c) && return Float64[]
-    all(iszero, c) && return [0.0]
     mid = _trigtech_mid(length(c))
-    all(i -> i == mid || iszero(c[i]), eachindex(c)) && return Float64[]
-    return roots(_trigtech_chebyshev_column(c, _trigtech_realcol(f.kind, j)))::Vector{Float64}
+    if all(i -> i == mid || iszero(c[i]), eachindex(c))
+        return ComplexF64[c[mid]]
+    end
+    return _trigtech_chebyshev_column(c, project).coeffs
 end
 
 """
@@ -24,17 +26,18 @@ Return sorted real roots on `[-1, 1]` using a Chebyshev interpolant.
 A zero component yields `[0.0]` and a nonzero constant yields no roots.
 """
 roots(f::FourierSeries{R,C}; execution::ExecutionOptions=ExecutionOptions()) where {R,C<:Vector} =
-    _trigtech_series_roots(f, 1)
+    _chebtech_series_roots(_trigtech_root_coefficients(f, 1))
 function roots(f::FourierSeries{R,C}; execution::ExecutionOptions=ExecutionOptions()) where {R,C<:Matrix}
     budget = _execution_budget(execution)
     if budget <= 1 || ncomponents(f) < 4 || length(f) < 17 || BLAS.get_num_threads() != 1
-        return Vector{Float64}[_trigtech_series_roots(f, j) for j in 1:ncomponents(f)]
+        return Vector{Float64}[_chebtech_series_roots(_trigtech_root_coefficients(f, j))
+                               for j in 1:ncomponents(f)]
     end
     # Perform the periodic-to-Chebyshev fits on the caller before entering
     # the root workers. Those fits use adaptive transforms.
     columns = Vector{Union{Vector{Float64},Vector{ComplexF64}}}(undef, ncomponents(f))
-    for (j, col) in enumerate(eachcol(f.coeffs))
-        columns[j] = _trigtech_chebyshev_column(col, _trigtech_realcol(f.kind, j)).coeffs
+    for j in eachindex(columns)
+        columns[j] = _trigtech_root_coefficients(f, j)
     end
     return _chebtech_root_columns(columns, maximum(length, columns), budget)
 end

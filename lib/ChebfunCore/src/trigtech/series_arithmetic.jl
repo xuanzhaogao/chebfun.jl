@@ -41,6 +41,16 @@ _trigtech_pad_operand(x::Number, n, ::Type{R}) where {R} = x
 _trigtech_pad_operand(f::FourierSeries, n, ::Type{R}) where {R} =
     _trigtech_resize(Array{Complex{R}}(f.coeffs), n)
 
+# Preserve the continuation of columns that still project at real points.
+function _trigtech_project_promoted!(c, source_kind, result_kind)
+    for (j, col) in enumerate(eachcol(c))
+        if _trigtech_realcol(source_kind, j) && !_trigtech_realcol(result_kind, j)
+            _trigtech_project_coefficients!(col)
+        end
+    end
+    return c
+end
+
 function _trigtech_add(op, f, g)
     shape = _trigtech_binary_shape(f, g)
     R = _trigtech_arith_type(f, g)
@@ -58,13 +68,22 @@ function _trigtech_add(op, f, g)
     a = _trigtech_pad_operand(f, n, R)
     b = _trigtech_pad_operand(g, n, R)
     if a isa Number
+        _trigtech_project_promoted!(b, g.kind, kind)
         c = op === (+) ? b : -b
         view(c, _trigtech_mid(n), :) .+= a
     elseif b isa Number
-        c = a
+        c = _trigtech_project_promoted!(a, f.kind, kind)
         view(c, _trigtech_mid(n), :) .= op.(view(c, _trigtech_mid(n), :), b)
     else
-        c = op.(a, b)
+        c = similar(a, (n, shape...))
+        for j in axes(c, 2)
+            project = !_trigtech_realcol(kind, j)
+            u = _trigtech_projected_column(view(a, :, min(j, size(a, 2))),
+                                         project && _trigtech_broadcast_realcol(f.kind, j))
+            v = _trigtech_projected_column(view(b, :, min(j, size(b, 2))),
+                                         project && _trigtech_broadcast_realcol(g.kind, j))
+            view(c, :, j) .= op.(u, v)
+        end
     end
     return _trigtech_from_data(c, kind, nothing, happy, nothing, nothing, budget)
 end
@@ -82,7 +101,8 @@ function _trigtech_scalar_arithmetic(op, f, a)
     c = if op === (/) && !isempty(f) && (iszero(a) || isnan(a))
         fill(Complex{R}(NaN), 1, Base.tail(size(f.coeffs))...)
     else
-        op.(Array{Complex{R}}(f.coeffs), a)
+        c = _trigtech_project_promoted!(Array{Complex{R}}(f.coeffs), f.kind, kind)
+        c .= op.(c, a)
     end
     return _trigtech_from_data(c, kind, nothing, f.ishappy, nothing, nothing, _execution_budget(ExecutionOptions()))
 end

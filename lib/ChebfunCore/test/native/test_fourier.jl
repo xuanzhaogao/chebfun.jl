@@ -50,6 +50,7 @@
             @test d3(x) ≈ a * R(pi)^3 .* sinpi.(x) rtol=8eps(R)
             p = @inferred cumsum(f)
             @test iszero(p(-1))
+            @test iszero(first(samplevalues(p)))
             @test length(p) == 3
             @test diff(p)(x) ≈ f(x)
             @test diff(f, 0) === f
@@ -181,6 +182,102 @@
     end
     state === nothing || @test FFTW.get_num_threads() == state
     @test BLAS.get_num_threads() == blas
+end
+
+@testset "Fourier real-column projection" begin
+    f = FourierSeries(diff(trigtech(ValsCoeffs(nothing, [1.0, 0.0]))))
+    x = [0.25, 0.5]
+    @test @inferred(norm(f)) == 0.0
+    @test (@inferred(f + im))(x) == fill(im, length(x))
+    @test (im - f)(x) == fill(im, length(x))
+    @test (f * im)(x) == zeros(ComplexF64, length(x))
+    @test (f / im)(x) == zeros(ComplexF64, length(x))
+    @test @inferred(roots(f)) == [0.0]
+    @test (f + 1)(0.25im) == f(0.25im) + 1
+
+    # Projection must combine opposite modes as well as the mean and Nyquist.
+    c = ComplexF64[3im, 0, 2im, 2]
+    g = from_coefficients(FourierSeries, c; real_output=Val(true))
+    expected_g = 2 .* cospi.(x)
+    @test norm(g) ≈ 2.0
+    @test (g + im)(x) ≈ expected_g .+ im
+    @test (im * g)(x) ≈ im .* expected_g
+    @test (g / im)(x) ≈ -im .* expected_g
+
+    h = from_coefficients(FourierSeries, hcat(c, c); real_output=[true, false])
+    added = @inferred(g + h)
+    @test added(x) ≈ g(x) .+ h(x)
+    @test added(0.25im)[1] ≈ 2g(0.25im)
+    @test (h + im)(x) ≈ h(x) .+ im
+    @test (im * h)(x) ≈ im .* h(x)
+    @test norm(h) ≈ sqrt(29)
+
+    columns = zeros(ComplexF64, 34, 4)
+    columns[1, 1] = im
+    columns[17:19, 2] = [-2, 1im, 2]
+    columns[18, 3] = 1 + im
+    columns[17:19, 4] = [0.5, 0, 0.5]
+    r = from_coefficients(FourierSeries, columns; real_output=[true, true, true, false])
+    opts = ExecutionOptions(threading=:serial)
+    expected = [[0.0], [0.0], Float64[], [-0.5, 0.5]]
+    @test all(isapprox.(@inferred(roots(r; execution=opts)), expected))
+    @test all(isapprox.(@inferred(roots(r)), expected))
+    single = from_coefficients(FourierSeries, ComplexF32.(columns);
+                               real_output=[true, true, true, false])
+    @test all(isapprox.(@inferred(roots(single)), expected))
+    saved = set_threading!(false)
+    try
+        @test all(isapprox.(roots(r), expected))
+    finally
+        set_threading!(saved)
+    end
+end
+
+@testset "Fourier exact-node evaluation" begin
+    n = 4097
+    for R in (Float32, Float64)
+        x = ChebfunCore._trigtech_nodes(n, R)
+        c = zeros(Complex{R}, n)
+        c[end] = 1
+        f = from_coefficients(FourierSeries, c)
+        g = from_coefficients(FourierSeries, hcat(c, im .* c); real_output=[true, false])
+        yf, yg = samplevalues(f), samplevalues(g)
+        ix = [2, n, 71, 71]
+        @test f(x) == yf
+        @test g(x) == yg
+        @test @inferred(f(x[71])) == yf[71]
+        @test @inferred(g(x[71])) == yg[71, :]
+        @test @inferred(f(x[ix])) == yf[ix]
+        @test @inferred(g(x[ix])) == yg[ix, :]
+        @test evaluate!(Ref{Complex{R}}(), f, x[71])[] == yf[71]
+        @test evaluate!(similar(yg[71, :]), g, x[71]) == yg[71, :]
+        @test evaluate!(similar(yf[ix]), f, x[ix]) == yf[ix]
+        @test evaluate!(similar(yg[ix, :]), g, x[ix]) == yg[ix, :]
+
+        off = R.(range(0.125, 0.25; length=64))
+        mixed = [x[ix]; off]
+        opts = ExecutionOptions(threading=:serial)
+        for (s, y) in ((f, yf), (g, yg))
+            result = s(mixed)
+            @test selectdim(result, 1, 1:4) == selectdim(y, 1, ix)
+            @test selectdim(result, 1, 5:length(mixed)) == s(off)
+            dest = similar(result)
+            @test evaluate!(dest, s, mixed; execution=opts) === dest
+            @test dest == result
+        end
+        @test g(complex(x[71]))[1] ≈ cispi((n ÷ 2) * BigFloat(x[71])) atol=512eps(R)
+        if R === Float32
+            @test f(Float64(x[71])) isa ComplexF64
+            @test f(Float64(x[71])) ≈ cispi((n ÷ 2) * Float64(x[71])) atol=512eps(Float64)
+        elseif Threads.nthreads() > 1
+            many_points = repeat(mixed, 128)
+            reference = repeat(g(mixed), 128, 1)
+            concurrent = Threads.@spawn g(many_points)
+            dest = similar(reference)
+            @test evaluate!(dest, g, many_points; workspace=FourierWorkspace(R), execution=opts) === dest
+            @test dest == fetch(concurrent) == reference
+        end
+    end
 end
 
 @testset "MATLAB TrigTech Nyquist and primitive compatibility" begin

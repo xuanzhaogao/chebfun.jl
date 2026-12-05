@@ -1924,8 +1924,12 @@ Complex component matrices carry a reality mask that projects the
 specified columns at real coordinates. Complex coordinates evaluate
 the continuation stored in every column. Coefficient constructors
 default to complex output, with `real_output` available for a scalar or
-per-column declaration. A full batch at the interpolation nodes returns
-the inverse transform directly.
+per-column declaration. Scalar and batched evaluations at exact real
+nodes in the series precision use the corresponding derived samples.
+Sample generation evaluates the left endpoint directly to preserve
+the exact integral anchor, and uses the inverse transform for the
+remaining nodes. A mixed batch transforms once for node hits and
+evaluates the other points by recurrence.
 
 Native construction uses the TrigTech refinement sizes, endpoint average,
 paired coefficient chop and off-grid sample checks. Legacy constructors
@@ -2135,6 +2139,55 @@ and the FFTW 3.3.8 fixture skipped on the bundled backend.
 | `diskfun` | 304 | 0 | `trigspec` | 4 | 0 |
 | `diskfunv` | 108 | 0 | `trigtech` | 425 | 0 |
 | `domain` | 14 | 0 | `unbndfun` | 78 | 0 |
+
+### Review round 1
+
+Native Fourier norms measure the projected real-axis expansion for declared-real
+columns. Arithmetic projects those operands before their result column becomes
+complex, and both root paths classify zero and constant columns from the same
+expansion. The legacy transforms route union-element matrices through the
+compatibility path, as on the base revision. The ported TrigTech arithmetic tests
+use matrix infinity norms wherever the corresponding MATLAB checks do.
+
+Standalone Core passed 5,950 checks with bundled FFTW and 5,786 with
+FFTW 3.3.8. The eight-thread native suite passed 2,137 checks. R2025a passed
+all 451 upstream TrigTech checks. Both Julia constructors matched all
+53 MATLAB lengths, happiness flags and reality masks when replaying the
+sample batches on either FFTW backend. FFTW 3.3.8 also matched every
+coefficient array exactly.
+
+All 46 numerical umbrella components passed on the final checkout in the
+isolated depot. The total was 13,370 checks, including 427 TrigTech checks,
+with the two inherited broken entries and zero failures or errors.
+
+The combined Core and extension package images grew by 0.63 MB against
+`8d02c1c`. The median of three cached Core imports was 3.31 → 3.35 s.
+Strict precompile with clean Core caches and two workers pinned to CPUs
+0 and 5 took 187.0 → 217.8 s, with more numerical tests running during
+the final build. The final build also took 179.8 s in the separate
+unpinned umbrella precompile run.
+
+Native evaluation timings compare the same revisions on CPU 12 with one
+Julia thread and CPUs 8–15 with eight. Each entry gives the median of 33
+warmed calls in milliseconds, bytes, allocation count, and the first
+call after constructing the series in milliseconds.
+
+| Call | 1 thread before | 1 thread after | 8 threads before | 8 threads after |
+| --- | ---: | ---: | ---: | ---: |
+| 1,025 modes, 16,384 off-grid points | 5.22 / 137,960 / 16 / 18.12 | 5.16 / 137,928 / 16 / 5.22 | 3.45 / 160,392 / 85 / 3.94 | 1.57 / 160,360 / 85 / 4.04 |
+| 4,097 modes, half of 4,097 points on the grid | 4.99 / 39,720 / 16 / 4.88 | 2.72 / 196,680 / 46 / 2.68 | 4.73 / 39,688 / 16 / 7.11 | 2.76 / 196,680 / 46 / 4.00 |
+| 4,097 modes, one interior node | 0.0079 / 0 / 0 / 0.0082 | 0.230 / 98,864 / 16 / 0.245 | 0.0079 / 0 / 0 / 0.0081 | 0.228 / 98,864 / 16 / 0.248 |
+
+An isolated interior node hit now derives the grid samples to match a
+full-grid evaluation exactly. The warmed scalar off-grid call remained
+at about 0.008 ms with zero allocations in both thread configurations.
+Eight-thread off-grid batch timings varied across runs on the shared host.
+
+The review replay of `trig_periodic`, `roots_trig`, the disk, ball and sphere
+construction cases, and `spin_kdv` matched every shape and sampled value
+at both thread counts. For `trig_periodic`, warmed medians were
+2.03 → 2.08 ms on one thread and 1.25 → 1.28 ms on eight, with
+1,885,728 bytes and 1,974 allocations per call in all four runs.
 
 ## Risks and open decisions
 

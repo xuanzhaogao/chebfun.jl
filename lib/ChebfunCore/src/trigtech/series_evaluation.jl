@@ -136,13 +136,54 @@ function _trigtech_is_grid(x, n, ::Type{R}) where {R}
     return true
 end
 
+@inline function _trigtech_node_index(x::R, n, step::R) where {R}
+    -one(R) <= x < one(R) || return 0
+    x == -one(R) && return 1
+    i = round(Int, (x + one(R)) * (R(n) / 2))
+    # The rounded index only identifies a candidate. Check the exact grid
+    # formula so nearby off-grid points keep their own phases.
+    return 0 < i < n && x == (-n + 2i) * step ? i + 1 : 0
+end
+
+function _trigtech_scalar_node(x::P, f::FourierSeries{R}) where {P,R}
+    n = length(f)
+    return P === R && n > 1 ? _trigtech_node_index(x, n, inv(R(n))) : 0
+end
+
 function _trigtech_evaluate!(dest, x, f::FourierSeries{R}, workspace, ::Type{P}, budget) where {R,P}
     isempty(dest) && return dest
-    n = length(x)
-    if P === R && _trigtech_is_grid(x, length(f), R)
-        copyto!(dest, _trigtech_samplevalues(f.coeffs, f.kind, budget))
-        return dest
+    n = length(f)
+    if P === R && n > 1
+        if _trigtech_is_grid(x, n, R)
+            return copyto!(dest, _trigtech_samplevalues(f.coeffs, f.kind, budget))
+        end
+        step = inv(R(n))
+        hit = findfirst(t -> _trigtech_node_index(R(t), n, step) > 0, x)
+        if hit !== nothing
+            samples = _trigtech_samplevalues(f.coeffs, f.kind, budget)
+            off_grid = collect(1:hit-1)
+            @inbounds for i in hit:length(x)
+                node = _trigtech_node_index(R(x[i]), n, step)
+                if iszero(node)
+                    push!(off_grid, i)
+                else
+                    for j in axes(dest, 2)
+                        dest[i, j] = samples[node, j]
+                    end
+                end
+            end
+            if !isempty(off_grid)
+                rows = dest isa AbstractVector ? view(dest, off_grid) : view(dest, off_grid, :)
+                _trigtech_evaluate_points!(rows, view(x, off_grid), f, workspace, P, budget)
+            end
+            return dest
+        end
     end
+    return _trigtech_evaluate_points!(dest, x, f, workspace, P, budget)
+end
+
+function _trigtech_evaluate_points!(dest, x, f, workspace, ::Type{P}, budget) where {P}
+    n = length(x)
     updates = length(dest) * length(f)
     chunks = real(P) === BigFloat || updates < 2097152 ? 1 :
         min(budget, n ÷ 4096, updates ÷ 524288)
@@ -158,10 +199,16 @@ end
 _trigtech_point_type(::Type{X}, ::Type{R}, ::Type{V}) where {X,R,V} =
     promote_type(_chebtech_coordinate_type(X, R), real(V))
 
+function _trigtech_scalar_value(f, x::P, ::Type{V}, budget) where {P,V}
+    node = _trigtech_scalar_node(x, f)
+    node > 1 && return _trigtech_samplevalues(f.coeffs, f.kind, budget)[node]::V
+    return _trigtech_project(_trigtech_at(x, f.coeffs), f.kind, 1, V, P)
+end
+
 function (f::FourierSeries{R,C})(x::X) where {R<:_ChebReal,C<:Vector{Complex{R}},X<:_ChebCoordinate}
     V = _chebtech_eval_type(eltype(f), X)
     P = _trigtech_point_type(X, R, V)
-    return _trigtech_project(_trigtech_at(P(x), f.coeffs), f.kind, 1, V, P)
+    return _trigtech_scalar_value(f, P(x), V, _execution_budget(ExecutionOptions()))
 end
 
 function (f::FourierSeries{R,C})(x::X) where {R<:_ChebReal,C<:Matrix{Complex{R}},X<:_ChebCoordinate}
@@ -197,6 +244,11 @@ function evaluate!(dest::AbstractVector, f::FourierSeries{R,C}, x::X;
     P = _trigtech_point_type(X, R, V)
     _chebtech_eval_destination(dest, V, (ncomponents(f),), f.coeffs)
     _trigtech_eval_workspace(workspace, V, dest, f.coeffs)
+    node = _trigtech_scalar_node(P(x), f)
+    if !isempty(dest) && node > 1
+        samples = _trigtech_samplevalues(f.coeffs, f.kind, _execution_budget(execution))
+        return copyto!(dest, view(samples, node, :))
+    end
     @inbounds for j in eachindex(dest)
         dest[j] = _trigtech_project(_trigtech_at(P(x), view(f.coeffs, :, j)), f.kind, j, V, P)
     end
@@ -210,7 +262,8 @@ function evaluate!(dest::Union{Ref,AbstractArray{<:Any,0}}, f::FourierSeries{R,C
     storage = dest isa Base.RefArray ? dest.x : dest
     Base.mightalias(storage, f.coeffs) && throw(ArgumentError("destination aliases coefficients"))
     _trigtech_eval_workspace(workspace, V, storage, f.coeffs)
-    dest[] = f(x)
+    P = _trigtech_point_type(X, R, V)
+    dest[] = _trigtech_scalar_value(f, P(x), V, _execution_budget(execution))
     return dest
 end
 

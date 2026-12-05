@@ -76,13 +76,24 @@ sum(f::FourierSeries{R,C}) where {R,C<:Vector} = _trigtech_integral(f, 1)
 sum(f::FourierSeries{R,C}) where {R,C<:Matrix} =
     eltype(f)[_trigtech_integral(f, j) for j in 1:ncomponents(f)]
 
-"""Return the continuous 2-norm, weighting the even Nyquist cosine once."""
+function _trigtech_coefficient_norm(c)
+    n = size(c, 1)
+    scale = sqrt(real(eltype(c))(2))
+    if iseven(n)
+        return hypot(norm(view(c, 1, :)), scale * norm(view(c, 2:n, :)))
+    end
+    return scale * norm(c)
+end
+
+"""Return the continuous 2-norm on the real interval, including column projection."""
 function norm(f::FourierSeries{R}, p::Real=2) where {R}
     p == 2 || throw(ArgumentError("only the continuous 2-norm is defined for Fourier series"))
     isempty(f) && return zero(R)
-    c = f.coeffs
-    if iseven(length(f))
-        return hypot(norm(view(c, 1, :)), sqrt(R(2)) * norm(view(c, 2:length(f), :)))
+    f.kind === Val(false) && return _trigtech_coefficient_norm(f.coeffs)
+    result = zero(R)
+    for (j, col) in enumerate(eachcol(f.coeffs))
+        c = _trigtech_projected_column(col, _trigtech_realcol(f.kind, j))
+        result = hypot(result, _trigtech_coefficient_norm(c))
     end
-    return sqrt(R(2)) * norm(c)
+    return result
 end

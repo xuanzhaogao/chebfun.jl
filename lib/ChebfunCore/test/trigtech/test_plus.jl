@@ -1,6 +1,6 @@
 # Port of tests/trigtech/test_plus.m
 using ChebfunCore, Test, LinearAlgebra, Random
-using ChebfunCore: make, techPref, vscale, evalop
+using ChebfunCore: make, techPref, vscale, evalop, mnorm
 
 @testset "trigtech/plus" begin
     pref = techPref(TrigTech)
@@ -19,7 +19,7 @@ using ChebfunCore: make, techPref, vscale, evalop
         g2 = alpha + f
         r1 = isequal(g1, g2)
         g_exact = x -> f_op(x) .+ alpha
-        r2 = norm(vec(feval(g1, x) - evalop(g_exact, x)), Inf) <= 1000 * maximum(vscale(g1) .* eps())
+        r2 = mnorm(feval(g1, x) - evalop(g_exact, x), Inf) <= 1000 * maximum(vscale(g1) .* eps())
         return [r1, r2]
     end
 
@@ -30,7 +30,7 @@ using ChebfunCore: make, techPref, vscale, evalop
         h2 = g + f
         r1 = isequal(h1, h2)
         h_exact = x -> f_op(x) .+ g_op(x)
-        r2 = norm(vec(feval(h1, x) - evalop(h_exact, x)), Inf) <= 1e3 * maximum(vscale(h1) .* eps())
+        r2 = mnorm(feval(h1, x) - evalop(h_exact, x), Inf) <= 1e3 * maximum(vscale(h1) .* eps())
         return [r1, r2]
     end
 
@@ -97,7 +97,7 @@ using ChebfunCore: make, techPref, vscale, evalop
     g = make(TrigTech, x -> cos(pi * sin(10 * pi * x)) - 1, nothing, pref)
     h1 = f + g
     h2 = make(TrigTech, x -> sin(pi * cos(3 * pi * x)) + (cos(pi * sin(10 * pi * x)) - 1), nothing, pref)
-    @test norm(h1.coeffs - h2.coeffs, Inf) < tol
+    @test mnorm(h1.coeffs - h2.coeffs, Inf) < tol
 
     # Check that adding a TRIGTECH and an unhappy TRIGTECH gives an
     # unhappy result.

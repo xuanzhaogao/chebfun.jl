@@ -43,6 +43,29 @@ _trigtech_value_kind(x::AbstractMatrix{<:Complex}) = Bool[all(isreal, c) for c i
 _trigtech_realcol(::Val{R}, j) where {R} = R
 _trigtech_realcol(mask::Vector{Bool}, j) = mask[j]
 
+# On the real axis, taking the real part averages each mode with the
+# conjugate of its opposite. The mean and Nyquist cosine project directly.
+function _trigtech_project_coefficients!(c)
+    n = length(c)
+    n == 0 && return c
+    mid = _trigtech_mid(n)
+    c[mid] = real(c[mid])
+    iseven(n) && (c[1] = real(c[1]))
+    @inbounds for k in 1:(n-1)÷2
+        p, q = c[mid+k], conj(c[mid-k])
+        if p != q
+            z = p / 2 + q / 2
+            c[mid+k], c[mid-k] = z, conj(z)
+        end
+    end
+    return c
+end
+
+function _trigtech_projected_column(c, project)
+    return project && !isempty(c) && !_trigtech_conjugate_modes(c) ?
+        _trigtech_project_coefficients!(copy(c)) : c
+end
+
 function ==(f::FourierSeries, g::FourierSeries)
     size(f.coeffs) == size(g.coeffs) && f.coeffs == g.coeffs || return false
     (eltype(f) <: Real) == (eltype(g) <: Real) || return false
@@ -117,10 +140,22 @@ _trigtech_project(z, kind, j, ::Type{T}, ::Type{X}) where {T,X<:Complex} = T(z)
 _trigtech_project(z, kind, j, ::Type{T}, ::Type{X}) where {T,X<:Real} =
     _trigtech_realcol(kind, j) ? T(real(z)) : T(z)
 
-_trigtech_samplevalues(c, ::Val{true}, budget) = real.(_trigtech_transform(c, Val(false), budget))
-_trigtech_samplevalues(c, ::Val{false}, budget) = _trigtech_transform(c, Val(false), budget)
-function _trigtech_samplevalues(c, kind::Vector{Bool}, budget)
+function _trigtech_native_inverse(c::AbstractVecOrMat{Complex{R}}, budget) where {R}
     values = _trigtech_transform(c, Val(false), budget)
+    if size(c, 1) > 1
+        # Use the same evaluation as cumsum at the anchor. The inverse FFT
+        # can introduce roundoff here even when the phases are exactly ±1.
+        for j in axes(c, 2)
+            values[1, j] = _trigtech_at(-one(R), view(c, :, j))
+        end
+    end
+    return values
+end
+
+_trigtech_samplevalues(c, ::Val{true}, budget) = real.(_trigtech_native_inverse(c, budget))
+_trigtech_samplevalues(c, ::Val{false}, budget) = _trigtech_native_inverse(c, budget)
+function _trigtech_samplevalues(c, kind::Vector{Bool}, budget)
+    values = _trigtech_native_inverse(c, budget)
     for j in axes(values, 2)
         kind[j] || continue
         @inbounds @simd for i in axes(values, 1)

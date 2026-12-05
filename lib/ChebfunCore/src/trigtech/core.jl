@@ -526,7 +526,7 @@ complex-exponential coefficients (exactly real for exactly hermitian values,
 exactly imaginary for skew-hermitian values).
 """
 function vals2coeffs(::Type{TrigTech}, values::AbstractMatrix)
-    if values isa AbstractMatrix{<:Union{Float64,ComplexF64}} &&
+    if values isa Union{AbstractMatrix{Float64},AbstractMatrix{ComplexF64}} &&
        !Base.has_offset_axes(values) && size(values, 1) > 1 && all(isfinite, values)
         return narrowreal(_trigtech_transform(values, Val(true), _execution_budget(ExecutionOptions())))
     end
@@ -562,7 +562,7 @@ vals2coeffs(::Type{TrigTech}, values::Number) = values
 Port of @trigtech/coeffs2vals.m: inverse of `vals2coeffs(TrigTech, ...)`.
 """
 function coeffs2vals(::Type{TrigTech}, coeffs::AbstractMatrix)
-    if coeffs isa AbstractMatrix{<:Union{Float64,ComplexF64}} &&
+    if coeffs isa Union{AbstractMatrix{Float64},AbstractMatrix{ComplexF64}} &&
        !Base.has_offset_axes(coeffs) && size(coeffs, 1) > 1 && all(isfinite, coeffs)
         return narrowreal(_trigtech_transform(coeffs, Val(false), _execution_budget(ExecutionOptions())))
     end
