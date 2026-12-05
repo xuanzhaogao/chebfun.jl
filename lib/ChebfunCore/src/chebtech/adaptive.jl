@@ -241,11 +241,12 @@ function _chebtech_approximate(F, op::O, o::ApproximationOptions, context, value
 end
 
 function _chebtech_finish_fit(F, op::O, values::C, give_up, o, context, budget) where {O,C<:AbstractVecOrMat}
-    # There are no samples to reconcile with the context's component scales.
+    width = size(values, 2)
     if o.fixed_length === 0
+        # Scalar output and zero-row batches with columns still have a known width.
+        width > 0 && _chebtech_initial_scale(context.vscale, width)
         return _chebtech_owned(F, values, true, _chebtech_sample_scale(values), nothing)
     end
-    width = size(values, 2)
     initial_scale = _chebtech_initial_scale(context.vscale, width)
     tech = _chebtech_series_tech(F)
     if o.fixed_length !== nothing && !o.turbo

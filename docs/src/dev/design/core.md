@@ -2269,7 +2269,8 @@ also checks the values at two points. R2025a returned happy empty
 Chebyshev fits with turbo disabled and raised an indexing error with
 turbo enabled. Native zero-length interpolation returns a happy empty
 series in either mode, including for an empty batched result whose
-component width is unknown.
+component width is unknown. For a known width, the scale vector still
+requires one entry per component.
 
 The local comparisons use `ccmlin078` (Xeon Gold 6234), Julia 1.13.0,
 OpenBLAS 0.3.30 and bundled FFTW 3.3.11. The two baselines came from
@@ -2293,7 +2294,7 @@ subsequently called `chebfun(identity)`. DCT-II used a
 | First `jacpts(32768, 0.25, 0.75; nargout=2)` (ms) | 39,507 | 5,758 | 4,307 |
 | First DCT-II (ms) | 552 | 7.59 | 5.33 |
 | First `trigtech(cospi)` (ms) | 965 | 3,938 | 3,597 |
-| First `approximate(Chebyshev2, cos; value_type=Float64)` (ms) | — | 119 | 77.0 |
+| First `approximate(Chebyshev2, cos)` (ms) | — | 119 | 77.0 |
 | First `approximate(FourierSeries, cospi)` (ms) | — | 5.24 | 1.28 |
 
 The cached umbrella import ranges were 1.31–2.53 s at the start,

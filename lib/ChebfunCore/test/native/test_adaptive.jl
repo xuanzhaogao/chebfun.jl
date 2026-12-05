@@ -164,6 +164,16 @@ end
             @test size(coefficients(fit)) == (0, 0)
             @test isempty(vscale(fit))
         end
+
+        two_components = VecOp(x -> hcat(x, x.^2))
+        fit = @inferred approximate(F, two_components; options, context)
+        @test length(fit) == 0 && ishappy(fit) && fit.epslevel === nothing
+        @test size(coefficients(fit)) == (0, 2)
+        @test vscale(fit) == zeros(Float32, 2)
+
+        one_scale = ConstructionContext(Float32; vscale=[1])
+        @test_throws DimensionMismatch approximate(F, two_components; options, context=one_scale)
+        @test_throws DimensionMismatch approximate(F, sin; options, context)
     end
 end
 
