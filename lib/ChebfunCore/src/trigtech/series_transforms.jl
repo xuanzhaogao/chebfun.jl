@@ -1,6 +1,6 @@
 # Centered Fourier transforms with TrigTech's phase and symmetry corrections.
 # Plans and scratch are leased by the caller before spawning any tasks.
-const _TrigTechFFTKey = Tuple{DataType,Symbol,Int,Int}
+const _TrigTechFFTKey = Tuple{DataType,Symbol,Int,Int,Int}
 @static if VERSION >= v"1.12"
     const _trigtech_fft_cache = Base.OncePerProcess(_FFTWorkspaceCache{_TrigTechFFTKey,_FFTWorkspace})
 else
@@ -22,11 +22,11 @@ function _trigtech_transform(x::AbstractVector, direction, budget)
     return vec(_trigtech_transform(_tomat(x), direction, budget))
 end
 
-function _trigtech_fft_lease(cache, key, ::Type{Tin}, ::Type{Tout}) where {Tin,Tout}
-    work = _fft_take(cache, key)
-    work === nothing || return work
-    _, kind, n, _ = key
-    return _fft_try_plan(() -> _fft_plan_buffers(kind, n, Tin, Tout))
+function _trigtech_fft_lease(cache, prefix, ::Type{Tin}, ::Type{Tout}, points) where {Tin,Tout}
+    _, kind, n, _ = prefix
+    return _fft_lease(cache, prefix, points) do num_threads
+        _fft_plan_buffers(kind, n, Tin, Tout, num_threads)
+    end
 end
 
 function _trigtech_fft_columns!(apply!::F, out, input, kind, ::Type{Tin}, ::Type{Tout},
@@ -42,8 +42,7 @@ function _trigtech_fft_columns!(apply!::F, out, input, kind, ::Type{Tin}, ::Type
         works = _FFTWorkspace[]
         try
             for j in 1:chunks
-                key = (R, kind, n, j)
-                work = _trigtech_fft_lease(cache, key, Tin, Tout)
+                work, key = _trigtech_fft_lease(cache, (R, kind, n, j), Tin, Tout, 0)
                 work === nothing && break
                 push!(keys, key)
                 push!(works, work)
@@ -61,8 +60,7 @@ function _trigtech_fft_columns!(apply!::F, out, input, kind, ::Type{Tin}, ::Type
             end
         end
     end
-    key = (R, kind, n, 0)
-    work = _trigtech_fft_lease(cache, key, Tin, Tout)
+    work, key = _trigtech_fft_lease(cache, (R, kind, n, 0), Tin, Tout, budget > 1 ? n : 0)
     try
         _trigtech_fft_chunk!(apply!, out, input, work, 1:m, kind)
         return out

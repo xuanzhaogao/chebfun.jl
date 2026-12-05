@@ -16,16 +16,15 @@ _fft_nbatch(k::Integer) = _fft_matlab_batching() ? 4 * (k ÷ 4) : 0
 # comparison backend is a separate, single-threaded compatibility path.
 _fft_has_thread_query() = FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9"
 _fft_has_planner_lock() = v"1.10" <= Base.pkgversion(FFTW) < v"1.11"
+const _FFT_THREAD_THRESHOLD = 1 << 17
 const _FFT_UNSPECIFIED_THREADS = typemin(Int)
 
 function _fft_try_plan(makeplan; parity::Bool = false)
-    _fft_has_planner_lock() || return nothing
+    @nospecialize makeplan
+    _fft_has_planner_lock() && (parity || _fft_has_thread_query()) || return nothing
     trylock(FFTW.fftwlock) || return nothing
     try
-        if parity || (_fft_has_thread_query() && FFTW.get_num_threads() == 1)
-            return makeplan()
-        end
-        return nothing
+        return makeplan()
     finally
         unlock(FFTW.fftwlock)
     end
@@ -88,6 +87,39 @@ function _fft_return(cache, key, work; limit=32 << 20, entries=128)
     return
 end
 
+# The count is part of the key. Warm execution never needs the planner lock.
+# Recheck the count under the lock on a miss, since another task's scoped
+# planner call can temporarily select a different count.
+function _fft_lease(makeplan, cache, prefix::Tuple, points::Int; parity::Bool=false)
+    inherit_threads = points >= _FFT_THREAD_THRESHOLD && !parity && _fft_has_thread_query()
+    threads = parity ? _FFT_UNSPECIFIED_THREADS : inherit_threads ? Int(FFTW.get_num_threads()) : 1
+    key = (prefix..., threads)
+    cached = _fft_take(cache, key)
+    cached === nothing || return cached, key
+
+    planned = _fft_try_plan(; parity) do
+        current = parity ? _FFT_UNSPECIFIED_THREADS : Int(FFTW.get_num_threads())
+        selected = inherit_threads ? current : threads
+        plan_key = (prefix..., selected)
+        work = _fft_take(cache, plan_key)
+        if work === nothing
+            # Passing nothing leaves the planner untouched when its current
+            # count is already correct or the parity backend lacks the query.
+            work = makeplan(selected == current ? nothing : selected)
+        end
+        return work, plan_key
+    end
+    planned === nothing || return planned
+
+    # A task can hold the planner lock while waiting for us. In that case
+    # use a prepared one-thread plan if available, or let the caller fall back.
+    if threads > 1
+        key = (prefix..., 1)
+        return _fft_take(cache, key), key
+    end
+    return nothing, key
+end
+
 include("serial_fft.jl")
 
 # The public plan_brfft API sets PRESERVE_INPUT for one transformed dimension.
@@ -100,20 +132,20 @@ function _fft_destructive_c2r_plan(input::StridedArray{ComplexF64,N},
         input, output, (1,), FFTW.ESTIMATE, FFTW.NO_TIMELIMIT)
 end
 
-function _fft_plan_buffers(kind, n, ::Type{Tin}, ::Type{Tout}) where {Tin,Tout}
+function _fft_plan_buffers(kind, n, ::Type{Tin}, ::Type{Tout}, num_threads) where {Tin,Tout}
     h = n ÷ 2 + 1
     input = Vector{Tin}(undef, kind === :c2r ? h : n)
     output = Vector{Tout}(undef, kind === :r2c ? h : n)
     plan = if kind === :fwd
-        FFTW.plan_fft(input)
+        FFTW.plan_fft(input; num_threads)
     elseif kind === :bwd
-        FFTW.plan_bfft(input)
+        FFTW.plan_bfft(input; num_threads)
     elseif kind === :r2c
-        FFTW.plan_rfft(input)
+        FFTW.plan_rfft(input; num_threads)
     elseif _fft_matlab_batching()
         _fft_destructive_c2r_plan(input, output)
     else
-        FFTW.plan_brfft(input, n)
+        FFTW.plan_brfft(input, n; num_threads)
     end
     return _FFTWorkspace(plan, input, output)
 end
@@ -128,12 +160,10 @@ function _fft_exec(kind::Symbol, n::Int, x::AbstractVector, ::Type{Tin},
                    ::Type{Tout}) where {Tin,Tout}
     parity = _fft_matlab_batching()
     cache = _fft_workspace_cache()
-    key = (kind, n, parity ? _FFT_UNSPECIFIED_THREADS : 1)
-    work = _fft_take(cache, key)
-    if work === nothing
-        work = _fft_try_plan(() -> _fft_plan_buffers(kind, n, Tin, Tout); parity)
-        work === nothing && return _fft_serial(kind, n, x)
+    work, key = _fft_lease(cache, (kind, n), n; parity) do num_threads
+        _fft_plan_buffers(kind, n, Tin, Tout, num_threads)
     end
+    work === nothing && return _fft_serial(kind, n, x)
     try
         return _fft_apply!(work, x)::Vector{Tout}
     finally

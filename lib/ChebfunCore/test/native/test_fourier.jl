@@ -184,6 +184,23 @@
     @test BLAS.get_num_threads() == blas
 end
 
+@testset "Large Fourier plans respect the execution policy" begin
+    C = ChebfunCore
+    if VERSION >= v"1.12" && Threads.nthreads() > 1 && C._fft_has_thread_query()
+        n = 1 << 17
+        values = sinpi.((0:n-1) ./ (n ÷ 2))
+        cache = C._trigtech_fft_cache()
+        FFTW.set_num_threads(8) do
+            serial = from_values(FourierSeries, values; execution=ExecutionOptions(threading=:serial))
+            automatic = from_values(FourierSeries, values)
+            @test haskey(cache.idle, (Float64, :r2c, n, 0, 1))
+            @test haskey(cache.idle, (Float64, :r2c, n, 0, 8))
+            @test maximum(abs, coefficients(automatic) - coefficients(serial)) <= 16eps()
+            @test FFTW.get_num_threads() == 8
+        end
+    end
+end
+
 @testset "Fourier TrigTech conversions at real coordinates" begin
     scalar = from_coefficients(FourierSeries, ComplexF64[0, 0, 1]; real_output=Val(true))
     legacy = TrigTech(scalar)
