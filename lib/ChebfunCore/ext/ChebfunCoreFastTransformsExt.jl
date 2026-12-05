@@ -53,6 +53,15 @@ using PrecompileTools: @setup_workload, @compile_workload
                 findmax(f)
             end
         end
+        # Exercise the scalar fit and the complex batched transform after
+        # FastTransforms has installed its methods.
+        periodic = approximate(FourierSeries, cospi)
+        samplevalues(periodic)
+        periodic([0.125, 0.25])
+        mixed = from_values(FourierSeries, ComplexF32[1 im; 0 1; -1 -im; 0 -1])
+        samplevalues(mixed)
+        mixed(Float32[0.125, 0.25])
+
         a = approximate(Chebyshev2, cos; value_type=Float64)
         a ./ (2 + a)
         chebtech2(cos)

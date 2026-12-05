@@ -234,16 +234,13 @@ _chebtech_data_transform(::Type{ChebTech2}, u, dir, budget) =
 
 function _chebtech_data_transform(::Type{ChebTech2}, u::AbstractMatrix{T},
                                   ::Val{true}, budget) where {T<:Union{Float32,ComplexF32}}
-    n = size(u, 1)
-    out = _r2r_transform(u, FFTW.REDFT00, inv(Float32(n-1)); first_output=0.5,
-                         last_output=0.5, reverse_input=true, parity=:coefficients, threading=budget > 1)
+    out = _chebtech2_r2r(u, Val(true), budget > 1)
     out === nothing || return out
     return _chebtech_transform(ChebTech2, _chebtech_single_input(u), Val(true), 1)
 end
 function _chebtech_data_transform(::Type{ChebTech2}, u::AbstractMatrix{T},
                                   ::Val{false}, budget) where {T<:Union{Float32,ComplexF32}}
-    out = _r2r_transform(u, FFTW.REDFT00, 0.5; first_input=2, last_input=2,
-                         reverse_output=true, parity=:values, threading=budget > 1)
+    out = _chebtech2_r2r(u, Val(false), budget > 1)
     out === nothing || return out
     return _chebtech_transform(ChebTech2, _chebtech_single_input(u), Val(false), 1)
 end

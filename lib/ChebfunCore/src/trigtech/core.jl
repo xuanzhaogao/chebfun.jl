@@ -221,14 +221,8 @@ function trigtech(op = nothing, data = nothing, pref = nothing)
 end
 
 """values(1,:) = 0.5*(values(1,:) + values(end,:)); values = values(1:end-1,:)"""
-function _tt_averageEnds(vals::AbstractMatrix)
-    T = promote_type(eltype(vals), Float64)
-    out = Matrix{T}(vals[1:end-1, :])
-    if size(out, 1) >= 1
-        out[1, :] = 0.5 .* (vals[1, :] .+ vals[end, :])
-    end
-    return out
-end
+_tt_averageEnds(vals::AbstractMatrix{T}) where {T} =
+    _trigtech_average_ends(convert(Matrix{T}, vals), promote_type(T, Float64))
 
 """`make(TrigTech, args...)` = `trigtech(args...)` (port of trigtech.make)."""
 make(::Type{TrigTech}, args...) = trigtech(args...)
@@ -281,10 +275,7 @@ function populate(f::TrigTech, op, data = MStruct(), pref = nothing)
     f.values = zeros(0, 0)
     pseudoRand = 0.376989633393435
     rndVal = evalop(op, [2 * pseudoRand - 1])
-    if any(isnan, rndVal) || any(isinf, rndVal)
-        cheb_error("CHEBFUN:TRIGTECH:populate:isNan",
-                   "Cannot handle functions that evaluate to Inf or NaN.")
-    end
+    all(isfinite, rndVal) || _trigtech_nonfinite_sample()
     f.isReal = [isreal(v) for v in vec(rndVal)]
 
     ishappy = nothing
@@ -293,9 +284,7 @@ function populate(f::TrigTech, op, data = MStruct(), pref = nothing)
         values, giveUp = refine(TrigTech, op, values, pref)
         f.values = values
         giveUp && break
-        valuesTemp = copy(f.values)
-        valuesTemp[.!isfinite.(f.values)] .= 0
-        data.vscale = mmax(data.vscale, mmax(abs.(valuesTemp)))
+        data.vscale = mmax(data.vscale, _trigtech_legacy_sample_scale(f.values))
         f.coeffs = vals2coeffs(TrigTech, f.values)
         ishappy, cutoff = happinessCheck(f, op, f.values, data, pref)
         if ishappy
@@ -330,41 +319,20 @@ function refine(::Type{TrigTech}, op, values = zeros(0, 0), pref = techPref(Trig
     end
 end
 
-function _trigtech_refineResampling(op, values, pref)
-    if isempty(values)
-        n = 2.0^ceil(log2(pref.minSamples - 1))
-    else
-        pow = log2(size(values, 1))
-        if pow == floor(pow) && pow > 5
-            n = 3 * 2.0^(pow - 1)
-        else
-            n = 2.0^(floor(pow) + 1)
-        end
-    end
-    if n > pref.maxLength
-        return values, true
-    end
-    x = [trigpts(Int(n)); 1.0]
-    vals = evalop(op, x)
-    return _tt_averageEnds(vals), false
-end
+_trigtech_refineResampling(op, values, pref) =
+    _trigtech_refine_grid(_ChebtechLegacySampler(op), values, _ResamplingRefinement,
+                          isempty(values) ? pref.minSamples : 0, pref.maxLength)
+_trigtech_refineNested(op, values, pref) =
+    _trigtech_refine_grid(_ChebtechLegacySampler(op), values, _NestedRefinement,
+                          isempty(values) ? pref.minSamples : 0, pref.maxLength)
 
-function _trigtech_refineNested(op, values, pref)
+function _trigtech_legacy_sample_scale(values)
     if isempty(values)
-        return _trigtech_refineResampling(op, values, pref)
+        return mmax(abs.(values))
     end
-    n = 2 * size(values, 1)
-    if n > pref.maxLength
-        return values, true
-    end
-    x = trigpts(n)
-    x = x[2:2:n]
-    newvals = evalop(op, x)
-    T = promote_type(eltype(values), eltype(newvals))
-    out = Matrix{T}(undef, n, size(values, 2))
-    out[1:2:n, :] = values
-    out[2:2:n, :] = newvals
-    return out, false
+    scale = zeros(Float64, size(values, 2))
+    _chebtech_fit_scales!(scale, values, true)
+    return size(values, 1) == 1 ? maximum(scale) : reshape(scale, 1, :)
 end
 
 # ------------------------------------------------------------ happiness -----
@@ -397,11 +365,9 @@ function happinessCheck(f::TrigTech, op = nothing, values = nothing, data = noth
         elseif h == "plateau"
             ishappy, cutoff = plateauCheck(f, values, data, pref)
         elseif h == "strict"
-            cheb_error("CHEBFUN:TRIGTECH:happinessCheck:strictCheck",
-                       "Strict check not implemented for TRIGTECH.  Please use classic check.")
+            _trigtech_unsupported_convergence(_StrictConvergence)
         elseif h == "loose"
-            cheb_error("CHEBFUN:TRIGTECH:happinessCheck:looseCheck",
-                       "Loose check not implemented for TRIGTECH.  Please use classic check.")
+            _trigtech_unsupported_convergence(_LooseConvergence)
         else
             cheb_error("CHEBFUN:TRIGTECH:happinessCheck:unknown",
                        "Unknown happinessCheck '$hc'.")
@@ -427,20 +393,17 @@ Port of @trigtech/standardCheck.m (standardChop applied to the paired
 coefficients |c_k| + |c_-k|; CUTOFF is always odd).
 """
 function standardCheck(f::TrigTech, values = nothing, data = nothing, pref = nothing)
-    coeffs = abs.(f.coeffs[end:-1:1, :])
+    coeffs = f.coeffs
     n, m = size(coeffs)
     if values === nothing || isempty(values)
-        values = coeffs2vals(TrigTech, f.coeffs)
+        values = coeffs2vals(TrigTech, coeffs)
     end
     if values isa AbstractVector
         values = reshape(values, :, 1)
     end
-    coeffs = _tt_pairCoeffs(coeffs)
-
-    if mtrue(many(isnan.(coeffs)))
-        cheb_error("CHEBFUN:TRIGTECH:standardCheck:nanEval",
-                   "Function returned NaN when evaluated.")
-    end
+    # The paired sequence starts at the constant mode.
+    checkbounds(coeffs, 1:1, :)
+    _trigtech_check_standard_nan(coeffs)
 
     if pref === nothing
         tol = techPref(TrigTech).chebfuneps
@@ -458,19 +421,7 @@ function standardCheck(f::TrigTech, values = nothing, data = nothing, pref = not
     nrmf = mmaximum(abs.(values); dims = 1)
     tol = tol .* data.vscale ./ nrmf
 
-    ishappy = falses(m)
-    cutoff = zeros(Int, m)
-    for k in 1:m
-        cutoff[k] = standardChop(coeffs[:, k], tol[k])
-        ishappy[k] = cutoff[k] < n
-        if iseven(cutoff[k])
-            cutoff[k] = cutoff[k] ÷ 2
-        else
-            cutoff[k] = (cutoff[k] - 1) ÷ 2
-        end
-        ishappy[k] || break
-    end
-    return all(ishappy), 2 * maximum(cutoff) + 1
+    return _trigtech_standard_cutoff(coeffs, tol, Float64[], Float64[])
 end
 
 """
@@ -507,9 +458,7 @@ function classicCheck(f::TrigTech, values = nothing, data = nothing, pref = noth
     vscl = map(v -> v == 0 ? eps() : v, vscl)
     data.vscale = vscl
 
-    if any(isnan, f.coeffs)
-        cheb_error("CHEBFUN:FUN:classicCheck:NaNeval", "Function returned NaN when evaluated.")
-    end
+    _trigtech_check_classic_nan(f.coeffs)
 
     if values === nothing || isempty(values)
         values = coeffs2vals(TrigTech, f.coeffs)
@@ -518,69 +467,14 @@ function classicCheck(f::TrigTech, values = nothing, data = nothing, pref = noth
         values = reshape(values, :, 1)
     end
 
-    absCoeffs = abs.(f.coeffs[end:-1:1, :])
-    if iseven(n)
-        h = n ÷ 2
-        cf = [absCoeffs[n:n, :]; absCoeffs[(n-1):-1:(h+1), :] .+ absCoeffs[1:(h-1), :]; absCoeffs[h:h, :]]
-    else
-        h = (n + 1) ÷ 2
-        cf = [absCoeffs[n:-1:(h+1), :] .+ absCoeffs[1:(h-1), :]; absCoeffs[h:h, :]]
-    end
-    nc = size(cf, 1)
-
-    ac = abs.(cf) ./ vscl
-
-    testLength, epslevel = _trigtech_happinessRequirements(values, cf,
-                                                          trigpts(TrigTech, length(f)), data, epslevel)
-
-    if all(mmax(ac[1:testLength, :]) .< epslevel)
-        ishappy = true
-        rowsWithLargeCoeffs = vec(any(ac .>= epslevel; dims = 2))
-        Tloc = findfirst(rowsWithLargeCoeffs)
-        if Tloc === nothing
-            return true, 1
-        end
-        Tloc = Tloc - 1
-        t = 0.25 * eps() .* ones(1, size(ac, 2))
-        ac = ac[1:Tloc, :]
-        for k in 1:size(ac, 1)
-            ind = vec(ac[k:k, :] .< t)
-            ac[k, ind] = t[1, ind]
-            ind = vec(ac[k:k, :] .>= t)
-            t[1, ind] = ac[k, ind]
-        end
-        bang = mlog(1e3 .* (epslevel ./ ac))
-        buck = nc .- (1:Tloc)
-        Tbpb = bang ./ buck
-        sub = Tbpb[3:Tloc, :]
-        if size(sub, 1) == 1
-            perColTchop = [mfindmax(vec(sub))[2]]
-        else
-            perColTchop = [mfindmax(view(sub, :, j))[2] for j in axes(sub, 2)]
-        end
-        Tchop = minimum(perColTchop)
-        cutoff = nc - Tchop - 2
-        cutoff = 2 * cutoff - 1
-    else
-        cutoff = nc
-    end
+    coeffs = view(f.coeffs, size(f.coeffs, 1)-n+1:size(f.coeffs, 1), :)
+    ishappy, cutoff, _ = _trigtech_classic_tail(coeffs, values, trigpts(TrigTech, n),
+        n, data.hscale, vscl, epslevel; legacy=true)
     return ishappy, cutoff
 end
 
-function _trigtech_happinessRequirements(values, coeffs, x, data, epslevel)
-    n = size(coeffs, 1)
-    minPrec = 1e-4
-    testLength = min(n, max(3, Int(mround((n - 1) / 8))))
-    tailErr = eps() * testLength
-    tailErr = min(tailErr, minPrec)
-    dy = Base.diff(values; dims = 1)
-    dx = Base.diff(x) * ones(1, size(values, 2))
-    gradEst = mmax(abs.(dy ./ dx))
-    condEst = eps.(data.hscale) ./ data.vscale .* gradEst
-    condEst = mmin(condEst, minPrec)
-    epslevel = mmax(mmax(epslevel, condEst), tailErr)
-    return testLength, epslevel
-end
+_trigtech_happinessRequirements(values, coeffs, x, data, epslevel) =
+    _trigtech_classic_requirements(values, x, size(coeffs, 1), data.hscale, data.vscale, epslevel)
 
 """Port of @trigtech/plateauCheck.m (calls classicCheck)."""
 plateauCheck(f::TrigTech, values = nothing, data = nothing, pref = nothing) =
@@ -594,7 +488,7 @@ Port of @trigtech/sampleTest.m: compare `op` and `f` at two points.
 function sampleTest(op, f::TrigTech, pref)
     tol = sqrt(max(pref.chebfuneps, eps()))
     tol = tol .* mmax(vscale(f))
-    xeval = [-0.357998918959666, 0.036785641195074]
+    xeval = _trigtech_probe_points(Float64)
     vFun = _tt_fevalmat(f, xeval)
     vOp = evalop(op, xeval)
     err = abs.(vOp .- vFun)
@@ -632,6 +526,14 @@ complex-exponential coefficients (exactly real for exactly hermitian values,
 exactly imaginary for skew-hermitian values).
 """
 function vals2coeffs(::Type{TrigTech}, values::AbstractMatrix)
+    if values isa AbstractMatrix{<:Union{Float64,ComplexF64}} &&
+       !Base.has_offset_axes(values) && size(values, 1) > 1 && all(isfinite, values)
+        return narrowreal(_trigtech_transform(values, Val(true), _execution_budget(ExecutionOptions())))
+    end
+    return _trigtech_legacy_vals2coeffs(values)
+end
+
+function _trigtech_legacy_vals2coeffs(values)
     n = size(values, 1)
     n <= 1 && return floatmat(values)
     vals = [values; values[1:1, :]]
@@ -660,6 +562,14 @@ vals2coeffs(::Type{TrigTech}, values::Number) = values
 Port of @trigtech/coeffs2vals.m: inverse of `vals2coeffs(TrigTech, ...)`.
 """
 function coeffs2vals(::Type{TrigTech}, coeffs::AbstractMatrix)
+    if coeffs isa AbstractMatrix{<:Union{Float64,ComplexF64}} &&
+       !Base.has_offset_axes(coeffs) && size(coeffs, 1) > 1 && all(isfinite, coeffs)
+        return narrowreal(_trigtech_transform(coeffs, Val(false), _execution_budget(ExecutionOptions())))
+    end
+    return _trigtech_legacy_coeffs2vals(coeffs)
+end
+
+function _trigtech_legacy_coeffs2vals(coeffs)
     n = size(coeffs, 1)
     n <= 1 && return floatmat(coeffs)
     coeffs = coeffs .* _tt_evenOddFix(n)

@@ -14,7 +14,6 @@ const _R2RKey = Tuple{DataType,Int32,Int,Int,Int}
 else
     _r2r_workspace_cache() = nothing
 end
-const _r2r_threading = Threads.Atomic{Bool}(true)
 
 # MKL's FFTW interface does not implement all the r2r plans we use.
 _r2r_provider_supported(provider=FFTW.fftw_provider) = provider == "fftw"
@@ -122,7 +121,7 @@ end
 function _r2r_transform(u::AbstractMatrix{T}, kind, scale;
                         first_input=1, first_output=1, last_input=1, last_output=1,
                         reverse_input=false, reverse_output=false, parity=:none,
-                        threading::Bool=_r2r_threading[]) where {T<:_R2RNumber}
+                        threading::Bool=_THREADING_ENABLED[]) where {T<:_R2RNumber}
     Base.require_one_based_indexing(u)
     _r2r_provider_supported() && !_fft_matlab_batching() || return nothing
     n, m = size(u)
@@ -135,7 +134,7 @@ function _r2r_transform(u::AbstractMatrix{T}, kind, scale;
     spec = _R2RAdapter(R(scale), R(first_input), R(first_output), R(last_input), R(last_output),
                        reverse_input, reverse_output, parity)
     cache = _r2r_workspace_cache()
-    nchunks = min(Threads.nthreads(), m, length(u) ÷ (1 << 15))
+    nchunks = min(Threads.nthreads(:default), m, length(u) ÷ (1 << 15))
     if threading && nchunks > 1 && n >= 4096 && length(u) >= (1 << 17)
         result = _r2r_apply_chunks!(Matrix{T}(undef, n, m), u, kind, spec, nchunks, cache)
         result === nothing || return result

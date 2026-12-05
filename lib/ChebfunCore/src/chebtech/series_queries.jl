@@ -14,9 +14,35 @@ colleague matrices in double precision. Return one vector for a scalar
 series and a vector of root vectors for a component series. A zero
 component has root `0.0` and a nonzero constant has no roots.
 """
-roots(f::_ChebyshevSeries{T,C}) where {T,C<:Vector} = _chebtech_series_roots(f.coeffs)
-roots(f::_ChebyshevSeries{T,C}) where {T,C<:Matrix} =
-    Vector{Float64}[_chebtech_series_roots(c) for c in eachcol(f.coeffs)]
+roots(f::_ChebyshevSeries{T,C}; execution::ExecutionOptions=ExecutionOptions()) where {T,C<:Vector} =
+    _chebtech_series_roots(f.coeffs)
+roots(f::_ChebyshevSeries{T,C}; execution::ExecutionOptions=ExecutionOptions()) where {T,C<:Matrix} =
+    _chebtech_root_columns(eachcol(f.coeffs), length(f), _execution_budget(execution))
+
+# Root subdivision for these degrees needs no new FFT plans after the shared
+# subdivision matrices are ready. Run the independent LAPACK calls in tasks
+# only when the caller's BLAS is already single-threaded.
+function _chebtech_root_columns(columns, degree, budget)
+    m = length(columns)
+    chunks = 33 <= degree <= 513 && m >= 4 && BLAS.get_num_threads() == 1 ? min(m, budget) : 1
+    if chunks <= 1
+        return Vector{Float64}[_chebtech_series_roots(c) for c in columns]
+    end
+    degree > 50 && _chebtech_root_matrices()
+    result = Vector{Vector{Float64}}(undef, m)
+    @sync for j in 1:chunks
+        cols = (fld((j-1)*m, chunks)+1):fld(j*m, chunks)
+        Threads.@spawn _chebtech_root_chunk!(result, columns, cols)
+    end
+    return result
+end
+
+function _chebtech_root_chunk!(result, columns, cols)
+    for j in cols
+        result[j] = _chebtech_series_roots(columns[j])
+    end
+    return result
+end
 
 _chebtech_native_real_coefficients(c::AbstractArray{Float64}) = c
 _chebtech_native_real_coefficients(c::AbstractArray{Float32}) = Float64.(c)

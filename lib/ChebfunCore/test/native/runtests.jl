@@ -11,3 +11,8 @@ using LinearAlgebra, FFTW
     include("test_calculus.jl")
     include("test_queries.jl")
 end
+
+include("test_fourier.jl")
+include("test_fourier_adaptive.jl")
+
+include("test_parallel_series.jl")
