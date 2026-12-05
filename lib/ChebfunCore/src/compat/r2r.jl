@@ -1,6 +1,6 @@
 # Native layouts have packed columns and own their in-place buffer. FFTW
 # records dimensions, strides, alignment and flags on the plan. Every cached
-# plan uses dimension 1, ESTIMATE, and a verified one-thread planner.
+# plan uses dimension 1 and ESTIMATE. Julia workers use one-thread plans.
 const _R2RNumber = Union{Float32,Float64,ComplexF32,ComplexF64}
 struct _R2RWorkspace{T,P}
     plan::P
@@ -8,7 +8,7 @@ struct _R2RWorkspace{T,P}
 end
 _fft_workspace_bytes(work::_R2RWorkspace) = sizeof(work.input)
 
-const _R2RKey = Tuple{DataType,Int32,Int,Int,Int}
+const _R2RKey = Tuple{DataType,Int32,Int,Int,Int,Int}
 @static if VERSION >= v"1.12"
     const _r2r_workspace_cache = Base.OncePerProcess(_FFTWorkspaceCache{_R2RKey,_R2RWorkspace})
 else
@@ -29,16 +29,12 @@ struct _R2RAdapter{R}
     parity::Symbol
 end
 
-function _r2r_lease(cache, kind, ::Type{T}, n, m, slot=0) where {T}
-    key = (T, Int32(kind), n, m, slot)
-    work = _fft_take(cache, key)
-    if work === nothing
-        work = _fft_try_plan() do
-            buf = Matrix{T}(undef, n, m)
-            _R2RWorkspace(FFTW.plan_r2r!(buf, kind, (1,); flags=FFTW.ESTIMATE), buf)
-        end
+function _r2r_lease(cache, kind, ::Type{T}, n, m, slot, points) where {T}
+    work, key = _fft_lease(cache, (T, Int32(kind), n, m, slot), points) do num_threads
+        buf = Matrix{T}(undef, n, m)
+        _R2RWorkspace(FFTW.plan_r2r!(buf, kind, (1,); flags=FFTW.ESTIMATE, num_threads), buf)
     end
-    return work::Union{Nothing,_R2RWorkspace{T}}
+    return work::Union{Nothing,_R2RWorkspace{T}}, key
 end
 
 function _r2r_cleanup!(out, u, col, parity, n)
@@ -103,7 +99,7 @@ function _r2r_apply_chunks!(out, u::AbstractMatrix{T}, kind, spec, nchunks, cach
     workspaces = _R2RWorkspace{T}[]
     try
         for (slot, cols) in enumerate(ranges)
-            work = _r2r_lease(cache, kind, T, n, length(cols), slot)
+            work, _ = _r2r_lease(cache, kind, T, n, length(cols), slot, 0)
             work === nothing && return nothing
             push!(workspaces, work)
         end
@@ -113,7 +109,7 @@ function _r2r_apply_chunks!(out, u::AbstractMatrix{T}, kind, spec, nchunks, cach
         return out
     finally
         for (slot, (cols, work)) in enumerate(zip(ranges, workspaces))
-            _fft_return(cache, (T, Int32(kind), n, length(cols), slot), work)
+            _fft_return(cache, (T, Int32(kind), n, length(cols), slot, 1), work)
         end
     end
 end
@@ -121,6 +117,7 @@ end
 function _r2r_transform(u::AbstractMatrix{T}, kind, scale;
                         first_input=1, first_output=1, last_input=1, last_output=1,
                         reverse_input=false, reverse_output=false, parity=:none,
+                        chunking::Bool=true,
                         threading::Bool=_THREADING_ENABLED[]) where {T<:_R2RNumber}
     Base.require_one_based_indexing(u)
     _r2r_provider_supported() && !_fft_matlab_batching() || return nothing
@@ -135,17 +132,17 @@ function _r2r_transform(u::AbstractMatrix{T}, kind, scale;
                        reverse_input, reverse_output, parity)
     cache = _r2r_workspace_cache()
     nchunks = min(Threads.nthreads(:default), m, length(u) ÷ (1 << 15))
-    if threading && nchunks > 1 && n >= 4096 && length(u) >= (1 << 17)
+    if threading && chunking && nchunks > 1 && n >= 4096 && length(u) >= (1 << 17)
         result = _r2r_apply_chunks!(Matrix{T}(undef, n, m), u, kind, spec, nchunks, cache)
         result === nothing || return result
     end
 
-    work = _r2r_lease(cache, kind, T, n, m)
+    work, key = _r2r_lease(cache, kind, T, n, m, 0, threading ? length(u) : 0)
     work === nothing && return nothing
     try
         return _r2r_apply!(Matrix{T}(undef, n, m), work, u, 1:m, spec)
     finally
-        _fft_return(cache, (T, Int32(kind), n, m, 0), work)
+        _fft_return(cache, key, work)
     end
 end
 _r2r_transform(u, kind, scale; kwargs...) = nothing

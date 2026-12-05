@@ -33,12 +33,12 @@ function approximate(F::Type{FourierSeries}, op::O; value_type=nothing,
         throw(ArgumentError("fixed_length must be nonnegative"))
     scales = context === nothing ? ConstructionContext(R) :
         ConstructionContext(R; hscale=context.hscale, vscale=context.vscale)
-    return _trigtech_approximate(op, o, scales, value_type, _execution_budget(execution))
+    return _trigtech_approximate(op, o, scales, value_type, _trigtech_execution(execution))
 end
 
-function _trigtech_approximate(op::O, options, context, value_type, budget) where {O}
+function _trigtech_approximate(op::O, options, context, value_type, policy) where {O}
     values, give_up = _trigtech_initial_fit(op, options, value_type)
-    return _trigtech_finish_fit(op, values, give_up, options, context, budget)
+    return _trigtech_finish_fit(op, values, give_up, options, context, policy)
 end
 
 # MATLAB refinement uses the top-level grid. Fixed-length interpolation
@@ -122,16 +122,16 @@ function _trigtech_initial_fit(op::O, o::ApproximationOptions{R}, value_type) wh
 end
 
 function _trigtech_finish_fit(op::O, values::C, give_up, o::ApproximationOptions{R}, context,
-                              budget) where {O,C<:AbstractVecOrMat,R}
+                              policy) where {O,C<:AbstractVecOrMat,R}
     running_scale = _chebtech_initial_scale(context.vscale, size(values, 2))
     if o.fixed_length !== nothing
-        c = _trigtech_transform(values, Val(true), budget)
-        return _trigtech_from_data(c, _trigtech_value_kind(values), values, true, nothing, nothing, budget)
+        c = _trigtech_transform(values, Val(true), policy)
+        return _trigtech_from_data(c, _trigtech_value_kind(values), values, true, nothing, nothing, policy)
     elseif give_up || isempty(values)
         empty_values = similar(values, 0, Base.tail(size(values))...)
-        c = _trigtech_transform(empty_values, Val(true), budget)
+        c = _trigtech_transform(empty_values, Val(true), policy)
         return _trigtech_from_data(c, _trigtech_value_kind(empty_values), empty_values, false,
-                                  nothing, nothing, budget)
+                                  nothing, nothing, policy)
     end
     sample = _ChebtechNativeSampler(op, similar(values, 0, Base.tail(size(values))...))
     rtol = _chebtech_fit_rtol(o.rtol, size(values, 2))
@@ -141,12 +141,12 @@ function _trigtech_finish_fit(op::O, values::C, give_up, o::ApproximationOptions
         all(isfinite, values) || _trigtech_nonfinite_sample()
         _chebtech_fit_scales!(fill!(sample_scale, zero(R)), values, false)
         running_scale .= max.(running_scale, sample_scale)
-        coeffs = _trigtech_transform(values, Val(true), budget)
+        coeffs = _trigtech_transform(values, Val(true), policy)
         happy, cutoff, tol = _trigtech_convergence_check(coeffs, values, context.hscale,
             running_scale, sample_scale, rtol, o, paired, envelope)
         kind = _trigtech_value_kind(values)
         if happy && o.sample_test
-            happy = _trigtech_native_sample_test(sample, coeffs, kind, values, sample_scale, rtol, budget)
+            happy = _trigtech_native_sample_test(sample, coeffs, kind, values, sample_scale, rtol, policy)
         end
         if happy
             0 <= cutoff <= size(coeffs, 1) || throw(ArgumentError("invalid Fourier convergence cutoff"))
@@ -164,7 +164,7 @@ function _trigtech_finish_fit(op::O, values::C, give_up, o::ApproximationOptions
             tol = nothing
         end
         return _trigtech_from_data(coeffs, kind, nothing, happy,
-            _chebtech_fit_metadata(values, sample_scale), _chebtech_fit_metadata(values, tol), budget)
+            _chebtech_fit_metadata(values, sample_scale), _chebtech_fit_metadata(values, tol), policy)
     end
 end
 
@@ -173,12 +173,12 @@ _trigtech_nonfinite_sample() = cheb_error("CHEBFUN:TRIGTECH:populate:isNan",
 
 _trigtech_probe_points(::Type{R}) where {R} = R[-0.357998918959666, 0.036785641195074]
 
-function _trigtech_native_sample_test(sample, c, kind, values, sample_scale, rtol::Vector{R}, budget) where {R}
+function _trigtech_native_sample_test(sample, c, kind, values, sample_scale, rtol::Vector{R}, policy) where {R}
     x = _trigtech_probe_points(R)
     estimate = _trigtech_from_data(c, kind, nothing, false,
-                                  _chebtech_fit_metadata(values, sample_scale), nothing, budget)
+                                  _chebtech_fit_metadata(values, sample_scale), nothing, policy)
     predicted = Matrix{eltype(estimate)}(undef, length(x), size(c, 2))
-    _trigtech_evaluate!(predicted, x, estimate, nothing, R, budget)
+    _trigtech_evaluate!(predicted, x, estimate, nothing, R, policy)
     observed = _tomat(sample(x))
     scale = maximum(sample_scale)
     for j in axes(predicted, 2)

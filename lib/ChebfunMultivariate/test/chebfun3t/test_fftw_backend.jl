@@ -25,14 +25,14 @@ end
     @test cache.bytes == 2 * C._fft_workspace_bytes(work)
 end
 
-@testset "FFTW plan cache only retains verified one-thread plans" begin
+@testset "FFTW plans are cached by selected thread count" begin
     fftw = ChebfunCore.FFTW
     if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
         small = complex.(sin.(1:128), cos.(1:128))
         large = repeat(small, 1024)
         cache = ChebfunCore._fft_workspace_cache().idle
         original_threads = fftw.get_num_threads()
-        for num_threads in (2, 1)
+        for num_threads in (8, 2, 1)
             fftw.set_num_threads(num_threads) do
                 @test mfft(small) ≈ fftw.plan_fft(small; num_threads=1) * small
                 @test mfft(large) ≈ fftw.fft(large)
@@ -40,10 +40,10 @@ end
             end
         end
         @test fftw.get_num_threads() == original_threads
-        @test haskey(cache, (:fwd, length(small), 1))
-        @test !haskey(cache, (:fwd, length(small), 2))
-        @test haskey(cache, (:fwd, length(large), 1))
-        @test !haskey(cache, (:fwd, length(large), 2))
+        @test haskey(cache, (Float64, :fwd, length(small), 1))
+        @test !haskey(cache, (Float64, :fwd, length(small), 2))
+        @test !haskey(cache, (Float64, :fwd, length(small), 8))
+        @test all(n -> haskey(cache, (Float64, :fwd, length(large), n)), (1, 2, 8))
     end
 end
 
@@ -83,7 +83,7 @@ end
             expected = mfft(x)
             for num_threads in (1, 2, 3)
                 fftw.set_num_threads(num_threads)
-                selected_output = cache[(:fwd, n, 1)].output
+                selected_output = cache[(Float64, :fwd, n, 1)].output
                 # A serial fallback can return the same values. Inspect the
                 # workspace to verify the cached one-thread plan ran.
                 sentinel = complex(Inf, Inf)

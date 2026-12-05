@@ -24,8 +24,11 @@ previous value. Individual operations can force serial execution.
 """
 set_threading!(enabled::Bool) = Threads.atomic_xchg!(_THREADING_ENABLED, enabled)
 
+_execution_threading(options::ExecutionOptions=ExecutionOptions()) =
+    options.threading === :auto && _THREADING_ENABLED[]
+
 _execution_budget(options::ExecutionOptions) =
-    options.threading === :auto && _THREADING_ENABLED[] ? Threads.nthreads(:default) : 1
+    _execution_threading(options) ? Threads.nthreads(:default) : 1
 
 const _ChebCoordinate = Union{Integer,Float32,Float64,BigFloat,
                              Complex{Float32},Complex{Float64},Complex{BigFloat},

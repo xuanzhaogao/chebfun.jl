@@ -11,6 +11,9 @@ using ChebfunCore, FFTW, LinearAlgebra, Test
         original = FFTW.get_num_threads()
         blas = BLAS.get_num_threads()
 
+        dct_key = (Float64, Int32(FFTW.REDFT10), n, 1, 0, 1)
+        dct_cache = ChebfunCore._r2r_workspace_cache()
+        ChebfunCore._fft_take(dct_cache, dct_key)
         status, task = FFTW.set_num_threads(3) do
             child = Threads.@spawn chebfun_dct(x)
             status = timedwait(() -> istaskdone(child), 5; pollint=0.01)
@@ -19,12 +22,13 @@ using ChebfunCore, FFTW, LinearAlgebra, Test
         end
         @test status === :ok
         @test fetch(task) ≈ reference atol=2e-13
+        @test ChebfunCore._fft_take(dct_cache, dct_key) === nothing
         @test FFTW.get_num_threads() == original
         @test BLAS.get_num_threads() == blas
 
         cache = ChebfunCore._fft_workspace_cache()
         for (kind, len) in ((:r2c, 37), (:r2c, 5), (:fwd, 5), (:fwd, 37), (:fwd, 32))
-            ChebfunCore._fft_take(cache, (kind, len, 1))
+            ChebfunCore._fft_take(cache, (Float64, kind, len, 1))
         end
         status, task = FFTW.set_num_threads(3) do
             child = Threads.@spawn begin
@@ -66,6 +70,43 @@ using ChebfunCore, FFTW, LinearAlgebra, Test
         end
         @test status === :ok
         @test all(y -> isapprox(y, reference; atol=2e-13), fetch.(tasks))
+    end
+end
+
+@testset "Small transforms reuse FFTW plans at eight threads" begin
+    C = ChebfunCore
+    if VERSION >= v"1.12" && C._r2r_provider_supported() && C._fft_has_thread_query()
+        n = 137
+        x = [sin(i*j/7) for i in 1:n, j in 1:2]
+        cache = C._r2r_workspace_cache()
+        original = FFTW.get_num_threads()
+        for (transform, kind) in (
+            (chebfun_dct, FFTW.REDFT10),
+            (chebfun_dst, FFTW.RODFT00),
+            (v -> C.vals2coeffs(ChebTech1, v), FFTW.REDFT10),
+        )
+            key = (Float64, Int32(kind), n, size(x, 2), 0, 1)
+            # Record the plan returned by the first call, then verify that
+            # the second call uses its buffer and returns the same result.
+            FFTW.set_num_threads(8) do
+                C._fft_take(cache, key)
+                first_result = transform(x)
+                @test FFTW.get_num_threads() == 8
+                work = get(cache.idle, key, nothing)
+                @test work !== nothing
+                if work !== nothing
+                    fill!(work.input, Inf)
+                    @test transform(x) == first_result
+                    @test all(isfinite, work.input)
+                end
+                @test FFTW.get_num_threads() == 8
+                C._fft_take(cache, key)
+                result_at_one = FFTW.set_num_threads(() -> transform(x), 1)
+                @test result_at_one == first_result
+                @test FFTW.get_num_threads() == 8
+            end
+        end
+        @test FFTW.get_num_threads() == original
     end
 end
 
@@ -148,11 +189,14 @@ end
             u = T[1, 2, 3]
             T <: Complex && (u .+= im .* reverse(u))
             for kind in (ChebfunCore._CHEBFUN_DCT_KINDS..., ChebfunCore._CHEBFUN_DST_KINDS...)
-                ChebfunCore._fft_take(cache, (T, Int32(kind), length(u), 1, 0))
+                ChebfunCore._fft_take(cache, (T, Int32(kind), length(u), 1, 0, 1))
             end
-            cold = FFTW.set_num_threads(3) do
-                [f(u, k) for (f, last, _) in transforms for k in 1:last]
+            task = FFTW.set_num_threads(3) do
+                child = Threads.@spawn [f(u, k) for (f, last, _) in transforms for k in 1:last]
+                @test timedwait(() -> istaskdone(child), 5; pollint=0.01) === :ok
+                child
             end
+            cold = fetch(task)
             warm = FFTW.set_num_threads(1) do
                 [f(u, k) for (f, last, _) in transforms for k in 1:last]
                 [f(u, k) for (f, last, _) in transforms for k in 1:last]
@@ -296,7 +340,7 @@ end
     end
 end
 
-@testset "Cold planning leaves caller backend settings visible" begin
+@testset "Cold planning restores the caller's FFTW count" begin
     if Threads.nthreads() > 1 && (FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9")
         for (count, n) in ((1, 1031), (3, 1049))
             FFTW.set_num_threads(count) do
@@ -319,12 +363,16 @@ end
                 expected_blas = BLAS.get_num_threads()
                 try
                     x = sin.(1:n)
+                    @test FFTW.get_num_threads() == count
                     @test chebfun_idct(chebfun_dct(x)) ≈ x
+                    @test FFTW.get_num_threads() == count
                 finally
                     active[] = false
                 end
                 observed, observed_blas = fetch(observer)
-                @test observed == Set([count])
+                # FFTW's scoped planner may temporarily select one thread.
+                @test count in observed
+                @test observed ⊆ Set([1, count])
                 @test observed_blas == Set([expected_blas])
             end
         end
@@ -359,11 +407,14 @@ end
         )
             offset = view(x, Base.IdentityUnitRange(2:48))
             packed = collect(offset)
-            C._fft_take(C._fft_workspace_cache(), (kind, length(offset), 1))
+            C._fft_take(C._fft_workspace_cache(), (Float64, kind, length(offset), 1))
             expected = reference(packed)
-            FFTW.set_num_threads(3) do
-                @test f(offset) ≈ expected rtol=16eps()
+            task = FFTW.set_num_threads(3) do
+                child = Threads.@spawn f(offset)
+                @test timedwait(() -> istaskdone(child), 5; pollint=0.01) === :ok
+                child
             end
+            @test fetch(task) ≈ expected rtol=16eps()
             FFTW.set_num_threads(1) do
                 warm = f(packed)
                 @test f(offset) == warm

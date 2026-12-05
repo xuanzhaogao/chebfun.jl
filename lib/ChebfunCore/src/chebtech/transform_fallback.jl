@@ -1,9 +1,10 @@
 # The compatibility FFT is double precision. Native single-precision
 # Chebyshev transforms also need a path on a guarded r2r plan miss.
-_chebtech_fftcols(u; inverse=false, matlab_batch=false) = _fftcols(u; inverse, matlab_batch)
+_chebtech_fftcols(u; inverse=false, matlab_batch=false, threading=_execution_threading()) =
+    _fftcols(u; inverse, matlab_batch, threading)
 
 function _chebtech_fftcols(u::AbstractMatrix{<:Union{Float32,ComplexF32}};
-                           inverse=false, matlab_batch=false)
+                           inverse=false, matlab_batch=false, threading=true)
     out = Matrix{ComplexF32}(undef, size(u))
     for (j, col) in enumerate(eachcol(u))
         out[:, j] = _chebtech_fft32!(Vector{ComplexF32}(col), inverse)

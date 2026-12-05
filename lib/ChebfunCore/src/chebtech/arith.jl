@@ -163,7 +163,7 @@ function times(f::ChebTech, g::ChebTech, varargin...)
     happy = f.ishappy && g.ishappy
     F = _chebtech_native_family(typeof(f))
     c = _chebtech_product_coefficients(F, f.coeffs, g.coeffs, happy,
-                                      _execution_budget(ExecutionOptions()))
+                                      _execution_threading())
     f = copy(f)
     _chebtech_set_arith_coeffs!(f, c)
     f.ishappy = happy
@@ -182,18 +182,18 @@ function _chebtech_pad_columns(c::AbstractMatrix{T}, n, m) where {T}
 end
 
 function _chebtech_product_coefficients(family, f::AbstractMatrix{T}, g::AbstractMatrix{S},
-                                        happy, budget; bound_tail=false) where {T,S}
+                                        happy, threading; bound_tail=false) where {T,S}
     fn, gn = size(f, 1), size(g, 1)
     fn == 1 && return _chebtech_mult_coefficients(g, f)
     gn == 1 && return _chebtech_mult_coefficients(f, g)
     F, G, pos = _chebtech_prepare_product(f, g)
-    c = narrowreal(_chebtech_product_transform(F, G, promote_type(T,S), budget))
+    c = narrowreal(_chebtech_product_transform(F, G, promote_type(T,S), threading))
     if happy
-        c = _chebtech_simplified_coefficients(c; budget, bound_tail)
+        c = _chebtech_simplified_coefficients(c; threading, bound_tail)
     end
     if pos
-        values = abs.(_chebtech_series_transform(family, c, Val(false), budget))
-        c = _chebtech_series_transform(family, values, Val(true), budget)
+        values = abs.(_chebtech_series_transform(family, c, Val(false), threading))
+        c = _chebtech_series_transform(family, values, Val(true), threading)
     end
     return c
 end
@@ -224,7 +224,7 @@ function _coeff_times_main(f::AbstractMatrix, g::AbstractMatrix)
 end
 
 _coeff_times(f::AbstractMatrix, g::AbstractMatrix) =
-    _chebtech_product_transform(f, g, Float64, 1)
+    _chebtech_product_transform(f, g, Float64, _execution_threading())
 
 # Multiplication in coefficient space is Toeplitz-plus-Hankel-plus-rank-one.
 # Embed the scaled Chebyshev columns in circulants, then extract the first
@@ -241,12 +241,12 @@ function _chebtech_circulant_coefficients(c::AbstractMatrix{T}) where {T}
     return out
 end
 
-function _chebtech_product_transform(f, g, ::Type{T}, budget) where {T}
+function _chebtech_product_transform(f, g, ::Type{T}, threading) where {T}
     n = size(f, 1)
-    xprime = _fftcols(_chebtech_circulant_coefficients(g))
-    aprime = _fftcols(_chebtech_circulant_coefficients(f))
+    xprime = _fftcols(_chebtech_circulant_coefficients(g); threading)
+    aprime = _fftcols(_chebtech_circulant_coefficients(f); threading)
     spectrum = size(aprime) == size(xprime) ? (aprime .*= xprime) : aprime .* xprime
-    transformed = _mifftcols(spectrum)
+    transformed = _mifftcols(spectrum; threading)
     c = similar(transformed, n, size(transformed, 2))
     @inbounds for j in axes(c, 2)
         c[1, j] = 0.25 * transformed[1, j]
@@ -260,10 +260,10 @@ end
 # A second-kind grid of length fn+gn-1 resolves the product exactly.
 # Use the guarded native single-precision DCT for the same polynomial
 # multiplication via samples, with its single-precision FFT fallback.
-function _chebtech_product_transform(f, g, ::Type{T}, budget) where {T<:Union{Float32,ComplexF32}}
-    v = _chebtech_series_transform(Chebyshev2, f, Val(false), budget)
-    w = _chebtech_series_transform(Chebyshev2, g, Val(false), budget)
-    return _chebtech_series_transform(Chebyshev2, v .* w, Val(true), budget)
+function _chebtech_product_transform(f, g, ::Type{T}, threading) where {T<:Union{Float32,ComplexF32}}
+    v = _chebtech_series_transform(Chebyshev2, f, Val(false), threading)
+    w = _chebtech_series_transform(Chebyshev2, g, Val(false), threading)
+    return _chebtech_series_transform(Chebyshev2, v .* w, Val(true), threading)
 end
 
 # ---------------------------------------------------------------- rdivide ----

@@ -140,7 +140,11 @@ function _nufft_native_type3(c::AbstractVector{<:Union{Float64,ComplexF64}},
     # At exact grids the port and dependency have separate degenerate
     # low-rank formulas. Keep the port's existing behavior there.
     any(t -> !isinteger(n*t), x) && any(t -> !isinteger(t), omega) || return nothing
-    plan = _fft_try_plan(() -> _basis_backend[].plan_nufft3(x, omega, tol))
+    makeplan = () -> _basis_backend[].plan_nufft3(x, omega, tol)
+    plan = _fft_try_plan() do
+        # FastTransforms does not expose FFTW's per-plan keyword.
+        FFTW.get_num_threads() == 1 ? makeplan() : FFTW.set_num_threads(makeplan, 1)
+    end
     plan === nothing && return nothing
     return _nufft_apply_type3(plan, c)
 end

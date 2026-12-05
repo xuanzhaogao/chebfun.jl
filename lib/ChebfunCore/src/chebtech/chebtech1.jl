@@ -123,25 +123,25 @@ function vals2coeffs(::Type{ChebTech1}, values::AbstractMatrix)
     n = size(values, 1)
     n <= 1 && return _fft_prep(values)
     values = _chebtech1_fft_input(values)
-    return narrowreal(_chebtech_transform(ChebTech1, values, Val(true), _execution_budget(ExecutionOptions())))
+    return narrowreal(_chebtech_transform(ChebTech1, values, Val(true), _execution_threading()))
 end
 
-function _chebtech_transform(::Type{ChebTech1}, values, ::Val{true}, budget)
+function _chebtech_transform(::Type{ChebTech1}, values, ::Val{true}, threading)
     n = size(values, 1)
     native = _r2r_transform(values, FFTW.REDFT10, inv(n);
-                            first_output=0.5, reverse_input=true, parity=:coefficients, threading=budget > 1)
+                            first_output=0.5, reverse_input=true, parity=:coefficients, threading)
     native === nothing || return native
-    return _chebtech1_values_fft(values)
+    return _chebtech1_values_fft(values, threading)
 end
 
-function _chebtech1_values_fft(values)
+function _chebtech1_values_fft(values, threading)
     n = size(values, 1)
     isEven = vec(mmaxdim(abs.(values .- flipud(values)), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
     R = real(eltype(values))
     w = [2 * _chebtech1_fft_rotation(k, n, R) for k in 0:n-1]
     tmp = [values[n:-1:1, :]; values]
-    coeffs = _chebtech_fftcols(tmp; inverse = true, matlab_batch = true)
+    coeffs = _chebtech_fftcols(tmp; inverse=true, matlab_batch=true, threading)
     coeffs = w .* coeffs[1:n, :]
     coeffs[1, :] = coeffs[1, :] ./ 2
     if eltype(values) <: Real
@@ -167,17 +167,17 @@ function coeffs2vals(::Type{ChebTech1}, coeffs::AbstractMatrix)
     n, m = size(coeffs)
     n <= 1 && return _fft_prep(coeffs)
     coeffs = _chebtech1_fft_input(coeffs)
-    return narrowreal(_chebtech_transform(ChebTech1, coeffs, Val(false), _execution_budget(ExecutionOptions())))
+    return narrowreal(_chebtech_transform(ChebTech1, coeffs, Val(false), _execution_threading()))
 end
 
-function _chebtech_transform(::Type{ChebTech1}, coeffs, ::Val{false}, budget)
+function _chebtech_transform(::Type{ChebTech1}, coeffs, ::Val{false}, threading)
     native = _r2r_transform(coeffs, FFTW.REDFT01, 0.5;
-                            first_input=2, reverse_output=true, parity=:values, threading=budget > 1)
+                            first_input=2, reverse_output=true, parity=:values, threading)
     native === nothing || return native
-    return _chebtech1_coeffs_fft(coeffs)
+    return _chebtech1_coeffs_fft(coeffs, threading)
 end
 
-function _chebtech1_coeffs_fft(coeffs)
+function _chebtech1_coeffs_fft(coeffs, threading)
     n, m = size(coeffs)
     isEven = vec(mmaxdim(abs.(coeffs[2:2:end, :]), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(coeffs[1:2:end, :]), 1) .== 0)
@@ -189,7 +189,7 @@ function _chebtech1_coeffs_fft(coeffs)
     w[n+2:end] = -w[n+2:end]
     c_mirror = [coeffs; ones(eltype(coeffs), 1, m); coeffs[end:-1:2, :]]
     c_weight = c_mirror .* w
-    values = _chebtech_fftcols(c_weight; matlab_batch = true)
+    values = _chebtech_fftcols(c_weight; matlab_batch=true, threading)
     values = values[n:-1:1, :]
     if eltype(coeffs) <: Real
         values = real.(values)

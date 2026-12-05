@@ -55,10 +55,10 @@ function _trigtech_add(op, f, g)
     shape = _trigtech_binary_shape(f, g)
     R = _trigtech_arith_type(f, g)
     kind = _trigtech_intersect_kind(_trigtech_operand_kind(f), _trigtech_operand_kind(g), prod(shape))
-    budget = _execution_budget(ExecutionOptions())
+    policy = _trigtech_execution()
     happy = _trigtech_arith_happy(f) && _trigtech_arith_happy(g)
     if !_trigtech_has_samples(f) || !_trigtech_has_samples(g)
-        return _trigtech_from_data(zeros(Complex{R}, 0, shape...), kind, nothing, false, nothing, nothing, budget)
+        return _trigtech_from_data(zeros(Complex{R}, 0, shape...), kind, nothing, false, nothing, nothing, policy)
     end
     n = if f isa FourierSeries && g isa FourierSeries
         length(f) == length(g) ? length(f) : 2max(_trigtech_degree(f), _trigtech_degree(g))+1
@@ -85,7 +85,7 @@ function _trigtech_add(op, f, g)
             view(c, :, j) .= op.(u, v)
         end
     end
-    return _trigtech_from_data(c, kind, nothing, happy, nothing, nothing, budget)
+    return _trigtech_from_data(c, kind, nothing, happy, nothing, nothing, policy)
 end
 
 +(f::FourierSeries) = f
@@ -104,7 +104,7 @@ function _trigtech_scalar_arithmetic(op, f, a)
         c = _trigtech_project_promoted!(Array{Complex{R}}(f.coeffs), f.kind, kind)
         c .= op.(c, a)
     end
-    return _trigtech_from_data(c, kind, nothing, f.ishappy, nothing, nothing, _execution_budget(ExecutionOptions()))
+    return _trigtech_from_data(c, kind, nothing, f.ishappy, nothing, nothing, _trigtech_execution())
 end
 
 *(f::FourierSeries, a::Number) = _trigtech_scalar_arithmetic(*, f, a)
@@ -115,16 +115,16 @@ function _trigtech_product(f, g)
     shape = _trigtech_binary_shape(f, g)
     R = _trigtech_arith_type(f, g)
     kind = _trigtech_intersect_kind(f.kind, g.kind, prod(shape))
-    budget = _execution_budget(ExecutionOptions())
+    policy = _trigtech_execution()
     if isempty(f) || isempty(g)
-        return _trigtech_from_data(zeros(Complex{R}, 0, shape...), kind, nothing, false, nothing, nothing, budget)
+        return _trigtech_from_data(zeros(Complex{R}, 0, shape...), kind, nothing, false, nothing, nothing, policy)
     end
     n = 2(_trigtech_degree(f) + _trigtech_degree(g)) + 1
-    a = _trigtech_samplevalues(_trigtech_pad_operand(f, n, R), f.kind, budget)
-    b = _trigtech_samplevalues(_trigtech_pad_operand(g, n, R), g.kind, budget)
+    a = _trigtech_samplevalues(_trigtech_pad_operand(f, n, R), f.kind, policy)
+    b = _trigtech_samplevalues(_trigtech_pad_operand(g, n, R), g.kind, policy)
     v = a .* b
-    c = _trigtech_transform(v, Val(true), budget)
-    return _trigtech_from_data(c, kind, v, f.ishappy && g.ishappy, nothing, nothing, budget)
+    c = _trigtech_transform(v, Val(true), policy)
+    return _trigtech_from_data(c, kind, v, f.ishappy && g.ishappy, nothing, nothing, policy)
 end
 
 _trigtech_widen(a::Number, ::Type{R}) where {R} = a isa Real ? R(a) : Complex{R}(a)
@@ -134,34 +134,34 @@ function _trigtech_widen(f::FourierSeries, ::Type{R}) where {R}
                          _chebtech_metadata(c, f.vscale, :vscale), nothing)
 end
 
-_trigtech_quotient_samples(a::Number, x, budget) = a
+_trigtech_quotient_samples(a::Number, x, policy) = a
 
-function _trigtech_quotient_samples(f::FourierSeries{R,C}, x, budget) where {R,C}
+function _trigtech_quotient_samples(f::FourierSeries{R,C}, x, policy) where {R,C}
     n = length(x) - 1
     if n >= length(f) && isone(last(x)) && _trigtech_is_grid(view(x, 1:n), n, R)
         c = _trigtech_resize(f.coeffs, n)
-        values = _trigtech_samplevalues(c, f.kind, budget)
+        values = _trigtech_samplevalues(c, f.kind, policy)
         return C <: Vector ? [values; first(values)] : [values; view(values, 1:1, :)]
     end
     dims = C <: Vector ? (length(x),) : (length(x), ncomponents(f))
     dest = Array{eltype(f)}(undef, dims)
-    return _trigtech_evaluate!(dest, x, f, nothing, R, budget)
+    return _trigtech_evaluate!(dest, x, f, nothing, R, policy)
 end
 
 function _trigtech_quotient(f, g)
     shape = _trigtech_binary_shape(f, g)
     R = _trigtech_arith_type(f, g)
     kind = _trigtech_intersect_kind(_trigtech_operand_kind(f), g.kind, prod(shape))
-    budget = _execution_budget(ExecutionOptions())
+    policy = _trigtech_execution()
     if !_trigtech_has_samples(f) || isempty(g)
-        return _trigtech_from_data(zeros(Complex{R}, 0, shape...), kind, nothing, false, nothing, nothing, budget)
+        return _trigtech_from_data(zeros(Complex{R}, 0, shape...), kind, nothing, false, nothing, nothing, policy)
     end
     a, b = _trigtech_widen(f, R), _trigtech_widen(g, R)
-    op = VecOp(x -> _trigtech_quotient_samples(a, x, budget) ./ _trigtech_quotient_samples(b, x, budget))
+    op = VecOp(x -> _trigtech_quotient_samples(a, x, policy) ./ _trigtech_quotient_samples(b, x, policy))
     T = kind === Val(true) ? R : Complex{R}
     n = max(17, 2max(_trigtech_degree(f), _trigtech_degree(g))+2)
     options = ApproximationOptions(FourierSeries, R; min_samples=n, refinement=:resampling)
-    fit = _trigtech_approximate(op, options, ConstructionContext(R), T, budget)
+    fit = _trigtech_approximate(op, options, ConstructionContext(R), T, policy)
     c = reshape(fit.coeffs, length(fit), shape...)
     return FourierSeries(_TrigTechOwned(), c, kind, fit.ishappy, fit.vscale, fit.epslevel)
 end

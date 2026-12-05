@@ -10,35 +10,35 @@ end
 _chebtech_arith_layout(c, f, g) = c
 _chebtech_arith_layout(c, f::Vector, g::Vector) = vec(c)
 
-function _chebtech_arith_result(f, c, happy, budget)
+function _chebtech_arith_result(f, c, happy, threading)
     return _chebtech_series_from_data(_chebtech_family(f), c, nothing, happy,
-                                     nothing, nothing, budget)
+                                     nothing, nothing, threading)
 end
 
-function _chebtech_arith_empty(f, g, ::Type{T}, budget) where {T}
+function _chebtech_arith_empty(f, g, ::Type{T}, threading) where {T}
     c = zeros(T, 0, max(ncomponents(f), ncomponents(g)))
-    return _chebtech_arith_result(f, _chebtech_arith_layout(c, f.coeffs, g.coeffs), false, budget)
+    return _chebtech_arith_result(f, _chebtech_arith_layout(c, f.coeffs, g.coeffs), false, threading)
 end
 
 function _chebtech_series_add(op, f, g)
-    budget = _execution_budget(ExecutionOptions())
+    threading = _execution_threading()
     T = _chebtech_arith_type(eltype(f), eltype(g))
-    (isempty(f.coeffs) || isempty(g.coeffs)) && return _chebtech_arith_empty(f, g, T, budget)
+    (isempty(f.coeffs) || isempty(g.coeffs)) && return _chebtech_arith_empty(f, g, T, threading)
     c = _chebtech_add_coefficients(op, _tomat(f.coeffs), _tomat(g.coeffs))
     return _chebtech_arith_result(f, _chebtech_arith_layout(c, f.coeffs, g.coeffs),
-                                 f.ishappy && g.ishappy, budget)
+                                 f.ishappy && g.ishappy, threading)
 end
 
 function _chebtech_series_shift(op, f, a::Number)
-    budget = _execution_budget(ExecutionOptions())
+    threading = _execution_threading()
     T = _chebtech_arith_type(eltype(f), typeof(a))
     c = _chebtech_shift_coefficients(op, _tomat(f.coeffs), a, T)
-    return _chebtech_arith_result(f, _chebtech_arith_layout(c, f.coeffs, f.coeffs), f.ishappy, budget)
+    return _chebtech_arith_result(f, _chebtech_arith_layout(c, f.coeffs, f.coeffs), f.ishappy, threading)
 end
 
 +(f::_ChebyshevSeries) = f
 -(f::_ChebyshevSeries) = _chebtech_arith_result(f, -f.coeffs, f.ishappy,
-                                              _execution_budget(ExecutionOptions()))
+                                              _execution_threading())
 +(f::_ChebyshevSeries, a::Number) = _chebtech_series_shift(+, f, a)
 +(a::Number, f::_ChebyshevSeries) = f + a
 -(f::_ChebyshevSeries, a::Number) = _chebtech_series_shift(-, f, a)
@@ -48,7 +48,7 @@ function *(f::_ChebyshevSeries, a::Number)
     T = _chebtech_arith_type(eltype(f), typeof(a))
     c = _chebtech_mult_coefficients(_tomat(f.coeffs), a)
     return _chebtech_arith_result(f, _chebtech_arith_layout(c::Matrix{T}, f.coeffs, f.coeffs),
-                                 f.ishappy, _execution_budget(ExecutionOptions()))
+                                 f.ishappy, _execution_threading())
 end
 *(a::Number, f::_ChebyshevSeries) = f * a
 
@@ -60,20 +60,20 @@ function /(f::_ChebyshevSeries, d::Number)
         _chebtech_divide_coefficients(_tomat(f.coeffs), d)::Matrix{T}
     end
     return _chebtech_arith_result(f, _chebtech_arith_layout(c, f.coeffs, f.coeffs),
-                                 f.ishappy, _execution_budget(ExecutionOptions()))
+                                 f.ishappy, _execution_threading())
 end
 
 function _chebtech_series_product(f, g)
-    budget = _execution_budget(ExecutionOptions())
+    threading = _execution_threading()
     T = _chebtech_arith_type(eltype(f), eltype(g))
-    (isempty(f.coeffs) || isempty(g.coeffs)) && return _chebtech_arith_empty(f, g, T, budget)
+    (isempty(f.coeffs) || isempty(g.coeffs)) && return _chebtech_arith_empty(f, g, T, threading)
     _chebtech_arith_width(f.coeffs, g.coeffs)
     happy = f.ishappy && g.ishappy
     c = _chebtech_product_coefficients(_chebtech_family(f), _tomat(f.coeffs), _tomat(g.coeffs),
-                                      happy, budget; bound_tail=true)
+                                      happy, threading; bound_tail=true)
     c = c isa Matrix{T} ? c : Matrix{T}(T <: Real ? real.(c) : c)
     return _chebtech_arith_result(f, _chebtech_arith_layout(c::Matrix{T}, f.coeffs, g.coeffs),
-                                 happy, budget)
+                                 happy, threading)
 end
 
 # Chebtech compose samples the numerator and denominator by padding their
@@ -84,17 +84,17 @@ struct _ChebQuotientRefinement{F,A,B,T}
     numerator::A
     denominator::B
     value_type::Type{T}
-    budget::Int
+    threading::Bool
 end
 
-_chebtech_quotient_grid(a::Number, F, n, budget) = a
-function _chebtech_quotient_grid(c::AbstractMatrix, T::Type{<:ChebTech}, n, budget)
+_chebtech_quotient_grid(a::Number, F, n, threading) = a
+function _chebtech_quotient_grid(c::AbstractMatrix, T::Type{<:ChebTech}, n, threading)
     data = _chebtech_pad_columns(c, n, size(c, 2))
-    return coeffs2vals(T, data)
+    return _chebtech_legacy_fit_transform(T, data, Val(false), threading)
 end
-function _chebtech_quotient_grid(c::AbstractVecOrMat, F, n, budget)
+function _chebtech_quotient_grid(c::AbstractVecOrMat, F, n, threading)
     data = _chebtech_pad_columns(_tomat(c), n, size(c, 2))
-    v = _chebtech_series_transform(F, data, Val(false), budget)
+    v = _chebtech_series_transform(F, data, Val(false), threading)
     return _chebtech_arith_layout(v, c, c)
 end
 
@@ -112,8 +112,8 @@ function (ref::_ChebQuotientRefinement)(op, previous, options)
         _chebtech_resampling_size(nprev, options.min_samples, options.max_length)
     end
     done && return previous, true
-    v = _chebtech_quotient_grid(ref.numerator, ref.family, n, ref.budget)
-    w = _chebtech_quotient_grid(ref.denominator, ref.family, n, ref.budget)
+    v = _chebtech_quotient_grid(ref.numerator, ref.family, n, ref.threading)
+    w = _chebtech_quotient_grid(ref.denominator, ref.family, n, ref.threading)
     if nested
         next = _chebtech_quotient_middle(v) ./ _chebtech_quotient_middle(w)
         return _chebtech_quotient_interleave(previous, next, n, ref.value_type), false
@@ -140,29 +140,30 @@ function _chebtech_refine_custom(sample::_ChebtechLegacySampler, previous,
 end
 
 function _chebtech_legacy_quotient(T, a, b, n)
+    threading = _execution_threading()
     # The ordinary composition contract can use the typed refinement loop.
     # Keep the compatibility transform grouping, real narrowing and checks.
-    ref = _ChebQuotientRefinement(T, a, b, Nothing, 1)
+    ref = _ChebQuotientRefinement(T, a, b, Nothing, threading)
     o = ApproximationOptions(; refinement=ref, min_samples=n, sample_test=false)
     values, _ = ref(/, nothing, o)
     sample = _ChebtechLegacySampler(/)
     c, happy, _, _, last_values = _chebtech_adaptive_fit(_chebtech_native_family(T), sample, values,
-        o, 1.0, zeros(size(values, 2)), 1)
+        o, 1.0, zeros(size(values, 2)), threading)
     f = T()
     _chebtech_set_arith_coeffs!(f, c)
     f.ishappy = happy
     return happy ? f : _chebtech_unhappy(f, last_values, o)
 end
 
-function _chebtech_quotient(F, a, b, n, ::Type{T}, budget) where {T}
+function _chebtech_quotient(F, a, b, n, ::Type{T}, threading) where {T}
     R = real(T)
     # Evaluate on the refinement grid at the precision of the fit. Keep
     # real operands real to retain their real transform path.
     numerator = _chebtech_quotient_precision(a, R)
     denominator = _chebtech_quotient_precision(b, R)
-    refine = _ChebQuotientRefinement(F, numerator, denominator, T, budget)
+    refine = _ChebQuotientRefinement(F, numerator, denominator, T, threading)
     options = ApproximationOptions(R; refinement=refine, min_samples=n, sample_test=false)
-    result = _chebtech_approximate(F, identity, options, ConstructionContext(R), T, budget)
+    result = _chebtech_approximate(F, identity, options, ConstructionContext(R), T, threading)
     # The concrete numerator/denominator layouts determine the shape before
     # the first adaptive sample. Keep that invariant visible to inference.
     return _chebtech_quotient_result(F, result, a, b, T)
@@ -182,21 +183,21 @@ function _chebtech_quotient_result(::Type{F}, result, a::Union{Number,Vector}, b
 end
 
 function _chebtech_series_quotient(f, g)
-    budget = _execution_budget(ExecutionOptions())
+    threading = _execution_threading()
     T = _chebtech_arith_type(eltype(f), eltype(g))
-    (isempty(f.coeffs) || isempty(g.coeffs)) && return _chebtech_arith_empty(f, g, T, budget)
+    (isempty(f.coeffs) || isempty(g.coeffs)) && return _chebtech_arith_empty(f, g, T, threading)
     _chebtech_arith_width(f.coeffs, g.coeffs)
     return _chebtech_quotient(_chebtech_family(f), f.coeffs, g.coeffs, max(17, length(f), length(g)),
-                             T, budget)
+                             T, threading)
 end
 
 function rdivide(a::Number, f::_ChebyshevSeries)
-    budget = _execution_budget(ExecutionOptions())
+    threading = _execution_threading()
     T = _chebtech_arith_type(eltype(f), typeof(a))
     if isempty(f.coeffs)
-        return _chebtech_arith_empty(f, f, T, budget)
+        return _chebtech_arith_empty(f, f, T, threading)
     end
-    return _chebtech_quotient(_chebtech_family(f), a, f.coeffs, max(17, length(f)), T, budget)
+    return _chebtech_quotient(_chebtech_family(f), a, f.coeffs, max(17, length(f)), T, threading)
 end
 
 for F in (Chebyshev1, Chebyshev2)

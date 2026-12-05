@@ -70,7 +70,7 @@ function approximate(F::Type{<:_ChebyshevSeries}, op::O; value_type=nothing,
         throw(ArgumentError("fixed_length must be nonnegative"))
     scales = context === nothing ? ConstructionContext(R) :
         ConstructionContext(R; hscale=context.hscale, vscale=context.vscale)
-    return _chebtech_approximate(F, op, o, scales, value_type, _execution_budget(execution))
+    return _chebtech_approximate(F, op, o, scales, value_type, _execution_threading(execution))
 end
 
 # Capture each array before a stateful callback can reuse its storage.
@@ -247,12 +247,12 @@ function _chebtech_initial_fit(F, op::O, o::ApproximationOptions{R}, value_type)
     return _chebtech_batch_samples(values, size(values, 1), R, value_type), give_up
 end
 
-function _chebtech_approximate(F, op::O, o::ApproximationOptions, context, value_type, budget) where {O}
+function _chebtech_approximate(F, op::O, o::ApproximationOptions, context, value_type, threading) where {O}
     values, give_up = _chebtech_initial_fit(F, op, o, value_type)
-    return _chebtech_finish_fit(F, op, values, give_up, o, context, budget)
+    return _chebtech_finish_fit(F, op, values, give_up, o, context, threading)
 end
 
-function _chebtech_finish_fit(F, op::O, values::C, give_up, o, context, budget) where {O,C<:AbstractVecOrMat}
+function _chebtech_finish_fit(F, op::O, values::C, give_up, o, context, threading) where {O,C<:AbstractVecOrMat}
     width = size(values, 2)
     if o.fixed_length === 0
         # Scalar output and zero-row batches with columns still have a known width.
@@ -263,7 +263,7 @@ function _chebtech_finish_fit(F, op::O, values::C, give_up, o, context, budget) 
     tech = _chebtech_series_tech(F)
     if o.fixed_length !== nothing && !o.turbo
         safe_values = all(isnan, values) ? values : _chebtech_interpolation_values(tech, values)[1]
-        coeffs = _chebtech_series_transform(F, safe_values, Val(true), budget)
+        coeffs = _chebtech_series_transform(F, safe_values, Val(true), threading)
         scale = _chebtech_sample_scale(safe_values)
         return _chebtech_owned(F, coeffs, true, scale, nothing)
     elseif give_up || isempty(values)
@@ -271,10 +271,10 @@ function _chebtech_finish_fit(F, op::O, values::C, give_up, o, context, budget) 
         return _chebtech_owned(F, coeffs, false, _chebtech_sample_scale(coeffs), nothing)
     end
     sampling = _ChebtechNativeSampler(op, similar(values, 0, Base.tail(size(values))...))
-    coeffs, happy, scale, tol, _ = _chebtech_adaptive_fit(F, sampling, values, o, context.hscale, initial_scale, budget)
+    coeffs, happy, scale, tol, _ = _chebtech_adaptive_fit(F, sampling, values, o, context.hscale, initial_scale, threading)
     if happy && o.turbo
-        coeffs = _chebtech_turbo_fit(op, coeffs, o.fixed_length)
-        return _chebtech_series_from_data(F, coeffs::C, nothing, true, nothing, nothing, budget)
+        coeffs = _chebtech_turbo_fit(op, coeffs, o.fixed_length, threading)
+        return _chebtech_series_from_data(F, coeffs::C, nothing, true, nothing, nothing, threading)
     end
     # A supplied scale can give an infinite relative tolerance for exactly
     # zero data. The convergence rule handles that limit internally.
@@ -381,15 +381,21 @@ function _chebtech_fit_weights(::Type{ChebTech1}, n, ::Type{Float32})
     return w
 end
 
-_chebtech_fit_transform(F, sample::_ChebtechNativeSampler, values, dir, budget) =
-    _chebtech_series_transform(F, values, dir, budget)
-function _chebtech_fit_transform(F, sample::_ChebtechLegacySampler, values, ::Val{DIR}, budget) where {DIR}
-    T = _chebtech_series_tech(F)
+_chebtech_fit_transform(F, sample::_ChebtechNativeSampler, values, dir, threading) =
+    _chebtech_series_transform(F, values, dir, threading)
+_chebtech_fit_transform(F, sample::_ChebtechLegacySampler, values, dir, threading) =
+    _chebtech_legacy_fit_transform(_chebtech_series_tech(F), values, dir, threading)
+
+function _chebtech_legacy_fit_transform(T, values, dir, threading)
     if size(values, 1) <= 1
         return values
     end
-    # Double second-kind transforms retain the port's column-wise FFT.
-    return narrowreal(_chebtech_data_transform(T, values, Val(DIR), T === ChebTech1 ? budget : 1))
+    if T === ChebTech2
+        # Keep one batched transform, with FFTW selecting threads by size.
+        return narrowreal(_chebtech_transform(T, _chebtech2_fft_input(values), dir, threading;
+                                              r2r_chunking=false))
+    end
+    return narrowreal(_chebtech_data_transform(T, values, dir, threading))
 end
 
 function _chebtech_fit_scales!(scales, values, finite_only)
@@ -411,7 +417,7 @@ function _chebtech_fit_rtol(tol::Vector, columns)
 end
 
 function _chebtech_adaptive_fit(F, sample::S, values::C, o::ApproximationOptions{R},
-                                hscale::R, running_scale::Vector{R}, budget,
+                                hscale::R, running_scale::Vector{R}, threading,
                                 legacy_state=nothing) where {S,C,R}
     T = _chebtech_series_tech(F)
     rtol = _chebtech_fit_rtol(o.rtol, size(values, 2))
@@ -422,13 +428,13 @@ function _chebtech_adaptive_fit(F, sample::S, values::C, o::ApproximationOptions
         # Record only finite sampled values before interpolating NaNs or Infs.
         _chebtech_fit_scales!(running_scale, values, true)
         safe, mask_nan, mask_inf = _chebtech_interpolation_values(T, values)
-        coeffs = _chebtech_fit_transform(F, sample, safe, Val(true), budget)
+        coeffs = _chebtech_fit_transform(F, sample, safe, Val(true), threading)
         _chebtech_fit_scales!(fill!(sample_scale, R(NaN)), safe, false)
         copyto!(check_scale, running_scale)
         if sample isa _ChebtechLegacySampler
             # MATLAB's happinessCheck also includes the scale of the current
             # coefficient expansion, obtained by transforming back to values.
-            value_check = _chebtech_fit_transform(F, sample, coeffs, Val(false), budget)
+            value_check = _chebtech_fit_transform(F, sample, coeffs, Val(false), threading)
             _chebtech_fit_scales!(check_scale, value_check, false)
         else
             check_scale .= mmax.(check_scale, sample_scale)
@@ -644,7 +650,7 @@ function _chebtech_plateau_fit(c, scale, sample_scale, rtol::Vector{R}) where {R
     return true, cutoff, tol
 end
 
-function _chebtech_turbo_fit(op::O, c::C, fixed) where {O,C<:AbstractVecOrMat}
+function _chebtech_turbo_fit(op::O, c::C, fixed, threading) where {O,C<:AbstractVecOrMat}
     T = eltype(c)
     R = real(T)
     n = fixed === nothing ? 2size(c, 1) : fixed
@@ -656,7 +662,7 @@ function _chebtech_turbo_fit(op::O, c::C, fixed) where {O,C<:AbstractVecOrMat}
     values = _chebtech_native_sample(op, x, R, Complex{R})
     ndims(values) == ndims(c) && size(values, 2) == size(c, 2) ||
         throw(DimensionMismatch("the callback changed the sample layout on the contour"))
-    fourier = _chebtech_fftcols(_tomat(values))
+    fourier = _chebtech_fftcols(_tomat(values); threading)
     out = similar(c, n, Base.tail(size(c))...)
     for j in axes(c, 2), k in 1:n
         v = (fourier[k, j] / K) / (rho ^ (k-1))
@@ -706,14 +712,14 @@ end
 
 function _chebtech_legacy_fit(F, sample::_ChebtechLegacySampler, o, hscale, scale, data, pref)
     T = _chebtech_series_tech(F)
-    budget = _execution_budget(ExecutionOptions())
+    threading = _execution_threading()
     fixed = o.fixed_length
     if fixed !== nothing
         # MATLAB samples the full grid, then imports the callback output as
         # numeric data. VecOp can supply a different number of samples.
         values = sample(_chebtech_fit_nodes(T, fixed, Float64))
         safe = all(isnan, values) ? values : _chebtech_interpolation_values(T, values)[1]
-        c = _chebtech_fit_transform(F, sample, safe, Val(true), budget)
+        c = _chebtech_fit_transform(F, sample, safe, Val(true), threading)
         f = T()
         setfield!(f, :coeffs, narrowreal(_chebtech_fit_truncate(c, fixed)))
         setfield!(f, :ishappy, true)
@@ -733,7 +739,7 @@ function _chebtech_legacy_fit(F, sample::_ChebtechLegacySampler, o, hscale, scal
     end
     initial_scale = _chebtech_initial_scale(scale, width)
     coeffs, happy, _, _, last_values = _chebtech_adaptive_fit(F, sample, values, o,
-        hscale, initial_scale, budget, (data, pref))
+        hscale, initial_scale, threading, (data, pref))
     f = T()
     setfield!(f, :coeffs, narrowreal(coeffs))
     setfield!(f, :ishappy, happy)

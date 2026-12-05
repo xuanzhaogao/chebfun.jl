@@ -1,10 +1,20 @@
 # Centered Fourier transforms with TrigTech's phase and symmetry corrections.
 # Plans and scratch are leased by the caller before spawning any tasks.
-const _TrigTechFFTKey = Tuple{DataType,Symbol,Int,Int}
+const _TrigTechFFTKey = Tuple{DataType,Symbol,Int,Int,Int}
 @static if VERSION >= v"1.12"
     const _trigtech_fft_cache = Base.OncePerProcess(_FFTWorkspaceCache{_TrigTechFFTKey,_FFTWorkspace})
 else
     _trigtech_fft_cache() = nothing
+end
+
+struct _TrigTechExecution
+    workers::Int
+    threading::Bool
+end
+
+function _trigtech_execution(options::ExecutionOptions=ExecutionOptions())
+    threading = _execution_threading(options)
+    return _TrigTechExecution(threading ? Threads.nthreads(:default) : 1, threading)
 end
 
 _trigtech_mid(n) = n ÷ 2 + 1
@@ -18,32 +28,31 @@ function _trigtech_nodes(n, ::Type{Float32})
     return x
 end
 
-function _trigtech_transform(x::AbstractVector, direction, budget)
-    return vec(_trigtech_transform(_tomat(x), direction, budget))
+function _trigtech_transform(x::AbstractVector, direction, policy)
+    return vec(_trigtech_transform(_tomat(x), direction, policy))
 end
 
-function _trigtech_fft_lease(cache, key, ::Type{Tin}, ::Type{Tout}) where {Tin,Tout}
-    work = _fft_take(cache, key)
-    work === nothing || return work
-    _, kind, n, _ = key
-    return _fft_try_plan(() -> _fft_plan_buffers(kind, n, Tin, Tout))
+function _trigtech_fft_lease(cache, prefix, ::Type{Tin}, ::Type{Tout}, points) where {Tin,Tout}
+    _, kind, n, _ = prefix
+    return _fft_lease(cache, prefix, points) do num_threads
+        _fft_plan_buffers(kind, n, Tin, Tout, num_threads)
+    end
 end
 
 function _trigtech_fft_columns!(apply!::F, out, input, kind, ::Type{Tin}, ::Type{Tout},
-                               budget) where {F,Tin,Tout}
+                               policy) where {F,Tin,Tout}
     n, m = size(input)
     cache = _trigtech_fft_cache()
     R = real(Tout)
     # Each chunk reuses one column's buffers. Keep the serial plan and exactly
     # the same arithmetic order in each column at every thread count.
-    chunks = min(budget, m, length(input) ÷ 32768)
+    chunks = min(policy.workers, m, length(input) ÷ 32768)
     if chunks >= 2 && n >= 4096 && length(input) >= 262144
         keys = _TrigTechFFTKey[]
         works = _FFTWorkspace[]
         try
             for j in 1:chunks
-                key = (R, kind, n, j)
-                work = _trigtech_fft_lease(cache, key, Tin, Tout)
+                work, key = _trigtech_fft_lease(cache, (R, kind, n, j), Tin, Tout, 0)
                 work === nothing && break
                 push!(keys, key)
                 push!(works, work)
@@ -61,8 +70,7 @@ function _trigtech_fft_columns!(apply!::F, out, input, kind, ::Type{Tin}, ::Type
             end
         end
     end
-    key = (R, kind, n, 0)
-    work = _trigtech_fft_lease(cache, key, Tin, Tout)
+    work, key = _trigtech_fft_lease(cache, (R, kind, n, 0), Tin, Tout, policy.threading ? n : 0)
     try
         _trigtech_fft_chunk!(apply!, out, input, work, 1:m, kind)
         return out
@@ -127,7 +135,7 @@ function _trigtech_forward_column!(dest, x, work, kind)
     return _trigtech_forward_finish!(dest, x, raw, kind === :r2c)
 end
 
-function _trigtech_transform(x::AbstractMatrix{T}, ::Val{true}, budget) where {T<:_R2RNumber}
+function _trigtech_transform(x::AbstractMatrix{T}, ::Val{true}, policy) where {T<:_R2RNumber}
     R = real(T)
     n = size(x, 1)
     (n <= 1 || isempty(x)) && return Matrix{Complex{R}}(x)
@@ -140,7 +148,7 @@ function _trigtech_transform(x::AbstractMatrix{T}, ::Val{true}, budget) where {T
         return dest
     end
     kind = T <: Real ? :r2c : :fwd
-    return _trigtech_fft_columns!(_trigtech_forward_column!, dest, x, kind, T, Complex{R}, budget)
+    return _trigtech_fft_columns!(_trigtech_forward_column!, dest, x, kind, T, Complex{R}, policy)
 end
 
 function _trigtech_inverse_input!(buf, c::AbstractVector{T}) where {T}
@@ -207,7 +215,7 @@ function _trigtech_conjugate_modes(c)
     return true
 end
 
-function _trigtech_transform(c::AbstractMatrix{T}, ::Val{false}, budget) where {T<:_R2RNumber}
+function _trigtech_transform(c::AbstractMatrix{T}, ::Val{false}, policy) where {T<:_R2RNumber}
     R = real(T)
     n = size(c, 1)
     (n <= 1 || isempty(c)) && return Matrix{Complex{R}}(c)
@@ -229,9 +237,9 @@ function _trigtech_transform(c::AbstractMatrix{T}, ::Val{false}, budget) where {
     # The compatibility inverse uses a full DFT for conjugate-symmetric
     # power-of-two data on bundled FFTW and projects the output to real.
     if symm && !ispow2(n) && R === Float64
-        return _trigtech_fft_columns!(_trigtech_inverse_column!, dest, c, :c2r, Complex{R}, R, budget)
+        return _trigtech_fft_columns!(_trigtech_inverse_column!, dest, c, :c2r, Complex{R}, R, policy)
     end
-    _trigtech_fft_columns!(_trigtech_inverse_column!, dest, c, :bwd, Complex{R}, Complex{R}, budget)
+    _trigtech_fft_columns!(_trigtech_inverse_column!, dest, c, :bwd, Complex{R}, Complex{R}, policy)
     symm && (dest .= real.(dest))
     return dest
 end
