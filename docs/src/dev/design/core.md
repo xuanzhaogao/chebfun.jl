@@ -2264,13 +2264,14 @@ package environments. The native suites include inference and threading
 checks, including preservation of the caller's FFTW and BLAS settings.
 
 R2025a returned a happy three-mode TrigTech with the per-column
-tolerances and sample testing enabled. The Julia tolerance-row regression
-also checks the values at two points. R2025a returned happy empty
-Chebyshev fits with turbo disabled and raised an indexing error with
-turbo enabled. Native zero-length interpolation returns a happy empty
-series in either mode, including for an empty batched result whose
-component width is unknown. For a known width, the scale vector still
-requires one entry per component.
+tolerances and sample testing enabled. For an aliased term in the second
+column, Julia accepts the fit with the relaxed second tolerance in either
+a row or a vector. R2025a returned happy empty Chebyshev fits with turbo
+disabled and raised an indexing error with turbo enabled. Native
+zero-length interpolation returns a happy empty series in either mode.
+An unknown pointwise or batched output width gives `0 × 0` coefficients.
+Known scalar and explicit zero-row batch layouts require a scale vector
+with one entry per component when a vector is supplied.
 
 The local comparisons use `ccmlin078` (Xeon Gold 6234), Julia 1.13.0,
 OpenBLAS 0.3.30 and bundled FFTW 3.3.11. The two baselines came from
@@ -2394,17 +2395,18 @@ within `3.33e-16`. In the second derivative probe the maximum error
 against a 192-bit formula, divided pointwise by `max(1, abs(reference))`,
 was `4.96e-10` at the start and `5.01e-10` at both later revisions.
 
-The 46 numerical umbrella components passed 13,456 checks with zero
-failures or errors. The periodic ChebFun3 composition assertion and the
-opt-in FFTW 3.3.8 fixture account for the two inherited broken entries.
-The focused Float64 umbrella probe passed 24 assertions across both
-Chebyshev families, callback forms and turbo settings. The package and
-extension runs had zero failures or errors.
+The full run of the 46 numerical umbrella components passed 13,456 checks
+with zero failures or errors before the follow-up regressions. The periodic
+ChebFun3 composition assertion and the opt-in FFTW 3.3.8 fixture account
+for the two inherited broken entries. The follow-up TrigTech suite passed
+432 checks. The focused Float64 umbrella probes passed 38 checks across
+both Chebyshev families, callback forms and turbo settings. The package
+and extension runs in the table had zero failures or errors.
 
 | Suite | Pass | Broken |
 | --- | ---: | ---: |
-| ChebfunCore | 6,005 | 0 |
-| ChebfunCore native, eight threads | 2,190 | 0 |
+| ChebfunCore | 6,044 | 0 |
+| ChebfunCore native, eight threads | 2,226 | 0 |
 | Chebfun1D | 3,147 | 0 |
 | ChebfunOperators | 2,405 | 0 |
 | ChebfunMultivariate | 2,292 | 2 |

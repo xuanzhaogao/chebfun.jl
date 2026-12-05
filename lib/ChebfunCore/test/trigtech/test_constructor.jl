@@ -84,4 +84,15 @@ using ChebfunCore: techPref, vscale, populate, evalop, chebtech_parseDataInputs,
                  MStruct(chebfuneps=[eps() 1e-4], sampleTest=true))
     @test ishappy(f) && length(f) == 3
     @test feval(f, [0.0, 0.25]) ≈ [0.0 1.0; sinpi(0.25) cospi(0.25)] atol=8eps() rtol=0
+
+    # The sixteenth mode aliases into the initial grid. Only the relaxed
+    # tolerance in the second column accepts its off-grid sample error.
+    aliased(x) = (sinpi(x), cospi(x) + 1e-5*sinpi(16x))
+    for tol in ([eps() 1e-4], [eps(), 1e-4])
+        fit = trigtech(aliased, nothing, MStruct(chebfuneps=tol, sampleTest=true, maxLength=17))
+        @test ishappy(fit) && length(fit) == 3  # MATLAB R2025a with a row
+    end
+    tight = trigtech(aliased, nothing,
+                     MStruct(chebfuneps=[eps() eps()], sampleTest=true, maxLength=17))
+    @test !ishappy(tight)
 end
