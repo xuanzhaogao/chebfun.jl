@@ -67,11 +67,12 @@ _chebtech_option_tol(::Type{R}, tol::AbstractVector{<:Real}) where {R} = Vector{
 
 _chebtech_legacy_family(::Type{Chebyshev1}) = ChebTech1
 _chebtech_legacy_family(::Type{Chebyshev2}) = ChebTech2
+_chebtech_legacy_family(::Type{FourierSeries}) = TrigTech
 _chebtech_legacy_family(T::Type{<:Union{ChebTech,TrigTech}}) = T
 
 ApproximationOptions(::Type{<:Union{_ChebyshevSeries,ChebTech}}, R::Type{<:AbstractFloat}=Float64; kwargs...) =
     ApproximationOptions(R; kwargs...)
-ApproximationOptions(::Type{TrigTech}, R::Type{<:AbstractFloat}=Float64; max_length=65536, kwargs...) =
+ApproximationOptions(::Union{Type{TrigTech},Type{FourierSeries}}, R::Type{<:AbstractFloat}=Float64; max_length=65536, kwargs...) =
     ApproximationOptions(R; max_length, kwargs...)
 
 """

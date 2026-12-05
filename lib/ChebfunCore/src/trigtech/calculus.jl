@@ -52,7 +52,8 @@ function _trigtech_cumsumContinuousDim(f::TrigTech, m)
     numCoeffs = size(c, 1)
     fIsEven = iseven(numCoeffs)
     ind = fIsEven ? numCoeffs ÷ 2 + 1 : (numCoeffs + 1) ÷ 2
-    if any(abs.(c[ind:ind, :]) .> 1e1 .* vscale(f) .* eps())
+    scale = vscale(f)
+    if any(j -> _trigtech_mean_check(c[ind, j], scale[j], Float64), axes(c, 2))
         cheb_error("CHEBFUN:TRIGTECH:cumsum:meanNotZero",
                    "Indefinite integrals are only possible for TRIGTECH objects with zero mean.")
     end
@@ -136,10 +137,7 @@ function _trigtech_diffFiniteDim(f::TrigTech, k)
 end
 
 function _trigtech_diffContinuousDim(f::TrigTech, k)
-    N = size(f.coeffs, 1)
-    c = f.coeffs
-    waveNumber = isodd(N) ? collect((-(N - 1) ÷ 2):((N - 1) ÷ 2)) : collect((-N ÷ 2):(N ÷ 2 - 1))
-    c = c .* ((im * pi) .* waveNumber) .^ k
+    c = _trigtech_diff_coefficients(f.coeffs, k)
     v = coeffs2vals(TrigTech, c)
     v = _tt_realcols(v, f.isReal)
     f = copy(f)

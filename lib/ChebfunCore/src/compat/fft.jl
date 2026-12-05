@@ -225,15 +225,21 @@ function mfft(x::AbstractVecOrMat, n = nothing, dim = nothing)
     N, k = size(x)
     kb = N > 0 ? _fft_nbatch(k) : 0
     if kb > 0
-        if eltype(x) <: Real
-            half = FFTW.rfft(Matrix{Float64}(view(x, :, 1:kb)), 1)
+        batch = Matrix{eltype(x)}(view(x, :, 1:kb))
+        planner = eltype(x) <: Real ? FFTW.plan_rfft : FFTW.plan_fft
+        plan = _fft_try_plan(() -> planner(batch, 1); parity=true)
+        if plan === nothing
+            # The column path can use cached plans or the serial fallback.
+            kb = 0
+        elseif eltype(x) <: Real
+            half = plan * batch
             h = size(half, 1)
             out[1:h, 1:kb] = half
             for j in 1:kb, r in h+1:N
                 out[r, j] = conj(half[N-r+2, j])
             end
         else
-            out[:, 1:kb] = FFTW.fft(Matrix{ComplexF64}(view(x, :, 1:kb)), 1)
+            out[:, 1:kb] = plan * batch
         end
     end
     for j in kb+1:k
@@ -291,10 +297,20 @@ function mifft(x::AbstractVecOrMat, args...)
         if symm
             half = view(batch, 1:N÷2+1, :)
             dest = view(out, :, 1:kb)
-            mul!(dest, _fft_destructive_c2r_plan(half, dest), half)
-            dest ./= N
+            plan = _fft_try_plan(() -> _fft_destructive_c2r_plan(half, dest); parity=true)
+            if plan === nothing
+                kb = 0
+            else
+                mul!(dest, plan, half)
+                dest ./= N
+            end
         else
-            out[:, 1:kb] = FFTW.bfft(batch, 1) ./ N
+            plan = _fft_try_plan(() -> FFTW.plan_bfft(batch, 1); parity=true)
+            if plan === nothing
+                kb = 0
+            else
+                out[:, 1:kb] = (plan * batch) ./ N
+            end
         end
     end
     for j in kb+1:k

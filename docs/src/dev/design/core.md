@@ -1916,6 +1916,343 @@ the workload reduced median first calls for a Float32 sine fit from
 5.70 s to 176 ms, a second-kind quotient from 2.38 s to 15.4 ms, and
 first-kind Float32 roots from 1.36 s to 3.87 ms. The workload was retained.
 
+## Step 4 results
+
+`FourierSeries` owns centered complex coefficients and derives samples
+on demand. Scalar and component fits preserve Float32 or Float64.
+Complex component matrices carry a reality mask that projects the
+specified columns at real coordinates. Complex coordinates evaluate
+the continuation stored in every column. Coefficient constructors
+default to complex output, with `real_output` available for a scalar or
+per-column declaration. Scalar and batched evaluations at exact real
+nodes in the series precision use the corresponding derived samples.
+Sample generation evaluates the left endpoint directly to preserve
+the exact integral anchor, and uses the inverse transform for the
+remaining nodes. A mixed batch transforms once for node hits and
+evaluates the other points by recurrence.
+
+Native construction uses the TrigTech refinement sizes, endpoint average,
+paired coefficient chop and off-grid sample checks. Legacy constructors
+retain their preliminary reality probe, callback state and sampling grids
+while sharing the typed refinement, transform and convergence workers.
+Native odd derivatives and primitives split a nonzero even-length
+Nyquist cosine into two modes. Legacy derivatives and direct order-two
+primitives retain their MATLAB mode factors and stored-row handling.
+
+### Kernel crossovers
+
+The eight-thread sweep ran on CPUs 16–23 of `ccmlin078` (Xeon Gold 6234,
+Julia 1.13.0, FFTW 3.3.11 and one BLAS thread). Each Fourier table entry
+is the median of 33 paired single calls, in milliseconds. The transforms
+include the public constructor or sample accessor. At 8,192 × 16 the
+forward speedup was 0.84× in Float64 and 1.05× in Float32. The Fourier
+transform tasks start at 262,144 total entries, with at least 4,096
+rows and two column chunks. Each task reuses one leased FFT buffer pair.
+
+| Kernel and layout | Serial | Automatic |
+| --- | ---: | ---: |
+| Fourier forward, 16,384 × 16 Float64 | 3.69 | 2.31 |
+| Fourier inverse, 16,384 × 16 Float64 | 4.04 | 2.33 |
+| Fourier forward, 16,384 × 16 Float32 | 2.28 | 1.60 |
+| Fourier inverse, 16,384 × 16 Float32 | 2.68 | 1.52 |
+| Native Fourier evaluation, 129 modes × 16,384 points | 1.26 | 0.91 |
+| Native Fourier evaluation, 1,025 modes × 16,384 points | 7.33 | 4.22 |
+| Chebyshev root kernel, 33 coefficients × 4 columns | 1.49 | 0.66 |
+| Chebyshev root kernel, 129 coefficients × 8 columns | 45.85 | 17.36 |
+
+Batched Fourier evaluation uses a SIMD loop over contiguous scratch for
+real coordinates. A 129-mode, 8,192-point sweep gained 1.14×, so
+native batches require 2,097,152 total mode updates. Each chunk needs
+4,096 points and 524,288 updates. Legacy Horner keeps its operation order and
+requires a 16,384-point batch before partitioning. Independent Chebyshev
+root columns can partition at 33–513 rows, four or more columns, and
+a caller BLAS count of one. Fourier root calls use the same solver after
+preparing the Chebyshev interpolants on the caller. In a separate
+11-call end-to-end sweep, 33 Fourier modes across four columns took
+2.25 → 1.77 ms and 129 modes across eight columns took 23.26 → 9.71 ms.
+The scalar subdivision measurements from Step 3b stay below the
+adoption target.
+
+For second-kind Float64 Chebyshev data with at least four columns and
+length `2^k+1 ≥ 4,097`, the REDFT00 kernel replaces the mirrored FFT on
+the bundled backend. At 16,385 × 16, the 11-call forward medians were
+30.74 ms for the mirrored FFT, 4.72 ms for serial REDFT00 and 3.51 ms
+with column tasks. Inverse medians were 15.74, 4.61 and 2.53 ms.
+The largest pointwise difference against the mirrored route was
+`8.89e-16` across the sweep. The legacy FFTW 3.3.8 grouping remains
+active on the comparison backend. Both serial controls use the same
+coefficient and evaluation algorithms as automatic execution.
+
+### Timings
+
+The paired replay compares `1797b6b` with Step 4 under Julia 1.13.0 and
+FFTW 3.3.11 on `ccmlin078`, with one FFTW, BLAS and OpenMP thread.
+The one-thread runs used CPU 12 and the eight-thread runs used CPUs
+8–15. Cells report the warmed median in ms, Julia bytes, allocation
+count, and ordered first-call time in ms. The median is taken across
+three batches of up to 30 one-call samples. The Step 4 snapshot includes
+the final timed kernels and workload. Later compatibility-only edits
+restored the original Horner entry points and corrected the value cache
+when converting a single-precision series to TrigTech.
+
+The direct probes compare the original TrigTech calls with the new
+Fourier API on the same data. Construction and the 1,025-sample forward
+transform use `sinpi(23x) + 0.2sinpi(58x)`. The evaluation, inverse and
+calculus inputs use `cis(k)/(1+k)^2` for positive modes, conjugate
+negative modes and a zero mean. Each evaluation batch uses 16,384 points
+in `[-0.999, 0.999]`. The roots input is `cospi(60x) + 0.1sinpi(9x)`.
+The sampled fingerprints differed by at most `1.11e-14`.
+
+| Call | 1 thread before | 1 thread after | 8 threads before | 8 threads after |
+| --- | ---: | ---: | ---: | ---: |
+| `approximate` | 0.2657 / 486,368 / 2,263 / 5977 | 0.03305 / 39,208 / 206 / 259.8 | 0.268 / 486,368 / 2,263 / 5725 | 0.03257 / 39,208 / 206 / 261.2 |
+| `forward` | 0.1215 / 201,280 / 124 / 8.236 | 0.02016 / 33,328 / 16 / 13.56 | 0.1192 / 201,280 / 124 / 8.47 | 0.02039 / 33,328 / 16 / 13.16 |
+| `inverse` | 0.0557 / 176,440 / 111 / 9.35 | 0.02231 / 25,104 / 15 / 5.351 | 0.05426 / 176,440 / 111 / 8.874 | 0.02248 / 25,104 / 15 / 5.24 |
+| `evaluate_129` | 3.647 / 265,696 / 15 / 7.709 | 0.9143 / 137,960 / 16 / 13.31 | 3.592 / 265,696 / 15 / 7.217 | 0.4368 / 160,360 / 85 / 12.51 |
+| `evaluate_1025` | 27.35 / 287,528 / 20 / 31.45 | 5.017 / 137,928 / 16 / 16.33 | 27.18 / 287,528 / 20 / 30.84 | 2.366 / 160,360 / 85 / 14.06 |
+| `diff` | 0.07494 / 226,184 / 123 / 281.4 | 0.03875 / 66,456 / 24 / 130.8 | 0.07217 / 226,184 / 123 / 256.2 | 0.04229 / 66,456 / 24 / 134.5 |
+| `cumsum` | 0.7731 / 2,156,224 / 927 / 1442 | 0.0505 / 41,688 / 20 / 66.97 | 0.7232 / 2,156,224 / 927 / 1292 | 0.05042 / 41,688 / 20 / 70.26 |
+| `roots` | 5.571 / 896,608 / 1,122 / 2920 | 5.311 / 858,424 / 882 / 1083 | 5.342 / 896,608 / 1,122 / 2558 | 5.379 / 858,424 / 882 / 1275 |
+
+The equivalent legacy calls matched the baseline fingerprints exactly at
+both thread counts. With one thread, the legacy adaptive fit took
+0.266 → 0.102 ms and allocated 486,368 → 143,648 bytes. The forward
+transform took 0.121 → 0.0183 ms and allocated 201,280 → 16,776 bytes.
+Inside the eight-thread process, the native 129-mode and 1,025-mode
+batches took 0.855 → 0.437 ms and 4.958 → 2.366 ms with automatic
+chunking. Reusing a caller-owned native workspace and destination
+allocated 80 bytes in three allocations under forced serial execution.
+
+The umbrella replay used the existing cases in `benchmark/cases.toml`.
+All 14 shapes and sampled fingerprints matched the baseline exactly on
+one and eight threads.
+
+| Call | 1 thread before | 1 thread after | 8 threads before | 8 threads after |
+| --- | ---: | ---: | ---: | ---: |
+| `trig_periodic` | 3.597 / 6,377,248 / 4,909 / 6658 | 1.891 / 1,885,728 / 1,974 / 6161 | 2.551 / 6,377,760 / 4,909 / 5703 | 1.38 / 1,885,728 / 1,974 / 4592 |
+| `roots_trig` | 9.642 / 953,200 / 1,734 / 3814 | 4.932 / 928,624 / 1,643 / 2661 | 4.965 / 953,200 / 1,734 / 2244 | 5.671 / 928,624 / 1,643 / 2356 |
+| `spherefun_adaptive` | 20.56 / 33,537,272 / 375,723 / 9703 | 15.1 / 22,024,800 / 366,573 / 5298 | 18.54 / 33,537,272 / 375,723 / 5576 | 15.7 / 22,024,864 / 366,573 / 5429 |
+| `spherefun_poisson` | 28.27 / 27,992,920 / 34,772 / 1.6e+04 | 15.48 / 22,894,824 / 25,912 / 1.19e+04 | 15.65 / 27,995,272 / 34,772 / 1.326e+04 | 15.53 / 22,895,800 / 25,912 / 1.208e+04 |
+| `spherefun_helmholtz` | 25.26 / 27,343,928 / 20,313 / 2113 | 13.79 / 22,557,776 / 15,205 / 1378 | 13.76 / 27,341,576 / 20,046 / 1227 | 22.86 / 22,557,184 / 15,205 / 1407 |
+| `diskfun_adaptive` | 18.15 / 23,445,048 / 163,890 / 1.168e+04 | 12.26 / 19,210,192 / 160,440 / 6669 | 11.67 / 23,444,984 / 163,890 / 6897 | 11.57 / 19,210,256 / 160,440 / 8409 |
+| `diskfun_poisson` | 93.59 / 132,962,472 / 266,992 / 1.053e+04 | 56.62 / 114,314,176 / 255,151 / 6642 | 61.72 / 132,962,520 / 266,992 / 6260 | 57.35 / 114,314,512 / 255,151 / 6558 |
+| `diskfun_helmholtz` | 76.61 / 104,292,736 / 193,741 / 367.1 | 47.48 / 88,498,464 / 183,262 / 225.7 | 50.73 / 104,292,256 / 193,741 / 223.5 | 47.26 / 88,498,656 / 183,262 / 227.5 |
+| `ballfun_cartesian` | 270.7 / 325,992,816 / 2,791,022 / 1.294e+04 | 168.4 / 325,432,048 / 2,787,410 / 8556 | 257.4 / 325,993,232 / 2,791,022 / 8341 | 263.9 / 325,432,368 / 2,787,410 / 8522 |
+| `ballfun_poisson` | 30.14 / 59,020,312 / 104,618 / 5243 | 30.53 / 58,391,352 / 102,818 / 4760 | 32.88 / 59,020,472 / 104,618 / 4305 | 33.75 / 58,391,288 / 102,818 / 4823 |
+| `ballfun_helmholtz` | 20.98 / 48,072,704 / 83,109 / 221.7 | 20.75 / 47,476,192 / 81,241 / 222.9 | 22.6 / 48,072,736 / 83,109 / 214 | 23.53 / 47,476,224 / 81,241 / 224.5 |
+| `spin_kdv` | 33.54 / 38,234,304 / 42,399 / 1.314e+04 | 33.4 / 37,873,184 / 40,538 / 1.351e+04 | 31.4 / 38,234,304 / 42,399 / 1.315e+04 | 32.87 / 37,873,184 / 40,538 / 1.384e+04 |
+| `spin_ac` | 24.01 / 25,624,096 / 44,901 / 4283 | 24.33 / 25,423,552 / 43,568 / 4497 | 22.46 / 25,624,096 / 44,901 / 3953 | 23.74 / 25,423,552 / 43,568 / 4382 |
+| `spin_ch` | 19.3 / 20,333,856 / 57,385 / 809.2 | 18.86 / 20,071,376 / 55,024 / 814.8 | 22.79 / 20,333,856 / 57,385 / 777.7 | 25.34 / 20,071,376 / 55,024 / 823.4 |
+
+The initial eight-thread increases varied with caller placement. With the
+caller pinned to CPU 12 and the worker pool on CPUs 8–15, two paired
+`spherefun_helmholtz` replays measured 15.11 → 13.86 and 14.14 → 13.48 ms.
+The same pairs measured `roots_trig` at 5.72 → 5.70 and 5.02 → 5.64 ms,
+and `trig_periodic` at 2.27 → 1.99 and 2.69 → 1.87 ms. A focused
+`spin_ch` replay took 20.10 → 19.68 ms. All repeated fingerprints agreed
+exactly.
+
+The medians of three cached Core imports were 3.443 → 3.335 s on
+one thread and 3.215 → 3.335 s on eight. Cached umbrella imports were
+4.024 → 3.808 s and 3.696 → 3.735 s. Clean precompilation used cached
+third-party dependencies and two workers on CPUs 0 and 5. The Core
+compiler durations were 100.0 → 100.1 s, and the FastTransforms extension
+durations were 81.2 → 83.5 s. Their combined package images grew from
+122.87 to 125.30 MB.
+
+An isolated rebuild reused the same Core image and removed only the
+new Fourier workload from the extension. Adding the workload increased
+extension compilation from 77.4 to 83.5 s and the extension image from
+41.55 to 43.56 MB. These first-call medians use three fresh Core processes
+per configuration, after package import.
+
+| Call | Workload disabled (ms) | Workload enabled (ms) |
+| --- | ---: | ---: |
+| `approximate(FourierSeries, cospi)` | 1,454 | 48.4 |
+| Float64 adaptive fit with a fresh callable | 1,545 | 486.6 |
+| ComplexF32 two-column construction, sampling and evaluation | 914.6 | 13.4 |
+
+### MATLAB and pointwise verification
+
+R2025a passed 451 checks in 53 upstream TrigTech files. With the exact
+MATLAB callback samples replayed in batch order, both Julia APIs matched
+all 53 lengths, happiness flags and reality masks with bundled FFTW
+and with `/lib64/libfftw3_threads.so.3`. With FFTW 3.3.8, all
+coefficients matched exactly. With bundled FFTW the largest scaled
+coefficient error was `2.42e-16`. The largest scaled off-grid error
+was `1.07e-14` for the native fit and `8.88e-16` for TrigTech.
+Direct callback evaluation reproduced the four baseline TrigTech length
+differences of two modes due to elementary-function rounding. One
+native resampling case also differed by two modes because the two
+sampling grids round differently.
+
+The native derivative checks used both `a = 1` and `a = 1 + 2im` in
+`a * cos(π * x)` at `x = 1/4` and `x = 1/2`, through order three.
+Differentiating the native primitive recovered the original Nyquist
+cosine. R2025a and legacy Julia returned zero for the first derivative
+of the real Nyquist-only input at `x = 1/2`. The first primitive of
+`sin(π * x)` had mean `-1/π` after anchoring. Its direct order-two
+legacy primitive still agreed with `-sin(π * x)/π²`.
+The separate 192-bit DFT tests passed 128 assertions across four lengths
+and both precision and reality layouts. The centered SIMD evaluator
+returns exact values for a constant padded to 4,097 coefficients.
+At very large imaginary coordinates, the fixed-precision complex
+recurrence can overflow an unused phase even for a padded or one-sided
+series.
+
+### Julia test suites
+
+The standalone Core suite passed 5,884 checks with bundled FFTW and
+5,720 with FFTW 3.3.8. The eight-thread `Pkg.test` native suite passed
+2,071 checks with bundled FFTW. These runs reported zero failures,
+errors or broken checks at the original ported tolerances. The native
+checks include both serial controls, concurrent calls, FFTW and BLAS
+thread counts, precision promotion and concrete return-type inference.
+
+All 46 umbrella numerical components ran individually with one BLAS
+thread. They passed 13,368 checks with zero failures or errors. The two
+inherited broken entries are the periodic ChebFun3 composition check
+and the FFTW 3.3.8 fixture skipped on the bundled backend.
+
+| Component | Pass | Broken | Component | Pass | Broken |
+| --- | ---: | ---: | --- | ---: | ---: |
+| `adchebfun` | 379 | 0 | `fun` | 7 | 0 |
+| `ballfun` | 185 | 0 | `functionalBlock` | 11 | 0 |
+| `ballfunv` | 116 | 0 | `linop` | 255 | 0 |
+| `bndfun` | 126 | 0 | `misc` | 2863 | 0 |
+| `cheb` | 161 | 0 | `odesolvers` | 603 | 0 |
+| `chebfun` | 2271 | 1 | `operatorBlock` | 12 | 0 |
+| `chebfun2` | 585 | 0 | `singfun` | 169 | 0 |
+| `chebfun2v` | 245 | 0 | `spherefun` | 519 | 0 |
+| `chebfun3` | 810 | 0 | `spherefunv` | 109 | 0 |
+| `chebfun3t` | 188 | 1 | `spinop` | 10 | 0 |
+| `chebfun3v` | 158 | 0 | `spinop2` | 11 | 0 |
+| `chebmatrix` | 73 | 0 | `spinop3` | 7 | 0 |
+| `chebop` | 676 | 0 | `spinopsphere` | 6 | 0 |
+| `chebop2` | 250 | 0 | `spinpref` | 8 | 0 |
+| `chebpref` | 38 | 0 | `spinpref2` | 9 | 0 |
+| `chebtech` | 832 | 0 | `spinpref3` | 9 | 0 |
+| `chebtech1` | 63 | 0 | `spinprefsphere` | 7 | 0 |
+| `chebtech2` | 68 | 0 | `spinscheme` | 12 | 0 |
+| `classicfun` | 140 | 0 | `stringParser` | 123 | 0 |
+| `deltafun` | 120 | 0 | `treeVar` | 201 | 0 |
+| `diskfun` | 304 | 0 | `trigspec` | 4 | 0 |
+| `diskfunv` | 108 | 0 | `trigtech` | 425 | 0 |
+| `domain` | 14 | 0 | `unbndfun` | 78 | 0 |
+
+### Review round 1
+
+Native Fourier norms measure the projected real-axis expansion for declared-real
+columns. Arithmetic projects those operands before their result column becomes
+complex, and both root paths classify zero and constant columns from the same
+expansion. The legacy transforms route union-element matrices through the
+compatibility path, as on the base revision. The ported TrigTech arithmetic tests
+use matrix infinity norms wherever the corresponding MATLAB checks do.
+
+Standalone Core passed 5,950 checks with bundled FFTW and 5,786 with
+FFTW 3.3.8. The eight-thread native suite passed 2,137 checks. R2025a passed
+all 451 upstream TrigTech checks. Both Julia constructors matched all
+53 MATLAB lengths, happiness flags and reality masks when replaying the
+sample batches on either FFTW backend. FFTW 3.3.8 also matched every
+coefficient array exactly.
+
+All 46 numerical umbrella components passed on the final checkout in the
+isolated depot. The total was 13,370 checks, including 427 TrigTech checks,
+with the two inherited broken entries and zero failures or errors.
+
+The combined Core and extension package images grew by 0.63 MB against
+`8d02c1c`. The median of three cached Core imports was 3.31 → 3.35 s.
+Strict precompile with clean Core caches and two workers pinned to CPUs
+0 and 5 took 187.0 → 217.8 s, with more numerical tests running during
+the final build. The final build also took 179.8 s in the separate
+unpinned umbrella precompile run.
+
+Native evaluation timings compare the same revisions on CPU 12 with one
+Julia thread and CPUs 8–15 with eight. Each entry gives the median of 33
+warmed calls in milliseconds, bytes, allocation count, and the first
+call after constructing the series in milliseconds.
+
+| Call | 1 thread before | 1 thread after | 8 threads before | 8 threads after |
+| --- | ---: | ---: | ---: | ---: |
+| 1,025 modes, 16,384 off-grid points | 5.22 / 137,960 / 16 / 18.12 | 5.16 / 137,928 / 16 / 5.22 | 3.45 / 160,392 / 85 / 3.94 | 1.57 / 160,360 / 85 / 4.04 |
+| 4,097 modes, half of 4,097 points on the grid | 4.99 / 39,720 / 16 / 4.88 | 2.72 / 196,680 / 46 / 2.68 | 4.73 / 39,688 / 16 / 7.11 | 2.76 / 196,680 / 46 / 4.00 |
+| 4,097 modes, one interior node | 0.0079 / 0 / 0 / 0.0082 | 0.230 / 98,864 / 16 / 0.245 | 0.0079 / 0 / 0 / 0.0081 | 0.228 / 98,864 / 16 / 0.248 |
+
+An isolated interior node hit now derives the grid samples to match a
+full-grid evaluation exactly. The warmed scalar off-grid call remained
+at about 0.008 ms with zero allocations in both thread configurations.
+Eight-thread off-grid batch timings varied across runs on the shared host.
+
+The review replay of `trig_periodic`, `roots_trig`, the disk, ball and sphere
+construction cases, and `spin_kdv` matched every shape and sampled value
+at both thread counts. For `trig_periodic`, warmed medians were
+2.03 → 2.08 ms on one thread and 1.25 → 1.28 ms on eight, with
+1,885,728 bytes and 1,974 allocations per call in all four runs.
+
+### Review round 2
+
+Converting a native Fourier series to `TrigTech` projects each declared-real
+column into conjugate-symmetric coefficients before deriving legacy values.
+Converting in the other direction computes `vscale` from the native projected
+samples. The real Nyquist-only legacy derivative now converts with zero scale.
+Adding `eps()` to that derivative gives a converted series with scale `eps()`
+whose primitive raises `DomainError`.
+
+The FFTW 3.3.8 adapter tries the planner lock before creating a grouped plan.
+When the lock is occupied, the column paths can apply cached plans or use the
+serial fallback. The 129 × 4 regression covers real and complex forward
+transforms and both symmetric and nonsymmetric inverses while a caller task
+holds the planner lock.
+
+Float64 adaptive fits now sample the top-level MATLAB `trigpts` grid for the
+initial batch, nested refinement and resampling. Fixed-length interpolation
+uses the class grid. The direct `cos(53πx)` resampling regression retains
+111 modes on both FFTW backends and in R2025a. Both Julia constructors
+matched all 53 MATLAB lengths, happiness flags and reality masks when
+replaying the callback samples. FFTW 3.3.8 also matched all 53 coefficient
+arrays exactly for each constructor. The four direct callback length
+differences due to elementary-function rounding remain in both Julia APIs.
+
+Standalone Core passed 5,979 checks on bundled FFTW and 5,821 on
+FFTW 3.3.8. The eight-thread native `Pkg.test` passed 2,166 checks.
+The system FFTW fixture passed 107 checks, the independent numerical
+and planner probes passed 207, and R2025a passed 451 upstream TrigTech
+checks. These runs reported zero failures, errors or broken checks.
+All 46 numerical umbrella components passed 13,370 checks with zero
+failures or errors. Julia counted two inherited broken checks for the
+periodic ChebFun3 composition and the system FFTW fixture skipped in the
+bundled run.
+
+Clean Core precompilation against `1d7fd11` took 182.0 → 183.9 s
+with two workers and cached third-party dependencies on `ccmlin078`.
+The combined Core and FastTransforms extension images grew from
+125.83 to 125.95 MB. Median cached Core imports across three fresh
+processes per revision were 3.56 → 3.57 s with one Julia thread and
+3.42 → 3.47 s with eight.
+
+The replay used CPU 12 for one Julia thread and CPUs 8–15 for eight,
+with one FFTW and one BLAS thread. Each cell gives the warmed median in
+ms, bytes, allocation count, and the ordered first call in ms. The
+median combines three batches of up to 30 calls. All 14 umbrella and
+eight legacy fingerprints agreed exactly at both thread counts. The 14
+native fingerprints agreed in shape and differed by at most `4.22e-15`.
+
+| Call | 1 thread before | 1 thread after | 8 threads before | 8 threads after |
+| --- | ---: | ---: | ---: | ---: |
+| Legacy TrigTech fit | 0.1012 / 143,648 / 747 / 3166 | 0.0966 / 143,648 / 747 / 3153 | 0.0973 / 143,648 / 747 / 3171 | 0.0985 / 143,648 / 747 / 3243 |
+| Legacy forward transform | 0.01795 / 16,776 / 12 / 8.99 | 0.01795 / 16,776 / 12 / 9.02 | 0.0182 / 16,776 / 12 / 8.82 | 0.0179 / 16,776 / 12 / 8.97 |
+| Native Fourier fit | 0.0310 / 39,208 / 206 / 251 | 0.0331 / 52,224 / 236 / 259 | 0.0310 / 39,208 / 206 / 249 | 0.0313 / 52,224 / 236 / 259 |
+| Native evaluation, 1,025 modes | 4.83 / 137,928 / 16 / 17.08 | 4.89 / 137,928 / 16 / 17.06 | 4.19 / 160,360 / 85 / 13.50 | 4.24 / 160,360 / 85 / 13.91 |
+| `spherefun_adaptive` | 13.08 / 22,024,896 / 366,573 / 4925 | 13.04 / 22,024,928 / 366,573 / 4930 | 13.40 / 22,025,056 / 366,573 / 4895 | 13.42 / 22,025,088 / 366,573 / 4912 |
+| `diskfun_adaptive` | 9.69 / 19,210,192 / 160,440 / 6140 | 9.49 / 19,210,288 / 160,440 / 6126 | 9.36 / 19,210,192 / 160,440 / 6075 | 9.54 / 19,210,192 / 160,440 / 6118 |
+| `ballfun_cartesian` | 158.4 / 325,432,112 / 2,787,410 / 7882 | 164.5 / 325,432,080 / 2,787,410 / 7881 | 172.0 / 325,432,304 / 2,787,410 / 7842 | 178.9 / 325,432,528 / 2,787,410 / 7902 |
+| `spin_ch` | 16.25 / 20,071,376 / 55,024 / 755 | 16.34 / 20,071,376 / 55,024 / 755 | 21.21 / 20,071,376 / 55,024 / 769 | 18.14 / 20,071,376 / 55,024 / 754 |
+
+The ordered eight-thread `trig_periodic` replay measured 1.22 → 1.80 ms.
+Two focused replays measured 1.22 → 1.23 and 1.22 → 1.38 ms. In six
+additional 30-call batches per revision, the median of the medians was
+1.23 → 1.25 ms with GC enabled and 1.24 → 1.27 ms with GC disabled.
+
 ## Risks and open decisions
 
 - **Accuracy near cutoffs and endpoints.** FMA, batching and new sums can

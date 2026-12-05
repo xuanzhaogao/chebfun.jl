@@ -27,10 +27,7 @@ function horner(::Type{TrigTech}, x::AbstractVecOrMat, c::AbstractVecOrMat, isRe
         # horner_scl_real / horner_vec_real
         T = promote_type(eltype(x), real(eltype(c)), Float64)
         y = Matrix{T}(undef, length(x), m)
-        for k in 1:m
-            y[:, k] = _tt_horner_real(x, view(c, :, k))
-        end
-        return y
+        return _trigtech_legacy_horner!(_tt_horner_real!, y, x, c)
     end
     # horner_scl_cmplx / horner_vec_cmplx
     N = size(c, 1)
@@ -39,9 +36,7 @@ function horner(::Type{TrigTech}, x::AbstractVecOrMat, c::AbstractVecOrMat, isRe
     else
         T = promote_type(ComplexF64, eltype(x), eltype(c))
         y = Matrix{T}(undef, length(x), m)
-        for k in 1:m
-            y[:, k] = _tt_horner_cmplx(x, view(c, :, k))
-        end
+        _trigtech_legacy_horner!(_tt_horner_cmplx!, y, x, c)
     end
     if m > 1
         y = _tt_realcols(y, isReal isa Bool ? [isReal] : isReal)
@@ -49,12 +44,44 @@ function horner(::Type{TrigTech}, x::AbstractVecOrMat, c::AbstractVecOrMat, isRe
     return y
 end
 
+function _trigtech_legacy_horner!(worker::F, y, x, c) where {F}
+    n = length(x)
+    budget = _execution_budget(ExecutionOptions())
+    chunks = eltype(x) === Float64 && n >= 16384 ?
+        min(budget, n ÷ 4096, length(y) * size(c, 1) ÷ 524288) : 1
+    if chunks <= 1
+        return _trigtech_legacy_horner_chunk!(worker, y, x, c, eachindex(x))
+    end
+    @sync for i in 1:chunks
+        pts = (fld((i-1)*n, chunks)+1):fld(i*n, chunks)
+        Threads.@spawn _trigtech_legacy_horner_chunk!(worker, y, x, c, pts)
+    end
+    return y
+end
+
+function _trigtech_legacy_horner_chunk!(worker::F, y, x, c, pts) where {F}
+    for j in axes(c, 2)
+        worker(view(y, :, j), x, view(c, :, j), pts)
+    end
+    return y
+end
+
+# Keep the column entry points used by the compatibility facade.
 function _tt_horner_cmplx(x::AbstractVector, c::AbstractVector)
-    N = length(c)
     T = promote_type(ComplexF64, eltype(x), eltype(c))
-    q = Vector{T}(undef, length(x))
+    return _tt_horner_cmplx!(Vector{T}(undef, length(x)), x, c, eachindex(x))
+end
+
+function _tt_horner_real(x::AbstractVector, c::AbstractVector)
+    T = promote_type(eltype(x), Float64)
+    return _tt_horner_real!(Vector{T}(undef, length(x)), x, c, eachindex(x))
+end
+
+function _tt_horner_cmplx!(q, x, c, pts)
+    N = length(c)
+    T = eltype(q)
     c1 = c[1]
-    @inbounds for i in eachindex(x)
+    @inbounds for i in pts
         xi = x[i]
         z = _tt_expi(Float64(pi), xi)
         qi = T(c[N])
@@ -71,7 +98,7 @@ function _tt_horner_cmplx(x::AbstractVector, c::AbstractVector)
     return q
 end
 
-function _tt_horner_real(x::AbstractVector, c::AbstractVector)
+function _tt_horner_real!(q, x, c, pts)
     N = length(c)
     n = ceil(Int, (N + 1) / 2)
     cc = c[n:-1:1]
@@ -83,10 +110,10 @@ function _tt_horner_real(x::AbstractVector, c::AbstractVector)
     end
     T = promote_type(eltype(x), Float64)
     if N == 1
-        return fill(T(a[1]), length(x))
+        view(q, pts) .= T(a[1])
+        return q
     end
-    q = Vector{T}(undef, length(x))
-    @inbounds for i in eachindex(x)
+    @inbounds for i in pts
         u = cos(pi * x[i])
         v = sin(pi * x[i])
         co = T(a[n])

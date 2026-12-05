@@ -11,6 +11,9 @@ using ChebfunCore: coeffs2vals
     v = coeffs2vals(TrigTech, c)
     @test c == v
 
+    union_coeffs = reshape(Union{Float64,ComplexF64}[1.0, 2.0, 3.0], 3, 1)
+    @test coeffs2vals(TrigTech, union_coeffs) == coeffs2vals(TrigTech, Float64.(union_coeffs))
+
     # Simple data (even case)
     c = [0, 0.5, 0, 1, 0, 0.5]
     # Exact values

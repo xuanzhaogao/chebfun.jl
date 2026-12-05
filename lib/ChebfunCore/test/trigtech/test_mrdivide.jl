@@ -1,6 +1,6 @@
 # Port of tests/trigtech/test_mrdivide.m
 using ChebfunCore, Test, LinearAlgebra, Random
-using ChebfunCore: make, techPref, vscale, evalop
+using ChebfunCore: make, techPref, vscale, evalop, mnorm
 
 @testset "trigtech/mrdivide" begin
     pref = techPref(TrigTech)
@@ -24,7 +24,7 @@ using ChebfunCore: make, techPref, vscale, evalop
 
     g = f / alpha
     g_exact = x -> f_op(x) ./ alpha
-    @test norm(vec(feval(g, x) - evalop(g_exact, x)), Inf) < 50 * maximum(vscale(g) .* eps())
+    @test mnorm(feval(g, x) - evalop(g_exact, x), Inf) < 50 * maximum(vscale(g) .* eps())
 
     # A "least-squares" case where the solution is obvious.
     II = Matrix(1.0I, 2, 2)
@@ -36,7 +36,7 @@ using ChebfunCore: make, techPref, vscale, evalop
     A = [1 1]
     g = f / A
     g_exact = x -> (exp(sin(pi * x)) + 3 / (4 - cos(pi * x))) / 2
-    @test norm(vec(feval(g, x)) - g_exact.(x), Inf) < 1e2 * maximum(vscale(g) .* eps())
+    @test mnorm(feval(g, x) - evalop(g_exact, x), Inf) < 1e2 * maximum(vscale(g) .* eps())
 
     # Check division of a numeric array by a TRIGTECH object.
     f = make(TrigTech, x -> cos(sin(pi * x)))
@@ -46,7 +46,7 @@ using ChebfunCore: make, techPref, vscale, evalop
     f = make(TrigTech, x -> [sin(2 * pi * x), cos(2 * pi * x)])
     g = [1 1] / f
     g_exact = x -> (sin(2 * pi * x) + cos(2 * pi * x))
-    @test norm(vec(feval(g, x)) - g_exact.(x), Inf) < 10 * maximum(vscale(g) .* eps())
+    @test mnorm(feval(g, x) - evalop(g_exact, x), Inf) < 10 * maximum(vscale(g) .* eps())
 
     # Check error conditions.
 
