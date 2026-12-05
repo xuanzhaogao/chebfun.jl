@@ -389,9 +389,9 @@ function _chebtech_fit_transform(F, sample::_ChebtechLegacySampler, values, ::Va
         return values
     end
     if T === ChebTech2
-        # The legacy fit uses one-thread plans on the batched real-to-real route.
+        # Keep one batched transform, with FFTW selecting threads by size.
         return narrowreal(_chebtech_transform(T, _chebtech2_fft_input(values), Val(DIR), threading;
-                                              r2r_threading=false))
+                                              r2r_chunking=false))
     end
     return narrowreal(_chebtech_data_transform(T, values, Val(DIR), threading))
 end

@@ -117,6 +117,7 @@ end
 function _r2r_transform(u::AbstractMatrix{T}, kind, scale;
                         first_input=1, first_output=1, last_input=1, last_output=1,
                         reverse_input=false, reverse_output=false, parity=:none,
+                        chunking::Bool=true,
                         threading::Bool=_THREADING_ENABLED[]) where {T<:_R2RNumber}
     Base.require_one_based_indexing(u)
     _r2r_provider_supported() && !_fft_matlab_batching() || return nothing
@@ -131,7 +132,7 @@ function _r2r_transform(u::AbstractMatrix{T}, kind, scale;
                        reverse_input, reverse_output, parity)
     cache = _r2r_workspace_cache()
     nchunks = min(Threads.nthreads(:default), m, length(u) ÷ (1 << 15))
-    if threading && nchunks > 1 && n >= 4096 && length(u) >= (1 << 17)
+    if threading && chunking && nchunks > 1 && n >= 4096 && length(u) >= (1 << 17)
         result = _r2r_apply_chunks!(Matrix{T}(undef, n, m), u, kind, spec, nchunks, cache)
         result === nothing || return result
     end

@@ -39,6 +39,71 @@
     @test BLAS.get_num_threads() == blas_threads
 end
 
+@testset "Serial Chebyshev multiplication and quadrature FFTs" begin
+    core = ChebfunCore
+    if VERSION >= v"1.12" && core._fft_has_thread_query()
+        n = 32_771
+        c = zeros(n)
+        c[end] = 1
+        serial = ExecutionOptions(threading=:serial)
+        f = from_coefficients(Chebyshev2, c; vscale=1.0, ishappy=false, execution=serial)
+        g = from_coefficients(Chebyshev2, 0.5 .* c; vscale=0.5, ishappy=false, execution=serial)
+        cache = core._fft_workspace_cache()
+        product_length = 4n - 3
+        weight_length = 1 << 17
+        product_plans = ((:r2c, product_length), (:c2r, product_length))
+        weight_plan = (:bwd, weight_length)
+        previous = set_threading!(false)
+        try
+            FFTW.set_num_threads(8) do
+                for plan in (product_plans..., weight_plan), count in (1, 8)
+                    core._fft_take(cache, (plan..., count))
+                end
+                product = @inferred f .* g
+                x = [-0.5, 0.0, 0.5]
+                @test maximum(abs, product(x) - f(x) .* g(x)) <= 25eps()
+                for plan in product_plans
+                    @test (plan..., 1) in keys(cache.idle)
+                    @test (plan..., 8) ∉ keys(cache.idle)
+                end
+                @test FFTW.get_num_threads() == 8
+
+                x, w = chebpts(weight_length + 1; nargout=2)
+                @test length(x) == length(w) == weight_length + 1
+                @test abs(sum(w) - 2) <= 4eps()
+                @test (weight_plan..., 1) in keys(cache.idle)
+                @test (weight_plan..., 8) ∉ keys(cache.idle)
+                @test FFTW.get_num_threads() == 8
+            end
+        finally
+            set_threading!(previous)
+        end
+    end
+end
+
+@testset "Legacy ChebTech2 fit uses one batch with eight FFTW threads" begin
+    core = ChebfunCore
+    if VERSION >= v"1.12" && core._fft_has_thread_query() && core._r2r_provider_supported()
+        n, m = 32_769, 4
+        op = VecOp(x -> hcat((sinpi.(k .* x) for k in 1:m)...))
+        pref = MStruct(minSamples=n, maxLength=n, sampleTest=false)
+        cache = core._r2r_workspace_cache()
+        plan = (Float64, Int32(FFTW.REDFT00), n, m, 0)
+        FFTW.set_num_threads(8) do
+            for count in (1, 8)
+                core._fft_take(cache, (plan..., count))
+            end
+            f = chebtech2(op, nothing, pref)
+            x = [-0.73, -0.17, 0.29, 0.63]
+            @test f.ishappy
+            @test maximum(abs, f(x) - op(x)) <= 16eps()
+            @test (plan..., 8) in keys(cache.idle)
+            @test (plan..., 1) ∉ keys(cache.idle)
+            @test FFTW.get_num_threads() == 8
+        end
+    end
+end
+
 @testset "Large Chebyshev plans respect the execution policy" begin
     C = ChebfunCore
     if VERSION >= v"1.12" && C._fft_has_thread_query()

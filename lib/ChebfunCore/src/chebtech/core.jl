@@ -68,11 +68,11 @@ function _fftcols(A::AbstractVecOrMat; inverse::Bool=false, matlab_batch::Bool=f
     end
     return out
 end
-_ifftcols(A) = _fftcols(A; inverse = true)
+_ifftcols(A; threading::Bool=true) = _fftcols(A; inverse=true, threading)
 
 # MATLAB ifft: real output when every column is conjugate symmetric.
-function _mifftcols(A::AbstractMatrix)
-    y = _ifftcols(A)
+function _mifftcols(A::AbstractMatrix; threading::Bool=true)
+    y = _ifftcols(A; threading)
     for j in axes(A, 2)
         _isconjsym(view(A, :, j)) || return y
     end

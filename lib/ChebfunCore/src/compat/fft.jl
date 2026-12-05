@@ -160,7 +160,8 @@ function _fft_exec(kind::Symbol, n::Int, x::AbstractVector, ::Type{Tin},
                    ::Type{Tout}, threading::Bool=true) where {Tin,Tout}
     parity = _fft_matlab_batching()
     cache = _fft_workspace_cache()
-    work, key = _fft_lease(cache, (kind, n), threading ? n : 0; parity) do num_threads
+    points = threading && _execution_threading() ? n : 0
+    work, key = _fft_lease(cache, (kind, n), points; parity) do num_threads
         _fft_plan_buffers(kind, n, Tin, Tout, num_threads)
     end
     work === nothing && return _fft_serial(kind, n, x)
