@@ -14,10 +14,15 @@ otherwise.
 function leg2cheb(c_leg::AbstractVecOrMat, varargin...)
     C = _tomat(c_leg)
     N = size(C, 1)
-    if _cheb2leg_hasopt(varargin, "normalize", 4)
+    normalize = _cheb2leg_hasopt(varargin, "normalize", 4)
+    trans = _cheb2leg_hasopt(varargin, "trans", 4)
+    if N >= 2
+        native = _basis_convert(:leg2cheb, C; normleg=normalize, trans)
+        native === nothing || return _fromat(native, c_leg)
+    end
+    if normalize
         C = C .* sqrt.(collect(0:N-1) .+ 1 / 2)
     end
-    trans = _cheb2leg_hasopt(varargin, "trans", 4)
 
     if N < 2
         c_cheb = C

@@ -8,6 +8,7 @@ Base.Experimental.@max_methods 1
 using LinearAlgebra
 using SparseArrays
 using FFTW
+import Libdl
 import FastGaussQuadrature
 using PrecompileTools: @setup_workload, @compile_workload
 using SpecialFunctions
@@ -41,6 +42,8 @@ include("compat/errors.jl")
 include("compat/mstruct.jl")
 include("compat/matlab.jl")
 include("compat/fft.jl")
+include("compat/r2r.jl")
+include("toplevel/basis_plans.jl")
 include("types_core.jl")
 include("compat/ops.jl")
 include("compat/broadcast.jl")
@@ -73,5 +76,9 @@ export abstractQR, and, assignColumns, bary, barymat, baryWeights, besselroots,
     sampleTest, seedRNG, simplify, SmoothFun, standardChop, times, trigBary, trigBaryWeights,
     trigcoeffs, trigpts, TrigTech, trigtech, ultra2ultra, ultracoeffs, ultrapts, uminus, uplus,
     VAeval, ValsCoeffs, VAorthog, VecOp, vscale, warning_off, warning_on
+
+function __init__()
+    _basis_init()
+end
 
 end # module ChebfunCore

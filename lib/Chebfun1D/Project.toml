@@ -17,7 +17,14 @@ Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 [sources]
 ChebfunCore = {path = "../ChebfunCore"}
 
+[weakdeps]
+FastTransforms = "057dd010-8810-581a-b7be-e3fc3b93f78c"
+
+[extensions]
+Chebfun1DFastTransformsExt = "FastTransforms"
+
 [compat]
+FastTransforms = "=0.17.7"
 FFTW = "1.10.0"
 LinearAlgebra = "1"
 PrecompileTools = "1"

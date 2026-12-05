@@ -7,11 +7,17 @@ Port of ultra2ultra.m: convert ultraspherical (Gegenbauer) coefficients with
 parameter `lam_in` to coefficients with parameter `lam_out` (via jac2jac).
 """
 function ultra2ultra(c::AbstractVecOrMat, lam_in::Real, lam_out::Real)
-    n = length(c) - 1
-    c = c ./ _ultra2ultra_scl(lam_in, n)
-    c = jac2jac(c, lam_in - 0.5, lam_in - 0.5, lam_out - 0.5, lam_out - 0.5)
-    c = c .* _ultra2ultra_scl(lam_out, n)
-    return c
+    C = _tomat(c)
+    n = size(C, 1) - 1
+    n <= 0 && return _fromat(C, c)
+    if isfinite(lam_in) && isfinite(lam_out) && lam_in > 0 && lam_out > 0
+        native = _basis_convert(:ultra2ultra, C, lam_in, lam_out)
+        native === nothing || return _fromat(native, c)
+    end
+    C = C ./ _ultra2ultra_scl(lam_in, n)
+    C = jac2jac(C, lam_in - 0.5, lam_in - 0.5, lam_out - 0.5, lam_out - 0.5)
+    C = C .* _ultra2ultra_scl(lam_out, n)
+    return _fromat(C, c)
 end
 
 function _ultra2ultra_scl(lam, n)

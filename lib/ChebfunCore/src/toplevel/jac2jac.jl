@@ -9,7 +9,13 @@ fast fractional conversions of Townsend, Webb & Olver.  `c_jac` is a Vector
 or a matrix (one column per function).
 """
 function jac2jac(c_jac::AbstractVecOrMat, alpha::Real, beta::Real, gam::Real, delta::Real)
-    C = Matrix{promote_type(Float64, eltype(c_jac))}(_tomat(c_jac))
+    C = _tomat(c_jac)
+    size(C, 1) < 2 && return _fromat(Matrix{promote_type(Float64, eltype(C))}(C), c_jac)
+    if all(p -> isfinite(p) && p > -1, (alpha, beta, gam, delta))
+        converted = _jac2jac_convert(:jac2jac, C, alpha, beta, gam, delta)
+        converted === nothing || return _fromat(converted, c_jac)
+    end
+    C = Matrix{promote_type(Float64, eltype(c_jac))}(C)
     C, A, B = _jac2jac_integerConversion(C, alpha, beta, gam, delta)
     if abs(A - gam) > 1e-15
         C = _jac2jac_fractionalConversion(C, A, B, gam)
@@ -21,6 +27,99 @@ function jac2jac(c_jac::AbstractVecOrMat, alpha::Real, beta::Real, gam::Real, de
         C[2:2:end] = -C[2:2:end]
     end
     return _fromat(C, c_jac)
+end
+
+# The fast Float64 plans are qualified only in this size and parameter
+# window. Outside it, evaluate the source's three-term recurrence in the
+# target basis. This also avoids the gamma products and cancellation in
+# the ported FFT-based Jacobi conversion at large parameters.
+function _jac2jac_convert(kind::Symbol, C::AbstractMatrix{T}, parameters...) where {T}
+    Base.require_one_based_indexing(C)
+    isconcretetype(T) && T <: Number || return nothing
+    R = promote_type(_basis_realtype(T), map(typeof, parameters)...)
+    R <: Union{Float16,Float32,Float64,BigFloat} || return nothing
+    all(isfinite, C) || return nothing
+    n = size(C, 1)
+    lo, hi = n <= 128 ? (-0.99, 2.0) : (-0.75, 1.0)
+    if R === Float64 && n <= 4096 && all(p -> lo <= p <= hi, parameters) &&
+       isassigned(_basis_backend)
+        native = _basis_convert(R, kind, C, parameters, false, false)
+        all(isfinite, native) && return native
+    end
+
+    # The empty parameter tuple denotes the Chebyshev recurrence.
+    source = kind === :cheb2jac ? () : (parameters[1], parameters[2])
+    target = kind === :jac2cheb ? () : (parameters[end-1], parameters[end])
+    return _jac2jac_clenshaw(R === Float16 ? Float64 : R, C, source, target)
+end
+
+function _jac2jac_recurrence(::Type{R}, n) where {R}
+    A, B, D = fill(R(2), n), zeros(R, n), ones(R, n)
+    A[1], D[1] = one(R), zero(R)
+    return A, B, D
+end
+
+function _jac2jac_recurrence(::Type{R}, n, alpha, beta) where {R}
+    a, b = R(alpha), R(beta)
+    apb = a + b
+    a1, b1 = 1 + a, 1 + b
+    shifted_sum = a1 + b1
+    A, B, D = (Vector{R}(undef, n) for _ in 1:3)
+    A[1], B[1], D[1] = shifted_sum / 2, (a - b) / 2, zero(R)
+    for k in 2:n
+        offset = k - 2
+        z = 2k + apb
+        z_minus_two = 2offset + shifted_sum
+        den = 2k * (offset + shifted_sum)
+        A[k] = (z - 1) * z / den
+        B[k] = (z - 1) * (a - b) * apb / (den * z_minus_two)
+        D[k] = 2 * (offset + a1) * (offset + b1) * z / (den * z_minus_two)
+    end
+    return A, B, D
+end
+
+function _jac2jac_clenshaw(::Type{R}, C, source, target) where {R}
+    S = eltype(C) <: Complex ? Complex{R} : R
+    source == target && return Matrix{S}(C)
+    # Trailing zero coefficients have no effect on the recurrence.
+    n = maximum(col -> something(findlast(!iszero, col), 0), eachcol(C); init=0)
+    if n <= 1
+        out = zeros(S, size(C))
+        n == 1 && (out[1, :] .= view(C, 1, :))
+        return out
+    end
+
+    W = promote_type(R, Float64)
+    A, B, D = _jac2jac_recurrence(W, n, source...)
+    a, b, d = _jac2jac_recurrence(W, n, target...)
+    # Multiplication by x in the target basis is tridiagonal.
+    upper, diagonal, lower = d ./ a, -b ./ a, inv.(a)
+    T = promote_type(S, W)
+    out = zeros(T, size(C))
+    curr, next, prev = (zeros(T, n) for _ in 1:3)
+    for col in axes(C, 2)
+        # Each descending step increases the active degree by one.
+        fill!(curr, 0)
+        fill!(next, 0)
+        fill!(prev, 0)
+        for k in n:-1:1
+            len = n - k + 1
+            factor = k < n ? D[k+1] : zero(W)
+            @inbounds @simd for j in 1:len
+                left = j > 1 ? lower[j-1] * next[j-1] : zero(T)
+                right = j < len ? upper[j+1] * next[j+1] : zero(T)
+                curr[j] = A[k] * (left + diagonal[j] * next[j] + right) +
+                          B[k] * next[j] - factor * prev[j]
+            end
+            curr[1] += C[k, col]
+            curr, next, prev = prev, curr, next
+        end
+        view(out, 1:n, col) .= next
+    end
+    S === T && return out
+    # Preserve the wider result when a single-precision output would overflow.
+    narrowed = Matrix{S}(out)
+    return all(isfinite, narrowed) ? narrowed : out
 end
 
 function _jac2jac_fractionalConversion(v, alpha, beta, gam)
@@ -193,6 +292,9 @@ function cheb2jac(c_cheb::AbstractVecOrMat, alpha::Real, beta::Real)
     elseif alpha == -0.5 && beta == -0.5
         scl = [1; cumprod(_jac2jac_colon(1 / 2, 1, 1 / 2 + N - 2) ./ collect(1:N-1))]   # P_n^(-1/2,-1/2)(1)
         c_jac = C ./ scl
+    elseif N >= 2 && isfinite(alpha) && isfinite(beta) && alpha > -1 && beta > -1 &&
+           (converted = _jac2jac_convert(:cheb2jac, C, alpha, beta)) !== nothing
+        c_jac = converted
     elseif N <= 512
         c_jac = _cheb2jac_direct(C, alpha, beta)
     else
@@ -296,6 +398,9 @@ function jac2cheb(c_jac::AbstractVecOrMat, alpha::Real, beta::Real)
     N = size(C, 1)
     if alpha == 0 && beta == 0
         c_cheb = leg2cheb(C)
+    elseif N >= 2 && isfinite(alpha) && isfinite(beta) && alpha > -1 && beta > -1 &&
+           (converted = _jac2jac_convert(:jac2cheb, C, alpha, beta)) !== nothing
+        c_cheb = converted
     elseif N <= 512
         c_cheb = _jac2cheb_direct(C, alpha, beta)
     else

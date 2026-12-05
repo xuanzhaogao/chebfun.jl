@@ -12,21 +12,83 @@
 _fft_matlab_batching() = FFTW.fftw_provider == "fftw" && FFTW.version == v"3.3.8"
 _fft_nbatch(k::Integer) = _fft_matlab_batching() ? 4 * (k ÷ 4) : 0
 
-# Task scheduling dominates the cost of short FFTs. In the FFTW ESTIMATE
-# size sweep, 16 threads first sped up all transform kinds at 2^17 points.
-const _FFT_THREAD_THRESHOLD = 1 << 17
+# FFTW 1.10 supplies the lock used by all its planners. The 3.3.8
+# comparison backend is a separate, single-threaded compatibility path.
+_fft_has_thread_query() = FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9"
+_fft_has_planner_lock() = v"1.10" <= Base.pkgversion(FFTW) < v"1.11"
 const _FFT_UNSPECIFIED_THREADS = typemin(Int)
 
-# Reuse the estimate plan and its work buffers for each length and thread count.
-# The unspecified count keys plans for the legacy FFTW 3.3.8 backend.
-# Hold the cache lock through execution and the output copy. FFTW plans
-# contain process-local pointers, so on Julia 1.11 use fresh plans.
-const _PLANLOCK = ReentrantLock()
-@static if VERSION >= v"1.12"
-    const _fft_plan_cache = Base.OncePerProcess(Dict{Tuple{Symbol,Int,Int},Tuple})
-else
-    _fft_plan_cache() = nothing
+function _fft_try_plan(makeplan; parity::Bool = false)
+    _fft_has_planner_lock() || return nothing
+    trylock(FFTW.fftwlock) || return nothing
+    try
+        if parity || (_fft_has_thread_query() && FFTW.get_num_threads() == 1)
+            return makeplan()
+        end
+        return nothing
+    finally
+        unlock(FFTW.fftwlock)
+    end
 end
+
+# Idle workspaces belong to the process. The cache lock protects only
+# ownership transfers. A leased workspace can run alongside other plans.
+struct _FFTWorkspace{P,A,B}
+    plan::P
+    input::A
+    output::B
+end
+
+mutable struct _FFTWorkspaceCache{K,W}
+    lock::ReentrantLock
+    idle::Dict{K,W}
+    last_used::Dict{K,UInt}
+    timestamp::UInt
+    bytes::Int
+end
+function _FFTWorkspaceCache{K,W}() where {K,W}
+    return _FFTWorkspaceCache(ReentrantLock(), Dict{K,W}(), Dict{K,UInt}(), UInt(0), 0)
+end
+_fft_workspace_bytes(work) = sizeof(work.input) + sizeof(work.output)
+
+@static if VERSION >= v"1.12"
+    const _fft_workspace_cache = Base.OncePerProcess(_FFTWorkspaceCache{Tuple{Symbol,Int,Int},_FFTWorkspace})
+else
+    _fft_workspace_cache() = nothing
+end
+
+function _fft_take(cache, key)
+    cache === nothing && return nothing
+    return lock(cache.lock) do
+        work = pop!(cache.idle, key, nothing)
+        if work !== nothing
+            delete!(cache.last_used, key)
+            cache.bytes -= _fft_workspace_bytes(work)
+        end
+        work
+    end
+end
+
+function _fft_return(cache, key, work; limit=32 << 20, entries=128)
+    cache === nothing && return
+    bytes = _fft_workspace_bytes(work)
+    bytes > limit && return
+    lock(cache.lock) do
+        haskey(cache.idle, key) && return
+        while length(cache.idle) >= entries || cache.bytes + bytes > limit
+            evict = first(argmin(last, cache.last_used))
+            delete!(cache.last_used, evict)
+            cache.bytes -= _fft_workspace_bytes(pop!(cache.idle, evict))
+        end
+        cache.idle[key] = work
+        cache.timestamp += 1
+        cache.last_used[key] = cache.timestamp
+        cache.bytes += bytes
+    end
+    return
+end
+
+include("serial_fft.jl")
 
 # The public plan_brfft API sets PRESERVE_INPUT for one transformed dimension.
 # Without that flag FFTW 3.3.8 can use the same kernels as MATLAB. For a batch,
@@ -38,80 +100,45 @@ function _fft_destructive_c2r_plan(input::StridedArray{ComplexF64,N},
         input, output, (1,), FFTW.ESTIMATE, FFTW.NO_TIMELIMIT)
 end
 
-function _fft_plan_buffers(kind, n, ::Type{Tin}, ::Type{Tout}, num_threads) where {Tin,Tout}
+function _fft_plan_buffers(kind, n, ::Type{Tin}, ::Type{Tout}) where {Tin,Tout}
     h = n ÷ 2 + 1
     input = Vector{Tin}(undef, kind === :c2r ? h : n)
     output = Vector{Tout}(undef, kind === :r2c ? h : n)
     plan = if kind === :fwd
-        FFTW.plan_fft(input; num_threads)
+        FFTW.plan_fft(input)
     elseif kind === :bwd
-        FFTW.plan_bfft(input; num_threads)
+        FFTW.plan_bfft(input)
     elseif kind === :r2c
-        FFTW.plan_rfft(input; num_threads)
+        FFTW.plan_rfft(input)
     elseif _fft_matlab_batching()
         _fft_destructive_c2r_plan(input, output)
     else
-        FFTW.plan_brfft(input, n; num_threads)
+        FFTW.plan_brfft(input, n)
     end
-    return plan, input, output
+    return _FFTWorkspace(plan, input, output)
+end
+
+function _fft_apply!(work::_FFTWorkspace, x)
+    copyto!(work.input, x)
+    mul!(work.output, work.plan, work.input)
+    return copy(work.output)
 end
 
 function _fft_exec(kind::Symbol, n::Int, x::AbstractVector, ::Type{Tin},
                    ::Type{Tout}) where {Tin,Tout}
-    # FFTW.jl's per-plan thread option queries the current planner setting.
-    # FFTW 3.3.8 (the single-threaded MATLAB parity backend) lacks that API.
-    supports_plan_threads = FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9"
-    use_configured_threads = supports_plan_threads && n >= _FFT_THREAD_THRESHOLD
-    default_threads = supports_plan_threads ? 1 : _FFT_UNSPECIFIED_THREADS
-    cache = _fft_plan_cache()
-    if cache !== nothing
-        result = lock(_PLANLOCK) do
-            # Read the current count without waiting for the planner. A
-            # scoped FFTW setting may hold that lock while awaiting this task.
-            num_threads = use_configured_threads ? Int(FFTW.get_num_threads()) : default_threads
-            buffers = get(cache, (kind, n, num_threads), nothing)
-            if buffers === nothing && use_configured_threads
-                if trylock(FFTW.fftwlock)
-                    unlock(FFTW.fftwlock)
-                else
-                    best = 0
-                    for ((cached_kind, cached_n, cached_threads), candidate) in cache
-                        if cached_kind === kind && cached_n == n && best < cached_threads < num_threads
-                            best = cached_threads
-                            buffers = candidate
-                        end
-                    end
-                end
-            end
-            buffers === nothing && return nothing
-            plan, input, output = buffers
-            copyto!(input, x)
-            mul!(output, plan, input)
-            return copy(output)::Vector{Tout}
-        end
-        result === nothing || return result
+    parity = _fft_matlab_batching()
+    cache = _fft_workspace_cache()
+    key = (kind, n, parity ? _FFT_UNSPECIFIED_THREADS : 1)
+    work = _fft_take(cache, key)
+    if work === nothing
+        work = _fft_try_plan(() -> _fft_plan_buffers(kind, n, Tin, Tout); parity)
+        work === nothing && return _fft_serial(kind, n, x)
     end
-
-    # Plan outside the cache lock so an FFTW thread-setting scope can call
-    # this code while a different task is waiting for FFTW's planner lock.
-    planning_threads, planned = if use_configured_threads
-        lock(FFTW.fftwlock) do
-            # Read the count again so the cache key matches the newly made plan.
-            threads = Int(FFTW.get_num_threads())
-            threads, _fft_plan_buffers(kind, n, Tin, Tout, nothing)
-        end
-    else
-        default_threads, _fft_plan_buffers(kind, n, Tin, Tout, supports_plan_threads ? 1 : nothing)
+    try
+        return _fft_apply!(work, x)::Vector{Tout}
+    finally
+        _fft_return(cache, key, work)
     end
-    plan, input, output = planned
-    copyto!(input, x)
-    mul!(output, plan, input)
-    cache === nothing && return output::Vector{Tout}
-    result = copy(output)::Vector{Tout}
-    lock(_PLANLOCK) do
-        get!(cache, (kind, n, planning_threads), planned)
-    end
-    return result
 end
 
 """Unnormalized complex DFT of a vector; `sign = -1` forward, `+1` backward."""
@@ -185,7 +212,7 @@ matrices are transformed along the requested dimension. Real input -> r2c
 except that an unchanged length-one transform preserves input storage.
 """
 function mfft(x::AbstractVecOrMat, n = nothing, dim = nothing)
-    x = _fft_prep(x)
+    x = _fft_prep(_fft_pack_axes(x))
     dim === nothing && (dim = (x isa AbstractMatrix && size(x, 1) == 1) ? 2 : 1)
     dim == 2 && return permutedims(mfft(permutedims(x), n, 1))
     input_length = size(x, 1)
@@ -241,7 +268,7 @@ function mifft(x::AbstractVecOrMat, args...)
     end
     n = length(a) >= 1 ? a[1] : nothing
     dim = length(a) >= 2 ? a[2] : nothing
-    x = _fft_prep(x)
+    x = _fft_prep(_fft_pack_axes(x))
     dim === nothing && (dim = (x isa AbstractMatrix && size(x, 1) == 1) ? 2 : 1)
     if dim == 2
         y = mifft(permutedims(x), n, 1, sym ? "symmetric" : "nonsymmetric")
@@ -275,6 +302,9 @@ function mifft(x::AbstractVecOrMat, args...)
     end
     return out
 end
+
+# Pack offset inputs in axis order before the transform indexes from one.
+_fft_pack_axes(x) = Base.has_offset_axes(x) ? collect(x) : x
 
 # Keep the input's real or complex storage when choosing the FFT plan.
 _fft_prep(x::AbstractVecOrMat{<:Real}) = Float64.(x)
