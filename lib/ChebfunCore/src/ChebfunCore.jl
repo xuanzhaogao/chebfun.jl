@@ -9,6 +9,7 @@ using LinearAlgebra
 using SparseArrays
 using FFTW
 import Libdl
+import FastGaussQuadrature
 using PrecompileTools: @setup_workload, @compile_workload
 using SpecialFunctions
 using Random

@@ -30,12 +30,7 @@ using ChebfunCore: chebcolloc1_diffmat, chebcolloc2_diffmat, mnorm
     Db = chebcolloc1_diffmat(N, 3) * 8
     @test mnorm(Da - Db) < tol
 
-    # (MATLAB sets cheboppref's default discretization to chebcolloc1 here;
-    # diffmat does not depend on it, so this is the plain 2nd-kind check.)
-    N = 5
-    Da = diffmat(N, 3)
-    Db = chebcolloc2_diffmat(N, 3)
-    @test mnorm(Da - Db) < tol
+    # Check 6 uses cheboppref and runs in the Operators misc suite.
 
     ## Legendre square case:
     N = 6

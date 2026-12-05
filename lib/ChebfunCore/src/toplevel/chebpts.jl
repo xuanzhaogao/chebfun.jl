@@ -43,51 +43,103 @@ function chebpts(n::Union{Real,AbstractVector{<:Real}}, dom = nothing, type = no
     end
 
     T = _chebtechtype(type)
-
     if length(nv) == 1
-        nn = nv[1]
-        x = chebpts(T, nn)
-        x = _chebpts_scaleNodes(x, dom)
-        w = v = t = nothing
+        return _chebpts_outputs(T, nv[1], (dom[1], dom[2]), Val(clamp(nargout, 1, 4)))
+    end
+    return _chebpts_piecewise(T, nv, dom, nargout)
+end
+
+_chebpts_nodes(::Type{T}, n::Int) where {T<:ChebTech} = chebpts(T, n)::Vector{Float64}
+
+function _chebpts_outputs(::Type{T}, n::Int, dom::Tuple, ::Val{N}) where {T<:ChebTech,N}
+    x = _chebpts_scaleNodes(_chebpts_nodes(T, n), dom)
+    N == 1 && return x
+    w = _chebpts_scaleWeights(_chebpts_weights(T, n), dom)
+    N == 2 && return x, w
+    v = _chebpts_barycentric(T, n)
+    N == 3 && return x, w, v
+    return x, w, v, angles(T, n)
+end
+
+_chebpts_barycentric(::Type{ChebTech2}, n::Int) = barywts(ChebTech2, n)
+function _chebpts_barycentric(::Type{ChebTech1}, n::Int)
+    v = barywts(ChebTech1, n)
+    return v ./= norm(v, Inf)
+end
+
+function _chebpts_piecewise(::Type{T}, nv::Vector{Int}, dom::Vector, nargout::Int) where {T<:ChebTech}
+    xs = Vector{Vector{Float64}}(undef, length(nv))
+    ws = Vector{Vector{Float64}}(undef, length(nv))
+    vs = Vector{Vector{Float64}}(undef, length(nv))
+    for k in eachindex(nv)
+        d = (dom[k], dom[k+1])
+        xs[k] = _chebpts_scaleNodes(_chebpts_nodes(T, nv[k]), d)
         if nargout > 1
-            w = quadwts(T, nn)
-            w = _chebpts_scaleWeights(w, dom)
+            ws[k] = _chebpts_scaleWeights(_chebpts_weights(T, nv[k]), d)
         end
         if nargout > 2
-            v = barywts(T, nn)
-            if type == 1
-                v = v ./ norm(v, Inf)
-            end
-        end
-        if nargout > 3
-            t = angles(T, nn)
-        end
-    else
-        xs = Vector{Vector{Float64}}(undef, length(nv))
-        ws = Vector{Vector{Float64}}(undef, length(nv))
-        vs = Vector{Vector{Float64}}(undef, length(nv))
-        for k in eachindex(nv)
-            xs[k] = _chebpts_scaleNodes(chebpts(T, nv[k]), dom[k:k+1])
-            if nargout > 1
-                ws[k] = _chebpts_scaleWeights(quadwts(T, nv[k]), dom[k:k+1])
-            end
-            if nargout > 2
-                vs[k] = barywts(T, nv[k])
-            end
-        end
-        x = reduce(vcat, xs; init = Float64[])
-        w = nargout > 1 ? reduce(vcat, ws; init = Float64[]) : nothing
-        v = nargout > 2 ? reduce(vcat, vs; init = Float64[]) : nothing
-        t = nothing
-        if nargout > 3
-            a = dom[1]
-            b = dom[end]
-            tmp = (x .- a) ./ (b - a) .- (b .- x) ./ (b - a)
-            t = acos.(tmp)
+            vs[k] = barywts(T, nv[k])
         end
     end
+    x = reduce(vcat, xs; init=Float64[])
     nargout <= 1 && return x
-    return (x, w, v, t)[1:min(nargout, 4)]
+    w = reduce(vcat, ws; init=Float64[])
+    nargout == 2 && return x, w
+    v = reduce(vcat, vs; init=Float64[])
+    nargout == 3 && return x, w, v
+    a, b = first(dom), last(dom)
+    t = acos.((x .- a) ./ (b - a) .- (b .- x) ./ (b - a))
+    return x, w, v, t
+end
+
+function nodes(grid::ChebyshevGrid{K,R}, n::Integer) where {K,R}
+    x = _chebpts_nodes(_chebtechtype(K), _point_grids_count(n))
+    return _chebpts_scaleNodes(_point_grids_cast(R, x), grid.interval)::Vector{R}
+end
+
+function quadrature(grid::ChebyshevGrid{K,R}, n::Integer) where {K,R}
+    n = _point_grids_count(n)
+    w = _chebpts_weights(_chebtechtype(K), n)::Vector{Float64}
+    return nodes(grid, n), _chebpts_scaleWeights(_point_grids_cast(R, w), grid.interval)::Vector{R}
+end
+
+barycentric_weights(::ChebyshevGrid{K,R}, n::Integer) where {K,R} =
+    _point_grids_cast(R, _chebpts_barycentric(_chebtechtype(K), _point_grids_count(n)))
+
+angles(::ChebyshevGrid{K,R}, n::Integer) where {K,R} =
+    _point_grids_cast(R, angles(_chebtechtype(K), _point_grids_count(n)))
+
+# The even Chebyshev moments are 2/(1-k²), with the odd moments zero.
+_chebpts_even_moment(k::Int) = 2 / Float64(1 - (2k)^2)
+
+function _chebpts_weights(::Type{ChebTech1}, n::Int)
+    n <= 1 && return quadwts(ChebTech1, n)
+    c = Vector{ComplexF64}(undef, n)
+    @inbounds for j in eachindex(c)
+        moment = if j <= cld(n, 2)
+            _chebpts_even_moment(j - 1)
+        elseif iseven(n) && j == n ÷ 2 + 1
+            0.0
+        else
+            -_chebpts_even_moment(n + 1 - j)
+        end
+        c[j] = moment * exp(im * ((j - 1) * pi / n))
+    end
+    return real.(mifft(c))::Vector{Float64}
+end
+
+function _chebpts_weights(::Type{ChebTech2}, n::Int)
+    n <= 1 && return quadwts(ChebTech2, n)
+    m = n - 1
+    c = Vector{Float64}(undef, m)
+    @inbounds for j in eachindex(c)
+        c[j] = _chebpts_even_moment(min(j - 1, m + 1 - j))
+    end
+    w = mifft(c, "symmetric")::Vector{Float64}
+    resize!(w, n)
+    w[1] /= 2
+    w[n] = w[1]
+    return w
 end
 
 function _chebpts_scaleNodes(x, dom)
@@ -141,23 +193,21 @@ function trigpts(n::Real, dom = nothing; nargout::Int = 1)
     if n <= 0
         return nargout <= 1 ? Float64[] : (Float64[], Float64[])
     end
-    n = Int(n)
+    d = dom === nothing ? nothing : floatvec(dom)
+    x, w = _chebpts_periodic_rule(Int(n), d, nargout > 1)
+    return nargout <= 1 ? x : (x, w)
+end
+
+function _chebpts_periodic_rule(n::Int, d::Union{Nothing,Vector}, weights::Bool)
     x = linspace(-pi, pi, n + 1)
     x = x ./ pi
     x = (x .- x[end:-1:1]) ./ 2      # enforce symmetry
     x = x[1:end-1]
-    w = nothing
-    if nargout > 1
-        w = quadwts(TrigTech, n)
-    end
-    if dom !== nothing
-        d = floatvec(dom)
+    w = weights ? quadwts(TrigTech, n) : Float64[]
+    if d !== nothing
         x = (d[2] - d[1]) .* x ./ 2 .+ (d[1] + d[2]) / 2
-        if nargout > 1
-            w = w .* ((d[2] - d[1]) / 2)
-        end
+        w = w .* ((d[2] - d[1]) / 2)
     end
-    nargout <= 1 && return x
     return x, w
 end
 

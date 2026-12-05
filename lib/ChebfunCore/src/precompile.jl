@@ -5,6 +5,10 @@
         chebtech1(cos)
         trigtech(cospi)
         chebtech2(vals, MStruct())
+        chebpts(17; nargout=2)
+        legpts(64; nargout=2)
+        jacpts(42, 0.25, 0.75; nargout=2)
+        jacpts(256, 0.25, 0.75; nargout=2)
     end
 
     # Dynamic options in the 1D and multivariate constructors dispatch to

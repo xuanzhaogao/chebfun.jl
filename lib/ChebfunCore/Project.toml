@@ -4,6 +4,7 @@ version = "0.1.0"
 authors = ["Chebfun.jl contributors"]
 
 [deps]
+FastGaussQuadrature = "442a2c76-b920-505d-bb47-c5924d526838"
 FastTransforms = "057dd010-8810-581a-b7be-e3fc3b93f78c"
 FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
 Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
@@ -19,6 +20,7 @@ Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 ChebfunCoreFastTransformsExt = "FastTransforms"
 
 [compat]
+FastGaussQuadrature = "=1.3.0"
 FastTransforms = "=0.17.7"
 FFTW = "~1.10.0"
 Libdl = "1"
