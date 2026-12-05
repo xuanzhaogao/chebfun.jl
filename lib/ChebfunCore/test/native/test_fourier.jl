@@ -184,6 +184,59 @@
     @test BLAS.get_num_threads() == blas
 end
 
+@testset "Fourier TrigTech conversions at real coordinates" begin
+    scalar = from_coefficients(FourierSeries, ComplexF64[0, 0, 1]; real_output=Val(true))
+    legacy = TrigTech(scalar)
+    x = [0.0, 0.25, 0.5]
+    @test legacy(0.0) == scalar(0.0) == 1.0
+    @test legacy(x) ≈ scalar(x) atol=4eps()
+    @test vec(legacy.coeffs) == [0.5, 0, 0.5]
+    @test coefficients(scalar) == [0, 0, 1]
+
+    c = ComplexF64[3im 3im; 0 0; 2im 2im; 2 2]
+    mixed = from_coefficients(FourierSeries, c; real_output=[true, false])
+    legacy = TrigTech(mixed)
+    @test legacy.isReal == [true, false]
+    @test legacy.coeffs[:, 1] == [0, 1, 0, 1]
+    @test legacy.coeffs[:, 2] == c[:, 2]
+    @test coefficients(mixed) == c
+    @test isreal(first(legacy(0.0)))
+    @test all(isreal, legacy.values[:, 1])
+    @test legacy(x) ≈ mixed(x) atol=4eps()
+    @test legacy.values ≈ samplevalues(mixed) atol=4eps()
+
+    nyquist_derivative = diff(trigtech(ValsCoeffs(nothing, [1.0, 0.0])))
+    projected = FourierSeries(nyquist_derivative)
+    @test samplevalues(projected) == [0.0, 0.0]
+    @test vscale(projected) == 0.0
+    shifted = FourierSeries(nyquist_derivative + eps())
+    @test samplevalues(shifted) == [eps(), eps()]
+    @test vscale(shifted) == eps()
+    @test_throws DomainError cumsum(shifted)
+end
+
+if FFTW.version == v"3.3.8"
+    @testset "Grouped Fourier transforms under the FFTW planner lock" begin
+        x = trigpts(TrigTech, 129)
+        real_values = [cospi(j*t) for t in x, j in 1:4]
+        mixed_values = complex.(real_values)
+        mixed_values[:, 4] .= cispi.(4x)
+        for values in (real_values, mixed_values)
+            reference = from_values(FourierSeries, values)
+            samples = samplevalues(reference)
+            forward, inverse = lock(FFTW.fftwlock) do
+                forward = @async from_values(FourierSeries, values)
+                inverse = @async samplevalues(reference)
+                @test timedwait(() -> istaskdone(forward) && istaskdone(inverse),
+                                10; pollint=0.01) === :ok
+                return forward, inverse
+            end
+            @test maximum(abs, coefficients(fetch(forward)) - coefficients(reference)) <= 8eps()
+            @test maximum(abs, fetch(inverse) - samples) <= 32eps()
+        end
+    end
+end
+
 @testset "Fourier real-column projection" begin
     f = FourierSeries(diff(trigtech(ValsCoeffs(nothing, [1.0, 0.0]))))
     x = [0.25, 0.5]

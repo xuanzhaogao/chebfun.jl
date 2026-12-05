@@ -41,10 +41,12 @@ function _trigtech_approximate(op::O, options, context, value_type, budget) wher
     return _trigtech_finish_fit(op, values, give_up, options, context, budget)
 end
 
-# The legacy grids for fixed and adaptive construction are distinct entry
-# points. The legacy sampler below keeps the top-level grid for refinement.
-_trigtech_fit_nodes(::_ChebtechLegacySampler, n, values) = trigpts(n)
-_trigtech_fit_nodes(::_ChebtechNativeSampler, n, values) = _trigtech_nodes(n, real(eltype(values)))
+# MATLAB refinement uses the top-level grid. Fixed-length interpolation
+# uses the class grid. They round differently even on power-of-two grids.
+_trigtech_fit_nodes(n, ::Type{Float64}) = trigpts(n)
+_trigtech_fit_nodes(n, ::Type{Float32}) = _trigtech_nodes(n, Float32)
+_trigtech_fit_nodes(::_ChebtechLegacySampler, n, values) = _trigtech_fit_nodes(n, Float64)
+_trigtech_fit_nodes(::_ChebtechNativeSampler, n, values) = _trigtech_fit_nodes(n, real(eltype(values)))
 
 function _trigtech_average_ends(values::AbstractVecOrMat{T}, ::Type{U}=T) where {T,U}
     rows = size(values, 1) - 1
@@ -107,7 +109,7 @@ function _trigtech_initial_fit(op::O, o::ApproximationOptions{R}, value_type) wh
             Int(min(o.max_length, _trigtech_resampling_length(0, o.min_samples)))
         end
         sample = x -> _chebtech_native_sample(op, x, R, value_type)
-        x = _trigtech_nodes(n, R)
+        x = fixed === nothing ? _trigtech_fit_nodes(n, R) : _trigtech_nodes(n, R)
         return n == 0 ? (sample(x), false) : (_trigtech_full_samples(sample, x), false)
     end
     raw, give_up = o.refinement(op, nothing, o)

@@ -63,22 +63,42 @@ end
         @test size(coefficients(pointwise)) == (0, 0)
     end
 
-    for (refinement, expected) in ((:nested, [17, 16, 32, 64]),
-                                   (:resampling, [17, 33, 65, 97, 129]))
-        batches = Int[]
+    for (refinement, lengths) in ((:nested, (32, 64, 128)),
+                                  (:resampling, (32, 64, 96, 128)))
+        batches = Vector{Float64}[]
         op = VecOp(x -> begin
-            push!(batches, length(x))
+            push!(batches, copy(x))
             x
         end)
         options = ApproximationOptions(FourierSeries; refinement, max_length=128, sample_test=false)
         f = approximate(FourierSeries, op; options)
         @test !ishappy(f) && length(f) == 128
-        @test batches == expected
+        @test batches[1] == [trigpts(16); 1.0]
+        for (batch, n) in zip(batches[2:end], lengths)
+            expected = refinement === :nested ? trigpts(n)[2:2:end] : [trigpts(n); 1.0]
+            @test batch == expected
+        end
+        @test length(batches) == length(lengths) + 1
     end
 
     options = ApproximationOptions(FourierSeries; max_length=8, sample_test=false)
     f = approximate(FourierSeries, identity; options)
     @test !ishappy(f) && length(f) == 8
+
+    initial = Vector{Float64}[]
+    op = VecOp(x -> (push!(initial, copy(x)); x))
+    options = ApproximationOptions(FourierSeries; min_samples=33, max_length=32, sample_test=false)
+    approximate(FourierSeries, op; options)
+    @test only(initial) == [trigpts(32); 1.0]
+end
+
+@testset "Fourier resampling cutoff on MATLAB's adaptive grid" begin
+    highcos(x) = cos(53 * pi * x)
+    options = ApproximationOptions(FourierSeries; refinement=:resampling)
+    f = @inferred approximate(FourierSeries, highcos; options)
+    @test ishappy(f) && length(f) == 111 # R2025a, standard convergence
+    x = [-0.77, -0.13, 0.25, 0.5, 0.63]
+    @test maximum(abs, f(x) - highcos.(x)) <= 96eps()
 end
 
 @testset "Fourier fit convergence and sample tests" begin

@@ -243,13 +243,17 @@ function FourierSeries(f::TrigTech)
         kind = all(f.isReal) ? Val(true) : copy(f.isReal)
         data = a
     end
-    scale = m == 0 ? Float64[] : m == 1 ? only(rowmat(vscale(f))) : vec(vscale(f))
-    return FourierSeries(_TrigTechOwned(), data, kind, f.ishappy, scale, nothing)
+    return _trigtech_from_data(data, kind, nothing, f.ishappy, nothing, nothing,
+                              _execution_budget(ExecutionOptions()))
 end
 
 function TrigTech(f::FourierSeries)
-    c = floatmat(_tomat(f.coeffs))
+    c = Matrix{ComplexF64}(_tomat(f.coeffs))
     flags = Bool[_trigtech_realcol(f.kind, j) for j in 1:ncomponents(f)]
+    for j in axes(c, 2)
+        flags[j] && _trigtech_project_coefficients!(view(c, :, j))
+    end
+    c = narrowreal(c)
     v = _tt_realcols(coeffs2vals(TrigTech, c), flags)
     return TrigTech(v, c, f.ishappy, flags)
 end

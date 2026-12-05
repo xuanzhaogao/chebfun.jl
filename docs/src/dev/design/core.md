@@ -2189,6 +2189,70 @@ at both thread counts. For `trig_periodic`, warmed medians were
 2.03 → 2.08 ms on one thread and 1.25 → 1.28 ms on eight, with
 1,885,728 bytes and 1,974 allocations per call in all four runs.
 
+### Review round 2
+
+Converting a native Fourier series to `TrigTech` projects each declared-real
+column into conjugate-symmetric coefficients before deriving legacy values.
+Converting in the other direction computes `vscale` from the native projected
+samples. The real Nyquist-only legacy derivative now converts with zero scale.
+Adding `eps()` to that derivative gives a converted series with scale `eps()`
+whose primitive raises `DomainError`.
+
+The FFTW 3.3.8 adapter tries the planner lock before creating a grouped plan.
+When the lock is occupied, the column paths can apply cached plans or use the
+serial fallback. The 129 × 4 regression covers real and complex forward
+transforms and both symmetric and nonsymmetric inverses while a caller task
+holds the planner lock.
+
+Float64 adaptive fits now sample the top-level MATLAB `trigpts` grid for the
+initial batch, nested refinement and resampling. Fixed-length interpolation
+uses the class grid. The direct `cos(53πx)` resampling regression retains
+111 modes on both FFTW backends and in R2025a. Both Julia constructors
+matched all 53 MATLAB lengths, happiness flags and reality masks when
+replaying the callback samples. FFTW 3.3.8 also matched all 53 coefficient
+arrays exactly for each constructor. The four direct callback length
+differences due to elementary-function rounding remain in both Julia APIs.
+
+Standalone Core passed 5,979 checks on bundled FFTW and 5,821 on
+FFTW 3.3.8. The eight-thread native `Pkg.test` passed 2,166 checks.
+The system FFTW fixture passed 107 checks, the independent numerical
+and planner probes passed 207, and R2025a passed 451 upstream TrigTech
+checks. These runs reported zero failures, errors or broken checks.
+All 46 numerical umbrella components passed 13,370 checks with zero
+failures or errors. Julia counted two inherited broken checks for the
+periodic ChebFun3 composition and the system FFTW fixture skipped in the
+bundled run.
+
+Clean Core precompilation against `1d7fd11` took 182.0 → 183.9 s
+with two workers and cached third-party dependencies on `ccmlin078`.
+The combined Core and FastTransforms extension images grew from
+125.83 to 125.95 MB. Median cached Core imports across three fresh
+processes per revision were 3.56 → 3.57 s with one Julia thread and
+3.42 → 3.47 s with eight.
+
+The replay used CPU 12 for one Julia thread and CPUs 8–15 for eight,
+with one FFTW and one BLAS thread. Each cell gives the warmed median in
+ms, bytes, allocation count, and the ordered first call in ms. The
+median combines three batches of up to 30 calls. All 14 umbrella and
+eight legacy fingerprints agreed exactly at both thread counts. The 14
+native fingerprints agreed in shape and differed by at most `4.22e-15`.
+
+| Call | 1 thread before | 1 thread after | 8 threads before | 8 threads after |
+| --- | ---: | ---: | ---: | ---: |
+| Legacy TrigTech fit | 0.1012 / 143,648 / 747 / 3166 | 0.0966 / 143,648 / 747 / 3153 | 0.0973 / 143,648 / 747 / 3171 | 0.0985 / 143,648 / 747 / 3243 |
+| Legacy forward transform | 0.01795 / 16,776 / 12 / 8.99 | 0.01795 / 16,776 / 12 / 9.02 | 0.0182 / 16,776 / 12 / 8.82 | 0.0179 / 16,776 / 12 / 8.97 |
+| Native Fourier fit | 0.0310 / 39,208 / 206 / 251 | 0.0331 / 52,224 / 236 / 259 | 0.0310 / 39,208 / 206 / 249 | 0.0313 / 52,224 / 236 / 259 |
+| Native evaluation, 1,025 modes | 4.83 / 137,928 / 16 / 17.08 | 4.89 / 137,928 / 16 / 17.06 | 4.19 / 160,360 / 85 / 13.50 | 4.24 / 160,360 / 85 / 13.91 |
+| `spherefun_adaptive` | 13.08 / 22,024,896 / 366,573 / 4925 | 13.04 / 22,024,928 / 366,573 / 4930 | 13.40 / 22,025,056 / 366,573 / 4895 | 13.42 / 22,025,088 / 366,573 / 4912 |
+| `diskfun_adaptive` | 9.69 / 19,210,192 / 160,440 / 6140 | 9.49 / 19,210,288 / 160,440 / 6126 | 9.36 / 19,210,192 / 160,440 / 6075 | 9.54 / 19,210,192 / 160,440 / 6118 |
+| `ballfun_cartesian` | 158.4 / 325,432,112 / 2,787,410 / 7882 | 164.5 / 325,432,080 / 2,787,410 / 7881 | 172.0 / 325,432,304 / 2,787,410 / 7842 | 178.9 / 325,432,528 / 2,787,410 / 7902 |
+| `spin_ch` | 16.25 / 20,071,376 / 55,024 / 755 | 16.34 / 20,071,376 / 55,024 / 755 | 21.21 / 20,071,376 / 55,024 / 769 | 18.14 / 20,071,376 / 55,024 / 754 |
+
+The ordered eight-thread `trig_periodic` replay measured 1.22 → 1.80 ms.
+Two focused replays measured 1.22 → 1.23 and 1.22 → 1.38 ms. In six
+additional 30-call batches per revision, the median of the medians was
+1.23 → 1.25 ms with GC enabled and 1.24 → 1.27 ms with GC disabled.
+
 ## Risks and open decisions
 
 - **Accuracy near cutoffs and endpoints.** FMA, batching and new sums can
