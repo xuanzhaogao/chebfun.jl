@@ -92,20 +92,40 @@ function _chebpts_piecewise(::Type{T}, nv::Vector{Int}, dom::Vector, nargout::In
     return x, w, v, t
 end
 
+"""
+    nodes(grid, n)
+
+Return the `n` reference nodes of a Chebyshev, Legendre, or Jacobi grid
+mapped to its interval.
+"""
 function nodes(grid::ChebyshevGrid{K,R}, n::Integer) where {K,R}
     x = _chebpts_nodes(_chebtechtype(K), _point_grids_count(n))
     return _chebpts_scaleNodes(_point_grids_cast(R, x), grid.interval)::Vector{R}
 end
 
+"""
+    quadrature(grid, n)
+
+Return the nodes and quadrature weights as `(x, w)`. Chebyshev and Legendre
+grids integrate against unit weight. Jacobi grids use their declared
+weight function.
+"""
 function quadrature(grid::ChebyshevGrid{K,R}, n::Integer) where {K,R}
     n = _point_grids_count(n)
     w = _chebpts_weights(_chebtechtype(K), n)::Vector{Float64}
     return nodes(grid, n), _chebpts_scaleWeights(_point_grids_cast(R, w), grid.interval)::Vector{R}
 end
 
+"""Return barycentric interpolation weights in the order of `nodes(grid, n)`."""
 barycentric_weights(::ChebyshevGrid{K,R}, n::Integer) where {K,R} =
     _point_grids_cast(R, _chebpts_barycentric(_chebtechtype(K), _point_grids_count(n)))
 
+"""
+    angles(grid, n)
+
+Return the reference-interval node angles for a Chebyshev or Legendre
+grid in the order of `nodes(grid, n)`.
+"""
 angles(::ChebyshevGrid{K,R}, n::Integer) where {K,R} =
     _point_grids_cast(R, angles(_chebtechtype(K), _point_grids_count(n)))
 

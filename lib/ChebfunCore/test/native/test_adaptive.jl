@@ -5,6 +5,11 @@ end
 _adaptive_array(x) = (sin(x), cos(x))
 _adaptive_typed(F, op, opts, ::Type{T}) where {T} = approximate(F, op; options=opts, value_type=T)
 
+struct _AdaptiveErasedCallback
+    f::Function
+end
+(op::_AdaptiveErasedCallback)(x) = op.f(x)
+
 @testset "adaptive construction" begin
     for F in (Chebyshev1, Chebyshev2), T in (Float32, Float64, ComplexF32, ComplexF64)
         R = real(T)
@@ -155,6 +160,42 @@ end
         @test size(coefficients(tuple)) == size(coefficients(array)) == (0, 0)
         @test size(coefficients(batch)) == (0, 2)
         @test coefficients(complex_tuple) isa Matrix{ComplexF32}
+
+        context = ConstructionContext(Float32; vscale=[1, 2])
+        empty_batch = VecOp(x -> similar(x, 0, 0))
+        for op in (_adaptive_array, empty_batch)
+            fit = @inferred approximate(F, op; options, context)
+            @test ishappy(fit) && fit.epslevel === nothing
+            @test size(coefficients(fit)) == (0, 0)
+            @test isempty(vscale(fit))
+        end
+
+        two_components = VecOp(x -> hcat(x, x.^2))
+        fit = @inferred approximate(F, two_components; options, context)
+        @test length(fit) == 0 && ishappy(fit) && fit.epslevel === nothing
+        @test size(coefficients(fit)) == (0, 2)
+        @test vscale(fit) == zeros(Float32, 2)
+
+        one_scale = ConstructionContext(Float32; vscale=[1])
+        @test_throws DimensionMismatch approximate(F, two_components; options, context=one_scale)
+        @test_throws DimensionMismatch approximate(F, sin; options, context)
+    end
+end
+
+@testset "zero fixed length with unknown callback width" begin
+    op = _AdaptiveErasedCallback(x -> (x, x^2))
+    unsampled = _ -> error("a zero-length fit should not evaluate pointwise callbacks")
+    context = ConstructionContext(vscale=[1.0, 2.0])
+    for F in (Chebyshev1, Chebyshev2), turbo in (false, true)
+        @testset "$F, turbo=$turbo" begin
+            options = ApproximationOptions(; fixed_length=0, turbo)
+            fit = approximate(F, op; options, context)
+            @test ishappy(fit) && fit.epslevel === nothing
+            @test coefficients(fit) == zeros(0, 0)
+            @test isempty(vscale(fit))
+            empty_fit = approximate(F, unsampled; options, context)
+            @test ishappy(empty_fit) && coefficients(empty_fit) == zeros(0, 0)
+        end
     end
 end
 

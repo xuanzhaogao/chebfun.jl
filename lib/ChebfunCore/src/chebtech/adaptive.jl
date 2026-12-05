@@ -47,8 +47,8 @@ same shape and be convertible to the selected type.
 
 Set `options.fixed_length` to interpolate at a prescribed number of nodes.
 At zero length the series is empty and happy. A pointwise callback with
-component output has zero columns until there are samples to establish
-its width. A `VecOp` can supply its width in a zero-row matrix.
+component or unknown output has zero columns until there are samples to
+establish its width. A `VecOp` can supply its width in a zero-row matrix.
 The default convergence rule looks for a negligible coefficient tail, with
 an optional test at two additional points. Use `context` to supply initial
 scale estimates and `execution` to control numerical work partitioning.
@@ -204,8 +204,28 @@ function _chebtech_sample_grid(T, sample, x, skip_endpoints)
 end
 
 function _chebtech_initial_fit(F, op::O, o::ApproximationOptions{R}, value_type) where {O,R}
+    if o.fixed_length === 0
+        x = R[]
+        if op isa VecOp
+            raw = op(x)
+            if raw isa AbstractMatrix && size(raw) == (0, 0)
+                T = _chebtech_sample_type(R, value_type, eltype(raw), raw)
+                return Matrix{T}(undef, 0, 0), false
+            end
+            return _chebtech_batch_samples(raw, 0, R, value_type), false
+        end
+        raw = _chebtech_raw_samples(op, x)
+        sample_type = eltype(raw)
+        # Without samples, preserve the layout only if inference identifies it.
+        if sample_type !== Union{} &&
+           (sample_type <: Number || sample_type <: Union{Tuple,AbstractArray})
+            return _chebtech_pack_samples(raw, R, value_type), false
+        end
+        T = value_type === nothing ? R : value_type
+        return Matrix{T}(undef, 0, 0), false
+    end
     T = _chebtech_series_tech(F)
-    fixed = o.fixed_length === 0 || (o.fixed_length !== nothing && !o.turbo)
+    fixed = o.fixed_length !== nothing && !o.turbo
     if fixed || o.refinement isa _ApproximationMode
         n = fixed ? o.fixed_length : _chebtech_resampling_size(0, o.min_samples, o.max_length)[1]
         x = _chebtech_fit_nodes(T, n, R)
@@ -234,9 +254,14 @@ end
 
 function _chebtech_finish_fit(F, op::O, values::C, give_up, o, context, budget) where {O,C<:AbstractVecOrMat}
     width = size(values, 2)
+    if o.fixed_length === 0
+        # Scalar output and zero-row batches with columns still have a known width.
+        width > 0 && _chebtech_initial_scale(context.vscale, width)
+        return _chebtech_owned(F, values, true, _chebtech_sample_scale(values), nothing)
+    end
     initial_scale = _chebtech_initial_scale(context.vscale, width)
     tech = _chebtech_series_tech(F)
-    if o.fixed_length === 0 || (o.fixed_length !== nothing && !o.turbo)
+    if o.fixed_length !== nothing && !o.turbo
         safe_values = all(isnan, values) ? values : _chebtech_interpolation_values(tech, values)[1]
         coeffs = _chebtech_series_transform(F, safe_values, Val(true), budget)
         scale = _chebtech_sample_scale(safe_values)

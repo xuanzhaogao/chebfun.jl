@@ -1,3 +1,10 @@
+# Native ChebfunCore API. Shared legacy generics and transforms are exported below.
+export Chebyshev1, Chebyshev2, FourierSeries, ApproximationOptions, ConstructionContext,
+    ExecutionOptions, set_threading!, ClenshawWorkspace, FourierWorkspace, approximate,
+    from_values, from_coefficients, coefficients, samplevalues, ncoefficients, ncomponents,
+    evaluate!, barycentric!, chop_index, resize_series, ChebyshevGrid, LegendreGrid, JacobiGrid,
+    QuadratureOptions, nodes, quadrature, barycentric_weights, angles, differentiation_matrix
+
 # The public compatibility API of the original umbrella package.
 export @chebvar, aaa, aaatrig, AbstractChebMatrix, abstractQR, adchebfun, ADChebfun,
     AdChebFun2, adchebfun2, adchebfun_taylorTesting, adchebfun_taylorTestingBinary,
