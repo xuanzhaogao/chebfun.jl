@@ -56,6 +56,10 @@ function angles(::Type{ChebTech2}, n::Integer)
     return collect(m:-1:0) .* pi ./ m
 end
 
+# The FFT workers read their input. Only nonstandard storage needs packing.
+_chebtech2_fft_input(u::NumMat) = narrowreal(u)
+_chebtech2_fft_input(u) = floatmat(u)
+
 """
     coeffs = vals2coeffs(ChebTech2, values)
 
@@ -63,30 +67,35 @@ Port of `chebtech2.vals2coeffs`: values at 2nd-kind points -> Chebyshev
 coefficients.  A Vector input gives a Vector.
 """
 function vals2coeffs(::Type{ChebTech2}, values::AbstractMatrix)
+    size(values, 1) <= 1 && return floatmat(values)
+    return _chebtech_transform(ChebTech2, _chebtech2_fft_input(values), Val(true), 1)
+end
+
+function _chebtech_transform(::Type{ChebTech2}, values::Matrix{T}, ::Val{true}, budget) where {T<:_R2RNumber}
     n = size(values, 1)
-    n <= 1 && return floatmat(values)
-    values = floatmat(values)
+    n <= 1 && return values
     isEven = vec(mmaxdim(abs.(values .- flipud(values)), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
     tmp = [values[n:-1:2, :]; values[1:n-1, :]]
-    transform(x) = _fftcols(x; inverse = true, matlab_batch = true)
+    transform(x) = _chebtech_fftcols(x; inverse = true, matlab_batch = true)
+    R = real(T)
     real_input = isreal(values)
     imaginary_input = !real_input && isreal(im .* values)
     if real_input
         coeffs = real.(transform(tmp))
     elseif imaginary_input
         c = real.(transform(imag.(tmp)))
-        coeffs = complex.(0.0 .* c, c .+ 0.0)
+        coeffs = complex.(zero(R) .* c, c .+ zero(R))
     else
         coeffs = transform(tmp)
     end
     coeffs = coeffs[1:n, :]
     # Keep the cross term of MATLAB's scalar multiplication on imaginary data.
-    scale = imaginary_input ? ComplexF64(2) : 2
+    scale = imaginary_input ? T(2) : 2
     coeffs[2:n-1, :] = scale .* coeffs[2:n-1, :]
     coeffs[2:2:end, isEven] .= 0
     coeffs[1:2:end, isOdd] .= 0
-    return floatmat(coeffs)
+    return narrowreal(coeffs)
 end
 vals2coeffs(T::Type{ChebTech2}, values::AbstractVector) = vec(vals2coeffs(T, reshape(values, :, 1)))
 vals2coeffs(T::Type{ChebTech2}, values::Number) = values
@@ -98,15 +107,19 @@ Port of `chebtech2.coeffs2vals`: Chebyshev coefficients -> values at
 2nd-kind points.  A Vector input gives a Vector.
 """
 function coeffs2vals(::Type{ChebTech2}, coeffs::AbstractMatrix)
+    size(coeffs, 1) <= 1 && return floatmat(coeffs)
+    return _chebtech_transform(ChebTech2, _chebtech2_fft_input(coeffs), Val(false), 1)
+end
+
+function _chebtech_transform(::Type{ChebTech2}, coeffs::Matrix{T}, ::Val{false}, budget) where {T<:_R2RNumber}
     n = size(coeffs, 1)
-    n <= 1 && return floatmat(coeffs)
-    coeffs = floatmat(coeffs)
+    n <= 1 && return coeffs
     isEven = vec(mmaxdim(abs.(coeffs[2:2:end, :]), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(coeffs[1:2:end, :]), 1) .== 0)
     coeffs = copy(coeffs)
     coeffs[2:n-1, :] = coeffs[2:n-1, :] ./ 2
     tmp = [coeffs; coeffs[n-1:-1:2, :]]
-    transform(x) = _fftcols(x; matlab_batch = true)
+    transform(x) = _chebtech_fftcols(x; matlab_batch = true)
     if isreal(coeffs)
         values = real.(transform(tmp))
     elseif isreal(im .* coeffs)
@@ -117,7 +130,7 @@ function coeffs2vals(::Type{ChebTech2}, coeffs::AbstractMatrix)
     values = values[n:-1:1, :]
     values[:, isEven] = (values[:, isEven] .+ flipud(values[:, isEven])) ./ 2
     values[:, isOdd] = (values[:, isOdd] .- flipud(values[:, isOdd])) ./ 2
-    return floatmat(values)
+    return narrowreal(values)
 end
 coeffs2vals(T::Type{ChebTech2}, coeffs::AbstractVector) = vec(coeffs2vals(T, reshape(coeffs, :, 1)))
 coeffs2vals(T::Type{ChebTech2}, coeffs::Number) = coeffs

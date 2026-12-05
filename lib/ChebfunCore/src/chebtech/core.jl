@@ -969,12 +969,11 @@ function feval(f::ChebTech, x)
     isempty(f) && return Float64[]
     n, m = size(f)
     if x isa Number
-        y = clenshaw([x], f.coeffs)
-        return m == 1 ? y[1] : reshape(y, 1, m)
+        return m == 1 ? clenshaw(x, view(f.coeffs, :, 1)) : clenshaw(x, f.coeffs)
     end
     sizex = size(x)
     ndimsx = ndims(x)
-    xv = vec(collect(x))
+    xv = vec(x isa AbstractArray && !Base.has_offset_axes(x) ? x : collect(x))
     if m > 1 && ndimsx > 2
         cheb_error("CHEBFUN:CHEBTECH:feval:evalArrayAtNDArray",
                    "Evaluation of a CHEBTECH with more than one column at inputs " *
@@ -1020,42 +1019,30 @@ function clenshaw(x::AbstractVecOrMat, c::AbstractMatrix)
     return _clenshaw_vec(xv, c)
 end
 clenshaw(x::AbstractVecOrMat, c::AbstractVector) = _clenshaw_scl(vec(x), c)
-clenshaw(x::Number, c::AbstractVector) = _clenshaw_scl([x], c)[1]
-clenshaw(x::Number, c::AbstractMatrix) = size(c, 2) == 1 ? _clenshaw_scl([x], view(c, :, 1))[1] :
-                                         _clenshaw_vec([x], c)
+function clenshaw(x::Number, c::AbstractVector)
+    isempty(c) && throw(BoundsError(c, 1))
+    return _chebtech_clenshaw_at(x, c, promote_type(typeof(x), eltype(c), Float64), typeof(x))
+end
+clenshaw(x::Number, c::AbstractMatrix) =
+    size(c, 2) == 1 ? clenshaw(x, view(c, :, 1)) : _clenshaw_vec([x], c)
 clenshaw(x, c::Number) = clenshaw(x, [c])
 
 function _clenshaw_scl(x::AbstractVector, c::AbstractVector)
     T = promote_type(eltype(x), eltype(c), Float64)
-    nx = length(x)
-    y = Vector{T}(undef, nx)
-    n = length(c) - 1
-    @inbounds for i in 1:nx
-        xi = 2 * x[i]
-        bk1 = zero(T)
-        bk2 = zero(T)
-        for k in (n+1):-2:3
-            bk2 = c[k] + xi * bk1 - bk2
-            bk1 = c[k-1] + xi * bk2 - bk1
-        end
-        if isodd(n)
-            tmp = bk1
-            bk1 = c[2] + xi * bk1 - bk2
-            bk2 = tmp
-        end
-        y[i] = c[1] + 0.5 * xi * bk1 - bk2
-    end
-    return y
+    y = Vector{T}(undef, length(x))
+    return _chebtech_legacy_clenshaw!(y, x, c)
 end
 
 function _clenshaw_vec(x::AbstractVector, c::AbstractMatrix)
-    m = size(c, 2)
     T = promote_type(eltype(x), eltype(c), Float64)
-    y = Matrix{T}(undef, length(x), m)
-    for j in 1:m
-        y[:, j] = _clenshaw_scl(x, view(c, :, j))
-    end
-    return y
+    y = Matrix{T}(undef, length(x), size(c, 2))
+    return _chebtech_legacy_clenshaw!(y, x, c)
+end
+
+function _chebtech_legacy_clenshaw!(y, x, c)
+    isempty(y) && return y
+    size(c, 1) == 0 && throw(BoundsError(c, 1))
+    return _chebtech_clenshaw!(y, x, c, nothing, eltype(x), _execution_budget(ExecutionOptions()))
 end
 
 # ---------------------------------------------------------------- simplify ---

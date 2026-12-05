@@ -1,4 +1,5 @@
 # Files of the chebtech component (@chebtech, @chebtech1, @chebtech2).
+include("transform_fallback.jl")
 include("core.jl")
 include("chebtech1.jl")
 include("chebtech2.jl")

@@ -23,6 +23,8 @@ struct _R2RAdapter{R}
     scale::R
     first_input::R
     first_output::R
+    last_input::R
+    last_output::R
     reverse_input::Bool
     reverse_output::Bool
     parity::Symbol
@@ -82,6 +84,7 @@ function _r2r_apply!(out, work::_R2RWorkspace, u, cols, spec::_R2RAdapter)
             buf[i, k] = u[spec.reverse_input ? n-i+1 : i, col]
         end
         buf[1, k] *= spec.first_input
+        isone(spec.last_input) || (buf[n, k] *= spec.last_input)
     end
     mul!(buf, work.plan, buf)
     @inbounds for (k, col) in enumerate(cols)
@@ -89,6 +92,7 @@ function _r2r_apply!(out, work::_R2RWorkspace, u, cols, spec::_R2RAdapter)
             out[i, col] = spec.scale * buf[spec.reverse_output ? n-i+1 : i, k]
         end
         out[1, col] *= spec.first_output
+        isone(spec.last_output) || (out[n, col] *= spec.last_output)
         _r2r_cleanup!(out, u, col, spec.parity, n)
     end
     return out
@@ -116,7 +120,7 @@ function _r2r_apply_chunks!(out, u::AbstractMatrix{T}, kind, spec, nchunks, cach
 end
 
 function _r2r_transform(u::AbstractMatrix{T}, kind, scale;
-                        first_input=1, first_output=1,
+                        first_input=1, first_output=1, last_input=1, last_output=1,
                         reverse_input=false, reverse_output=false, parity=:none,
                         threading::Bool=_r2r_threading[]) where {T<:_R2RNumber}
     Base.require_one_based_indexing(u)
@@ -128,7 +132,7 @@ function _r2r_transform(u::AbstractMatrix{T}, kind, scale;
     # Preserve the port's nonfinite and overflow behavior outside it.
     limit = floatmax(R) / (4n)
     all(x -> abs(real(x)) <= limit && abs(imag(x)) <= limit, u) || return nothing
-    spec = _R2RAdapter(R(scale), R(first_input), R(first_output),
+    spec = _R2RAdapter(R(scale), R(first_input), R(first_output), R(last_input), R(last_output),
                        reverse_input, reverse_output, parity)
     cache = _r2r_workspace_cache()
     nchunks = min(Threads.nthreads(), m, length(u) ÷ (1 << 15))

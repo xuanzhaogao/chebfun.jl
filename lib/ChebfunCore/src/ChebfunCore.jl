@@ -52,6 +52,9 @@ include("operator_hooks.jl")
 include("toplevel/include.jl")
 include("chebtech/include.jl")
 include("trigtech/include.jl")
+include("chebtech/series.jl")
+include("pref/approximation_options.jl")
+include("chebtech/evaluation.jl")
 include("precompile.jl")
 
 export abstractQR, and, assignColumns, bary, barymat, baryWeights, besselroots,
@@ -76,6 +79,10 @@ export abstractQR, and, assignColumns, bary, barymat, baryWeights, besselroots,
     sampleTest, seedRNG, simplify, SmoothFun, standardChop, times, trigBary, trigBaryWeights,
     trigcoeffs, trigpts, TrigTech, trigtech, ultra2ultra, ultracoeffs, ultrapts, uminus, uplus,
     VAeval, ValsCoeffs, VAorthog, VecOp, vscale, warning_off, warning_on
+
+export Chebyshev1, Chebyshev2, ApproximationOptions, ClenshawWorkspace,
+    from_values, from_coefficients, coefficients, samplevalues, ncoefficients, ncomponents,
+    evaluate!, barycentric!, chop_index, resize_series
 
 function __init__()
     _basis_init()

@@ -1,7 +1,7 @@
 # Top-level functions (chebfun/*.m).
 include("standardChop.jl")
-include("bary.jl")
 include("execution.jl")
+include("bary.jl")
 include("point_grids.jl")
 include("chebpts.jl")
 include("padua_transform.jl")
