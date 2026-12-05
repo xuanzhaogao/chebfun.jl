@@ -126,8 +126,7 @@ function aaatrig(F, varargin...; nargout::Int = 1)
                 push!(Jv, size(A, 1))
             end
         end
-        _, _, V = msvd0(A[Jv, :])             # Reduced SVD.
-        wj = V[:, m]                          # weight vector = min sing vector
+        wj = _aaatrig_loewner_weights(A[Jv, :])
         # Rational approximant on Z:
         N = C * (wj .* fj)                    # Numerator
         D = C * wj                            # Denominator
@@ -257,6 +256,14 @@ function aaatrig(F, varargin...; nargout::Int = 1)
 end
 
 _aaatrig_rhandle(zj, fj, wj, form) = zz -> revaltrig(zz, zj, fj, wj, form)
+
+function _aaatrig_loewner_weights(A)
+    # A and R from a thin QR have the same right singular vectors. Use the
+    # blocked QR to reduce rounding differences in tall complex Loewner fits.
+    B = eltype(A) <: Complex && size(A, 1) > size(A, 2) ? qr!(A).R : A
+    _, _, V = msvd0(B)
+    return V[:, end]
+end
 
 # ---------------------------------------------------------------- parseInputs
 function _aaatrig_parseInputs(F, varargin...)
@@ -441,8 +448,6 @@ function _aaatrig_cleanuptrig(r, form, finfP, finfM, pol, res, zer, z, f, w, Z, 
         Z = Z[keep]
     end
 
-    m = length(z)
-
     # Define basis functions
     cst = form == "even" ? cot : csc
 
@@ -465,8 +470,7 @@ function _aaatrig_cleanuptrig(r, form, finfP, finfM, pol, res, zer, z, f, w, Z, 
     end
 
     # Solve least-squares problem to obtain weights:
-    _, _, V = msvd0(A)
-    w = V[:, m]
+    w = _aaatrig_loewner_weights(A)
 
     # Build function handle and compute poles, residues and zeros:
     r = _aaatrig_rhandle(z, f, w, form)

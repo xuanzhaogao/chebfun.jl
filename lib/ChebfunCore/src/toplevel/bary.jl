@@ -177,8 +177,11 @@ end
 # The legacy small-batch formula keeps its BLAS dot product and sum order.
 function _chebtech_barycentric_blas!(dest, x, values, nodes, weights)
     for j in eachindex(x)
-        xx = weights ./ (x[j] .- nodes)
-        dest[j, :] = (transpose(xx) * values) ./ msum(xx)
+        xx = vec(weights ./ (x[j] .- nodes))
+        denom = msum(xx)
+        for k in axes(values, 2)
+            dest[j, k] = (transpose(xx) * view(values, :, k)) / denom
+        end
     end
     return dest
 end
