@@ -98,6 +98,44 @@ end
     end
 end
 
+@testset "Jacobi endpoint selection and singleton" begin
+    for T in (Float64, BigFloat)
+        a = nextfloat(T(-1))
+        b = nextfloat(T(-1), 4)
+        x, w = @inferred quadrature(JacobiGrid(a, b), 1)
+        @test abs(only(x) - T(3) / 5) <= eps(T)
+        mass = T(2)^((a + 1) + (b + 1) - 1) * beta(a + 1, b + 1)
+        @test abs(only(w) / mass - 1) <= 8eps(T)
+    end
+
+    a = nextfloat(-1.0)
+    gw = QuadratureOptions(method=:gw)
+    x, w = @inferred quadrature(JacobiGrid(a, 12.0), 20; options=gw)
+    # The explicit method retains the legacy Golub–Welsch result.
+    xref, wref = jacpts(20, a, 12.0, "GW"; nargout=2)
+    @test (x, w) == (xref, wref)
+    @test all(>(0), diff(x)) && all(isfinite, w) && all(>(0), w)
+    @test abs(sum(w) / (2^(a + 13) * beta(a + 1, 13.0)) - 1) < 1e-12
+
+    # These interior, ordered standard rules remain on the recurrence.
+    for (a, b) in ((-1 + 2.0^-45, 0.5), (-1 + 2.0^-45, -1 + 2.0^-40),
+                   (-1 + 2.0^-48, 0.5))
+        x, w = @inferred quadrature(JacobiGrid(a, b), 2)
+        @test -1 < x[1] < x[2] < 1 && all(isfinite, w) && all(>(0), w)
+        @test (x, w) == jacpts(2, a, b; nargout=2)
+    end
+
+    if Threads.nthreads() > 1
+        bits = precision(BigFloat)
+        grids = (JacobiGrid(nextfloat(BigFloat(-1; precision=bits + 32)), BigFloat(0)),
+                 JacobiGrid(BigFloat(0), nextfloat(BigFloat(-1; precision=bits + 64))))
+        serial = map(grid -> quadrature(grid, 32), grids)
+        tasks = map(grid -> Threads.@spawn(quadrature(grid, 32)), grids)
+        @test fetch.(tasks) == serial
+        @test precision(one(BigFloat) / 3) == bits
+    end
+end
+
 @testset "Qualified Jacobi calling conventions" begin
     core = ChebfunCore
     @test core._jacpts_rec_main(8, 0.25, 0.75, true) ==

@@ -78,6 +78,29 @@ function check_gaussian_rule(x, w, a, b, indices, reference, tol)
     end
 end
 
+@testset "Jacobi endpoint fallback pointwise accuracy" begin
+    a = nextfloat(-1.0)
+    for (b, guesses) in ((40.0, [0.907, 0.999]), (15.0, [0.536, 0.864, 0.999]))
+        n = length(guesses)
+        reference = gaussian_reference(n, a, b, guesses)
+        mass = 2^(a + b + 1) * beta(a + 1, b + 1)
+        vref = [sqrt(w * (1 - x) * (1 + x)) for (x, w) in reference]
+        vref ./= maximum(vref)
+        vref[2:2:end] .*= -1
+        for T in (Float64, BigFloat)
+            grid = JacobiGrid(T(a), T(b))
+            x, w = @inferred quadrature(grid, n)
+            @test -1 < first(x) && last(x) < 1 && all(>(0), diff(x))
+            @test all(isfinite, w) && all(>(0), w)
+            @test all(abs(x[i] - reference[i][1]) <= eps(Float64) for i in eachindex(x))
+            @test all(abs(w[i] / reference[i][2] - 1) <= 1e-12 for i in eachindex(w))
+            @test abs(sum(w) / mass - 1) <= 1e-12
+            v = @inferred barycentric_weights(grid, n)
+            @test all(abs(v[i] / vref[i] - 1) <= 1e-12 for i in eachindex(v))
+        end
+    end
+end
+
 @testset "Qualified quadrature backends" begin
     for n in (21, 42, 59, 60, 61, 170, 171, 255, 256, 1500, 1501, 3950, 3951)
         i = quadrature_indices(n)

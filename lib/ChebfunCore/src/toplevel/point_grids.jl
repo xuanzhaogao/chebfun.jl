@@ -61,8 +61,8 @@ A Gauss–Jacobi grid for the weight `(b-x)^alpha * (x-a)^beta` on
 `interval = (a,b)`. The four pairs of exponents ±½ give weighted
 Gauss–Chebyshev rules. General rules use double-precision kernels with
 the interval map evaluated in the grid's precision. Near the integrability
-boundary, the recurrence uses extra precision to resolve the endpoint
-distance before rounding the nodes and weights.
+boundary, automatic selection can recover an invalid standard rule with
+an extended-precision Golub–Welsch solve.
 """
 struct JacobiGrid{R<:AbstractFloat}
     alpha::R

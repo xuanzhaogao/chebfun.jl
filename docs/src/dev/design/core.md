@@ -976,12 +976,17 @@ from the quadrature weights and the sine of the angles indexed from the
 nearest endpoint. The native Jacobi fallback uses reference-interval
 nodes independently of `chebfunpref`. It maps non-double intervals in the
 grid's precision, using double-precision kernels for general rules.
-Near the integrability boundary, the native rule estimates the gap
-between the outer root and the endpoint from the Jacobi polynomial and
-its derivative at the endpoint. A gap at most `32eps(Float64)` selects a
-recurrence with enough working precision to resolve that gap before
-forming and scaling the weights and rounding the outputs. The fused
-first derivative requires Float64 barycentric weights and angles.
+Near the integrability boundary, automatic selection falls back to
+Golub–Welsch if Float64 parameter conversion reaches −1, weights are
+non-finite, or the resulting nodes fail strict ordering within the
+interval. The fallback uses an implicit QL solve and per-operation MPFR
+precision to form weights before rounding the nodes. A rounded endpoint
+is moved to its adjacent interior value. Explicit methods retain their
+existing selection. An ordered, finite standard rule can still lose
+relative weight accuracy near −1. At `n = 2`, `alpha = -1 + 2.0^-45` and
+`beta = 0.5`, its relative mass error is about 0.392%. At the same
+`alpha` with `beta = -1 + 2.0^-40`, it is about 28.3%.
+The fused first derivative requires Float64 barycentric weights and angles.
 Other types, including those produced by `BigInt` counts, use the
 original collocation recurrence.
 
@@ -1097,6 +1102,22 @@ The standalone Core, 1D and Operators suites passed 2,812, 3,147 and
 2,405 checks. The eight-thread point and matrix run passed 154 checks.
 The six numerical umbrella shards passed 12,360 checks with the two
 inherited broken entries and zero failures or errors.
+
+Round 4 matched the usable `65aa9e8` endpoint rules, including the
+explicit 20-point GW call, and recovered the invalid two- and three-point
+rules. The fallback passed pointwise checks for nodes, quadrature weights
+and barycentric weights against a 256-bit reference in both output
+precisions. It also passed 576 analytic mass and first-moment checks
+at 80, 256 and 512 bits. R2025a passed 76 assertions, including the
+20-point GW probe. The standalone Core, 1D and Operators suites passed
+2,849, 3,147 and 2,405 checks. The eight-thread run passed 169 checks,
+and the numerical umbrella passed 12,397 with two inherited broken checks.
+
+In a round 4 smoke run, fresh precompiled processes pinned to CPU 14
+took 122 ms for the first 32,768-point `jacpts` call and 39 ms for the
+first 262,145-point second-kind `chebpts` call. Warmed medians were
+54.5 and 16.9 ms, respectively, over 11 calls each. Package import took
+1.88 and 1.72 s.
 
 ## Risks and open decisions
 

@@ -80,17 +80,14 @@ function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_Quadrat
     if n == 0
         return Float64[], Float64[], Float64[]
     elseif n == 1
-        x0 = (b - a) / (a + b + 2)
+        x0 = (b - a) / ((a + 1) + (b + 1))
         x = [(interval[2] - interval[1]) / 2 * (x0 + 1) + interval[1]]
         w = [(interval[2] - interval[1])^(a + b + 1) * beta(a + 1, b + 1)]
         return x, w, [1.0]
     end
 
-    # The native endpoint fallback evaluates the recurrence in BigFloat.
-    high_precision = T !== Float64 && !legacy
-
     # Special cases:
-    if a == b && !high_precision
+    if a == b
         if a == 0           # Gauss-Legendre: alpha = beta = 0
             selector = method === _QUAD_AUTO ? _QUAD_DEFAULT : method
             x, w, v, _ = _legpts_rule(n, _POINTS_INTERVAL, selector, 3)
@@ -120,9 +117,7 @@ function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_Quadrat
     end
 
     # Choose an algorithm:
-    if high_precision
-        x, w, v = _jacpts_rec(n, a, b, eps(T))
-    elseif n < 20 || (n < 100 && method === _QUAD_AUTO) || method === _QUAD_REC
+    if n < 20 || (n < 100 && method === _QUAD_AUTO) || method === _QUAD_REC
         x, w, v = _jacpts_rec(n, a, b)       # REC (Recurrence relation)
     elseif method === _QUAD_GW
         x, w, v = _jacpts_gw(n, a, b)        # GW  see [1]
@@ -134,15 +129,14 @@ function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_Quadrat
     end
 
     # Compute the constant for the weights:
-    if high_precision || method !== _QUAD_GW
-        if n >= 100 && !high_precision
+    if method !== _QUAD_GW
+        if n >= 100
             cte1 = _jacpts_ratioOfGammaFunctions(n + a + 1, b)
             cte2 = _jacpts_ratioOfGammaFunctions(n + 1, b)
             C = 2^(a + b + 1) * (cte2 / cte1)
         else
-            n1 = high_precision ? T(n + 1) : n + 1
             C = 2^(a + b + 1) * exp(loggamma(n + a + 1) - loggamma(n + a + b + 1) +
-                                    loggamma(n + b + 1) - loggamma(n1))
+                                    loggamma(n + b + 1) - loggamma(n + 1))
         end
         w = C .* w
     end
@@ -165,43 +159,204 @@ function _jacpts_grid_rule(grid::JacobiGrid{R}, n::Integer, options::QuadratureO
                            barycentric::Bool, execution::ExecutionOptions) where {R}
     n = _point_grids_count(n)
     a, b = grid.alpha, grid.beta
+    method = options.method
+    lo, hi = grid.interval
     budget = _execution_budget(execution)
-    if abs(a) == abs(b) == 0.5 && options.method === _QUAD_AUTO
+    check_endpoint = method === _QUAD_AUTO && n > 0 && min(a, b) < -0.5 &&
+                     isfinite(lo) && isfinite(hi) && lo < hi
+    if abs(a) == abs(b) == 0.5 && method === _QUAD_AUTO
         x, w = _jacpts_chebyshev_rule(n, a, b)
         v = barycentric ? _jacpts_chebyshev_barycentric(w, a, b) : R[]
         x, w = _jacpts_rescale(x, w, grid.interval, a, b)
-    elseif n > 1 && min(a, b) < -0.5 &&
-           2 * Float64(min(a, b) + 1) <= 32eps() * n * (n + Float64(a) + Float64(b) + 1)
-        # P_n(1)/P_n'(1) estimates the distance of the outer root to 1
-        # near alpha = -1. Reflection gives the same test at the left.
-        x, w, v = _jacpts_endpoint_rule(grid, n, barycentric)
     elseif R === Float64 || n <= 1
-        x, w, v = _jacpts_rule(n, a, b, grid.interval, options.method, barycentric, budget)
+        x, w, v = _jacpts_rule(n, a, b, grid.interval, method, barycentric, budget)
     else
         # The ultraspherical and asymptotic Bessel kernels use doubles.
         # Keep the grid endpoints and the weight scaling in grid precision.
-        x, w, v = _jacpts_rule(n, Float64(a), Float64(b), _POINTS_INTERVAL, options.method,
+        a64, b64 = Float64(a), Float64(b)
+        # If conversion reaches -1, the double-precision rule is undefined.
+        if check_endpoint && min(a64, b64) <= -1
+            return _jacpts_endpoint_rule(grid, n, barycentric)
+        end
+        x, w, v = _jacpts_rule(n, a64, b64, _POINTS_INTERVAL, method,
                                barycentric, 1; backend=false)
         x, w = _jacpts_rescale(_point_grids_cast(R, x), _point_grids_cast(R, w), grid.interval, a, b)
     end
-    return _point_grids_cast(R, x)::Vector{R}, _point_grids_cast(R, w)::Vector{R},
-           _point_grids_cast(R, v)::Vector{R}
+    xr = _point_grids_cast(R, x)::Vector{R}
+    wr = _point_grids_cast(R, w)::Vector{R}
+    if check_endpoint && !_jacpts_valid_rule(xr, wr, grid.interval)
+        return _jacpts_endpoint_rule(grid, n, barycentric)
+    end
+    return xr, wr, _point_grids_cast(R, v)::Vector{R}
 end
 
-function _jacpts_endpoint_rule(grid::JacobiGrid{R}, n::Int, barycentric::Bool) where {R}
-    a, b = grid.alpha, grid.beta
-    output_bits = precision(BigFloat)
-    # Use the original exponents so the small distance from -1 survives.
-    gap = 2 * (min(a, b) + 1) / (BigFloat(n) * (n + BigFloat(a) + BigFloat(b) + 1))
-    working_bits = max(output_bits, precision(a), precision(b), maximum(precision, grid.interval))
-    # Weight formation divides by 1 - x^2, losing the bits in the gap.
-    # Retain those bits through the recurrence, normalization and scaling.
-    working_bits += max(0, -exponent(gap)) + 32
-    rule = setprecision(BigFloat, working_bits) do
-        _jacpts_rule(n, BigFloat(a), BigFloat(b), map(BigFloat, grid.interval),
-                     _QUAD_REC, barycentric, 1; backend=false)
+function _jacpts_valid_rule(x, w, interval)
+    previous, hi = interval
+    @inbounds for i in eachindex(x, w)
+        previous < x[i] < hi && isfinite(w[i]) || return false
+        previous = x[i]
     end
-    return R === BigFloat ? map(v -> BigFloat.(v; precision=output_bits), rule) : rule
+    return true
+end
+
+# The destination of every MPFR operation carries its working precision.
+# Julia 1.11's ordinary BigFloat operations use a process-wide default.
+# The final C argument is MPFR_RNDN (round to nearest).
+struct _JacptsExtended
+    value::BigFloat
+end
+
+for (op, mpfr) in ((:+, :mpfr_add), (:-, :mpfr_sub), (:*, :mpfr_mul), (:/, :mpfr_div),
+                  (:^, :mpfr_pow))
+    @eval function Base.$op(a::_JacptsExtended, b::_JacptsExtended)
+        z = BigFloat(; precision=precision(a.value))
+        ccall(($(QuoteNode(mpfr)), Base.MPFR.libmpfr), Cint,
+              (Ref{BigFloat}, Ref{BigFloat}, Ref{BigFloat}, Cint), z, a.value, b.value, 0)
+        return _JacptsExtended(z)
+    end
+end
+
+for (op, mpfr) in ((:sqrt, :mpfr_sqrt), (:exp, :mpfr_exp), (:abs, :mpfr_abs), (:-, :mpfr_neg))
+    @eval function Base.$op(a::_JacptsExtended)
+        z = BigFloat(; precision=precision(a.value))
+        ccall(($(QuoteNode(mpfr)), Base.MPFR.libmpfr), Cint,
+              (Ref{BigFloat}, Ref{BigFloat}, Cint), z, a.value, 0)
+        return _JacptsExtended(z)
+    end
+end
+
+Base.isless(a::_JacptsExtended, b::_JacptsExtended) = isless(a.value, b.value)
+
+function _jacpts_endpoint_loggamma(a::_JacptsExtended)
+    z = BigFloat(; precision=precision(a.value))
+    ccall((:mpfr_lngamma, Base.MPFR.libmpfr), Cint,
+          (Ref{BigFloat}, Ref{BigFloat}, Cint), z, a.value, 0)
+    return _JacptsExtended(z)
+end
+
+_jacpts_endpoint_round(::Type{R}, x::BigFloat, bits) where {R} = R(x)
+_jacpts_endpoint_round(::Type{BigFloat}, x::BigFloat, bits) =
+    BigFloat(x, RoundNearest; precision=bits)
+
+@noinline function _jacpts_endpoint_rule(grid::JacobiGrid{R}, n::Int,
+                                         barycentric::Bool) where {R}
+    a, b = grid.alpha, grid.beta
+    output_bits = precision(R)
+    input_bits = max(output_bits, precision(a), precision(b), maximum(precision, grid.interval))
+    initial(x) = _JacptsExtended(BigFloat(x, RoundNearest; precision=input_bits))
+    small = (initial(min(a, b)) + initial(1)).value
+    large = (initial(max(a, b)) + initial(1)).value
+    # The endpoint gap scales as min(a+1,b+1)/(n*(n+a+b+1)).
+    # Keep enough bits to resolve it through diagonalization and mapping.
+    bits = input_bits + max(0, -exponent(small)) + max(0, exponent(large)) +
+           2ndigits(n; base=2) + 32
+    wide(x) = _JacptsExtended(BigFloat(x, RoundNearest; precision=bits))
+    zero_, one_, two = wide(0), wide(1), wide(2)
+    a1, b1 = wide(a) + one_, wide(b) + one_
+    s = a1 + b1
+    d = Vector{_JacptsExtended}(undef, n)
+    e = fill(zero_, n)
+    z = fill(zero_, n)
+    d[1] = (b1 - a1) / s
+    z[1] = one_
+    if n > 1
+        e[1] = two * sqrt(a1 * b1 / (s + one_)) / s
+    end
+    for i in 2:n
+        k = wide(i - 1)
+        t = (k - one_) * two + s
+        u = t + two
+        d[i] = (b1 - a1) * (s - two) / (t * u)
+        if i < n
+            e[i] = two / u * sqrt((k + one_) * (k + a1) * (k + b1) * (k - one_ + s) /
+                                 ((u - one_) * (u + one_)))
+        end
+    end
+    _jacpts_endpoint_ql!(d, e, z, zero_, one_, wide("0x1p-$(bits - 8)"))
+
+    lo, hi = grid.interval
+    left = wide(lo)
+    width = wide(hi) - left
+    lgamma = _jacpts_endpoint_loggamma
+    mass = width^(s - one_) * exp(lgamma(a1) + lgamma(b1) - lgamma(s))
+    x = Vector{R}(undef, n)
+    w = similar(x)
+    v = barycentric ? similar(x) : R[]
+    magnitudes = barycentric ? similar(d) : _JacptsExtended[]
+    for (j, i) in enumerate(sortperm(d))
+        node = left + width * ((one_ + d[i]) / two)
+        xr = _jacpts_endpoint_round(R, node.value, output_bits)
+        # Use the closest interior representable value if rounding lands on
+        # an endpoint. The weight uses the unrounded eigenpair.
+        if xr <= lo
+            xr = nextfloat(R === BigFloat ? BigFloat(lo, RoundDown; precision=output_bits) : lo)
+        elseif xr >= hi
+            xr = prevfloat(R === BigFloat ? BigFloat(hi, RoundUp; precision=output_bits) : hi)
+        end
+        x[j] = xr
+        w[j] = _jacpts_endpoint_round(R, (mass * z[i] * z[i]).value, output_bits)
+        if barycentric
+            magnitudes[j] = abs(z[i]) * sqrt((one_ - d[i]) * (one_ + d[i]))
+        end
+    end
+    if barycentric
+        scale = maximum(magnitudes)
+        for j in eachindex(v)
+            value = magnitudes[j] / scale
+            v[j] = _jacpts_endpoint_round(R, (isodd(j) ? value : -value).value, output_bits)
+        end
+    end
+    _jacpts_valid_rule(x, w, grid.interval) && all(>(0), w) ||
+        throw(ArgumentError("Jacobi rule cannot be represented on the requested interval"))
+    return x, w, v
+end
+
+# Implicit QL on the Jacobi tridiagonal, accumulating only the first
+# eigenvector row for Golub–Welsch weights (Elhay and Kautsky, Algorithm 655).
+function _jacpts_endpoint_ql!(d, e, z, zero_, one_, tol)
+    n = length(d)
+    for l in 1:n
+        iterations = 0
+        while true
+            m = l
+            while m < n && isless(tol, abs(e[m]))
+                m += 1
+            end
+            m == l && break
+            iterations += 1
+            iterations <= 64 || error("Jacobi tridiagonal QL iteration did not converge")
+
+            g = (d[l+1] - d[l]) / (e[l] + e[l])
+            r = sqrt(g * g + one_)
+            g = d[m] - d[l] + e[l] / (g + (isless(g, zero_) ? -r : r))
+            s = c = one_
+            p = zero_
+            split = false
+            for i in m-1:-1:l
+                f, b = s * e[i], c * e[i]
+                r = sqrt(f * f + g * g)
+                e[i+1] = r
+                if iszero(r.value)
+                    d[i+1] -= p
+                    split = true
+                    break
+                end
+                s, c = f / r, g / r
+                g = d[i+1] - p
+                r = (d[i] - g) * s + (c + c) * b
+                p = s * r
+                d[i+1] = g + p
+                g = c * r - b
+                z[i], z[i+1] = c * z[i] - s * z[i+1], s * z[i] + c * z[i+1]
+            end
+            e[m] = zero_
+            if !split
+                d[l] -= p
+                e[l] = g
+            end
+        end
+    end
+    return nothing
 end
 
 function _jacpts_second_kind(points, n::Int, interval, a, b)
