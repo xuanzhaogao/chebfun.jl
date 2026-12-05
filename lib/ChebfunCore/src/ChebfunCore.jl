@@ -91,8 +91,9 @@ export abstractQR, and, assignColumns, bary, barymat, baryWeights, besselroots,
     trigcoeffs, trigpts, TrigTech, trigtech, ultra2ultra, ultracoeffs, ultrapts, uminus, uplus,
     VAeval, ValsCoeffs, VAorthog, VecOp, vscale, warning_off, warning_on
 
-export Chebyshev1, Chebyshev2, FourierSeries, FourierWorkspace, ApproximationOptions, ConstructionContext, ClenshawWorkspace,
-    approximate,
+# Native series API. The grid and execution exports live with their definitions.
+export Chebyshev1, Chebyshev2, FourierSeries, ApproximationOptions, ConstructionContext,
+    ClenshawWorkspace, FourierWorkspace, approximate,
     from_values, from_coefficients, coefficients, samplevalues, ncoefficients, ncomponents,
     evaluate!, barycentric!, chop_index, resize_series
 

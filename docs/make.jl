@@ -16,9 +16,10 @@ makedocs(
         repolink = "https://github.com/xuanzhaogao/chebfun.jl",
         edit_link = "main",
         size_threshold_warn = 180 * 1024,
+        size_threshold_ignore = ["dev/design/core.md"],
     ),
     checkdocs = :none,
-    doctest = false,
+    doctest = true,
     pages = [
         "Home" => "index.md",
         "Getting started" => "getting_started.md",

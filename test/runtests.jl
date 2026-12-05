@@ -14,12 +14,12 @@ const TEST_COMPONENTS = [
 
 const UMBRELLA_COMPONENTS = ("misc", "cheb", "spinop", "plotting")
 const SUBPACKAGES = (
-    "ChebfunCore",
-    "Chebfun1D",
-    "ChebfunOperators",
-    "ChebfunMultivariate",
-    "ChebfunGeometries",
-    "ChebfunSpin",
+    :ChebfunCore,
+    :Chebfun1D,
+    :ChebfunOperators,
+    :ChebfunMultivariate,
+    :ChebfunGeometries,
+    :ChebfunSpin,
 )
 const REPO_ROOT = dirname(@__DIR__)
 const umbrella_only = isempty(ARGS) || ARGS == ["umbrella"]
@@ -27,7 +27,9 @@ const selected = isempty(ARGS) ? UMBRELLA_COMPONENTS :
                  ARGS == ["umbrella"] ? ("misc", "cheb", "spinop") :
                  ARGS == ["all"] ? TEST_COMPONENTS : ARGS
 const SUITE_DIRS = umbrella_only ? (@__DIR__,) :
-    (@__DIR__, (joinpath(REPO_ROOT, "lib", pkg, "test") for pkg in SUBPACKAGES)...)
+    (@__DIR__, (joinpath(REPO_ROOT, "lib", String(pkg), "test") for pkg in SUBPACKAGES)...)
+
+umbrella_only || include("facade_imports.jl")
 
 @testset "Chebfun.jl" begin
     for component in selected
@@ -47,7 +49,7 @@ const SUITE_DIRS = umbrella_only ? (@__DIR__,) :
                 end
             end
             for file in sort!(files; by=basename)
-                include(file)
+                include(facade_test_expr, file)
             end
         end
     end

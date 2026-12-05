@@ -2253,6 +2253,164 @@ Two focused replays measured 1.22 → 1.23 and 1.22 → 1.38 ms. In six
 additional 30-call batches per revision, the median of the medians was
 1.23 → 1.25 ms with GC enabled and 1.24 → 1.27 ms with GC disabled.
 
+## Phase 2 summary
+
+The umbrella exposes the 29 native Core names through the original
+bindings, including the existing qualified `Chebfun.angles` binding.
+The step-4 legacy exports and qualified names retained their binding
+owners. The umbrella runner exercises the ported tests through those
+bindings and the standalone package runners continue to use their
+package environments. The native suites include inference and threading
+checks, including preservation of the caller's FFTW and BLAS settings.
+
+R2025a returned a happy three-mode TrigTech with the per-column
+tolerances and sample testing enabled. The Julia tolerance-row regression
+also checks the values at two points. R2025a returned happy empty
+Chebyshev fits with turbo disabled and raised an indexing error with
+turbo enabled. Native zero-length interpolation returns a happy empty
+series in either mode, including for an empty batched result whose
+component width is unknown.
+
+The local comparisons use `ccmlin078` (Xeon Gold 6234), Julia 1.13.0,
+OpenBLAS 0.3.30 and bundled FFTW 3.3.11. The two baselines came from
+archives of `65aa9e8` and the Step 4 merge `13982b0`. Timings on this
+shared workstation include variation from concurrent test and build work.
+
+The clean runs used empty user compiled caches, installed dependencies
+and artifacts, and two precompile workers on CPUs 0 and 5. Each
+import and first-call row is the median of five fresh one-thread
+processes using those caches. The import row uses the processes that
+subsequently called `chebfun(identity)`. DCT-II used a
+`16_384 × 16` matrix with entries `sin(i/13 + j)` prepared before timing.
+
+| Latency or cache size | Phase 2 start | Step 4 merge | Phase 2 end |
+| --- | ---: | ---: | ---: |
+| Strict umbrella precompile (s) | 300.4 | 522.8 | 707.8 |
+| Core and its extension package images (MB) | 29.97 | 124.93 | 125.59 |
+| Local package images including umbrella and extensions (MB) | 143.32 | 225.47 | 224.84 |
+| Cached `@time using Chebfun` (s) | 1.446 | 4.676 | 4.176 |
+| First `chebfun(identity)` (ms) | 1,073 | 596 | 531 |
+| First `jacpts(32768, 0.25, 0.75; nargout=2)` (ms) | 39,507 | 5,758 | 4,307 |
+| First DCT-II (ms) | 552 | 7.59 | 5.33 |
+| First `trigtech(cospi)` (ms) | 965 | 3,938 | 3,597 |
+| First `approximate(Chebyshev2, cos; value_type=Float64)` (ms) | — | 119 | 77.0 |
+| First `approximate(FourierSeries, cospi)` (ms) | — | 5.24 | 1.28 |
+
+The cached umbrella import ranges were 1.31–2.53 s at the start,
+4.08–5.99 s at Step 4 and 3.75–5.98 s at the end. The isolated Jacobi
+call still exceeds the one-second target and spends most of its time
+recompiling. The Step 5 Core and extension images grew by 0.66 MB.
+
+A matched Core-only rebuild reused third-party package images and used
+two workers on CPUs 2 and 4. Its wall time was 215.4 s at Step 4 and
+244.1 s at the end. The compiler subprocess times were 104.1 → 141.0 s
+for Core and 110.2 → 102.1 s for its FastTransforms extension.
+The native grid workload changes were measured in three alternating
+fresh processes per revision on CPU 5. Median first calls fell from
+6.70 to 0.060 ms for 17 second-kind nodes, from 792 to 776 ms for a
+64-point Legendre rule, and from 4,789 to 4,024 ms for a 42-point
+Jacobi rule with exponents `(0.25, 0.75)`.
+
+`benchmark/run.sh` ran all 86 cases in both modes on CPUs 8–15.
+The launcher used one Julia, BLAS and FFTW thread in `single` mode
+and eight each in `default` mode. The MATLAB reference was R2025a.
+The full sampling policy allowed up to 100 calls per median and
+required five for timing ratios. Raw timings, first calls, allocations
+and numerical comparisons are in `/tmp/codex-p2s5/bench-{start,step4,end-isolated}`.
+
+The single-thread comparisons each agreed with MATLAB on all 86 cases.
+The geometric means of the MATLAB/Julia ratios were 2.44×, 2.68× and
+2.33×, respectively. Direct Julia-to-Julia warmed ratios put the end
+at 1.19× the start and 0.942× Step 4. All sampled fingerprints, shapes
+and coefficient counts agreed exactly between Step 4 and the end.
+
+The following single-thread cells give the warmed median in ms,
+Julia MB allocated per call and allocation count.
+
+| Case | Phase 2 start | Step 4 merge | Phase 2 end |
+| --- | ---: | ---: | ---: |
+| `trig_periodic` | 2.38 / 6.60 / 4,885 | 1.41 / 1.89 / 1,980 | 1.70 / 1.89 / 1,980 |
+| `chebpts` | 15.20 / 31.46 / 96 | 13.89 / 22.81 / 97 | 12.09 / 22.81 / 97 |
+| `legpts` | 3.63 / 12.59 / 176 | 2.28 / 2.43 / 19 | 1.51 / 2.43 / 19 |
+| `jacpts` | 255.11 / 436.81 / 9,352 | 53.65 / 11.28 / 3,660 | 79.39 / 11.28 / 3,660 |
+| DCT-II | 23.50 / 67.51 / 272 | 5.32 / 2.10 / 8 | 3.36 / 2.10 / 8 |
+| `cheb2leg` | 95.67 / 314.99 / 8,029 | 33.40 / 0.262 / 8 | 26.60 / 0.262 / 8 |
+| `diffmat_cheb` | 124.21 / 117.59 / 4,199,512 | 15.08 / 8.45 / 59 | 9.64 / 8.45 / 59 |
+| `ultras_diffmat` | 17.73 / 63.94 / 170 | 1.65 / 3.15 / 9 | 0.634 / 3.15 / 9 |
+
+Two alternating pairs of 33-call repeats on CPU 7 checked cases with
+larger changes in the full replay. The Step 4 and end medians for
+`jacpts` were 79.63 → 78.61 ms and 51.51 → 52.21 ms. The corresponding
+`ode45` pairs were 13.41 → 13.57 ms and 6.93 → 7.32 ms, and
+`chebfun2_integral2` took 0.857 → 0.402 ms and 0.387 → 0.382 ms.
+In the start-to-end repeats on that CPU, DCT-I dropped from
+31.71–37.06 to 24.40–24.47 ms. Its end samples also allocated 2.10 MB
+per call in place of 56.63 MB at the start.
+
+In the default launcher, direct Julia-to-Julia warmed ratios put the
+end at 1.05× the start and 1.19× Step 4. The end matched all 86 Step 4
+fingerprints, shapes and coefficient counts exactly. The start matched
+MATLAB on all 86 cases. Step 4 and the end each agreed on 82, with four
+shape mismatches whose sampled values met the benchmark tolerances.
+The geometric means of the MATLAB/Julia ratios were 1.55×, 1.46× and
+1.31×. Restricting the start to the common 82 cases gave 1.53×.
+Selected default measurements use the same units as the single-thread
+table.
+
+| Case | Phase 2 start | Step 4 merge | Phase 2 end |
+| --- | ---: | ---: | ---: |
+| `trig_periodic` | 4.49 / 6.60 / 4,885 | 3.70 / 3.12 / 2,007 | 2.51 / 3.12 / 2,007 |
+| `jacpts` | 301.35 / 436.81 / 9,352 | 45.83 / 11.28 / 3,675 | 29.58 / 11.28 / 3,675 |
+| DCT-I | 21.07 / 56.63 / 340 | 120.52 / 109.06 / 502 | 126.35 / 109.06 / 502 |
+| DCT-II | 25.40 / 67.51 / 272 | 38.37 / 71.57 / 295 | 40.07 / 71.57 / 295 |
+| `chebfun2_roots` | 15.13 / 20.88 / 105,882 | 50.57 / 35.82 / 125,916 | 48.46 / 35.82 / 125,916 |
+| `ballfun_cartesian` | 182.46 / 322.59 / 2,648,435 | 602.66 / 582.28 / 2,857,288 | 594.18 / 582.28 / 2,857,288 |
+| `ultras_diffmat` | 21.66 / 63.94 / 170 | 0.693 / 3.15 / 9 | 1.63 / 3.15 / 9 |
+
+The launcher’s eight-thread FFTW configuration cannot create a guarded
+one-thread plan on a cold miss. In a separate 15-call replay with
+eight Julia threads and one BLAS thread, DCT-I took 161.94 → 157.44 ms
+from Step 4 to the end with eight FFTW threads. With one FFTW thread it
+took 8.22 → 7.03 ms and allocated 2.11 MB per call at both revisions.
+The DCT-II pairs were 30.81 → 34.04 ms and 1.24 → 1.05 ms,
+respectively. Both probes preserved the configured backend thread counts.
+In 33-call repeats with eight Julia and BLAS threads, the ball
+construction took 556 → 539 ms with eight FFTW threads and
+161 → 182 ms with one. The surface roots case took 40.23 → 40.79 ms
+with eight FFTW threads and 14.29 → 15.22 ms with one. The large
+ultraspherical differentiation medians were 1.62 → 1.69 ms with
+eight FFTW threads and 1.67 → 1.69 ms with one.
+
+With FFTW set to eight, Julia used Gaussian and second-derivative
+lengths of 127 and 1,698, a ball Helmholtz size of `(3, 3, 3)` and a
+Runge gallery length of 189. Setting FFTW to one in a fresh end
+process with the same eight Julia and BLAS threads restored MATLAB's
+sizes of 123, 1,699, `(2, 3, 3)` and 187. The independent
+Gaussian and Runge value checks against 192-bit formulas had maximum
+absolute errors of `2.22e-16` and `5.55e-16` with eight FFTW threads.
+The ball solution agreed with the analytic solution `u(x,y,z) = x`
+within `3.33e-16`. In the second derivative probe the maximum error
+against a 192-bit formula, divided pointwise by `max(1, abs(reference))`,
+was `4.96e-10` at the start and `5.01e-10` at both later revisions.
+
+The 46 numerical umbrella components passed 13,456 checks with zero
+failures or errors. The periodic ChebFun3 composition assertion and the
+opt-in FFTW 3.3.8 fixture account for the two inherited broken entries.
+The focused Float64 umbrella probe passed 24 assertions across both
+Chebyshev families, callback forms and turbo settings. The package and
+extension runs had zero failures or errors.
+
+| Suite | Pass | Broken |
+| --- | ---: | ---: |
+| ChebfunCore | 6,005 | 0 |
+| ChebfunCore native, eight threads | 2,190 | 0 |
+| Chebfun1D | 3,147 | 0 |
+| ChebfunOperators | 2,405 | 0 |
+| ChebfunMultivariate | 2,292 | 2 |
+| ChebfunGeometries | 1,457 | 0 |
+| ChebfunSpin | 77 | 0 |
+| Makie extension | 999 | 0 |
+
 ## Risks and open decisions
 
 - **Accuracy near cutoffs and endpoints.** FMA, batching and new sums can

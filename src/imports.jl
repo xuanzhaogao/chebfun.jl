@@ -1,4 +1,10 @@
 # Preserve qualified access to bindings that previously lived in this module.
+import ChebfunCore: Chebyshev1, Chebyshev2, FourierSeries, ApproximationOptions,
+    ConstructionContext, ExecutionOptions, set_threading!, ClenshawWorkspace, FourierWorkspace,
+    approximate, from_values, from_coefficients, coefficients, samplevalues, ncoefficients,
+    ncomponents, evaluate!, barycentric!, chop_index, resize_series, ChebyshevGrid, LegendreGrid,
+    JacobiGrid, QuadratureOptions, nodes, quadrature, barycentric_weights, differentiation_matrix
+
 import ChebfunOperators: chebcolloc1, chebcolloc2, chebmatrix, linop, operatorBlock_outer,
     operatorBlock_mult, operatorBlock_cumsum, operatorBlock_diff, operatorBlock_eye, functionalBlock_feval, operatorBlock_fred,
     functionalBlock_sum, operatorBlock_volt, operatorBlock_zeros

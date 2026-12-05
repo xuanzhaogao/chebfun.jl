@@ -204,6 +204,14 @@ function _chebtech_sample_grid(T, sample, x, skip_endpoints)
 end
 
 function _chebtech_initial_fit(F, op::O, o::ApproximationOptions{R}, value_type) where {O,R}
+    if o.fixed_length === 0 && op isa VecOp
+        raw = op(R[])
+        if raw isa AbstractMatrix && size(raw) == (0, 0)
+            T = _chebtech_sample_type(R, value_type, eltype(raw), raw)
+            return Matrix{T}(undef, 0, 0), false
+        end
+        return _chebtech_batch_samples(raw, 0, R, value_type), false
+    end
     T = _chebtech_series_tech(F)
     fixed = o.fixed_length === 0 || (o.fixed_length !== nothing && !o.turbo)
     if fixed || o.refinement isa _ApproximationMode
@@ -233,10 +241,14 @@ function _chebtech_approximate(F, op::O, o::ApproximationOptions, context, value
 end
 
 function _chebtech_finish_fit(F, op::O, values::C, give_up, o, context, budget) where {O,C<:AbstractVecOrMat}
+    # There are no samples to reconcile with the context's component scales.
+    if o.fixed_length === 0
+        return _chebtech_owned(F, values, true, _chebtech_sample_scale(values), nothing)
+    end
     width = size(values, 2)
     initial_scale = _chebtech_initial_scale(context.vscale, width)
     tech = _chebtech_series_tech(F)
-    if o.fixed_length === 0 || (o.fixed_length !== nothing && !o.turbo)
+    if o.fixed_length !== nothing && !o.turbo
         safe_values = all(isnan, values) ? values : _chebtech_interpolation_values(tech, values)[1]
         coeffs = _chebtech_series_transform(F, safe_values, Val(true), budget)
         scale = _chebtech_sample_scale(safe_values)

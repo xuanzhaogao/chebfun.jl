@@ -155,6 +155,15 @@ end
         @test size(coefficients(tuple)) == size(coefficients(array)) == (0, 0)
         @test size(coefficients(batch)) == (0, 2)
         @test coefficients(complex_tuple) isa Matrix{ComplexF32}
+
+        context = ConstructionContext(Float32; vscale=[1, 2])
+        empty_batch = VecOp(x -> similar(x, 0, 0))
+        for op in (_adaptive_array, empty_batch)
+            fit = @inferred approximate(F, op; options, context)
+            @test ishappy(fit) && fit.epslevel === nothing
+            @test size(coefficients(fit)) == (0, 0)
+            @test isempty(vscale(fit))
+        end
     end
 end
 

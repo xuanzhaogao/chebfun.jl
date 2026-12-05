@@ -486,7 +486,7 @@ plateauCheck(f::TrigTech, values = nothing, data = nothing, pref = nothing) =
 Port of @trigtech/sampleTest.m: compare `op` and `f` at two points.
 """
 function sampleTest(op, f::TrigTech, pref)
-    tol = sqrt(max(pref.chebfuneps, eps()))
+    tol = sqrt.(max.(pref.chebfuneps, eps()))
     tol = tol .* mmax(vscale(f))
     xeval = _trigtech_probe_points(Float64)
     vFun = _tt_fevalmat(f, xeval)
