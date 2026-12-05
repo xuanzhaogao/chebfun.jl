@@ -68,6 +68,20 @@ end
     end
 end
 
+@testset "native product chopping bounds the discarded tail" begin
+    setprecision(192) do
+        x = BigFloat[-1, -0.75, 0, 0.375, 1]
+        for F in (Chebyshev1, Chebyshev2), T in (Float32, ComplexF32)
+            a = T <: Real ? T(1) : T(1 - 2im)
+            f = from_coefficients(F, a .* Float32[1; fill(1f-5, 16)])
+            g = from_coefficients(F, T[1, 0.01])
+            p = @inferred(f .* g)
+            @test eltype(p) === T
+            @test maximum(abs, p(x) - f(x) .* g(x)) <= 8eps(Float32) * abs(a)
+        end
+    end
+end
+
 @testset "R2025a Chebyshev arithmetic" begin
     x = [-1.0, -0.73, -0.01, 0.36, 1.0]
     product = reinterpret(Float64, [0xc0007ffffffffffe, 0xbff3fec7a7c9de00,

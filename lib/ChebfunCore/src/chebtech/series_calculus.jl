@@ -31,10 +31,6 @@ function cumsum(f::_ChebyshevSeries)
     budget = _execution_budget(ExecutionOptions())
     c = _chebtech_primitive_coefficients(f.coeffs)
     _chebtech_anchor_primitive!(c)
-    if f.ishappy
-        c = _chebtech_simplified_coefficients(c; budget)
-        _chebtech_anchor_primitive!(c)
-    end
     return _chebtech_series_from_data(_chebtech_family(f), c, nothing, f.ishappy,
                                      nothing, nothing, budget)
 end
@@ -53,7 +49,7 @@ end
 # Use the second-kind round trip from @chebtech/simplify.m to create the
 # roundoff plateau used by standardChop. Retain the original coefficients.
 function _chebtech_simplified_coefficients(c::AbstractVecOrMat{T};
-                                          budget=1, tol=eps(real(T))) where {T}
+                                          budget=1, tol=eps(real(T)), bound_tail=false) where {T}
     isempty(c) && return c
     n = size(c, 1)
     padded = _chebtech_pad_coefficients(c, max(17, Int(mround(1.25n + 5))))
@@ -66,6 +62,24 @@ function _chebtech_simplified_coefficients(c::AbstractVecOrMat{T};
         cutoff = max(cutoff, _chebtech_chop_index(col, threshold, work, real(T)))
     end
     cutoff >= n && return c
+    if bound_tail
+        # On [-1,1], |T_k| <= 1. Limit the uniform truncation error in
+        # each original coefficient column to roundoff at its largest mode.
+        for col in eachcol(c)
+            scale = maximum(abs, col)
+            isfinite(scale) || return c
+            bound = Float64(eps(real(T))) * scale
+            tail = 0.0
+            for j in n:-1:cutoff+1
+                tail += abs(col[j])
+                if tail > bound
+                    cutoff = j
+                    break
+                end
+            end
+        end
+        cutoff == n && return c
+    end
     return c[1:cutoff, ntuple(_ -> Colon(), ndims(c)-1)...]
 end
 

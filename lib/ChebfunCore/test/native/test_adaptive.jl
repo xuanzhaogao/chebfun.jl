@@ -103,6 +103,35 @@ end
     @test_throws DimensionMismatch chebtech2(x -> [x, x^2], nothing, strict)
 end
 
+@testset "legacy resampling with changing component width" begin
+    for ctor in (chebtech1, chebtech2)
+        batches = Int[]
+        op = VecOp(x -> begin
+            push!(batches, length(x))
+            length(x) == 17 ? cos.(50 .* x) : hcat(x, x.^2)
+        end)
+        pref = MStruct(refinementFunction="resampling", maxLength=33, sampleTest=false)
+        f = ctor(op, nothing, pref)
+        @test batches == [17, 33]
+        @test ishappy(f) && length(f) == 3
+        @test feval(f, [0.375]) ≈ [0.375 0.140625] atol=8eps()
+    end
+end
+
+@testset "pointwise callbacks can reuse an array buffer" begin
+    for F in (Chebyshev1, Chebyshev2), fixed_length in (9, nothing)
+        buffer = zeros(2)
+        function buffered(x)
+            buffer[1] = x
+            buffer[2] = x^2
+            return buffer
+        end
+        options = ApproximationOptions(; fixed_length)
+        f = @inferred approximate(F, buffered; options)
+        @test f(0.3) ≈ [0.3, 0.09] atol=8eps()
+    end
+end
+
 @testset "native strict convergence retains signed coefficients" begin
     options = ApproximationOptions(convergence=:strict, sample_test=false)
     for F in (Chebyshev1, Chebyshev2)

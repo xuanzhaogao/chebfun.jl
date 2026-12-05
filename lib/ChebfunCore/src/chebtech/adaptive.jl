@@ -70,8 +70,10 @@ function approximate(F::Type{<:_ChebyshevSeries}, op::O; value_type=nothing,
     return _chebtech_approximate(F, op, o, scales, value_type, _execution_budget(execution))
 end
 
-# Keep the callback type concrete, including callable structs and VecOp.
-_chebtech_raw_samples(op::O, x) where {O} = map(op, x)
+# Capture each array before a stateful callback can reuse its storage.
+_chebtech_snapshot_sample(y) = y
+_chebtech_snapshot_sample(y::AbstractArray) = copy(y)
+_chebtech_raw_samples(op::O, x) where {O} = map(t -> _chebtech_snapshot_sample(op(t)), x)
 
 function _chebtech_sample_type(::Type{R}, ::Nothing, ::Type{V}, values) where {R,V}
     V <: Real && return R
@@ -382,7 +384,8 @@ function _chebtech_fit_rtol(tol::Vector, columns)
 end
 
 function _chebtech_adaptive_fit(F, sample::S, values::C, o::ApproximationOptions{R},
-                                hscale::R, running_scale::Vector{R}, budget) where {S,C,R}
+                                hscale::R, running_scale::Vector{R}, budget,
+                                legacy_state=nothing) where {S,C,R}
     T = _chebtech_series_tech(F)
     rtol = _chebtech_fit_rtol(o.rtol, size(values, 2))
     envelope = R[]
@@ -425,8 +428,20 @@ function _chebtech_adaptive_fit(F, sample::S, values::C, o::ApproximationOptions
         if give_up
             return coeffs, false, sample_scale, tol, values
         end
+        if legacy_state !== nothing && size(refined, 2) != length(running_scale)
+            # A fresh legacy grid can change width. Resume with the new batch
+            # and let the compatibility loop broadcast its scale row.
+            return _chebtech_resume_legacy_fit(T, sample, refined, running_scale, legacy_state...)
+        end
         values = refined
     end
+end
+
+@noinline function _chebtech_resume_legacy_fit(T, sample, values, running_scale, data, pref)
+    data = copy(data)
+    data.vscale = rowmat(running_scale)
+    f, last_values = _chebtech_legacy_populate(T(), sample.op, data, pref, values)
+    return f.coeffs, f.ishappy, nothing, nothing, last_values
 end
 
 function _chebtech_fit_truncate(c, n)
@@ -681,7 +696,8 @@ function _chebtech_legacy_fit(F, sample::_ChebtechLegacySampler, o, hscale, scal
         return f.ishappy ? f : _chebtech_unhappy(f, last_values, pref)
     end
     initial_scale = _chebtech_initial_scale(scale, width)
-    coeffs, happy, _, _, last_values = _chebtech_adaptive_fit(F, sample, values, o, hscale, initial_scale, budget)
+    coeffs, happy, _, _, last_values = _chebtech_adaptive_fit(F, sample, values, o,
+        hscale, initial_scale, budget, (data, pref))
     f = T()
     setfield!(f, :coeffs, narrowreal(coeffs))
     setfield!(f, :ishappy, happy)

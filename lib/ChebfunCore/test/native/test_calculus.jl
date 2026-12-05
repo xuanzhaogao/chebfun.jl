@@ -49,6 +49,22 @@ function test_native_calculus(F, ::Type{T}) where {T}
     @test norm(empty) === zero(R)
 end
 
+@testset "native primitives retain small resolved modes" begin
+    setprecision(192) do
+        x = BigFloat[-1, -0.75, 0, 0.375, 1]
+        for F in (Chebyshev1, Chebyshev2), T in (Float32, ComplexF32)
+            a = T <: Real ? T(1) : T(1 - 2im)
+            f = from_coefficients(F, a .* Float32[0; 1; fill(1f-5, 16)])
+            df = diff(f)
+            p = @inferred cumsum(df)
+            @test length(p) == length(f)
+            @test eltype(p) === T
+            @test maximum(abs, p(x) - (f(x) .- f(x[1]))) <= 8eps(Float32) * abs(a)
+            @test maximum(abs, diff(p)(x) - df(x)) <= 8eps(Float32) * abs(a)
+        end
+    end
+end
+
 @testset "native Chebyshev calculus" begin
     for F in (Chebyshev1, Chebyshev2), T in (Float32, Float64, ComplexF32, ComplexF64)
         @testset "$F / $T" begin

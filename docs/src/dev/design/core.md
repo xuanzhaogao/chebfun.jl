@@ -1756,6 +1756,67 @@ run skips the opt-in FFTW 3.3.8 parity check.
 | `diskfunv` | 108 | 0 | `trigtech` | 425 | 0 |
 | `domain` | 14 | 0 | `unbndfun` | 78 | 0 |
 
+### Review round 1
+
+Native primitives keep all coefficients from the integration recurrence so
+that differentiation recovers the resolved modes. For native products, the
+sum of the magnitudes of the discarded coefficients in each column must
+fit within machine epsilon times that column's largest coefficient
+magnitude. This bounds the truncation error on the reference interval.
+In 192-bit evaluation of the real and complex single-precision regression
+cases, the maximum absolute errors were `4.48e-11` for the primitive,
+`1.63e-9` for its derivative and `3.72e-7` for the product. Both families
+kept all 18 primitive coefficients and discarded one product coefficient
+within the error bound. R2025a kept 18 coefficients in both operations.
+
+Native pointwise sampling captures each array before the next callback
+invocation. Legacy resampling resumes the compatibility loop with the
+sampled batch and accumulated scales when the component count changes.
+Both families produced a happy length-3 fit in R2025a and Julia after
+sampling 17 scalar values and then 33 two-component values. With FFTW
+3.3.8, the replay matched all 24 R2025a adaptive lengths and happiness
+flags for each constructor path. The largest sampled error was `4.97e-16`.
+
+The eight-thread transform replay agreed exactly with forced serial
+execution in all 16 construction layouts and preserved the FFTW and BLAS
+thread counts. The measured crossover for 16 columns remained between
+4,096 and 8,192 samples. At 8,192 samples, first-kind Float64 fits took
+2.80 → 1.83 ms and second-kind Float32 fits took 11.09 → 7.73 ms.
+
+The direct probes above were replayed against `766ed8f` with 15 warmed
+calls per case. The one-thread runs used CPU 12 and the eight-thread
+runs used CPUs 8–15. Each cell gives the median in ms, bytes, allocation
+count and ordered first call in ms.
+
+| Native call | 1 thread before | 1 thread after | 8 threads before | 8 threads after |
+| --- | ---: | ---: | ---: | ---: |
+| `times` | 0.171 / 271,800 / 448 / 6.13 | 0.171 / 277,224 / 448 / 7.07 | 0.290 / 271,800 / 448 / 6.02 | 0.280 / 277,256 / 448 / 6.36 |
+| `cumsum` | 0.0509 / 114,480 / 362 / 6.86 | 0.0139 / 33,424 / 145 / 10.02 | 0.0723 / 114,512 / 362 / 6.46 | 0.0143 / 33,424 / 145 / 8.83 |
+
+Three alternating cached Core imports per revision had medians of
+3.40 → 3.39 s with one thread and 3.21 s on both revisions with eight
+threads. Two clean paired precompile runs with two workers on CPUs 6–7
+took 176.1 → 198.3 s and 185.6 → 218.6 s, with numerical tests
+overlapping parts of the runs. The combined Core and extension images grew
+from 121.84 to 122.09 MB. The one-thread legacy roots probe allocated
+7.43 MB on Step 3a and 1.05 MB after this round.
+
+The 39 umbrella and direct benchmark cases were replayed in both thread
+configurations. In two isolated one-thread replays, the warmed
+`roots_many` medians from 25 calls were 8.46–8.47 → 8.30–8.31 ms. The
+native chirp fit with eight threads still returned 2,336 coefficients.
+With default options, its medians after the first batch were
+0.920–0.942 ms before and 0.925–0.940 ms after at roughly 2.64 MB per call.
+
+Standalone Core passed 5,307 checks and the eight-thread native suite
+passed 1,490 checks with the bundled FFTW and default compiler settings.
+The 46 numerical umbrella components passed 13,368 checks with the two
+inherited broken entries and zero failures or errors. The independent
+192-bit and scale-preservation probes passed 22 checks. R2025a passed 243
+upstream checks. The separate FFTW 3.3.8 fixture run passed 72 assertions.
+The full adaptive inference check with FFTW 3.3.8 reports the same Float64
+inference error on `766ed8f` and this revision.
+
 ## Risks and open decisions
 
 - **Accuracy near cutoffs and endpoints.** FMA, batching and new sums can

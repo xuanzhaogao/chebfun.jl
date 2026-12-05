@@ -70,7 +70,7 @@ function _chebtech_series_product(f, g)
     _chebtech_arith_width(f.coeffs, g.coeffs)
     happy = f.ishappy && g.ishappy
     c = _chebtech_product_coefficients(_chebtech_family(f), _tomat(f.coeffs), _tomat(g.coeffs),
-                                      happy, budget)
+                                      happy, budget; bound_tail=true)
     c = c isa Matrix{T} ? c : Matrix{T}(T <: Real ? real.(c) : c)
     return _chebtech_arith_result(f, _chebtech_arith_layout(c::Matrix{T}, f.coeffs, g.coeffs),
                                  happy, budget)

@@ -182,14 +182,14 @@ function _chebtech_pad_columns(c::AbstractMatrix{T}, n, m) where {T}
 end
 
 function _chebtech_product_coefficients(family, f::AbstractMatrix{T}, g::AbstractMatrix{S},
-                                        happy, budget) where {T,S}
+                                        happy, budget; bound_tail=false) where {T,S}
     fn, gn = size(f, 1), size(g, 1)
     fn == 1 && return _chebtech_mult_coefficients(g, f)
     gn == 1 && return _chebtech_mult_coefficients(f, g)
     F, G, pos = _chebtech_prepare_product(f, g)
     c = narrowreal(_chebtech_product_transform(F, G, promote_type(T,S), budget))
     if happy
-        c = _chebtech_simplified_coefficients(c; budget)
+        c = _chebtech_simplified_coefficients(c; budget, bound_tail)
     end
     if pos
         values = abs.(_chebtech_series_transform(family, c, Val(false), budget))
