@@ -25,6 +25,23 @@ using PrecompileTools: @setup_workload, @compile_workload
         end
         ChebfunCore.vals2coeffs(ChebTech2, vals)
         ChebfunCore.coeffs2vals(ChebTech2, vals)
+        for T in (Float32, Float64, ComplexF32, ComplexF64)
+            R = real(T)
+            x = collect(range(R(-1), R(1); length=32))
+            c = T[1, 2, 3, 0, 1, 0, 1, 2, 0]
+            for family in (Chebyshev1, Chebyshev2)
+                f = from_coefficients(family, c)
+                g = from_values(family, hcat(c, c))
+                f(x[1])
+                g(x[1])
+                f(x)
+                evaluate!(Matrix{T}(undef, length(x), 2), g, x)
+                samplevalues(g)
+            end
+        end
+        chop_index(zeros(17))
+        barycentric!(Vector{Float64}(undef, 3), [-0.8, 0.0, 0.5],
+                     [1.0, 0.0, 1.0], [-1.0, 0.0, 1.0], [0.5, -1.0, 0.5])
         c = collect(1.0:8.0)
         cheb2leg(c)
         leg2cheb(c, "norm", "transpose")

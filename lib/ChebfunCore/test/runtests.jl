@@ -1,6 +1,6 @@
 using Test
 
-const COMPONENTS = ("misc", "chebtech", "chebtech1", "chebtech2", "trigtech",)
+const COMPONENTS = ("misc", "chebtech", "chebtech1", "chebtech2", "trigtech", "native",)
 const selected = isempty(ARGS) ? COMPONENTS : ARGS
 
 @testset "ChebfunCore" begin

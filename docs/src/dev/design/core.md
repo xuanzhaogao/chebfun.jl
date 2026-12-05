@@ -1376,6 +1376,137 @@ first 262,145-point second-kind `chebpts` call. Warmed medians were
 54.5 and 16.9 ms, respectively, over 11 calls each. Package import took
 1.88 and 1.72 s.
 
+## Step 3a results
+
+Native first- and second-kind series preserve vector and matrix output
+kinds, including one-column matrices. Conversion from `ChebTech2`
+interprets one column as scalar output and preserves the default 0 × 0
+empty shape. Data constructors own the coefficient and metadata arrays.
+Zero padding preserves construction metadata. Truncation recomputes the
+sample scale and clears the convergence tolerance.
+
+First-kind transforms use the step-2 guarded real-to-real plans. Native
+single-precision second-kind transforms use REDFT00 with both endpoint
+factors and the same parity cleanup. Single-precision constant columns retain exact
+constant coefficients and samples. The double-precision second-kind
+adapter retains the mirrored FFT and borrows packed legacy inputs before
+transforming. A native single-precision plan miss uses the same Chebyshev
+FFT formulas with serial Float32 radix-2 or Bluestein work arrays. The
+legacy FFTW 3.3.8 grouping remains available for bit comparisons.
+
+Native evaluation uses Clenshaw. The Xeon sweep crossed 3,999, 4,000,
+4,001 and 8,193 coefficients independently with 3,999, 4,000, 4,001 and
+16,384 points. The two columns were padded `T₁` and a decaying series
+with a unit highest mode. The grid included endpoints and points
+clustered near them. Against sampled 192-bit direct sums, the largest
+absolute errors were `6.36e-11` for Clenshaw and `2.09e-12` for NDCT.
+At 4,001 × 4,001, the one-thread medians were 9.99 and 20.60 ms.
+At 8,193 × 16,384 they were 82.50 and 50.23 ms at one thread, and
+23.01 and 38.42 ms at eight threads. NDCT did not establish a crossover
+across the tested thread configurations. The legacy large-batch
+selection remains in the compatibility adapter.
+
+Automatic Clenshaw and barycentric evaluation use contiguous point
+chunks with at least 4,096 points and 524,288 recurrence or interpolation
+updates per chunk. A 129 × 16,384 real batch took 0.75 → 0.30 ms for
+Clenshaw and 7.33 → 1.83 ms for barycentric interpolation with
+eight available Julia threads. The complex-output sweeps at the same
+size took 2.24 → 1.05 and 3.23 → 1.49 ms. Serial and automatic results
+were equal across the tested layouts. At 16,384 × 16, the native
+Float32 transform medians were 3.65 → 2.60 ms for first kind and
+23.67 → 12.45 ms for second kind. The transform sweep verified round trips
+and equal serial and automatic coefficient arrays. FFTW and BLAS both
+retained a thread count of one. A separate cold planner-lock sweep of
+both single-precision element types and families at seven lengths from
+2 through 4,097 gave peak absolute round-trip and evaluation errors of
+`2.02e-6` and `9.63e-7`. The caller's FFTW count of three and the
+BLAS count were preserved.
+
+Three R2025a comparisons of adaptive second-kind construction gave
+lengths 63, 2,336 and 1,487 for the Gaussian, chirp and Runge peak.
+Julia gave 65, 2,336 and 1,481 on both revisions. The sampled values
+agreed with MATLAB within `1.3e-15` absolute. The chop cutoff was 18 in
+both implementations. The sine interpolation probe at 16,384 points
+gave the same `2.55e-15` maximum absolute error in MATLAB and Julia.
+
+### Construction and evaluation timings
+
+The comparison uses baseline `5d85960` and Step 3a on `ccmlin078`
+(Xeon Gold 6234, Julia 1.13.0, FFTW 3.3.11, BLAS and OpenMP at one
+thread). Julia ran on CPU 11 with one thread and CPUs 10–17 with
+eight threads. Each cell gives the median of 15 warmed calls in ms,
+Julia bytes and allocation count, and the ordered first call in ms
+after a cached umbrella import.
+
+The first eight cases use `benchmark/cases.toml`. For the direct
+probes, the scalar and batch evaluation series has 129 coefficients
+`sin(k/17)/k^2` and the batch has 16,384 uniform points. The barycentric
+data are sine samples at 129 second-kind nodes. The transform inputs
+are 16,384 × 16 matrices with entries `sin(i/13+j)`. Native `batch!`
+uses a caller-owned workspace and serial execution in both modes.
+
+| Case | 1 thread before | 1 thread after | 8 threads before | 8 threads after |
+| --- | ---: | ---: | ---: | ---: |
+| `smooth_runge` | 2.294 / 3,328,176 / 3,845 / 557.6 | 2.086 / 3,046,576 / 3,709 / 471.5 | 2.238 / 3,332,848 / 3,845 / 476.1 | 2.05 / 3,046,576 / 3,709 / 469.2 |
+| `smooth_piecewise` | 20.62 / 22,355,600 / 290,105 / 314.5 | 17.08 / 21,316,880 / 280,849 / 268.2 | 16.68 / 22,355,600 / 290,105 / 271.2 | 15.91 / 21,316,848 / 280,849 / 268.2 |
+| `oscillatory_long` | 4.087 / 6,000,360 / 4,201 / 155.3 | 3.706 / 5,470,072 / 4,047 / 125.8 | 3.869 / 6,000,360 / 4,201 / 120.6 | 3.661 / 5,470,072 / 4,047 / 121.9 |
+| `fixed_vector` | 8.484 / 18,070,456 / 5,484 / 1424 | 4.334 / 17,021,112 / 5,476 / 824.8 | 6.222 / 18,070,392 / 5,484 / 816.5 | 5.591 / 17,021,112 / 5,476 / 825.4 |
+| `split_breakpoints` | 1.658 / 1,362,720 / 24,271 / 2957 | 1.597 / 1,321,872 / 24,035 / 1838 | 1.736 / 1,363,712 / 24,271 / 1815 | 1.341 / 1,320,880 / 24,035 / 1885 |
+| `endpoint_exponents` | 0.2886 / 238,840 / 4,095 / 2283 | 0.2797 / 229,768 / 4,049 / 1374 | 0.3075 / 238,840 / 4,095 / 1374 | 0.2982 / 229,864 / 4,049 / 1388 |
+| `unbounded_gaussian` | 0.3146 / 485,416 / 2,575 / 245.8 | 0.3043 / 451,528 / 2,499 / 138.5 | 0.3101 / 485,448 / 2,575 / 134.1 | 0.3095 / 451,560 / 2,499 / 161.6 |
+| `unbounded_rational` | 0.2776 / 309,976 / 3,263 / 200.9 | 0.2706 / 291,688 / 3,205 / 153.8 | 0.2727 / 309,976 / 3,263 / 179.7 | 0.2671 / 291,688 / 3,205 / 152.2 |
+| `chebtech2/callback` | 3.564 / 5,472,312 / 3,617 / 185.6 | 3.185 / 4,979,448 / 3,465 / 110.7 | 3.398 / 5,472,344 / 3,617 / 110.3 | 3.195 / 4,979,416 / 3,465 / 110.6 |
+| `chebtech2/scalar` | 0.000706 / 192 / 6 / 46.2 | 0.00047 / 16 / 1 / 72.83 | 0.000532 / 192 / 6 / 27.27 | 0.00047 / 16 / 1 / 75.56 |
+| `clenshaw/batch` | 5.756 / 131,144 / 3 / 80.06 | 0.4162 / 133,416 / 8 / 15.32 | 5.551 / 131,144 / 3 / 46.52 | 0.3284 / 142,184 / 53 / 15.55 |
+| `chebtech2/batch` | 5.788 / 262,368 / 8 / 13.28 | 0.4214 / 133,496 / 10 / 5.501 | 5.564 / 262,368 / 8 / 10.71 | 0.2103 / 142,392 / 55 / 4.937 |
+| `chop` | 0.5279 / 524,608 / 14 / 25.67 | 0.1907 / 262,320 / 8 / 8.539 | 0.3909 / 524,608 / 14 / 14.53 | 0.212 / 262,320 / 8 / 8.122 |
+| `bary` | 12.32 / 17,448,784 / 541 / 12.82 | 3.542 / 136,720 / 14 / 8.438 | 8.068 / 17,448,784 / 541 / 14.82 | 2.328 / 148,528 / 53 / 5.922 |
+| `vals2coeffs/1` | 2.857 / 2,097,432 / 8 / 10.45 | 2.776 / 2,097,448 / 8 / 16.82 | 3.034 / 2,102,952 / 98 / 20.54 | 1.759 / 2,103,208 / 98 / 23.52 |
+| `vals2coeffs/2` | 38.02 / 60,824,592 / 338 / 47.9 | 37.82 / 56,630,656 / 332 / 106.6 | 36.46 / 60,824,592 / 338 / 40.78 | 33.14 / 56,630,112 / 332 / 122.2 |
+| `coeffs2vals/1` | 2.929 / 2,097,432 / 8 / 12.5 | 2.655 / 2,097,448 / 8 / 18.62 | 2.736 / 2,102,952 / 98 / 9.784 | 1.971 / 2,103,208 / 98 / 15.4 |
+| `coeffs2vals/2` | 30.63 / 52,436,912 / 386 / 34.09 | 19.71 / 48,242,432 / 380 / 35.09 | 29.59 / 52,436,912 / 386 / 30.33 | 24.78 / 48,242,432 / 380 / 36.57 |
+
+| Native call | 1 thread | 8 threads |
+| --- | ---: | ---: |
+| `scalar` | 0.000448 / 64 / 2 / 4.482 | 0.000444 / 64 / 2 / 4.357 |
+| `batch` | 0.4176 / 133,480 / 9 / 7.264 | 0.4147 / 142,248 / 54 / 7.522 |
+| `batch!` | 0.4255 / 96 / 1 / 98.72 | 0.3962 / 96 / 1 / 96.4 |
+| `from_coefficients` | 0.01323 / 29,456 / 145 / 6.166 | 0.01325 / 29,456 / 145 / 6.634 |
+| `values/1` | 3.783 / 2,097,800 / 14 / 15.03 | 3.533 / 2,103,560 / 104 / 12.56 |
+| `values/2` | 23.7 / 56,630,480 / 338 / 32.97 | 26.08 / 56,630,480 / 338 / 33.79 |
+| `chop!` | 0.1683 / 64 / 3 / 73.75 | 0.1684 / 64 / 3 / 76.98 |
+| `bary!` | 3.593 / 3,312 / 4 / 7.745 | 2.733 / 15,120 / 43 / 5.042 |
+
+The one- and eight-thread cached imports were 3.72 → 3.51 s and
+3.24 → 3.39 s. With two precompile workers on CPUs 10–11, the isolated
+Core and extension compiler subprocess times summed to 144.5 → 192.8 s.
+Their combined package images grew from 92.22 to 100.54 MB. The remaining
+umbrella precompile stage took 192.5 → 205.5 s. The baseline Core
+precompile command also compiled cold third-party dependencies. The
+subprocess comparison isolates Core and its extension from that stage.
+
+Three fresh one-thread processes on CPU 14 measured median cached
+umbrella imports of 3.82 → 3.55 s and first 16,384-point
+`feval` calls of 13.91 → 4.33 ms. Isolating the first scalar
+`feval` call gave 27.92 → 72.91 ms, even though its warmed
+allocation fell from 192 to 16 bytes. A fresh second-kind forward
+transform gave 131.71 → 132.42 ms. Its ordered first-call difference
+in the table depends on which other transforms and constructors ran
+earlier in that process.
+
+### Verification
+
+With Julia's default flags and the original tolerances, Core passed
+786 `chebtech`, 63 `chebtech1`, 68 `chebtech2` and 2,453 `misc`
+checks. The preferences component passed 38. The standalone native
+suite passed 448 checks on one thread and again on eight, including
+concrete inference for all four storage types and evaluation at 160-bit
+coordinates against a 320-bit reference. Chebfun1D and ChebfunOperators
+passed 3,147 and 2,405 checks. The 46 numerical umbrella components
+passed 13,332 checks with zero failures or errors. Julia counted two
+existing broken checks: periodic ChebFun3 composition and the opt-in
+FFTW 3.3.8 parity skip.
+
 ## Risks and open decisions
 
 - **Accuracy near cutoffs and endpoints.** FMA, batching and new sums can

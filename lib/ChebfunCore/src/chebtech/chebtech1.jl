@@ -123,14 +123,25 @@ function vals2coeffs(::Type{ChebTech1}, values::AbstractMatrix)
     n = size(values, 1)
     n <= 1 && return _fft_prep(values)
     values = _chebtech1_fft_input(values)
+    return narrowreal(_chebtech_transform(ChebTech1, values, Val(true), _execution_budget(ExecutionOptions())))
+end
+
+function _chebtech_transform(::Type{ChebTech1}, values, ::Val{true}, budget)
+    n = size(values, 1)
     native = _r2r_transform(values, FFTW.REDFT10, inv(n);
-                            first_output=0.5, reverse_input=true, parity=:coefficients)
-    native === nothing || return narrowreal(native)
+                            first_output=0.5, reverse_input=true, parity=:coefficients, threading=budget > 1)
+    native === nothing || return native
+    return _chebtech1_values_fft(values)
+end
+
+function _chebtech1_values_fft(values)
+    n = size(values, 1)
     isEven = vec(mmaxdim(abs.(values .- flipud(values)), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
-    w = 2 .* _chebtech1_rotation.(collect(0:n-1) .* pi ./ (2 * n))
+    R = real(eltype(values))
+    w = [2 * _chebtech1_fft_rotation(k, n, R) for k in 0:n-1]
     tmp = [values[n:-1:1, :]; values]
-    coeffs = _fftcols(tmp; inverse = true, matlab_batch = true)
+    coeffs = _chebtech_fftcols(tmp; inverse = true, matlab_batch = true)
     coeffs = w .* coeffs[1:n, :]
     coeffs[1, :] = coeffs[1, :] ./ 2
     if eltype(values) <: Real
@@ -140,7 +151,7 @@ function vals2coeffs(::Type{ChebTech1}, values::AbstractMatrix)
     end
     coeffs[2:2:end, isEven] .= 0
     coeffs[1:2:end, isOdd] .= 0
-    return floatmat(coeffs)
+    return coeffs
 end
 vals2coeffs(T::Type{ChebTech1}, values::AbstractVector) = vec(vals2coeffs(T, _tomat(values)))
 vals2coeffs(T::Type{ChebTech1}, values::Number) = values
@@ -156,19 +167,29 @@ function coeffs2vals(::Type{ChebTech1}, coeffs::AbstractMatrix)
     n, m = size(coeffs)
     n <= 1 && return _fft_prep(coeffs)
     coeffs = _chebtech1_fft_input(coeffs)
+    return narrowreal(_chebtech_transform(ChebTech1, coeffs, Val(false), _execution_budget(ExecutionOptions())))
+end
+
+function _chebtech_transform(::Type{ChebTech1}, coeffs, ::Val{false}, budget)
     native = _r2r_transform(coeffs, FFTW.REDFT01, 0.5;
-                            first_input=2, reverse_output=true, parity=:values)
-    native === nothing || return narrowreal(native)
+                            first_input=2, reverse_output=true, parity=:values, threading=budget > 1)
+    native === nothing || return native
+    return _chebtech1_coeffs_fft(coeffs)
+end
+
+function _chebtech1_coeffs_fft(coeffs)
+    n, m = size(coeffs)
     isEven = vec(mmaxdim(abs.(coeffs[2:2:end, :]), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(coeffs[1:2:end, :]), 1) .== 0)
     # The zero phase is positive in MATLAB's negative rotation vector.
-    w = _chebtech1_rotation.(collect(0:-1:(1-2n)) .* pi ./ (2 * n)) ./ 2
+    R = real(eltype(coeffs))
+    w = [_chebtech1_fft_rotation(k, n, R) / 2 for k in 0:-1:(1-2n)]
     w[1] = 2 * w[1]
     w[n+1] = 0
     w[n+2:end] = -w[n+2:end]
-    c_mirror = [coeffs; ones(1, m); coeffs[end:-1:2, :]]
+    c_mirror = [coeffs; ones(eltype(coeffs), 1, m); coeffs[end:-1:2, :]]
     c_weight = c_mirror .* w
-    values = _fftcols(c_weight; matlab_batch = true)
+    values = _chebtech_fftcols(c_weight; matlab_batch = true)
     values = values[n:-1:1, :]
     if eltype(coeffs) <: Real
         values = real.(values)
@@ -177,7 +198,7 @@ function coeffs2vals(::Type{ChebTech1}, coeffs::AbstractMatrix)
     end
     values[:, isEven] = (values[:, isEven] .+ flipud(values[:, isEven])) ./ 2
     values[:, isOdd] = (values[:, isOdd] .- flipud(values[:, isOdd])) ./ 2
-    return floatmat(values)
+    return values
 end
 coeffs2vals(T::Type{ChebTech1}, coeffs::AbstractVector) = vec(coeffs2vals(T, _tomat(coeffs)))
 coeffs2vals(T::Type{ChebTech1}, coeffs::Number) = coeffs

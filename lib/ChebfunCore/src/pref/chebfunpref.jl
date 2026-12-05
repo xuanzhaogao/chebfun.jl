@@ -134,7 +134,22 @@ function chebfunpref_factoryDefaultPrefs()
     return p
 end
 
+const _CHEBFUNPREF_LOCK = ReentrantLock()
 const _CHEBFUNPREF_DEFAULTS = Ref{Union{Nothing,MStruct}}(nothing)
+
+# A process-default snapshot owns array-valued settings such as column
+# tolerances. In other callers MStruct's shallow array-copy rules still apply.
+_chebfunpref_copy_default(value) = value
+_chebfunpref_copy_default(value::AbstractArray) = copy(value)
+function _chebfunpref_copy_default(s::MStruct)
+    d = copy(_mdict(s))
+    for (k, v) in d
+        if v isa Union{MStruct,AbstractArray}
+            d[k] = _chebfunpref_copy_default(v)
+        end
+    end
+    return MStruct(d)
+end
 
 # Port of the private static method chebfunpref.manageDefaultPrefs('get').
 function _chebfunpref_defaults()
@@ -203,7 +218,7 @@ Preferences: `domain`, `splitting`, `splitPrefs.splitLength`,
 `p.chebfuneps`); `p.name = v` assigns it (unknown names go into `techPrefs`).
 """
 function chebfunpref(inPrefList::MStruct = MStruct(); kw...)
-    outList = copy(_chebfunpref_defaults())
+    outList = lock(() -> _chebfunpref_copy_default(_chebfunpref_defaults()), _CHEBFUNPREF_LOCK)
     _chebfunpref_merge_into!(outList, _pref_normalizeTech!(copy(inPrefList)))
     if !isempty(kw)
         _chebfunpref_merge_into!(outList, _pref_normalizeTech!(MStruct(; kw...)))
@@ -355,26 +370,27 @@ Port of `chebfunpref.setDefaults`: set the default preferences.  A value
 `"factory"` restores the factory value of that preference.
 """
 function chebfunpref_setDefaults(varargin...)
-    chebpref_setDefaults(inPref -> chebfunpref(inPref), _chebfunpref_manageDefaultPrefs,
-                         varargin...)
+    return lock(_CHEBFUNPREF_LOCK) do
+        chebpref_setDefaults(chebfunpref, _chebfunpref_manageDefaultPrefs, varargin...)
+    end
 end
 
 # Port of the private static method chebfunpref.manageDefaultPrefs.
 function _chebfunpref_manageDefaultPrefs(cmd, varargin...)
     if cmd == "get"
-        return _chebfunpref_defaults()
+        return _chebfunpref_copy_default(_chebfunpref_defaults())
     elseif cmd == "set-factory"
         _CHEBFUNPREF_DEFAULTS[] = chebfunpref_factoryDefaultPrefs()
     elseif cmd == "set"
         args = Any[varargin...]
         if args[1] isa MStruct
-            _CHEBFUNPREF_DEFAULTS[] = _pref_normalizeTech!(copy(args[1]))
+            _CHEBFUNPREF_DEFAULTS[] = _pref_normalizeTech!(_chebfunpref_copy_default(args[1]))
         else
             defaultPrefs = _chebfunpref_defaults()
             factoryPrefs = chebfunpref_factoryDefaultPrefs()
             while !isempty(args)
                 prefName = args[1]
-                prefValue = args[2]
+                prefValue = _chebfunpref_copy_default(args[2])
                 wantFactory = (prefValue isa AbstractString || prefValue isa Symbol) &&
                               String(prefValue) == "factory"
                 if prefName isa Union{AbstractVector,Tuple} && !(prefName isa AbstractString) &&
