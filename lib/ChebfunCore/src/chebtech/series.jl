@@ -151,7 +151,6 @@ function resize_series(f::_ChebyshevSeries, n::Integer; execution::ExecutionOpti
     n == length(f) && return f
     F = _chebtech_family(f)
     c = zeros(eltype(f), n, Base.tail(size(f.coeffs))...)
-    _chebtech_check_shape(c)
     rows = min(n, length(f))
     for (dest, src) in zip(eachcol(c), eachcol(f.coeffs))
         copyto!(dest, 1, src, 1, rows)
@@ -162,9 +161,13 @@ function resize_series(f::_ChebyshevSeries, n::Integer; execution::ExecutionOpti
     return _chebtech_series_from_data(F, c, nothing, f.ishappy, nothing, nothing, _execution_budget(execution))
 end
 
-Chebyshev2(f::ChebTech2) =
-    from_coefficients(Chebyshev2, size(f.coeffs, 2) == 1 ? vec(f.coeffs) : f.coeffs;
-                      ishappy=f.ishappy)
+function Chebyshev2(f::ChebTech2)
+    c = f.coeffs
+    m = size(c, 2)
+    # Legacy prolongation can give an empty series a nonzero row count.
+    m == 0 && return _chebtech_owned(Chebyshev2, copy(c), f.ishappy, Float64[], nothing)
+    return from_coefficients(Chebyshev2, m == 1 ? vec(c) : c; ishappy=f.ishappy)
+end
 
 function ChebTech2(f::Chebyshev2)
     c = _tomat(f.coeffs)
@@ -189,7 +192,7 @@ function _chebtech_series_transform(F, u::AbstractVector{T}, dir, budget) where 
     return vec(_chebtech_series_transform(F, _tomat(u), dir, budget))
 end
 function _chebtech_series_transform(F, u::AbstractMatrix{T}, dir, budget) where {T}
-    size(u, 1) <= 1 && return Matrix{T}(u)
+    (isempty(u) || size(u, 1) == 1) && return Matrix{T}(u)
     tech = _chebtech_series_tech(F)
     v = _tomat(u)
     # In the established second-kind double-precision route, retaining the

@@ -81,6 +81,18 @@ end
         @test restored.coeffs !== old.coeffs
         @test !Base.mightalias(restored.coeffs, f.coeffs)
     end
+    for happy in (false, true)
+        old = prolong(ChebTech2(), 3)
+        old.ishappy = happy
+        f = Chebyshev2(old)
+        restored = ChebTech2(f)
+        @test size(coefficients(f)) == size(samplevalues(f)) == size(restored.coeffs) == (3, 0)
+        @test f.ishappy === restored.ishappy === happy
+        @test f.coeffs !== old.coeffs && restored.coeffs !== f.coeffs
+        @test size(f([-1.0, 1.0])) == (2, 0)
+        @test size(coefficients(resize_series(f, 4))) == (4, 0)
+        @test size(coefficients(resize_series(f, 0))) == (0, 0)
+    end
     f = from_coefficients(Chebyshev2, ComplexF32[1, 2])
     @test ChebTech2(f).coeffs isa Matrix{Float64}
 end

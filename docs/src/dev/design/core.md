@@ -1380,8 +1380,9 @@ first 262,145-point second-kind `chebpts` call. Warmed medians were
 
 Native first- and second-kind series preserve vector and matrix output
 kinds, including one-column matrices. Conversion from `ChebTech2`
-interprets one column as scalar output and preserves the default 0 × 0
-empty shape. Data constructors own the coefficient and metadata arrays.
+interprets one column as scalar output and preserves the row count of
+zero-column empty series, including those padded by `prolong`. Data
+constructors own the coefficient and metadata arrays.
 Zero padding preserves construction metadata. Truncation recomputes the
 sample scale and clears the convergence tolerance.
 
@@ -1506,6 +1507,35 @@ passed 3,147 and 2,405 checks. The 46 numerical umbrella components
 passed 13,332 checks with zero failures or errors. Julia counted two
 existing broken checks: periodic ChebFun3 composition and the opt-in
 FFTW 3.3.8 parity skip.
+
+The first review round restored MATLAB's horizontal layout for
+multicomponent barycentric interpolation at matrix points. For multiple
+components, point arrays with more than two dimensions raise
+`CHEBFUN:bary:evalArrayAtNDArray`. The legacy series conversion preserves
+the padded empty shape and happiness flag. Per-call preferences are checked
+against the requested technology after inheriting the selected technology's
+defaults and stored preferences.
+R2025a passed the 14 upstream `bary` checks and six targeted checks.
+The 3 × 4 point matrix with two components returned a 3 × 8 matrix with
+maximum absolute error `3.55e-15` against the polynomial values.
+Julia passed 3,844 standalone Core checks, including 468 native checks,
+and repeated those 468 native checks with eight threads. Chebfun1D and
+ChebfunOperators passed 3,147 and 2,405 checks. The 46 numerical umbrella
+components passed 13,338 checks, including 38 preference checks, with
+the two inherited broken entries and zero failures or errors.
+
+Two review-round benchmark replays against `5d85960` used the same
+15-call medians and CPU affinities as above. The warmed 16,384-point
+legacy `feval` medians were 5.52–5.55 → 0.43–0.68 ms on one thread and
+5.55–5.58 → 0.34–0.48 ms on eight. Ordered first calls were
+10.43–11.52 → 5.20–7.32 ms and 10.73–10.89 → 5.46–5.70 ms,
+respectively. The call allocated 262,368 → 133,496 bytes in 8 → 10
+allocations on one thread, and 262,368 → 142,392 bytes in 8 → 55
+allocations on eight. Native `batch!` used 96 bytes in one allocation
+with either thread count. Across both thread counts, ordered legacy scalar
+first calls were 27.51–29.84 → 74.59–112.80 ms. Cached umbrella imports
+ranged from 3.59 to 3.70 s on the baseline and from 3.93 to 6.00 s on the
+review revision.
 
 ## Risks and open decisions
 

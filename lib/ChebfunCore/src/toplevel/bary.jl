@@ -2,28 +2,35 @@
     bary(x, fvals, xk=chebpts2(n), vk=barywts2(n))
 
 Port of bary.m: barycentric interpolation of the values `fvals` (n x m) at
-nodes `xk` with weights `vk`, evaluated at `x`.  Returns a Vector for m == 1 and
-vector `x`, else a length(x) x m Matrix (scalar x and m == 1 gives a scalar).
+nodes `xk` with weights `vk`, evaluated at `x`. For one component the result
+has the shape of `x`. For multiple components, the interpolated blocks are
+concatenated horizontally and `x` must have at most two dimensions. Constant
+and NaN data retain the legacy flattened multicomponent layout.
 """
 function bary(x, fvals::AbstractVecOrMat, xk = nothing, vk = nothing)
     F = fvals isa AbstractVector ? reshape(fvals, :, 1) : fvals
     n, m = size(F)
+    scalarx = x isa Number
+    sizex = scalarx ? () : size(x)
+    if m > 1 && length(sizex) > 2
+        cheb_error("CHEBFUN:bary:evalArrayAtNDArray",
+                   "BARY does not support evaluation of vectors of polynomials at inputs with more than two dimensions.")
+    end
     if xk === nothing
         xk = chebpts(ChebTech2, n)
     end
     if vk === nothing
         vk = barywts(ChebTech2, n)
     end
-    scalarx = x isa Number
     xv = scalarx ? [x] : vec(x)
-    sizex = scalarx ? () : size(x)
     if isempty(xv)
         return scalarx ? x : copy(x)
     end
     T = promote_type(eltype(F), eltype(xv), eltype(vk), Float64)
+    has_nan_samples = n != 1 && any(isnan, F)
     if n == 1
         fx = repeat(Matrix{T}(F), length(xv), 1)
-    elseif any(isnan, F)
+    elseif has_nan_samples
         fx = fill(T(NaN), length(xv), m)
     elseif length(xv) < 4 * length(xk)
         fx = zeros(T, length(xv), m)
@@ -41,6 +48,8 @@ function bary(x, fvals::AbstractVecOrMat, xk = nothing, vk = nothing)
     if m == 1
         scalarx && return fx[1, 1]
         return length(sizex) == 1 ? vec(fx) : reshape(fx, sizex)
+    elseif m > 1 && length(sizex) == 2 && n != 1 && !has_nan_samples
+        return reshape(fx, sizex[1], sizex[2] * m)
     end
     return fx
 end

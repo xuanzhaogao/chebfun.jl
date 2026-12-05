@@ -52,14 +52,18 @@ using ChebfunCore: linspace
     @test norm(vec(difference), Inf) < tol
 
     # Check row vector and matrix input with array of polynomials.
-    # (MATLAB's q(xr_row) = [q1(xr_row) q2(xr_row)] is a 1 x 2000 row, and
-    # bary returns 1 x 2000 as well; here bary returns a 1000 x 2 matrix, so
-    # compare against the column-wise values.)
     xk, _, vk = chebpts(16; nargout = 3)
-    difference = q(vec(xr_row)) - bary(xr_row, q(xk), xk, vk)
-    @test norm(vec(difference), Inf) < tol
-    difference = q(vec(xr_mtx)) - bary(xr_mtx, q(xk), xk, vk)
-    @test norm(vec(difference), Inf) < tol
+    for x in (xr_row, xr_mtx, xr_mtx[1:3, 1:4])
+        expected = q(x)
+        actual = bary(x, q(xk), xk, vk)
+        @test size(actual) == size(expected)
+        @test norm(vec(expected - actual), Inf) < tol
+    end
+    @test_throws ChebfunCore.ChebfunError(
+        "CHEBFUN:bary:evalArrayAtNDArray",
+        "BARY does not support evaluation of vectors of polynomials at inputs with more than two dimensions.",
+    ) bary(xr_3mtx, q(xk), xk, vk)
+    @test bary(xr_mtx[1:3, 1:4], [2.0 5.0]) == repeat([2.0 5.0], 12, 1)
 
     # Make sure (a smaller version of) the example from the file doesn't crash.
     ok = try

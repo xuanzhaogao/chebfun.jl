@@ -26,6 +26,17 @@
     @test_throws ArgumentError ExecutionOptions(; threading=:invalid)
 end
 
+@testset "mixed technology overrides" begin
+    p = chebfunpref(MStruct(tech=TrigTech, minSamples=33, sampleTest=false))
+    for legacy in (p, p.techPrefs)
+        o = @test_logs ApproximationOptions(Chebyshev2, legacy, MStruct(useTurbo=true, minSamples=65))
+        @test o.turbo && !o.sample_test
+        @test o.min_samples == 65 && o.max_length == 65536
+        @test_logs (:warn, r"'gridType'.*CHEBFUN:CHEBTECH:techPref:unknownPref") ApproximationOptions(
+            Chebyshev2, legacy, MStruct(gridType=1))
+    end
+end
+
 @testset "legacy preference snapshots" begin
     @test ApproximationOptions(Chebyshev2, MStruct(happinessCheck="standardCheck")).convergence ===
           ChebfunCore.standardCheck

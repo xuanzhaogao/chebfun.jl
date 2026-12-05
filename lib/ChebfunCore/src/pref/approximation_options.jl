@@ -88,12 +88,20 @@ function ApproximationOptions(family, legacy::Union{ChebfunPref,TechPrefsProxy,M
     p = if overrides === nothing
         techPref(T, legacy)
     else
-        # Merge stored and per-call fields before applying the selected
-        # technology's defaults and unknown-option warning rules.
         selected = legacy isa TechPrefsProxy ? getfield(legacy, :pref) : legacy
         P = selected isa ChebfunPref ? _prefList(selected).tech : T
-        merged = techPref(P, chebpref_mergePrefStructs(_chebtech_stored_prefs(selected), overrides))
-        P === T ? merged : chebpref_mergePrefStructs(techPref(T), merged)
+        stored = _chebtech_stored_prefs(selected)
+        if P === T
+            techPref(T, chebpref_mergePrefStructs(stored, overrides))
+        else
+            # Validate each layer against the technology that owns it.
+            inherited = techPref(P, stored)
+            merged = techPref(T, overrides)
+            for name in fieldnames_m(inherited)
+                isfield(overrides, name) || setproperty!(merged, name, getproperty(inherited, name))
+            end
+            merged
+        end
     end
     fixed = _isemptyval(p.fixedLength) || isnan(p.fixedLength) ? nothing : Int(p.fixedLength)
     tol = p.chebfuneps
