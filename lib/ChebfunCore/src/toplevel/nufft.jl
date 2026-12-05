@@ -23,7 +23,7 @@ function chebfun_nufft(c, x = nothing, omega = nothing, type = nothing; nargout:
     elseif type === nothing
         type = omega
         if length(type) == 1
-            type = type isa AbstractArray ? type[1] : type
+            type = type isa AbstractArray ? first(type) : type
             if type == 1
                 f, p = _nufft_type1(cv, x, eps())
             elseif type == 2
@@ -92,6 +92,7 @@ function _nufft_type2(c, x, tol)
 end
 
 function _nufft_type3(c, x, omega, tol)
+    c, x, omega = _fft_pack_axes(c), _fft_pack_axes(x), _fft_pack_axes(omega)
     native = _nufft_native_type3(c, x, omega, tol)
     native === nothing || return native, nothing
     # Type-III NUFFT: f_j = sum_k c_k exp(-2 pi i x_j omega_k).

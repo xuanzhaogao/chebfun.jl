@@ -350,11 +350,70 @@ end
     end
 end
 
+@testset "Offset axes in cold and warm FFTs" begin
+    C = ChebfunCore
+    if C._fft_has_thread_query()
+        for (f, reference, x, kind) in (
+            (C.mfft, FFTW.fft, sin.(1:48), :r2c),
+            (C.mifft, FFTW.ifft, cis.(1:48), :bwd),
+        )
+            offset = view(x, Base.IdentityUnitRange(2:48))
+            packed = collect(offset)
+            C._fft_take(C._fft_workspace_cache(), (kind, length(offset), 1))
+            expected = reference(packed)
+            FFTW.set_num_threads(3) do
+                @test f(offset) ≈ expected rtol=16eps()
+            end
+            FFTW.set_num_threads(1) do
+                warm = f(packed)
+                @test f(offset) == warm
+            end
+        end
+    end
+end
+
+@testset "Offset axes in type III NUFFT" begin
+    if ChebfunCore._fft_has_thread_query()
+        n = 1024
+        k = 0:n-1
+        c = exp.(-k ./ 128) .* cis.(k ./ 5)
+        x = (k .+ 0.1 .* sin.(k)) ./ n
+        omega = k .+ 0.2 .* sin.(k)
+        c_offset = view([0; c], Base.IdentityUnitRange(2:n+1))
+        x_offset = view([0; 0; x], Base.IdentityUnitRange(3:n+2))
+        omega_offset = view([0; 0; 0; omega], Base.IdentityUnitRange(4:n+3))
+        for count in (3, 1)
+            FFTW.set_num_threads(count) do
+                expected = chebfun_nufft(c, x, omega, 3)
+                @test chebfun_nufft(c_offset, x_offset, omega_offset, 3) == expected
+            end
+        end
+    end
+end
+
 @testset "Jacobi conversion of padded constants" begin
     x = [1.0; zeros(4095)]
     for (a, b) in ((25.0, 25.0), (0.25, 50.0), (50.0, -0.75))
         @test cheb2jac(x, a, b) == x
         @test jac2cheb(x, a, b) == x
+    end
+end
+
+@testset "Jacobi conversion near minus one" begin
+    a, b = nextfloat(-1.0), nextfloat(-1.0, 2)
+    linear = cheb2jac([0.0, 1.0], a, b)
+    quadratic = cheb2jac([0.0, 0.0, 1.0], a, b)
+    setprecision(BigFloat, 256) do
+        alpha, beta = BigFloat(a), BigFloat(b)
+        for x in BigFloat[-1, -0.5, 0, 0.25, 1]
+            u, v = (x-1)/2, (x+1)/2
+            p1 = (beta+1)*u + (alpha+1)*v
+            p2 = (beta+1)*(beta+2)/2*u^2 + (alpha+2)*(beta+2)*u*v +
+                 (alpha+1)*(alpha+2)/2*v^2
+            @test abs(linear[1] + linear[2]*p1 - x) <= 4eps()
+            @test abs(quadratic[1] + quadratic[2]*p1 + quadratic[3]*p2 -
+                      (2x^2-1)) <= 4eps()
+        end
     end
 end
 
@@ -369,4 +428,11 @@ end
     @test cheb2jac(x, 50.0, 25.0) ≈ j rtol=4eps()
     @test jac2cheb(j, 50.0, 25.0) ≈ x rtol=4eps()
     @test all(iszero, view(cheb2jac(x, 50.0, 25.0), 3:4096, :))
+
+    c = [zeros(Float32, 127); 1f0]
+    wide = jac2cheb(c, 50f0, 25f0)
+    @test wide isa Vector{Float64}
+    @test all(isfinite, wide)
+    @test sum(BigFloat, wide) ≈ binomial(big(177), 127) rtol=2e-13
+    @test eltype(jac2cheb(Float32[0, 1], 50f0, 25f0)) === Float32
 end

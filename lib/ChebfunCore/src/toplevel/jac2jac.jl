@@ -62,14 +62,18 @@ end
 function _jac2jac_recurrence(::Type{R}, n, alpha, beta) where {R}
     a, b = R(alpha), R(beta)
     apb = a + b
+    a1, b1 = 1 + a, 1 + b
+    shifted_sum = a1 + b1
     A, B, D = (Vector{R}(undef, n) for _ in 1:3)
-    A[1], B[1], D[1] = (apb + 2) / 2, (a - b) / 2, zero(R)
+    A[1], B[1], D[1] = shifted_sum / 2, (a - b) / 2, zero(R)
     for k in 2:n
+        offset = k - 2
         z = 2k + apb
-        den = 2k * (k + apb)
+        z_minus_two = 2offset + shifted_sum
+        den = 2k * (offset + shifted_sum)
         A[k] = (z - 1) * z / den
-        B[k] = (z - 1) * (a - b) * apb / (den * (z - 2))
-        D[k] = 2 * (k + a - 1) * (k + b - 1) * z / (den * (z - 2))
+        B[k] = (z - 1) * (a - b) * apb / (den * z_minus_two)
+        D[k] = 2 * (offset + a1) * (offset + b1) * z / (den * z_minus_two)
     end
     return A, B, D
 end
@@ -79,8 +83,8 @@ function _jac2jac_clenshaw(::Type{R}, C, source, target) where {R}
     source == target && return Matrix{S}(C)
     # Trailing zero coefficients have no effect on the recurrence.
     n = maximum(col -> something(findlast(!iszero, col), 0), eachcol(C); init=0)
-    out = zeros(S, size(C))
     if n <= 1
+        out = zeros(S, size(C))
         n == 1 && (out[1, :] .= view(C, 1, :))
         return out
     end
@@ -91,6 +95,7 @@ function _jac2jac_clenshaw(::Type{R}, C, source, target) where {R}
     # Multiplication by x in the target basis is tridiagonal.
     upper, diagonal, lower = d ./ a, -b ./ a, inv.(a)
     T = promote_type(S, W)
+    out = zeros(T, size(C))
     curr, next, prev = (zeros(T, n) for _ in 1:3)
     for col in axes(C, 2)
         # Each descending step increases the active degree by one.
@@ -111,7 +116,10 @@ function _jac2jac_clenshaw(::Type{R}, C, source, target) where {R}
         end
         view(out, 1:n, col) .= next
     end
-    return out
+    S === T && return out
+    # Preserve the wider result when a single-precision output would overflow.
+    narrowed = Matrix{S}(out)
+    return all(isfinite, narrowed) ? narrowed : out
 end
 
 function _jac2jac_fractionalConversion(v, alpha, beta, gam)

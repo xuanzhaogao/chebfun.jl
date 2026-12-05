@@ -911,10 +911,13 @@ The fallback transforms finite components once and adds exceptional
 components at their DFT phases. Zero phase weights contribute zero.
 At length 37, `fft([Inf; ones(36)])` returns infinities, including at DC,
 as in R2025a. FFTW's butterfly schedules can change nonfinite propagation
-at other layouts. On the bundled FFTW, a length-32 real FFT of this
-input gave 5 infinities and 12 NaNs with `ESTIMATE`. With
-`ESTIMATE | NO_SIMD`, all 17 bins were infinite, as in the serial
-fallback. FFTW 3.3.8 keeps the original grouping and ported
+at other layouts. The cold fallback can return a different pattern of
+Inf and NaN components. The third bin of a real FFT of
+`[1, 1, 1, Inf, 1]` is `complex(Inf, -Inf)` on the cold fallback and
+`complex(NaN, -Inf)` with a warm FFTW plan and R2025a. On the bundled
+FFTW, a length-32 real FFT of `[Inf; ones(31)]` gave 5 infinities and
+12 NaNs with `ESTIMATE`. With `ESTIMATE | NO_SIMD`, all 17 bins were
+infinite, as in the serial fallback. FFTW 3.3.8 keeps the original grouping and ported
 algorithms for bit parity. DCT and DST I–IV use native r2r on the FFTW
 provider, as do first-kind Chebyshev conversions. The MKL provider uses
 the ported FFT adapters. Compatibility entry points pack offset axes
@@ -947,6 +950,13 @@ preserves padded constants exactly in both directions. On input
 `cheb2jac` and `jac2cheb` coefficient errors against 256-bit reference
 plans were `1.93e-18` and `4.51e-13` in relative max norm. The
 corresponding errors on the base revision were `5.80e31` and `2.33e38`.
+
+The recurrence forms small shifts directly from `1 + α` and `1 + β`.
+For the first two Float64 exponents above −1, converting `T₁` gave a
+maximum pointwise error of `5.55e-17` at 11 points in 256-bit evaluation.
+The fallback retains its wider coefficients if narrowing would overflow.
+For Float32 input `P₁₂₇` with `(α, β) = (50, 25)`, all 128 coefficients
+were finite in Float64, with relative error `1.55e-15` at `x = 1`.
 
 The round-three sweep used lengths 32, 512, 513, 1,024 and 4,096, and
 all pairs from `{-0.95, -0.5, 0, 0.25, 0.75, 2, 5, 10, 25, 50}`.

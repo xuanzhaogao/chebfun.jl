@@ -212,7 +212,7 @@ matrices are transformed along the requested dimension. Real input -> r2c
 except that an unchanged length-one transform preserves input storage.
 """
 function mfft(x::AbstractVecOrMat, n = nothing, dim = nothing)
-    x = _fft_prep(x)
+    x = _fft_prep(_fft_pack_axes(x))
     dim === nothing && (dim = (x isa AbstractMatrix && size(x, 1) == 1) ? 2 : 1)
     dim == 2 && return permutedims(mfft(permutedims(x), n, 1))
     input_length = size(x, 1)
@@ -268,7 +268,7 @@ function mifft(x::AbstractVecOrMat, args...)
     end
     n = length(a) >= 1 ? a[1] : nothing
     dim = length(a) >= 2 ? a[2] : nothing
-    x = _fft_prep(x)
+    x = _fft_prep(_fft_pack_axes(x))
     dim === nothing && (dim = (x isa AbstractMatrix && size(x, 1) == 1) ? 2 : 1)
     if dim == 2
         y = mifft(permutedims(x), n, 1, sym ? "symmetric" : "nonsymmetric")
@@ -302,6 +302,9 @@ function mifft(x::AbstractVecOrMat, args...)
     end
     return out
 end
+
+# Pack offset inputs in axis order before the transform indexes from one.
+_fft_pack_axes(x) = Base.has_offset_axes(x) ? collect(x) : x
 
 # Keep the input's real or complex storage when choosing the FFT plan.
 _fft_prep(x::AbstractVecOrMat{<:Real}) = Float64.(x)
