@@ -35,7 +35,7 @@ a nested array or struct before modifying it through a shallow copy.
 ## Graphics and GUI
 
 Load a Makie backend such as `CairoMakie` to activate the
-[plotting extension](guide/plotting.md). Chebfun plotting calls create
+[plotting extension](usage.md#Plotting-with-Makie). Chebfun plotting calls create
 a Makie figure and axis. Pass a `ChebAxes` first to collect MATLAB-style
 graphics handles and reproduce `hold` behavior. Contour methods that
 support `nargout=2` return the contour matrix and recorded handle.
