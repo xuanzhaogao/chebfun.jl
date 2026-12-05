@@ -178,7 +178,7 @@ end
 function _chebtech_barycentric_blas!(dest, x, values, nodes, weights)
     for j in eachindex(x)
         xx = weights ./ (x[j] .- nodes)
-        dest[j, :] = (transpose(xx) * values) ./ sum(xx)
+        dest[j, :] = (transpose(xx) * values) ./ msum(xx)
     end
     return dest
 end

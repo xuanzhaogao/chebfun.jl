@@ -224,6 +224,11 @@ end
         @test isequal(D, core.chebcolloc_baryDiffMat(x, w, 1, t))
         _, q = chebpts(n, T === ChebTech1 ? 1 : 2; nargout=2)
         @test q == core.quadwts(T, n)
-        @test abs(sum(q) - (n == 0 ? 0 : 2)) <= 4eps()
+        mass = n == 0 ? 0 : 2
+        exact_mass = sum(BigFloat, q; init=BigFloat(0))
+        ku = max(n - 1, 0) * (eps() / 2)
+        # Check FFT weight error separately and bound any sum tree by γₙ₋₁ times the positive weight mass.
+        @test all(>=(0), q) && abs(exact_mass - mass) <= 4eps() &&
+              abs(sum(q) - exact_mass) <= (ku / (1 - ku)) * exact_mass
     end
 end

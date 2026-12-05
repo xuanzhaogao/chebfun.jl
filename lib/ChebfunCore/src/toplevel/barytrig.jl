@@ -171,8 +171,8 @@ function prztrig(zj::AbstractVector, fj::AbstractVector, wj::AbstractVector, for
         deleteat!(pol, polI[1:numI])
     end
     # Project poles and zeros onto the strip [0, 2*pi):
-    pol = pol .- 2 * pi .* floor.(real.(pol ./ (2 * pi)))
-    zer = zer .- 2 * pi .* floor.(real.(zer ./ (2 * pi)))
+    pol = _prztrig_project_period.(pol)
+    zer = _prztrig_project_period.(zer)
     # Compute residues:
     if !isempty(pol)
         if form == "even"
@@ -187,6 +187,14 @@ function prztrig(zj::AbstractVector, fj::AbstractVector, wj::AbstractVector, for
         res = ComplexF64[]
     end
     return pol, res, zer
+end
+
+function _prztrig_project_period(z)
+    period = 2 * pi
+    projected = z - period * floor(real(z / period))
+    # An eigenvalue at the period boundary can round one ulp below 2π.
+    # Use the same endpoint as when the period addition rounds up to 2π.
+    return real(projected) == prevfloat(period) ? complex(period, imag(projected)) : projected
 end
 
 """
