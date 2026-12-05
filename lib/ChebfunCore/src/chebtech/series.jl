@@ -94,9 +94,9 @@ _chebtech_sample_scale(v::AbstractMatrix{T}) where {T} =
 _chebtech_owned(F, c, happy, scale, tol) =
     F(_ChebyshevOwned(), c, happy, scale, tol, real(eltype(c)))
 
-function _chebtech_series_from_data(F, c, samples, happy, scale, tol, budget)
+function _chebtech_series_from_data(F, c, samples, happy, scale, tol, threading)
     normal_scale = if scale === nothing
-        _chebtech_sample_scale(samples === nothing ? _chebtech_series_transform(F, c, Val(false), budget) : samples)
+        _chebtech_sample_scale(samples === nothing ? _chebtech_series_transform(F, c, Val(false), threading) : samples)
     else
         _chebtech_metadata(c, scale, :vscale)
     end
@@ -116,8 +116,8 @@ function from_coefficients(F::Type{<:_ChebyshevSeries}, c::AbstractVecOrMat{T};
                            ishappy::Bool=!isempty(c), vscale=nothing, epslevel=nothing,
                            execution::ExecutionOptions=ExecutionOptions()) where {T<:_R2RNumber}
     _chebtech_check_shape(c)
-    budget = _execution_budget(execution)
-    return _chebtech_series_from_data(F, Array(c), nothing, ishappy, vscale, epslevel, budget)
+    threading = _execution_threading(execution)
+    return _chebtech_series_from_data(F, Array(c), nothing, ishappy, vscale, epslevel, threading)
 end
 
 """
@@ -131,14 +131,14 @@ function from_values(F::Type{<:_ChebyshevSeries}, values::AbstractVecOrMat{T};
                      ishappy::Bool=!isempty(values), vscale=nothing, epslevel=nothing,
                      execution::ExecutionOptions=ExecutionOptions()) where {T<:_R2RNumber}
     _chebtech_check_shape(values)
-    budget = _execution_budget(execution)
-    c = _chebtech_series_transform(F, values, Val(true), budget)
-    return _chebtech_series_from_data(F, c, values, ishappy, vscale, epslevel, budget)
+    threading = _execution_threading(execution)
+    c = _chebtech_series_transform(F, values, Val(true), threading)
+    return _chebtech_series_from_data(F, c, values, ishappy, vscale, epslevel, threading)
 end
 
 """Return samples at the series' Chebyshev nodes in a new array."""
 samplevalues(f::_ChebyshevSeries; execution::ExecutionOptions=ExecutionOptions()) =
-    _chebtech_series_transform(_chebtech_family(f), f.coeffs, Val(false), _execution_budget(execution))
+    _chebtech_series_transform(_chebtech_family(f), f.coeffs, Val(false), _execution_threading(execution))
 
 """
     resize_series(f, n; execution=ExecutionOptions())
@@ -158,7 +158,7 @@ function resize_series(f::_ChebyshevSeries, n::Integer; execution::ExecutionOpti
     if n > length(f)
         return _chebtech_owned(F, c, f.ishappy, copy(f.vscale), f.epslevel === nothing ? nothing : copy(f.epslevel))
     end
-    return _chebtech_series_from_data(F, c, nothing, f.ishappy, nothing, nothing, _execution_budget(execution))
+    return _chebtech_series_from_data(F, c, nothing, f.ishappy, nothing, nothing, _execution_threading(execution))
 end
 
 function Chebyshev2(f::ChebTech2)
@@ -190,16 +190,16 @@ _chebtech_series_tech(::Type{Chebyshev2}) = ChebTech2
 _chebtech_native_family(::Type{ChebTech1}) = Chebyshev1
 _chebtech_native_family(::Type{ChebTech2}) = Chebyshev2
 
-function _chebtech_series_transform(F, u::AbstractVector{T}, dir, budget) where {T}
-    return vec(_chebtech_series_transform(F, _tomat(u), dir, budget))::Vector{T}
+function _chebtech_series_transform(F, u::AbstractVector{T}, dir, threading) where {T}
+    return vec(_chebtech_series_transform(F, _tomat(u), dir, threading))::Vector{T}
 end
-function _chebtech_series_transform(F, u::AbstractMatrix{T}, dir, budget) where {T}
+function _chebtech_series_transform(F, u::AbstractMatrix{T}, dir, threading) where {T}
     (isempty(u) || size(u, 1) == 1) && return Matrix{T}(u)
     tech = _chebtech_series_tech(F)
     v = _tomat(u)
     # In the established second-kind double-precision route, retaining the
     # port's real narrowing before FFT is important to MATLAB rounding.
-    out = _chebtech_data_transform(tech, v, dir, budget)
+    out = _chebtech_data_transform(tech, v, dir, threading)
     dest = (out isa Matrix{T} ? out : Matrix{T}(out))::Matrix{T}
     # Single precision FFTs can leave roundoff modes in a constant column,
     # especially at prime lengths. Keep exactly constant data exact.
@@ -227,22 +227,22 @@ function _chebtech_preserve_constants!(dest, input, ::Val{false})
     return dest
 end
 
-_chebtech_data_transform(::Type{ChebTech1}, u, dir, budget) =
-    _chebtech_transform(ChebTech1, u, dir, budget)
-_chebtech_data_transform(::Type{ChebTech2}, u, dir, budget) =
-    _chebtech_transform(ChebTech2, _chebtech2_fft_input(u), dir, budget)
+_chebtech_data_transform(::Type{ChebTech1}, u, dir, threading) =
+    _chebtech_transform(ChebTech1, u, dir, threading)
+_chebtech_data_transform(::Type{ChebTech2}, u, dir, threading) =
+    _chebtech_transform(ChebTech2, _chebtech2_fft_input(u), dir, threading)
 
 function _chebtech_data_transform(::Type{ChebTech2}, u::AbstractMatrix{T},
-                                  ::Val{true}, budget) where {T<:Union{Float32,ComplexF32}}
-    out = _chebtech2_r2r(u, Val(true), budget > 1)
+                                  ::Val{true}, threading) where {T<:Union{Float32,ComplexF32}}
+    out = _chebtech2_r2r(u, Val(true), threading)
     out === nothing || return out
-    return _chebtech_transform(ChebTech2, _chebtech_single_input(u), Val(true), 1)
+    return _chebtech_transform(ChebTech2, _chebtech_single_input(u), Val(true), threading)
 end
 function _chebtech_data_transform(::Type{ChebTech2}, u::AbstractMatrix{T},
-                                  ::Val{false}, budget) where {T<:Union{Float32,ComplexF32}}
-    out = _chebtech2_r2r(u, Val(false), budget > 1)
+                                  ::Val{false}, threading) where {T<:Union{Float32,ComplexF32}}
+    out = _chebtech2_r2r(u, Val(false), threading)
     out === nothing || return out
-    return _chebtech_transform(ChebTech2, _chebtech_single_input(u), Val(false), 1)
+    return _chebtech_transform(ChebTech2, _chebtech_single_input(u), Val(false), threading)
 end
 
 chop_index(f::_ChebyshevSeries, tol::Real=eps(real(eltype(f))); workspace=nothing) =

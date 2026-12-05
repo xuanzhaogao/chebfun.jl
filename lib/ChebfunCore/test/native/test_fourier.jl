@@ -186,16 +186,30 @@ end
 
 @testset "Large Fourier plans respect the execution policy" begin
     C = ChebfunCore
-    if VERSION >= v"1.12" && Threads.nthreads() > 1 && C._fft_has_thread_query()
+    if VERSION >= v"1.12" && C._fft_has_thread_query()
         n = 1 << 17
         values = sinpi.((0:n-1) ./ (n ÷ 2))
         cache = C._trigtech_fft_cache()
+        threaded_key = (Float64, :r2c, n, 0, 8)
         FFTW.set_num_threads(8) do
-            serial = from_values(FourierSeries, values; execution=ExecutionOptions(threading=:serial))
-            automatic = from_values(FourierSeries, values)
+            C._fft_take(cache, threaded_key)
+            serial = @inferred from_values(FourierSeries, values; execution=ExecutionOptions(threading=:serial))
             @test haskey(cache.idle, (Float64, :r2c, n, 0, 1))
-            @test haskey(cache.idle, (Float64, :r2c, n, 0, 8))
+            @test !haskey(cache.idle, threaded_key)
+            automatic = @inferred from_values(FourierSeries, values)
+            @test haskey(cache.idle, threaded_key)
             @test maximum(abs, coefficients(automatic) - coefficients(serial)) <= 16eps()
+            if Threads.nthreads(:default) > 1
+                # Two columns at the FFTW crossover take two Julia chunks.
+                for slot in 1:2, count in (1, 8)
+                    C._fft_take(cache, (Float64, :r2c, n, slot, count))
+                end
+                @inferred from_values(FourierSeries, hcat(values, values))
+                for slot in 1:2
+                    @test haskey(cache.idle, (Float64, :r2c, n, slot, 1))
+                    @test !haskey(cache.idle, (Float64, :r2c, n, slot, 8))
+                end
+            end
             @test FFTW.get_num_threads() == 8
         end
     end

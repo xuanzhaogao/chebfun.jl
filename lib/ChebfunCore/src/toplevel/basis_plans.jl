@@ -34,7 +34,9 @@ function _basis_init()
             # FFTW 3.3.8 has no scoped setter. Undo the dependency's change
             # with its own setter for the single-threaded comparison backend.
             if !_fft_has_thread_query()
-                Base.invokelatest(_basis_backend[].ft_fftw_plan_with_nthreads, 1)
+                Base.invokelatest() do
+                    _basis_backend[].ft_fftw_plan_with_nthreads(1)
+                end
             end
         end
     end
@@ -43,7 +45,9 @@ function _basis_init()
     setting = get(ENV, "CHEBFUN_FASTTRANSFORMS_THREADS", omp)
     requested = tryparse(Cint, strip(setting))
     _basis_threads[] = requested === nothing ? 1 : max(1, Int(requested))
-    Base.invokelatest(_basis_backend[].ft_set_num_threads, _basis_threads[])
+    Base.invokelatest() do
+        _basis_backend[].ft_set_num_threads(_basis_threads[])
+    end
     return
 end
 

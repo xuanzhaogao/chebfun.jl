@@ -9,9 +9,9 @@ function _trigtech_diff_coefficients(c::AbstractVecOrMat{T}, k) where {T}
     return out
 end
 
-function _trigtech_result(f, c, budget=_execution_budget(ExecutionOptions()))
+function _trigtech_result(f, c, policy=_trigtech_execution())
     return _trigtech_from_data(c, _trigtech_copy_kind(f.kind), nothing,
-                               f.ishappy, nothing, nothing, budget)
+                               f.ishappy, nothing, nothing, policy)
 end
 
 """

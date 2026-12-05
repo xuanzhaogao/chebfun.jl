@@ -78,9 +78,9 @@ function show(io::IO, f::FourierSeries)
 end
 show(io::IO, ::MIME"text/plain", f::FourierSeries) = show(io, f)
 
-function _trigtech_from_data(c, kind, samples, happy, scale, tol, budget)
+function _trigtech_from_data(c, kind, samples, happy, scale, tol, policy)
     metadata_scale = if scale === nothing
-        v = samples === nothing ? _trigtech_samplevalues(c, kind, budget) : samples
+        v = samples === nothing ? _trigtech_samplevalues(c, kind, policy) : samples
         _chebtech_sample_scale(v)
     else
         _chebtech_metadata(c, scale, :vscale)
@@ -113,7 +113,7 @@ function from_coefficients(::Type{FourierSeries}, c::AbstractVecOrMat{T};
     _chebtech_check_shape(c)
     kind = _trigtech_output_kind(c, real_output)
     return _trigtech_from_data(Array{Complex{real(T)}}(c), kind, nothing, ishappy,
-                               vscale, epslevel, _execution_budget(execution))
+                               vscale, epslevel, _trigtech_execution(execution))
 end
 
 FourierSeries(c::AbstractVecOrMat, happy::Bool, scale, tol=nothing; real_output=Val(false)) =
@@ -131,17 +131,17 @@ function from_values(::Type{FourierSeries}, x::AbstractVecOrMat{T};
                      ishappy::Bool=!isempty(x), vscale=nothing, epslevel=nothing,
                      execution::ExecutionOptions=ExecutionOptions()) where {T<:_R2RNumber}
     _chebtech_check_shape(x)
-    budget = _execution_budget(execution)
-    c = _trigtech_transform(x, Val(true), budget)
-    return _trigtech_from_data(c, _trigtech_value_kind(x), x, ishappy, vscale, epslevel, budget)
+    policy = _trigtech_execution(execution)
+    c = _trigtech_transform(x, Val(true), policy)
+    return _trigtech_from_data(c, _trigtech_value_kind(x), x, ishappy, vscale, epslevel, policy)
 end
 
 _trigtech_project(z, kind, j, ::Type{T}, ::Type{X}) where {T,X<:Complex} = T(z)
 _trigtech_project(z, kind, j, ::Type{T}, ::Type{X}) where {T,X<:Real} =
     _trigtech_realcol(kind, j) ? T(real(z)) : T(z)
 
-function _trigtech_native_inverse(c::AbstractVecOrMat{Complex{R}}, budget) where {R}
-    values = _trigtech_transform(c, Val(false), budget)
+function _trigtech_native_inverse(c::AbstractVecOrMat{Complex{R}}, policy) where {R}
+    values = _trigtech_transform(c, Val(false), policy)
     if size(c, 1) > 1
         # Use the same evaluation as cumsum at the anchor. The inverse FFT
         # can introduce roundoff here even when the phases are exactly ±1.
@@ -152,10 +152,10 @@ function _trigtech_native_inverse(c::AbstractVecOrMat{Complex{R}}, budget) where
     return values
 end
 
-_trigtech_samplevalues(c, ::Val{true}, budget) = real.(_trigtech_native_inverse(c, budget))
-_trigtech_samplevalues(c, ::Val{false}, budget) = _trigtech_native_inverse(c, budget)
-function _trigtech_samplevalues(c, kind::Vector{Bool}, budget)
-    values = _trigtech_native_inverse(c, budget)
+_trigtech_samplevalues(c, ::Val{true}, policy) = real.(_trigtech_native_inverse(c, policy))
+_trigtech_samplevalues(c, ::Val{false}, policy) = _trigtech_native_inverse(c, policy)
+function _trigtech_samplevalues(c, kind::Vector{Bool}, policy)
+    values = _trigtech_native_inverse(c, policy)
     for j in axes(values, 2)
         kind[j] || continue
         @inbounds @simd for i in axes(values, 1)
@@ -167,7 +167,7 @@ end
 
 """Return a new array of samples at the series' equispaced nodes."""
 samplevalues(f::FourierSeries; execution::ExecutionOptions=ExecutionOptions()) =
-    _trigtech_samplevalues(f.coeffs, f.kind, _execution_budget(execution))
+    _trigtech_samplevalues(f.coeffs, f.kind, _trigtech_execution(execution))
 
 function _trigtech_resize(c::AbstractVecOrMat{T}, n) where {T}
     old = size(c, 1)
@@ -199,7 +199,7 @@ function resize_series(f::FourierSeries, n::Integer; execution::ExecutionOptions
     padding = n > length(f)
     return _trigtech_from_data(_trigtech_resize(f.coeffs, n), _trigtech_copy_kind(f.kind),
         nothing, f.ishappy, padding ? f.vscale : nothing, padding ? f.epslevel : nothing,
-        _execution_budget(execution))
+        _trigtech_execution(execution))
 end
 
 """
@@ -244,7 +244,7 @@ function FourierSeries(f::TrigTech)
         data = a
     end
     return _trigtech_from_data(data, kind, nothing, f.ishappy, nothing, nothing,
-                              _execution_budget(ExecutionOptions()))
+                              _trigtech_execution())
 end
 
 function TrigTech(f::FourierSeries)

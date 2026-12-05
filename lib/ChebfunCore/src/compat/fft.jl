@@ -157,10 +157,10 @@ function _fft_apply!(work::_FFTWorkspace, x)
 end
 
 function _fft_exec(kind::Symbol, n::Int, x::AbstractVector, ::Type{Tin},
-                   ::Type{Tout}) where {Tin,Tout}
+                   ::Type{Tout}, threading::Bool=true) where {Tin,Tout}
     parity = _fft_matlab_batching()
     cache = _fft_workspace_cache()
-    work, key = _fft_lease(cache, (kind, n), n; parity) do num_threads
+    work, key = _fft_lease(cache, (kind, n), threading ? n : 0; parity) do num_threads
         _fft_plan_buffers(kind, n, Tin, Tout, num_threads)
     end
     work === nothing && return _fft_serial(kind, n, x)
@@ -172,22 +172,22 @@ function _fft_exec(kind::Symbol, n::Int, x::AbstractVector, ::Type{Tin},
 end
 
 """Unnormalized complex DFT of a vector; `sign = -1` forward, `+1` backward."""
-function _fft_c2c(x::AbstractVector, sign::Integer)
+function _fft_c2c(x::AbstractVector, sign::Integer, threading::Bool=true)
     n = length(x)
     n == 0 && return ComplexF64[]
-    return _fft_exec(sign < 0 ? :fwd : :bwd, n, x, ComplexF64, ComplexF64)
+    return _fft_exec(sign < 0 ? :fwd : :bwd, n, x, ComplexF64, ComplexF64, threading)
 end
 
 """Forward real-to-complex DFT of a real vector: the first `n÷2+1` coefficients."""
-function _fft_r2c(x::AbstractVector{<:Real})
+function _fft_r2c(x::AbstractVector{<:Real}, threading::Bool=true)
     n = length(x)
     n == 0 && return ComplexF64[]
-    return _fft_exec(:r2c, n, x, Float64, ComplexF64)
+    return _fft_exec(:r2c, n, x, Float64, ComplexF64, threading)
 end
 
 """Unnormalized complex-to-real inverse DFT of length `n` from the first
 `n÷2+1` coefficients `y` (the rest are implied by conjugate symmetry)."""
-function _fft_c2r(y::AbstractVector, n::Integer)
+function _fft_c2r(y::AbstractVector, n::Integer, threading::Bool=true)
     n == 0 && return Float64[]
     h = n ÷ 2 + 1
     half = view(y, 1:h)
@@ -199,16 +199,16 @@ function _fft_c2r(y::AbstractVector, n::Integer)
         for k in h+1:n
             full[k] = conj(half[n-k+2])
         end
-        return real.(_fft_c2c(full, 1))
+        return real.(_fft_c2c(full, 1, threading))
     end
-    return _fft_exec(:c2r, Int(n), half, ComplexF64, Float64)
+    return _fft_exec(:c2r, Int(n), half, ComplexF64, Float64, threading)
 end
 
 # --------------------------------------------------- MATLAB fft / ifft ----
-function _mfft_col(x::AbstractVector)
+function _mfft_col(x::AbstractVector, threading::Bool=true)
     n = length(x)
     if eltype(x) <: Real
-        half = _fft_r2c(x)
+        half = _fft_r2c(x, threading)
         out = Vector{ComplexF64}(undef, n)
         h = length(half)
         out[1:h] .= half
@@ -217,7 +217,7 @@ function _mfft_col(x::AbstractVector)
         end
         return out
     end
-    return _fft_c2c(x, -1)
+    return _fft_c2c(x, -1, threading)
 end
 
 _fft_isconjsym(x::AbstractVector) = begin

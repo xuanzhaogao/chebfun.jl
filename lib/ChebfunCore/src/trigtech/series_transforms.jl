@@ -7,6 +7,16 @@ else
     _trigtech_fft_cache() = nothing
 end
 
+struct _TrigTechExecution
+    workers::Int
+    threading::Bool
+end
+
+function _trigtech_execution(options::ExecutionOptions=ExecutionOptions())
+    threading = _execution_threading(options)
+    return _TrigTechExecution(threading ? Threads.nthreads(:default) : 1, threading)
+end
+
 _trigtech_mid(n) = n ÷ 2 + 1
 _trigtech_phase(k, ::Type{R}) where {R} = iseven(k) ? one(R) : -one(R)
 _trigtech_nodes(n, ::Type{Float64}) = trigpts(TrigTech, n)
@@ -18,8 +28,8 @@ function _trigtech_nodes(n, ::Type{Float32})
     return x
 end
 
-function _trigtech_transform(x::AbstractVector, direction, budget)
-    return vec(_trigtech_transform(_tomat(x), direction, budget))
+function _trigtech_transform(x::AbstractVector, direction, policy)
+    return vec(_trigtech_transform(_tomat(x), direction, policy))
 end
 
 function _trigtech_fft_lease(cache, prefix, ::Type{Tin}, ::Type{Tout}, points) where {Tin,Tout}
@@ -30,13 +40,13 @@ function _trigtech_fft_lease(cache, prefix, ::Type{Tin}, ::Type{Tout}, points) w
 end
 
 function _trigtech_fft_columns!(apply!::F, out, input, kind, ::Type{Tin}, ::Type{Tout},
-                               budget) where {F,Tin,Tout}
+                               policy) where {F,Tin,Tout}
     n, m = size(input)
     cache = _trigtech_fft_cache()
     R = real(Tout)
     # Each chunk reuses one column's buffers. Keep the serial plan and exactly
     # the same arithmetic order in each column at every thread count.
-    chunks = min(budget, m, length(input) ÷ 32768)
+    chunks = min(policy.workers, m, length(input) ÷ 32768)
     if chunks >= 2 && n >= 4096 && length(input) >= 262144
         keys = _TrigTechFFTKey[]
         works = _FFTWorkspace[]
@@ -60,7 +70,7 @@ function _trigtech_fft_columns!(apply!::F, out, input, kind, ::Type{Tin}, ::Type
             end
         end
     end
-    work, key = _trigtech_fft_lease(cache, (R, kind, n, 0), Tin, Tout, budget > 1 ? n : 0)
+    work, key = _trigtech_fft_lease(cache, (R, kind, n, 0), Tin, Tout, policy.threading ? n : 0)
     try
         _trigtech_fft_chunk!(apply!, out, input, work, 1:m, kind)
         return out
@@ -125,7 +135,7 @@ function _trigtech_forward_column!(dest, x, work, kind)
     return _trigtech_forward_finish!(dest, x, raw, kind === :r2c)
 end
 
-function _trigtech_transform(x::AbstractMatrix{T}, ::Val{true}, budget) where {T<:_R2RNumber}
+function _trigtech_transform(x::AbstractMatrix{T}, ::Val{true}, policy) where {T<:_R2RNumber}
     R = real(T)
     n = size(x, 1)
     (n <= 1 || isempty(x)) && return Matrix{Complex{R}}(x)
@@ -138,7 +148,7 @@ function _trigtech_transform(x::AbstractMatrix{T}, ::Val{true}, budget) where {T
         return dest
     end
     kind = T <: Real ? :r2c : :fwd
-    return _trigtech_fft_columns!(_trigtech_forward_column!, dest, x, kind, T, Complex{R}, budget)
+    return _trigtech_fft_columns!(_trigtech_forward_column!, dest, x, kind, T, Complex{R}, policy)
 end
 
 function _trigtech_inverse_input!(buf, c::AbstractVector{T}) where {T}
@@ -205,7 +215,7 @@ function _trigtech_conjugate_modes(c)
     return true
 end
 
-function _trigtech_transform(c::AbstractMatrix{T}, ::Val{false}, budget) where {T<:_R2RNumber}
+function _trigtech_transform(c::AbstractMatrix{T}, ::Val{false}, policy) where {T<:_R2RNumber}
     R = real(T)
     n = size(c, 1)
     (n <= 1 || isempty(c)) && return Matrix{Complex{R}}(c)
@@ -227,9 +237,9 @@ function _trigtech_transform(c::AbstractMatrix{T}, ::Val{false}, budget) where {
     # The compatibility inverse uses a full DFT for conjugate-symmetric
     # power-of-two data on bundled FFTW and projects the output to real.
     if symm && !ispow2(n) && R === Float64
-        return _trigtech_fft_columns!(_trigtech_inverse_column!, dest, c, :c2r, Complex{R}, R, budget)
+        return _trigtech_fft_columns!(_trigtech_inverse_column!, dest, c, :c2r, Complex{R}, R, policy)
     end
-    _trigtech_fft_columns!(_trigtech_inverse_column!, dest, c, :bwd, Complex{R}, Complex{R}, budget)
+    _trigtech_fft_columns!(_trigtech_inverse_column!, dest, c, :bwd, Complex{R}, Complex{R}, policy)
     symm && (dest .= real.(dest))
     return dest
 end

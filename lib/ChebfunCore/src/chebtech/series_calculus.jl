@@ -9,7 +9,7 @@ function diff(f::_ChebyshevSeries, k::Integer=1)
     (k == 0 || isempty(f.coeffs)) && return f
     c = _chebtech_differentiate(f.coeffs, k)
     return _chebtech_series_from_data(_chebtech_family(f), c, nothing, f.ishappy,
-                                     nothing, nothing, _execution_budget(ExecutionOptions()))
+                                     nothing, nothing, _execution_threading())
 end
 
 """
@@ -28,11 +28,11 @@ coefficient precision and scalar or component layout.
 """
 function cumsum(f::_ChebyshevSeries)
     isempty(f.coeffs) && return f
-    budget = _execution_budget(ExecutionOptions())
+    threading = _execution_threading()
     c = _chebtech_primitive_coefficients(f.coeffs)
     _chebtech_anchor_primitive!(c)
     return _chebtech_series_from_data(_chebtech_family(f), c, nothing, f.ishappy,
-                                     nothing, nothing, budget)
+                                     nothing, nothing, threading)
 end
 
 function _chebtech_anchor_primitive!(c::AbstractVecOrMat{T}) where {T}
@@ -49,12 +49,12 @@ end
 # Use the second-kind round trip from @chebtech/simplify.m to create the
 # roundoff plateau used by standardChop. Retain the original coefficients.
 function _chebtech_simplified_coefficients(c::AbstractVecOrMat{T};
-                                          budget=1, tol=eps(real(T)), bound_tail=false) where {T}
+                                          threading=false, tol=eps(real(T)), bound_tail=false) where {T}
     isempty(c) && return c
     n = size(c, 1)
     padded = _chebtech_pad_coefficients(c, max(17, Int(mround(1.25n + 5))))
-    samples = _chebtech_series_transform(Chebyshev2, padded, Val(false), budget)
-    noisy = _chebtech_series_transform(Chebyshev2, samples, Val(true), budget)
+    samples = _chebtech_series_transform(Chebyshev2, padded, Val(false), threading)
+    noisy = _chebtech_series_transform(Chebyshev2, samples, Val(true), threading)
     work = Vector{real(T)}(undef, size(noisy, 1))
     cutoff = 1
     for (j, col) in enumerate(eachcol(noisy))
@@ -99,15 +99,15 @@ component magnitudes. Only order two is defined.
 """
 function norm(f::_ChebyshevSeries, p::Real=2)
     p == 2 || throw(ArgumentError("only the continuous 2-norm is defined for Chebyshev series"))
-    return _chebtech_norm(_chebtech_family(f), f.coeffs, _execution_budget(ExecutionOptions()))
+    return _chebtech_norm(_chebtech_family(f), f.coeffs, _execution_threading())
 end
 
 function norm(f::ChebTech, p::Real=2)
     p == 2 || throw(ArgumentError("only the continuous 2-norm is defined for Chebyshev technologies"))
-    return _chebtech_norm(_chebtech_native_family(typeof(f)), f.coeffs, 1)
+    return _chebtech_norm(_chebtech_native_family(typeof(f)), f.coeffs, false)
 end
 
-function _chebtech_norm(F, c::AbstractVecOrMat{T}, budget) where {T}
+function _chebtech_norm(F, c::AbstractVecOrMat{T}, threading) where {T}
     R = real(T)
     isempty(c) && return zero(R)
     n = size(c, 1)
@@ -116,7 +116,7 @@ function _chebtech_norm(F, c::AbstractVecOrMat{T}, budget) where {T}
     # integrate that polynomial, retaining the signs of the sample weights.
     m = 2n - 1
     padded = _chebtech_pad_coefficients(c, m)
-    values = _chebtech_series_transform(F, padded, Val(false), budget)
+    values = _chebtech_series_transform(F, padded, Val(false), threading)
     weights = quadwts(_chebtech_series_tech(F), m)
     any(isnan, values) && return R(NaN)
     scale = maximum(abs, values)

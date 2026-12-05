@@ -2417,11 +2417,13 @@ and extension runs in the table had zero failures or errors.
 ### Follow-up fixes
 
 FFTW.jl's per-plan thread keyword restores the caller's FFTW setting
-before returning. Transforms below 2^17 points and plans prepared
-for Julia workers use one FFTW thread. Larger transforms outside Julia
-workers can use the caller's count. Cache keys distinguish the selected
-count. A busy planner lock allows an already prepared plan or a serial
-fallback. A later call retries planning. FFTW 3.3.8 retains its original
+before returning. Transforms below 2^17 points, explicit serial calls and
+plans prepared for Julia workers use one FFTW thread. The serial policy
+also reaches both directions of the mirrored Chebyshev FFT. Eligible
+automatic transforms outside Julia workers can use the caller's count
+even with one Julia thread. Cache keys distinguish the selected count.
+A busy planner lock allows an already prepared plan or a serial fallback.
+A later call retries planning. FFTW 3.3.8 retains its original
 single-threaded grouping.
 
 On this host with FFTW 3.3.11 configured for eight threads, the Gaussian,
@@ -2441,7 +2443,9 @@ complex transforms and the Float32 fit.
 
 Fresh-process medians compare `800a849` with the follow-up on the same
 Xeon host. Each row uses three processes per revision. Other builds and
-tests were running on the workstation.
+tests were running on the workstation. The `cold.jl` harness times
+`Base.invokelatest(() -> jacpts(32768, 0.25, 0.75; nargout=2))`
+after import for the Jacobi row.
 
 | Cached umbrella probe | Before | Follow-up |
 | --- | ---: | ---: |
@@ -2476,36 +2480,43 @@ The follow-up moves the legacy Fourier and Jacobi work out of Core
 and trims the duplicated transform and native-precision exercises
 in the extension. The combined Core compiler time fell by 29.5 s.
 
-The full launcher comparison used CPUs 8–15. The paired comparison uses
-the same R2025a reference run for both revisions within each mode.
-The MATLAB/Julia geometric mean was 2.67 → 2.55× in `single` and
-1.55 → 2.42× in `default`. Agreements were 86 → 86 and 82 → 86
-out of 86 cases, respectively. The default launcher used eight Julia,
-BLAS and FFTW threads.
+The review rerun compared `6ff7132` with the final policy fixes. Strict
+local precompile with cached dependencies took 575 → 391 s while other
+suites ran. Local package images grew from 223.40 to 224.60 MB. Three
+fresh one-thread processes per revision measured cached import at
+3.88 → 4.15 s, direct first `trigtech(cospi)` calls at 409 → 402 ms
+and the wrapped Jacobi call at 1.492 → 1.498 s. None of the six
+first-call medians increased by more than 2%.
+
+The review replay used the full launcher sampling policy and CPUs 8–15.
+Both revisions use the archived R2025a reference for each mode. The
+MATLAB/Julia geometric mean was 2.67 → 2.97× in `single` and
+1.55 → 3.39× in `default`. Agreements were 86 → 86 and 82 → 86
+out of 86 cases, respectively. Default mode used eight Julia, BLAS and
+FFTW threads.
 
 | Case | Single before → after (ms) | Default before → after (ms) |
 | --- | ---: | ---: |
-| DCT-I | 24.01 → 23.80 | 148.81 → 9.26 |
-| DCT-II | 3.47 → 3.63 | 42.71 → 2.29 |
-| `chebfun2_roots` | 17.70 → 20.68 | 50.79 → 20.10 |
-| `ballfun_cartesian` | 174.84 → 205.22 | 640.69 → 218.23 |
+| DCT-I | 24.01 → 23.54 | 148.81 → 6.70 |
+| DCT-II | 3.47 → 3.43 | 42.71 → 0.76 |
+| `chebfun2_roots` | 17.70 → 15.11 | 50.79 → 15.87 |
+| `ballfun_cartesian` | 174.84 → 175.47 | 640.69 → 197.41 |
 
-A second follow-up single-thread replay measured 18.38 ms for
-`chebfun2_roots` and 178.21 ms for `ballfun_cartesian`. The second
-default replay measured 6.33, 1.17, 17.85 and 205.74 ms for the four
-cases in table order. Each replay also matched all 86 cases with its
-own R2025a timings. Those geometric means were 2.20–2.69× in
-`single` and 1.92–2.05× in `default`. Raw reports are in
-`/tmp/codex-p2fix/{bench-before,bench-after,now-after,paired-after}`.
+The concurrent single-thread replay on CPU 2 also matched 86 cases
+and had a geometric mean of 2.00×. The CPU 8–15 reports are in
+`/tmp/codex-p2fix/bench-before` and
+`/tmp/codex-p2fix/fix-round1/{bench-isolated/single,bench-paired/default}`.
 
 The 46 numerical umbrella components passed 13,495 checks, with two
-inherited broken entries. Standalone Core passed 6,071 checks with
-bundled FFTW and 5,886 with system FFTW 3.3.8. Both eight-thread native
-runs passed 2,230 checks, including the run with FFTW set to eight.
-The separate FFTW 3.3.8 bit-parity fixture passed 107 checks. These
-runs had zero failures or errors. The other five standalone packages
-passed their suites, with the two inherited broken entries in
-Multivariate.
+inherited broken entries. Standalone Core passed 6,094 checks with
+bundled FFTW and 5,886 with system FFTW 3.3.8. The review reruns of the
+eight-Julia-thread native suite each passed 2,253 checks with FFTW set to
+one and eight, respectively.
+The separate FFTW 3.3.8 bit-parity fixture passed 107 checks with
+`--depwarn=error` after moving the FastTransforms lookups inside
+`invokelatest`. These runs had zero failures or errors. The other five
+standalone packages passed their suites, with the two inherited broken
+entries in Multivariate.
 
 ## Risks and open decisions
 

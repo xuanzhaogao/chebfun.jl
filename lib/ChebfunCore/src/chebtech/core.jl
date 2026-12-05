@@ -38,33 +38,33 @@ _classname(x) = x isa Bool ? "logical" : x isa UInt8 ? "uint8" : x isa UInt16 ? 
 # MATLAB fft / ifft of one column, through the MATLAB-semantics FFT layer
 # (src/compat/fft.jl): r2c for real data, c2r for conjugate-symmetric inverse
 # transforms, division by N afterwards.
-function _fftvec(x::AbstractVector)
+function _fftvec(x::AbstractVector, threading::Bool=true)
     N = length(x)
     N == 0 && return ComplexF64[]
-    all(v -> imag(v) == 0, x) && return _mfft_col(Float64.(real.(x)))
-    return _mfft_col(ComplexF64.(x))
+    all(v -> imag(v) == 0, x) && return _mfft_col(Float64.(real.(x)), threading)
+    return _mfft_col(ComplexF64.(x), threading)
 end
 
 _isconjsym(x::AbstractVector) =
     imag(x[1]) == 0 && all(k -> x[k] == conj(x[length(x)-k+2]), 2:length(x))
 
-function _ifftvec(x::AbstractVector)
+function _ifftvec(x::AbstractVector, threading::Bool=true)
     N = length(x)
     N == 0 && return ComplexF64[]
     xc = ComplexF64.(x)
-    _isconjsym(xc) && return complex.(_fft_c2r(xc, N) ./ N)
-    return _fft_c2c(xc, 1) ./ N
+    _isconjsym(xc) && return complex.(_fft_c2r(xc, N, threading) ./ N)
+    return _fft_c2c(xc, 1, threading) ./ N
 end
 
-function _fftcols(A::AbstractVecOrMat; inverse::Bool = false, matlab_batch::Bool = false)
+function _fftcols(A::AbstractVecOrMat; inverse::Bool=false, matlab_batch::Bool=false, threading::Bool=true)
     tr = inverse ? _ifftvec : _fftvec
-    A isa AbstractVector && return tr(A)
+    A isa AbstractVector && return tr(A, threading)
     if matlab_batch && _fft_matlab_batching()
         return inverse ? mifft(A, nothing, 1) : mfft(A, nothing, 1)
     end
     out = Matrix{ComplexF64}(undef, size(A))
     for j in axes(A, 2)
-        out[:, j] = tr(view(A, :, j))
+        out[:, j] = tr(view(A, :, j), threading)
     end
     return out
 end

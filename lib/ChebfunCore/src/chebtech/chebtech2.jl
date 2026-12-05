@@ -74,8 +74,7 @@ _chebtech2_r2r(coeffs, ::Val{false}, threading) =
                    reverse_output=true, parity=:values, threading)
 
 _chebtech2_r2r_eligible(x, n) = n >= 4097 && ispow2(n-1) && size(x, 2) >= 4
-_chebtech2_r2r_threading(x, n, budget) =
-    budget > 1 && (length(x) >= 262144 || n >= 32769)
+_chebtech2_r2r_threading(x, n) = length(x) >= 262144 || n >= 32769
 
 """
     coeffs = vals2coeffs(ChebTech2, values)
@@ -85,20 +84,21 @@ coefficients.  A Vector input gives a Vector.
 """
 function vals2coeffs(::Type{ChebTech2}, values::AbstractMatrix)
     size(values, 1) <= 1 && return floatmat(values)
-    return _chebtech_transform(ChebTech2, _chebtech2_fft_input(values), Val(true), _execution_budget(ExecutionOptions()))
+    return _chebtech_transform(ChebTech2, _chebtech2_fft_input(values), Val(true), _execution_threading())
 end
 
-function _chebtech_transform(::Type{ChebTech2}, values::Matrix{T}, ::Val{true}, budget) where {T<:_R2RNumber}
+function _chebtech_transform(::Type{ChebTech2}, values::Matrix{T}, ::Val{true}, threading;
+                             r2r_threading=threading) where {T<:_R2RNumber}
     n = size(values, 1)
     n <= 1 && return values
     if T === Float64 && _chebtech2_r2r_eligible(values, n)
-        native = _chebtech2_r2r(values, Val(true), _chebtech2_r2r_threading(values, n, budget))
+        native = _chebtech2_r2r(values, Val(true), r2r_threading && _chebtech2_r2r_threading(values, n))
         native === nothing || return native
     end
     isEven = vec(mmaxdim(abs.(values .- flipud(values)), 1) .== 0)
     isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
     tmp = [values[n:-1:2, :]; values[1:n-1, :]]
-    transform(x) = _chebtech_fftcols(x; inverse = true, matlab_batch = true)
+    transform(x) = _chebtech_fftcols(x; inverse=true, matlab_batch=true, threading)
     R = real(T)
     real_input = isreal(values)
     imaginary_input = !real_input && isreal(im .* values)
@@ -129,14 +129,15 @@ Port of `chebtech2.coeffs2vals`: Chebyshev coefficients -> values at
 """
 function coeffs2vals(::Type{ChebTech2}, coeffs::AbstractMatrix)
     size(coeffs, 1) <= 1 && return floatmat(coeffs)
-    return _chebtech_transform(ChebTech2, _chebtech2_fft_input(coeffs), Val(false), _execution_budget(ExecutionOptions()))
+    return _chebtech_transform(ChebTech2, _chebtech2_fft_input(coeffs), Val(false), _execution_threading())
 end
 
-function _chebtech_transform(::Type{ChebTech2}, coeffs::Matrix{T}, ::Val{false}, budget) where {T<:_R2RNumber}
+function _chebtech_transform(::Type{ChebTech2}, coeffs::Matrix{T}, ::Val{false}, threading;
+                             r2r_threading=threading) where {T<:_R2RNumber}
     n = size(coeffs, 1)
     n <= 1 && return coeffs
     if T === Float64 && _chebtech2_r2r_eligible(coeffs, n)
-        native = _chebtech2_r2r(coeffs, Val(false), _chebtech2_r2r_threading(coeffs, n, budget))
+        native = _chebtech2_r2r(coeffs, Val(false), r2r_threading && _chebtech2_r2r_threading(coeffs, n))
         native === nothing || return native
     end
     isEven = vec(mmaxdim(abs.(coeffs[2:2:end, :]), 1) .== 0)
@@ -144,7 +145,7 @@ function _chebtech_transform(::Type{ChebTech2}, coeffs::Matrix{T}, ::Val{false},
     coeffs = copy(coeffs)
     coeffs[2:n-1, :] = coeffs[2:n-1, :] ./ 2
     tmp = [coeffs; coeffs[n-1:-1:2, :]]
-    transform(x) = _chebtech_fftcols(x; matlab_batch = true)
+    transform(x) = _chebtech_fftcols(x; matlab_batch=true, threading)
     if isreal(coeffs)
         values = real.(transform(tmp))
     elseif isreal(im .* coeffs)
