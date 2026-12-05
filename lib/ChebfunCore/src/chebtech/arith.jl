@@ -21,32 +21,67 @@ Port of @chebtech/plus.m: `f + g` for chebtech objects and/or numbers (a 1 x m
 row of numbers is added column-wise).  If the result is zero to machine
 precision a zero chebtech is returned.  Empty arguments give an empty result.
 """
-function plus(f::ChebTech, g::ChebTech)
+plus(f::ChebTech, g::ChebTech) = _chebtech_legacy_add(+, f, g)
+
+function _chebtech_legacy_add(op, f, g)
     (isempty(f) || isempty(g)) && return typeof(f)()
-    nf = size(f.coeffs, 1)
-    ng = size(g.coeffs, 1)
-    if nf > ng
-        g = prolong(g, nf)
-    elseif nf < ng
-        f = prolong(f, ng)
+    n = max(length(f), length(g))
+    tol = 0.2 .* (eps() .* mmax(vscale(prolong(f, n)), vscale(prolong(g, n))))
+    c = _chebtech_add_coefficients(op, f.coeffs, g.coeffs)
+    happy = f.ishappy && g.ishappy
+    if all(j -> all(x -> abs(x) < tol[1, j], view(c, :, j)), axes(c, 2))
+        z = zeros(1, size(c, 2))
+        out = make(typeof(f), z, MStruct(vscale=z))
+        out.ishappy = happy
+        return out
     end
-    f = copy(f)
-    tol = eps() .* mmax(vscale(f), vscale(g))
-    f.coeffs = f.coeffs .+ g.coeffs
-    absCoeffs = abs.(f.coeffs)
-    isz = absCoeffs .< 0.2 .* tol
-    if all(isz)
-        # Result is identically zero.
-        ishappy = f.ishappy && g.ishappy
-        z = zeros(1, size(f.coeffs, 2))
-        data = MStruct(vscale = z)
-        f = make(typeof(f), z, data)
-        f.ishappy = ishappy
-    else
-        f.ishappy = f.ishappy && g.ishappy
-    end
-    return f
+    out = copy(f)
+    _chebtech_set_arith_coeffs!(out, c)
+    out.ishappy = happy
+    return out
 end
+
+_chebtech_set_arith_coeffs!(f::ChebTech, c::NumMat) = setfield!(f, :coeffs, narrowreal(c))
+_chebtech_set_arith_coeffs!(f::ChebTech, c) = setproperty!(f, :coeffs, c)
+
+function _chebtech_arith_width(f, g)
+    m, n = size(f, 2), size(g, 2)
+    (m == n || m == 1 || n == 1) ||
+        throw(DimensionMismatch("component counts must agree or be one"))
+    return max(m, n)
+end
+
+function _chebtech_add_coefficients(op, f::AbstractMatrix{T}, g::AbstractMatrix{S}) where {T,S}
+    nf, ng = size(f, 1), size(g, 1)
+    m = _chebtech_arith_width(f, g)
+    dest = Matrix{promote_type(T,S)}(undef, max(nf, ng), m)
+    common = min(nf, ng)
+    @inbounds for col in 1:m
+        a = view(f, :, min(col, size(f, 2)))
+        b = view(g, :, min(col, size(g, 2)))
+        @simd for i in 1:common
+            dest[i, col] = op(a[i], b[i])
+        end
+        @simd for i in common+1:nf
+            dest[i, col] = op(a[i], zero(S))
+        end
+        @simd for i in common+1:ng
+            dest[i, col] = op(zero(T), b[i])
+        end
+    end
+    return dest
+end
+
+function _chebtech_shift_coefficients(op, c, scalar, ::Type{T}) where {T}
+    dest = Matrix{T}(c)
+    if size(dest, 1) > 0
+        @inbounds for j in axes(dest, 2)
+            dest[1, j] = op(dest[1, j], scalar)
+        end
+    end
+    return dest
+end
+
 function plus(f::ChebTech, g::_NumOrArr)
     (isempty(f) || isempty(g)) && return typeof(f)()
     f = copy(f)
@@ -56,9 +91,13 @@ function plus(f::ChebTech, g::_NumOrArr)
         c = repeat(c, 1, size(g, 2))
     end
     T = promote_type(eltype(c), eltype(g), Float64)
-    c = Matrix{T}(c)
-    c[1, :] = c[1:1, :] .+ g
-    f.coeffs = c
+    if g isa Number
+        _chebtech_set_arith_coeffs!(f, _chebtech_shift_coefficients(+, c, g, T))
+    else
+        c = Matrix{T}(c)
+        c[1, :] = c[1:1, :] .+ g
+        _chebtech_set_arith_coeffs!(f, c)
+    end
     return f
 end
 plus(g::_NumOrArr, f::ChebTech) = plus(f, g)
@@ -74,7 +113,7 @@ function uminus(f::ChebTech)
 end
 
 """Port of @chebtech/minus.m: `plus(f, uminus(g))`."""
-minus(f::ChebTech, g::ChebTech) = plus(f, uminus(g))
+minus(f::ChebTech, g::ChebTech) = _chebtech_legacy_add(-, f, g)
 minus(f::ChebTech, g::_NumOrArr) = plus(f, -g)
 minus(g::_NumOrArr, f::ChebTech) = plus(g, uminus(f))
 
@@ -99,82 +138,132 @@ function times(f::ChebTech, g::_NumOrArr, varargin...)
     (isempty(f) || isempty(g)) && return typeof(f)()
     f = copy(f)
     g = _asrow(g)
-    if size(g, 2) > 1
-        f.coeffs = f.coeffs .* g
-    else
-        f.coeffs = f.coeffs .* (g isa Number ? g : g[1])
-    end
-    if !_anynz(f.coeffs)
-        f.coeffs = 0 .* f.coeffs[1:1, :]
-    end
+    multiplier = size(g, 2) > 1 ? g : (g isa Number ? g : g[1])
+    c = _chebtech_mult_coefficients(f.coeffs, multiplier)
+    _chebtech_set_arith_coeffs!(f, c)
     return f
 end
+
+function _chebtech_mult_coefficients(c, multiplier)
+    dest = c .* multiplier
+    if !isempty(dest) && !_anynz(dest)
+        return 0 .* view(dest, 1:1, :)
+    end
+    return dest
+end
+
 times(g::_NumOrArr, f::ChebTech, varargin...) = times(f, g, varargin...)
 function times(f::ChebTech, g::ChebTech, varargin...)
     (isempty(f) || isempty(g)) && return typeof(f)()
-    if size(f.coeffs, 1) == 1
-        # If F is constant, just multiply the coeffs of G by F:
+    if length(f) == 1
         return times(g, f.coeffs)
-    elseif size(g.coeffs, 1) == 1
-        # If G is constant, just multiply the coeffs of F by G:
+    elseif length(g) == 1
         return times(f, g.coeffs)
     end
+    happy = f.ishappy && g.ishappy
+    F = _chebtech_native_family(typeof(f))
+    c = _chebtech_product_coefficients(F, f.coeffs, g.coeffs, happy,
+                                      _execution_budget(ExecutionOptions()))
     f = copy(f)
-    coeffs, pos = _coeff_times_main(f.coeffs, g.coeffs)
-    f.coeffs = coeffs
-    f.ishappy = f.ishappy && g.ishappy
-    f = simplify(f)
-    if pos
-        # Here we know that the product of F and G should be positive. However,
-        # SIMPLIFY may have destroyed this property, so we enforce it.
-        values = abs.(coeffs2vals(typeof(f), f.coeffs))
-        f = copy(f)
-        f.coeffs = vals2coeffs(typeof(f), values)
-    end
+    _chebtech_set_arith_coeffs!(f, c)
+    f.ishappy = happy
     return f
 end
 
-function _coeff_times_main(f::AbstractMatrix, g::AbstractMatrix)
-    fn, fm = size(f)
-    gn, gm = size(g)
-    N = fn + gn - 1
-    T = promote_type(eltype(f), eltype(g))
-    F = zeros(eltype(f), N, fm); F[1:fn, :] = f
-    G = zeros(eltype(g), N, gm); G[1:gn, :] = g
-    if fm != gm
-        if fm == 1
-            F = repeat(F, 1, gm)
-        elseif gm == 1
-            G = repeat(G, 1, fm)
-        else
-            cheb_error("CHEBFUN:CHEBTECH:times:dim2", "Inner matrix dimensions must agree.")
-        end
+function _chebtech_pad_columns(c::AbstractMatrix{T}, n, m) where {T}
+    n == size(c, 1) && m == size(c, 2) && return c
+    out = zeros(T, n, m)
+    rows = min(size(c, 1), n)
+    @inbounds for col in 1:m
+        src = min(col, size(c, 2))
+        copyto!(out, (col - 1) * n + 1, c, (src - 1) * size(c, 1) + 1, rows)
     end
-    pos = false
-    if mtrue(mall(F .== G))
-        coeffs = _coeff_times(F, G)
-        if isreal(F)
-            pos = true
-        end
-    elseif mtrue(mall(conj.(F) .== G))
-        coeffs = _coeff_times(conj.(F), G)
-        pos = true
-    else
-        coeffs = _coeff_times(F, G)
-    end
-    return coeffs, pos
+    return out
 end
 
-# Multiplication of Chebyshev series in coefficient space via the FFT.
-function _coeff_times(fc::AbstractMatrix, gc::AbstractMatrix)
-    mn = size(fc, 1)
-    t = [2 .* fc[1:1, :]; fc[2:end, :]]                    # Toeplitz vector.
-    x = [2 .* gc[1:1, :]; gc[2:end, :]]                    # Embed in Circulant.
-    xprime = _fftcols([x; x[end:-1:2, :]])        # FFT for Circulant mult.
-    aprime = _fftcols([t; t[end:-1:2, :]])
-    Tfg = _mifftcols(aprime .* xprime)                         # Diag in function space.
-    hc = 0.25 .* [Tfg[1:1, :]; Tfg[2:end, :] .+ Tfg[end:-1:2, :]]  # Extract out result.
-    return hc[1:mn, :]                                     # Take the first half.
+function _chebtech_product_coefficients(family, f::AbstractMatrix{T}, g::AbstractMatrix{S},
+                                        happy, budget) where {T,S}
+    fn, gn = size(f, 1), size(g, 1)
+    fn == 1 && return _chebtech_mult_coefficients(g, f)
+    gn == 1 && return _chebtech_mult_coefficients(f, g)
+    F, G, pos = _chebtech_prepare_product(f, g)
+    c = narrowreal(_chebtech_product_transform(F, G, promote_type(T,S), budget))
+    if happy
+        c = _chebtech_simplified_coefficients(c; budget)
+    end
+    if pos
+        values = abs.(_chebtech_series_transform(family, c, Val(false), budget))
+        c = _chebtech_series_transform(family, values, Val(true), budget)
+    end
+    return c
+end
+
+function _chebtech_prepare_product(f, g)
+    m, n = size(f, 2), size(g, 2)
+    (m == n || m == 1 || n == 1) ||
+        cheb_error("CHEBFUN:CHEBTECH:times:dim2", "Inner matrix dimensions must agree.")
+    rows = size(f, 1) + size(g, 1) - 1
+    F = _chebtech_pad_columns(f, rows, max(m, n))
+    G = _chebtech_pad_columns(g, rows, max(m, n))
+    pos = false
+    if F == G
+        pos = isreal(F)
+    elseif all(i -> conj(F[i]) == G[i], eachindex(F, G))
+        # MATLAB forms the square of G, then takes the magnitude of its
+        # samples below. This preserves its simplification and positivity.
+        F = conj.(F)
+        pos = true
+    end
+    return F, G, pos
+end
+
+# Retain the compatibility helpers exposed through the umbrella package.
+function _coeff_times_main(f::AbstractMatrix, g::AbstractMatrix)
+    F, G, pos = _chebtech_prepare_product(f, g)
+    return _coeff_times(F, G), pos
+end
+
+_coeff_times(f::AbstractMatrix, g::AbstractMatrix) =
+    _chebtech_product_transform(f, g, Float64, 1)
+
+# Multiplication in coefficient space is Toeplitz-plus-Hankel-plus-rank-one.
+# Embed the scaled Chebyshev columns in circulants, then extract the first
+# half of the inverse FFT after combining the symmetric frequency bins.
+function _chebtech_circulant_coefficients(c::AbstractMatrix{T}) where {T}
+    n, m = size(c)
+    out = Matrix{T}(undef, 2n - 1, m)
+    @inbounds for j in 1:m
+        out[1, j] = 2 * c[1, j]
+        @simd for i in 2:n
+            out[i, j] = out[2n-i+1, j] = c[i, j]
+        end
+    end
+    return out
+end
+
+function _chebtech_product_transform(f, g, ::Type{T}, budget) where {T}
+    n = size(f, 1)
+    xprime = _fftcols(_chebtech_circulant_coefficients(g))
+    aprime = _fftcols(_chebtech_circulant_coefficients(f))
+    spectrum = size(aprime) == size(xprime) ? (aprime .*= xprime) : aprime .* xprime
+    transformed = _mifftcols(spectrum)
+    c = similar(transformed, n, size(transformed, 2))
+    @inbounds for j in axes(c, 2)
+        c[1, j] = 0.25 * transformed[1, j]
+        @simd for i in 2:n
+            c[i, j] = 0.25 * (transformed[i, j] + transformed[2n-i+1, j])
+        end
+    end
+    return c
+end
+
+# A second-kind grid of length fn+gn-1 resolves the product exactly.
+# Use the guarded native single-precision DCT for the same polynomial
+# multiplication via samples, with its single-precision FFT fallback.
+function _chebtech_product_transform(f, g, ::Type{T}, budget) where {T<:Union{Float32,ComplexF32}}
+    v = _chebtech_series_transform(Chebyshev2, f, Val(false), budget)
+    w = _chebtech_series_transform(Chebyshev2, g, Val(false), budget)
+    return _chebtech_series_transform(Chebyshev2, v .* w, Val(true), budget)
 end
 
 # ---------------------------------------------------------------- rdivide ----
@@ -200,21 +289,31 @@ function rdivide(f::ChebTech, c::_NumOrArr, pref = nothing)
         return make(typeof(f), fill(NaN, 1, size(f, 2)))
     end
     f = copy(f)
-    if length(c) == 1
-        f.coeffs = f.coeffs ./ (c isa Number ? c : c[1])
-    else
-        crow = rowmat(c)
-        cc = f.coeffs ./ crow
-        cc[:, vec(crow .== 0)] .= NaN
-        f.coeffs = cc
-    end
+    d = length(c) == 1 ? (c isa Number ? c : c[1]) : rowmat(c)
+    _chebtech_set_arith_coeffs!(f, _chebtech_divide_coefficients(f.coeffs, d))
     return f
 end
+
+_chebtech_divide_coefficients(c, d::Number) = c ./ d
+function _chebtech_divide_coefficients(c, row::AbstractMatrix)
+    dest = c ./ row
+    @inbounds for j in axes(dest, 2)
+        iszero(row[1, j]) && fill!(view(dest, :, j), NaN)
+    end
+    return dest
+end
+
 function rdivide(f::ChebTech, c::ChebTech, pref = nothing)
+    if pref === nothing && typeof(f) === typeof(c) && !isempty(f) && !isempty(c)
+        return _chebtech_legacy_quotient(typeof(f), f.coeffs, c.coeffs, max(17, length(f), length(c)))
+    end
     pref = pref === nothing ? techPref(f) : pref
     return compose(f, /, c, nothing, pref)
 end
 function rdivide(f::_NumOrArr, c::ChebTech, pref = nothing)
+    if pref === nothing && f isa Union{Float64,ComplexF64,Int} && !isempty(c)
+        return _chebtech_legacy_quotient(typeof(c), f, c.coeffs, max(17, length(c)))
+    end
     pref = pref === nothing ? techPref(c) : pref
     fr = _asrow(f)
     op = VecOp(x -> fr ./ x)

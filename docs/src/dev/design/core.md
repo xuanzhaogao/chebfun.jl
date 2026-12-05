@@ -1578,6 +1578,184 @@ and 5.55 → 0.35 ms on eight. The corresponding `bary` medians were
 262,368 → 133,496 bytes on one thread and 262,368 → 142,392 bytes on
 eight. Native `batch!` used 96 bytes in one allocation in both runs.
 
+## Step 3b results
+
+Both Chebyshev families support typed adaptive construction, arithmetic,
+calculus and queries. Callbacks run serially and specialize on the callable
+type. Built-in refinement and convergence share workers with the legacy
+constructors when the options and callback contracts agree. The legacy
+callback and turbo branches retain their state and calling conventions.
+Native calculus preserves scalar, one-column and multicomponent layouts.
+Differentiation and primitives refresh the sample scales and clear the
+convergence tolerance. Definite integration compensates the sum of the
+Chebyshev moments. Roots and extrema use double precision for Float32
+series. The continuous 2-norm uses a quadrature grid that integrates the
+squared expansion over the reference interval.
+
+R2025a passed all 70 upstream definite integral, primitive and derivative
+checks and all 40 upstream roots and extrema checks. In 24 adaptive
+comparisons, FFTW 3.3.8 matched the MATLAB lengths and happiness flags for
+both the native and legacy paths. The largest error at the five reference
+points was `4.97e-16`. The bundled FFTW retained the baseline lengths, with
+first-kind Runge, near-singular and complex lengths of 151, 140 and 20 versus
+147, 146 and 19 in MATLAB. Both MATLAB families raise the same
+`looseCheck:notDone` error for loose convergence. The per-column tolerance
+case gave length 18 in both implementations and both families.
+Native strict convergence follows the documented magnitude cutoff. The
+legacy strict option preserves MATLAB's signed cutoff.
+
+For three real/complex components sampled at eleven points, the Julia
+primitive and definite integral differed from R2025a by at most
+`5.56e-16` and `4.45e-16`, respectively. The native and legacy second
+derivatives agreed exactly in Julia, with maximum absolute difference
+`1.06e-9` from R2025a after differentiating the separately sampled fits.
+
+The arithmetic comparisons covered 22 real, complex, scalar and
+multicomponent product and quotient cases. The bundled FFTW matched 20
+lengths with a maximum sampled value error of `5.33e-15`. FFTW 3.3.8 matched
+21 lengths with a maximum error of `2.29e-16`. The remaining second-kind
+complex quotient had length 13 in R2025a and 14 in Julia on both revisions.
+Its operands agreed bitwise with FFTW 3.3.8. The complex division rounded
+differently, and replaying MATLAB's quotient samples recovered length 13.
+
+An eight-thread root-subdivision experiment compared paired 11-call
+medians with one FFTW and one BLAS thread. At degrees 514, 1,024, 2,048
+and 3,999, Clenshaw sampling speedups were 0.96×, 1.43×, 1.68× and 2.22×.
+End-to-end speedups were 1.00×, 1.01×, 1.07× and 1.15×. These fell below
+the 1.2× threshold for introducing parallel root subdivision.
+
+Multicolumn construction inherits the guarded transform threshold from
+Step 3a. A fixed-length `VecOp` sweep measured the entire fit including
+sample ownership and metadata. For 16 columns, the crossover was between
+4,096 and 8,192 rows. At 8,192 and 16,384 rows, first-kind Float64 fits
+took 2.81 → 1.84 and 5.81 → 3.55 ms, respectively, with eight Julia
+threads. The second-kind Float32 fits took 11.29 → 8.36 and 24.69 → 12.30
+ms. The numbers are medians of three paired runs of 15 calls per mode.
+The four-column cases stayed serial up to 16,384 rows. Serial and
+automatic coefficients and scales agreed exactly in all 16 layouts, with
+the original FFTW and BLAS thread settings preserved.
+
+### Timings
+
+The comparison uses `7cd4482` and Step 3b on `ccmlin078` (Xeon Gold 6234,
+Julia 1.13.0, FFTW 3.3.11, OpenBLAS and OpenMP at one thread). Julia ran
+on CPU 8 with one thread and CPUs 8–15 with eight. Numerical tests ran
+on the other socket during the Step 3b measurements. Each cell gives
+the warmed median of 15 calls in ms, bytes, allocation count, and the
+ordered first call in ms. The first 23 rows use the setup and operation
+from `benchmark/cases.toml`.
+
+| Case | 1 thread before | 1 thread after | 8 threads before | 8 threads after |
+| --- | ---: | ---: | ---: | ---: |
+| `smooth_runge` | 2.14 / 3,048,304 / 3,721 / 365 | 1.95 / 2,662,848 / 2,740 / 596 | 3.23 / 3,048,144 / 3,721 / 627 | 1.97 / 2,662,272 / 2,740 / 635 |
+| `smooth_piecewise` | 27.5 / 21,316,816 / 280,849 / 212 | 16.7 / 18,347,664 / 231,240 / 486 | 38.9 / 21,316,848 / 280,849 / 351 | 18.4 / 18,347,664 / 231,240 / 509 |
+| `oscillatory_long` | 2.02 / 5,471,224 / 4,047 / 100 | 1.76 / 4,746,072 / 2,935 / 361 | 3.1 / 5,471,608 / 4,047 / 153 | 1.82 / 4,746,232 / 2,935 / 380 |
+| `fixed_vector` | 5.08 / 17,021,208 / 5,476 / 828 | 4.18 / 16,226,032 / 5,490 / 808 | 6.92 / 17,022,712 / 5,476 / 1,382 | 4.23 / 16,226,096 / 5,490 / 875 |
+| `split_breakpoints` | 1.87 / 1,320,832 / 24,026 / 2,397 | 0.977 / 980,400 / 10,220 / 2,277 | 2.73 / 1,320,736 / 24,026 / 3,140 | 1.06 / 980,272 / 10,220 / 2,407 |
+| `endpoint_exponents` | 0.291 / 229,736 / 4,048 / 1,394 | 0.244 / 173,416 / 2,013 / 1,554 | 0.29 / 229,768 / 4,048 / 2,280 | 0.254 / 173,352 / 2,013 / 1,671 |
+| `unbounded_gaussian` | 0.481 / 451,752 / 2,499 / 159 | 0.302 / 383,536 / 1,936 / 328 | 0.548 / 451,560 / 2,499 / 175 | 0.317 / 383,440 / 1,936 / 362 |
+| `unbounded_rational` | 0.497 / 291,784 / 3,205 / 183 | 0.275 / 254,064 / 2,802 / 322 | 0.528 / 291,720 / 3,205 / 197 | 0.289 / 254,032 / 2,802 / 343 |
+| `trig_periodic` | 3.23 / 6,378,272 / 4,911 / 6,666 | 2.28 / 6,378,688 / 4,911 / 4,655 | 3.59 / 6,378,528 / 4,911 / 5,403 | 2.6 / 6,378,496 / 4,911 / 4,938 |
+| `add` | 2.37 / 1,305,520 / 26,725 / 1,049 | 0.986 / 1,275,312 / 26,277 / 562 | 2.37 / 1,305,520 / 26,725 / 624 | 1.03 / 1,275,312 / 26,277 / 588 |
+| `multiply` | 3.91 / 2,990,032 / 32,368 / 4,943 | 1.69 / 2,447,808 / 25,776 / 192 | 1.85 / 2,990,032 / 32,368 / 2,906 | 1.67 / 2,447,808 / 25,776 / 190 |
+| `divide` | 8.75 / 8,602,992 / 130,543 / 3,096 | 6.33 / 6,874,064 / 102,055 / 6,346 | 8.48 / 8,603,088 / 130,543 / 2,237 | 6.58 / 6,874,032 / 102,055 / 6,333 |
+| `compose_exp` | 14.3 / 6,767,328 / 123,826 / 219 | 4.33 / 5,785,312 / 74,866 / 1,196 | 5.96 / 6,767,328 / 123,826 / 205 | 4.21 / 5,785,312 / 74,866 / 1,175 |
+| `compose_binary` | 7.79 / 8,620,144 / 150,774 / 275 | 5.48 / 7,515,344 / 95,682 / 305 | 7.3 / 8,620,144 / 150,774 / 256 | 5.37 / 7,515,344 / 95,682 / 305 |
+| `sum` | 0.12 / 158,032 / 4,113 / 314 | 0.0247 / 41,472 / 1,169 / 15 | 0.119 / 158,032 / 4,113 / 293 | 0.0246 / 41,472 / 1,169 / 14.5 |
+| `cumsum` | 3.87 / 4,268,392 / 61,014 / 605 | 3.26 / 3,636,648 / 51,570 / 446 | 3.81 / 4,268,392 / 61,014 / 565 | 3.22 / 3,636,680 / 51,570 / 450 |
+| `diff_second` | 0.935 / 1,022,160 / 17,967 / 1,676 | 0.711 / 666,352 / 12,847 / 1,268 | 0.887 / 1,022,160 / 17,967 / 1,601 | 0.707 / 666,352 / 12,847 / 1,261 |
+| `norm_l2` | 1.9 / 3,219,952 / 40,591 / 271 | 1.86 / 3,219,952 / 40,591 / 252 | 1.81 / 3,219,952 / 40,591 / 256 | 1.86 / 3,219,952 / 40,591 / 261 |
+| `max` | 9.69 / 3,962,592 / 62,938 / 661 | 7.48 / 2,852,752 / 43,018 / 1,021 | 9.46 / 3,962,560 / 62,938 / 613 | 6.91 / 2,852,752 / 43,018 / 1,041 |
+| `min` | 9.63 / 3,962,624 / 62,938 / 10.4 | 6.94 / 2,852,720 / 43,018 / 7.54 | 9.51 / 3,962,560 / 62,938 / 9.81 | 6.76 / 2,852,784 / 43,018 / 7.18 |
+| `roots_many` | 13 / 7,564,496 / 9,331 / 258 | 9.35 / 1,177,896 / 1,730 / 238 | 12.8 / 7,564,432 / 9,331 / 235 | 9.11 / 1,177,896 / 1,730 / 233 |
+| `roots_trig` | 6.83 / 3,939,800 / 7,641 / 3,314 | 5.4 / 953,488 / 1,744 / 1,645 | 6.64 / 3,939,736 / 7,641 / 3,122 | 5.32 / 953,520 / 1,744 / 1,645 |
+| `roots_piecewise` | 10.6 / 4,432,032 / 65,977 / 332 | 8.55 / 3,552,864 / 50,706 / 307 | 10.9 / 4,432,032 / 65,977 / 317 | 9.34 / 3,552,864 / 50,706 / 308 |
+| `legacy/construct` | 1.92 / 4,979,416 / 3,465 / 99.6 | 1.86 / 4,254,072 / 2,337 / 348 | 2.55 / 4,979,384 / 3,465 / 94.5 | 2.79 / 4,254,168 / 2,337 / 347 |
+| `legacy/add` | 0.0229 / 72,352 / 299 / 5 | 0.0217 / 69,936 / 292 / 5.03 | 0.0224 / 72,352 / 299 / 4.01 | 0.0212 / 69,936 / 292 / 3.92 |
+| `legacy/times` | 0.172 / 280,984 / 418 / 10.6 | 0.153 / 228,344 / 307 / 10.8 | 0.163 / 280,984 / 418 / 10.2 | 0.166 / 228,408 / 307 / 10 |
+| `legacy/divide` | 2.4 / 8,922,216 / 4,256 / 6.43 | 2.05 / 7,926,720 / 3,258 / 6.12 | 2.71 / 8,922,184 / 4,256 / 5.76 | 2.04 / 7,926,688 / 3,258 / 5.71 |
+| `legacy/sum` | 0.00137 / 3,664 / 17 / 3.93 | 0.000271 / 112 / 3 / 4.46 | 0.00115 / 3,664 / 17 / 3.95 | 0.000207 / 112 / 3 / 3.75 |
+| `legacy/cumsum` | 0.0452 / 103,328 / 301 / 6.25 | 0.0395 / 85,952 / 233 / 6.3 | 0.0439 / 103,328 / 301 / 6.06 | 0.0402 / 85,952 / 233 / 6.4 |
+| `legacy/diff` | 0.00335 / 15,248 / 43 / 4.78 | 0.000549 / 2,304 / 5 / 5.5 | 0.00282 / 15,248 / 43 / 4.81 | 0.000666 / 2,304 / 5 / 4.57 |
+| `legacy/roots` | 11.3 / 7,434,464 / 8,432 / 15.3 | 8.57 / 1,050,528 / 822 / 151 | 11 / 7,434,464 / 8,432 / 14.5 | 8.6 / 1,050,528 / 822 / 147 |
+
+The direct probes construct a chirp `sin(2200x + 80x^2)` and operate on
+`sin(80x)` and `2 + cos(70x)`. The roots input is `sin(320x + 0.125)`.
+The Step 3a revision provides the legacy equivalents for these probes.
+
+| Native call | 1 thread | 8 threads |
+| --- | ---: | ---: |
+| `construct` | 1.08 / 2,641,104 / 1,022 / 166 | 1.03 / 2,641,072 / 1,022 / 163 |
+| `add` | 0.0119 / 29,048 / 141 / 5.73 | 0.0115 / 29,048 / 141 / 5.85 |
+| `times` | 0.195 / 271,768 / 448 / 6.39 | 0.193 / 271,768 / 448 / 5.9 |
+| `divide` | 1.71 / 6,226,304 / 2,516 / 16.8 | 1.65 / 6,226,304 / 2,516 / 15.9 |
+| `sum` | 0.00018 / 0 / 0 / 5.16 | 0.000178 / 0 / 0 / 4.55 |
+| `cumsum` | 0.0529 / 114,480 / 362 / 6.95 | 0.0531 / 114,480 / 362 / 6.8 |
+| `diff` | 0.0158 / 33,952 / 143 / 9.61 | 0.0153 / 33,952 / 143 / 9.07 |
+| `roots` | 8.64 / 967,768 / 675 / 23.4 | 8.5 / 967,768 / 675 / 23.3 |
+
+Cached umbrella imports were 4.00 → 5.73 s with one thread and
+6.04 → 4.01 s with eight.
+The medians of three fresh Core imports were 3.31 → 3.40 s
+with one thread and 3.23 → 3.24 s with eight.
+
+In three alternating fresh Core processes per revision on CPU 8, the
+median isolated first call for the legacy chirp fit went from 2.71 to
+1.73 s. First-call allocation increased from 255 to 454 MB. The isolated
+root solve on the fitted oscillatory input went from 2.43 to 0.88 s and
+from 419 to 187 MB. In the ordered benchmark, earlier cases warm some
+shared methods. The chirp, composition and umbrella divide cases have
+higher ordered first-call times on Step 3b.
+
+With clean Core and extension caches, cached dependency images and two
+precompile workers on CPUs 6–7, strict Core precompilation took 228.1 →
+300.6 s. The Core and extension package images totaled 100.56 → 121.94
+MB. This includes the workload for adaptive construction, arithmetic,
+calculus and queries. Double-precision multiplication retains the circulant
+scheme's overflow limit for coefficients near the ends of the floating
+point exponent range.
+
+### Verification
+
+With default Julia flags and the original ported tolerances, the
+standalone Core suite passed 5,273 checks. The native suite passed
+1,456 checks with eight Julia threads. A separate sweep passed 64
+checks across both families, all four element types and standard,
+classic, strict and plateau convergence. These runs had zero failures,
+errors or broken checks.
+
+The 46 numerical umbrella components ran individually with the default
+flags and one BLAS thread. They passed 13,368 checks with zero failures
+or errors and two inherited broken checks. The periodic ChebFun3
+composition check retains its original tolerance, and the bundled FFTW
+run skips the opt-in FFTW 3.3.8 parity check.
+
+| Component | Pass | Broken | Component | Pass | Broken |
+| --- | ---: | ---: | --- | ---: | ---: |
+| `adchebfun` | 379 | 0 | `fun` | 7 | 0 |
+| `ballfun` | 185 | 0 | `functionalBlock` | 11 | 0 |
+| `ballfunv` | 116 | 0 | `linop` | 255 | 0 |
+| `bndfun` | 126 | 0 | `misc` | 2863 | 0 |
+| `cheb` | 161 | 0 | `odesolvers` | 603 | 0 |
+| `chebfun` | 2271 | 1 | `operatorBlock` | 12 | 0 |
+| `chebfun2` | 585 | 0 | `singfun` | 169 | 0 |
+| `chebfun2v` | 245 | 0 | `spherefun` | 519 | 0 |
+| `chebfun3` | 810 | 0 | `spherefunv` | 109 | 0 |
+| `chebfun3t` | 188 | 1 | `spinop` | 10 | 0 |
+| `chebfun3v` | 158 | 0 | `spinop2` | 11 | 0 |
+| `chebmatrix` | 73 | 0 | `spinop3` | 7 | 0 |
+| `chebop` | 676 | 0 | `spinopsphere` | 6 | 0 |
+| `chebop2` | 250 | 0 | `spinpref` | 8 | 0 |
+| `chebpref` | 38 | 0 | `spinpref2` | 9 | 0 |
+| `chebtech` | 832 | 0 | `spinpref3` | 9 | 0 |
+| `chebtech1` | 63 | 0 | `spinprefsphere` | 7 | 0 |
+| `chebtech2` | 68 | 0 | `spinscheme` | 12 | 0 |
+| `classicfun` | 140 | 0 | `stringParser` | 123 | 0 |
+| `deltafun` | 120 | 0 | `treeVar` | 201 | 0 |
+| `diskfun` | 304 | 0 | `trigspec` | 4 | 0 |
+| `diskfunv` | 108 | 0 | `trigtech` | 425 | 0 |
+| `domain` | 14 | 0 | `unbndfun` | 78 | 0 |
+
 ## Risks and open decisions
 
 - **Accuracy near cutoffs and endpoints.** FMA, batching and new sums can

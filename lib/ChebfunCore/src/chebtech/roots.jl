@@ -21,14 +21,21 @@ columns (padded with NaN) are the roots of the columns of `f`.
 """
 function roots(f::ChebTech, varargin...)
     isempty(f) && return Float64[]
-    if size(f.coeffs, 2) == 1
+    c = f.coeffs
+    if isempty(varargin) && c isa Matrix{Float64}
+        return _chebtech_default_roots(typeof(f), c)
+    end
+    if size(c, 2) == 1
         return _roots_scalar(f, varargin...)
     end
     g = mat2cell(f)
-    r = [_roots_scalar(g[j], varargin...) for j in 1:size(f.coeffs, 2)]
-    mlr = maximum(length.(r))
+    r = [_roots_scalar(g[j], varargin...) for j in axes(c, 2)]
     T = any(x -> eltype(x) <: Complex, r) ? ComplexF64 : Float64
-    out = fill(T(NaN), mlr, length(r))
+    return _chebtech_pad_roots(r, T)
+end
+
+function _chebtech_pad_roots(r, ::Type{T}) where {T}
+    out = fill(T(NaN), maximum(length, r), length(r))
     for j in eachindex(r)
         out[1:length(r[j]), j] = r[j]
     end
@@ -109,9 +116,46 @@ function _roots_scalar(f::ChebTech, varargin...)
     return r
 end
 
+# Keep the legacy option parser outside the recursive worker.
+struct _ChebtechRootOptions{All}
+    recurse::Bool
+    prune::Bool
+    zero_fun::Bool
+    qz::Bool
+end
+
+const _CHEBTECH_REAL_ROOTS = _ChebtechRootOptions{false}(true, false, true, false)
+
+function _roots_main(c::AbstractVector, htol, pref::MStruct)
+    options = _ChebtechRootOptions{mtrue(pref.all)}(
+        mtrue(pref.recurse), mtrue(pref.prune), mtrue(pref.zeroFun),
+        isfield(pref, :qz) && mtrue(pref.qz))
+    return _roots_main(c, htol, options)
+end
+
+function _chebtech_real_roots(c, scale)
+    isempty(c) && return Float64[]
+    length(c) == 1 && return iszero(c[1]) ? [0.0] : Float64[]
+    T = promote_type(eltype(c), Float64)
+    normalized = T.(c) ./ scale
+    return _roots_main(normalized, 100 * eps(), _CHEBTECH_REAL_ROOTS)::Vector{Float64}
+end
+
+function _chebtech_default_roots(tech, c::AbstractVector{Float64})
+    scale = length(c) <= 1 ? 1.0 : mmaximum(abs.(coeffs2vals(tech, c)))
+    return _chebtech_real_roots(c, scale)
+end
+
+function _chebtech_default_roots(tech, c::AbstractMatrix{Float64})
+    size(c, 2) == 1 && return _chebtech_default_roots(tech, view(c, :, 1))
+    r = [_chebtech_default_roots(tech, col) for col in eachcol(c)]
+    return _chebtech_pad_roots(r, Float64)
+end
+
 # Persistent subdivision matrices (MATLAB `persistent TLeft TRight`).
 const _ROOTS_TLEFT = Ref{Union{Nothing,Matrix{Float64}}}(nothing)
 const _ROOTS_TRIGHT = Ref{Union{Nothing,Matrix{Float64}}}(nothing)
+const _CHEBTECH_SUBDIVISION_LOCK = ReentrantLock()
 const _ROOTS_SPLITPOINT = -0.004849834917525  # (an arbitrary number)
 
 _chebptsAB(n, a, b) = (x = chebpts(ChebTech2, n); b .* (x .+ 1) ./ 2 .+ a .* (1 .- x) ./ 2)
@@ -129,119 +173,105 @@ function _roots_subdivisionMatrix(a, b)
     return T
 end
 
-function _roots_main(c::AbstractVector, htol, rootsPref)
-    # Define these as persistent, need to compute only once.
-    maxEigSize = 50
-    splitPoint = _ROOTS_SPLITPOINT
+function _chebtech_root_matrices()
+    return lock(_CHEBTECH_SUBDIVISION_LOCK) do
+        if _ROOTS_TLEFT[] === nothing || _ROOTS_TRIGHT[] === nothing
+            left = _roots_subdivisionMatrix(-1.0, _ROOTS_SPLITPOINT)
+            right = _roots_subdivisionMatrix(_ROOTS_SPLITPOINT, 1.0)
+            _ROOTS_TLEFT[] = left
+            _ROOTS_TRIGHT[] = right
+        end
+        return _ROOTS_TLEFT[]::Matrix{Float64}, _ROOTS_TRIGHT[]::Matrix{Float64}
+    end
+end
 
+function _roots_main(c::AbstractVector, htol, options::_ChebtechRootOptions{All}) where {All}
     # Simplify the coefficients:
-    tailMmax = 5 * eps() * norm(c, 1)
-    # Find the final coefficient about tailMax:
-    n = findlast(x -> abs(x) > tailMmax, c)
-    # Should we truncate the coefficients?
-    if n !== nothing && n > 1 && n < length(c)
-        c = c[1:n]
+    tailMax = 5 * eps() * norm(c, 1)
+    n = findlast(x -> abs(x) > tailMax, c)
+    if n === nothing
+        return options.zero_fun ? [0.0] : Float64[]
+    elseif n == 1
+        return c[1] == 0 && options.zero_fun ? [0.0] : Float64[]
+    elseif n == 2
+        r = -c[1] / c[2]
+        if All
+            return [r]
+        elseif abs(imag(r)) > htol || abs(real(r)) > 1 + htol
+            return Float64[]
+        end
+        return [clamp(real(r), -1, 1)]
     end
 
-    zeroFun = mtrue(rootsPref.zeroFun)
-    allr = mtrue(rootsPref.all)
-    if n === nothing
-        # Endpoint case (zero function):
-        return zeroFun ? [0.0] : Float64[]
-    elseif n == 1
-        # Trivial case: constant function.
-        return (c[1] == 0 && zeroFun) ? [0.0] : Float64[]
-    elseif n == 2
-        # Trivial case: linear function.
-        r = -c[1] / c[2]
-        if !allr
-            if abs(imag(r)) > htol || real(r) < -(1 + htol) || real(r) > (1 + htol)
-                return Float64[]
-            else
-                return [max(min(real(r), 1), -1)]
-            end
-        end
-        return [r]
-    elseif !mtrue(rootsPref.recurse) || n <= maxEigSize
-        # Adjust the coefficients for the colleague matrix:
-        cOld = collect(c)
-        c = -0.5 .* c[1:end-1] ./ c[end]
-        c[end-1] = c[end-1] + 0.5
-        # Modified colleague matrix:
-        oh = 0.5 .* ones(length(c) - 1)
-        A = diagm(1 => oh, -1 => oh)
-        A = Matrix{eltype(c)}(A)
-        A[end-1, end] = 1
-        A[:, 1] = flipud(c)
-        if isfield(rootsPref, :qz) && mtrue(rootsPref.qz)
-            # Compute roots by the generalized eigenvalue problem (QZ):
-            cOld = cOld ./ norm(cOld, Inf)
-            B = Matrix{eltype(cOld)}(I, size(A)...)
-            B[1, 1] = cOld[end]
-            cOld = -0.5 .* cOld[1:end-1]
-            cOld[end-1] = cOld[end-1] + 0.5 * B[1, 1]
-            A = Matrix{promote_type(eltype(A), eltype(cOld))}(A)
-            A[:, 1] = flipud(cOld)
-            r = eigvals(A, B; sortby = nothing)   # (LAPACK order, as MATLAB)
-        else
-            # Standard colleague matrix (QR algorithm):
-            r = eigvals(A; sortby = nothing)   # (LAPACK order, as MATLAB)
-        end
-        # Clean the roots up a bit:
-        if !allr
-            # Remove dangling imaginary parts:
-            mask = abs.(imag.(r)) .< htol
-            r = real.(r[mask])
-            # Keep roots inside [-1 1]:
-            r = sort(r[abs.(r) .<= 1 + htol])
-            # Correct roots over ends:
-            if !isempty(r)
-                r[1] = max(r[1], -1)
-                r[end] = min(r[end], 1)
-            end
-        elseif mtrue(rootsPref.prune)
+    # Truncate rather than alias before constructing the colleague matrix
+    # or applying the subdivision transforms.
+    truncated = view(c, 1:n)
+    if !options.recurse || n <= 50
+        r = _chebtech_root_colleague(truncated, options.qz)
+        if !All
+            return _chebtech_root_values(r, htol)
+        elseif options.prune
             rho = mpower(sqrt(eps()), -1 / n)
             rho_roots = abs.(r .+ msqrt.(r .^ 2 .- 1))
             rho_roots[rho_roots .< 1] = 1 ./ rho_roots[rho_roots .< 1]
-            r = r[rho_roots .<= rho]
+            return r[rho_roots .<= rho]
         end
         return r
-    elseif n <= 513
-        # If n <= 513 then we can compute the new coefficients with a
-        # matrix-vector product.
-        if _ROOTS_TLEFT[] === nothing
-            _ROOTS_TLEFT[] = _roots_subdivisionMatrix(-1.0, splitPoint)
-            _ROOTS_TRIGHT[] = _roots_subdivisionMatrix(splitPoint, 1.0)
-        end
-        TLeft = _ROOTS_TLEFT[]
-        TRight = _ROOTS_TRIGHT[]
-        # Compute the new coefficients:
-        cLeft = TLeft[1:n, 1:n] * c
-        cRight = TRight[1:n, 1:n] * c
-        # Recurse:
-        rLeft = _roots_main(cLeft, 2 * htol, rootsPref)
-        rRight = _roots_main(cRight, 2 * htol, rootsPref)
-        # Map roots back to [-1, 1]:
-        return [(splitPoint - 1) / 2 .+ (splitPoint + 1) / 2 .* rLeft;
-                (splitPoint + 1) / 2 .+ (1 - splitPoint) / 2 .* rRight]
+    end
+
+    splitPoint = _ROOTS_SPLITPOINT
+    if n <= 513
+        left, right = _chebtech_root_matrices()
+        cLeft = view(left, 1:n, 1:n) * truncated
+        cRight = view(right, 1:n, 1:n) * truncated
     else
-        # Otherwise, split using more traditional methods (i.e., Clenshaw):
         xLeft = _chebptsAB(n, -1.0, splitPoint)
         xRight = _chebptsAB(n, splitPoint, 1.0)
-        if n <= 4000
-            v = clenshaw([xLeft; xRight], c)
-        else
-            v = vec(chebfun_ndct([xLeft; xRight], c))
-        end
-        cLeft = vals2coeffs(ChebTech2, v[1:n])
-        cRight = vals2coeffs(ChebTech2, v[n+1:end])
-        # Recurse:
-        rLeft = _roots_main(cLeft, 2 * htol, rootsPref)
-        rRight = _roots_main(cRight, 2 * htol, rootsPref)
-        # Map roots back to [-1, 1]:
-        return [(splitPoint - 1) / 2 .+ (splitPoint + 1) / 2 .* rLeft;
-                (splitPoint + 1) / 2 .+ (1 - splitPoint) / 2 .* rRight]
+        x = [xLeft; xRight]
+        v = n <= 4000 ? clenshaw(x, truncated) : vec(chebfun_ndct(x, truncated))
+        cLeft = vals2coeffs(ChebTech2, view(v, 1:n))
+        cRight = vals2coeffs(ChebTech2, view(v, (n+1):(2n)))
     end
+    # Recurse on the subintervals and map roots back to [-1, 1]:
+    rLeft = _roots_main(cLeft, 2 * htol, options)
+    rRight = _roots_main(cRight, 2 * htol, options)
+    return [(splitPoint - 1) / 2 .+ (splitPoint + 1) / 2 .* rLeft;
+            (splitPoint + 1) / 2 .+ (1 - splitPoint) / 2 .* rRight]
+end
+
+function _chebtech_root_colleague(c::AbstractVector{T}, qz::Bool) where {T}
+    m = length(c) - 1
+    A = zeros(T, m, m)
+    @inbounds for k in 1:m-1
+        A[k, k+1] = A[k+1, k] = 0.5
+    end
+    A[m-1, m] = 1
+    if qz
+        # Generalized eigenvalue problem on the colleague pencil.
+        cOld = c ./ norm(c, Inf)
+        B = Matrix{T}(I, m, m)
+        B[1, 1] = cOld[end]
+        for k in 1:m
+            A[k, 1] = -0.5 * cOld[m+1-k]
+        end
+        A[2, 1] += 0.5 * B[1, 1]
+        return eigvals!(A, B; sortby=nothing)
+    end
+    @inbounds for k in 1:m
+        A[k, 1] = -0.5 * c[m+1-k] / c[end]
+    end
+    A[2, 1] += 0.5
+    return eigvals!(A; sortby=nothing)
+end
+
+function _chebtech_root_values(r, htol)
+    out = Float64[]
+    for z in r
+        if abs(imag(z)) < htol && abs(real(z)) <= 1 + htol
+            push!(out, clamp(real(z), -1, 1))
+        end
+    end
+    return sort!(out)
 end
 
 # ------------------------------------------------------------ minandmax ------
@@ -264,56 +294,70 @@ function minandmax(f::ChebTech)
         vals = vals[:, 1:(size(pos, 2)+1):end]
         return vals, pos
     end
-    # Compute derivative:
-    fp = diff(f)
-    # Make the Chebyshev grid (used in minandmaxColumn).
-    xpts = points(f)
-    sizef2 = size(f, 2)
-    if sizef2 == 1
-        vals, pos = _minandmaxColumn(f, fp, xpts)
-        return reshape(vals, 2, 1), reshape(pos, 2, 1)
+    # A raw empty coefficient matrix can still carry a component width.
+    # Preserve the legacy errors from assigning an empty extremum or
+    # indexing the empty result of mat2cell.
+    if isempty(f) && size(f, 2) > 0
+        if size(f, 2) == 1
+            throw(MethodError(convert, (Float64, Float64[])))
+        end
+        throw(MethodError(getindex, (f, 1)))
     end
-    pos = zeros(2, sizef2)
-    vals = zeros(2, sizef2)
-    g = mat2cell(f)
-    gp = mat2cell(fp)
-    for k in 1:sizef2
-        vals[:, k], pos[:, k] = _minandmaxColumn(g[k], gp[k], xpts)
+    return _chebtech_legacy_extrema(typeof(f), narrowreal(f.coeffs))
+end
+
+function _chebtech_legacy_extrema(tech, c::AbstractMatrix{Float64})
+    n, m = size(c)
+    vals = Matrix{Float64}(undef, 2, m)
+    pos = similar(vals)
+    m == 0 && return vals, pos
+    dc = n <= 1 ? c : _computeDerCoeffs(c)
+    xpts = chebpts(tech, n)
+    for j in 1:m
+        v, x = _chebtech_legacy_extrema_column(tech, view(c, :, j), view(dc, :, j), xpts)
+        vals[1, j], vals[2, j] = v
+        pos[1, j], pos[2, j] = x
     end
     return vals, pos
 end
 
 function _minandmaxColumn(f::ChebTech, fp::ChebTech, xpts)
-    pos = [0.0, 0.0]
-    vals = [0.0, 0.0]
-    if length(f) == 1
-        vals = vec(feval_mat(f, pos))
-        return vals, pos
+    vals, pos = _chebtech_legacy_extrema_column(typeof(f), vec(f.coeffs), vec(fp.coeffs), xpts)
+    return collect(vals), collect(pos)
+end
+
+function _chebtech_legacy_extrema_column(tech, c, dc, xpts)
+    r = length(c) == 1 ? Float64[] : _chebtech_default_roots(tech, dc)
+    return _chebtech_extrema_column(tech, c, r, xpts, true)
+end
+
+function _chebtech_extrema_column(tech, c, r, xpts, legacy)
+    isempty(c) && throw(ArgumentError("extrema of an empty Chebyshev series"))
+    length(c) == 1 && return (c[1], c[1]), (0.0, 0.0)
+    candidates = [-1.0; r; 1.0]
+    values = if legacy && length(c) > 4000 && length(candidates) > 4000
+        vec(chebfun_ndct(candidates, _tomat(c)))
+    else
+        clenshaw(candidates, c)
     end
-    # Compute turning points:
-    r = roots(fp)
-    r = [-1; r; 1]
-    v = vec(feval_mat(f, r))
-    # min
-    vals[1], index = mfindmin(v)
-    pos[1] = r[index]
-    # Check values at Chebyshev points (in case roots missed something):
-    values = vec(coeffs2vals(typeof(f), f.coeffs))
-    vmin, vindex = mfindmin([vals[1]; values])
-    if vmin < vals[1]
-        vals[1] = vmin
-        pos[1] = xpts[vindex-1]
+    lo, imin = mfindmin(values)
+    hi, imax = mfindmax(values)
+    xmin, xmax = candidates[imin], candidates[imax]
+
+    # Check sample values in case roots missed a turning point. The MATLAB
+    # legacy maximum check compares against a minimum and never changes hi.
+    samples = coeffs2vals(tech, c)
+    smin, ismin = mfindmin(samples)
+    if smin < lo
+        lo, xmin = smin, xpts[ismin]
     end
-    # max
-    vals[2], index = mfindmax(v)
-    pos[2] = r[index]
-    # (MATLAB uses min here, so this check never changes the result.)
-    vmax, vindex = mfindmin([vals[2]; values])
-    if vmax > vals[2]
-        vals[2] = vmax
-        pos[2] = xpts[vindex-1]
+    if !legacy
+        smax, ismax = mfindmax(samples)
+        if smax > hi
+            hi, xmax = smax, xpts[ismax]
+        end
     end
-    return vals, pos
+    return (lo, hi), (xmin, xmax)
 end
 
 """

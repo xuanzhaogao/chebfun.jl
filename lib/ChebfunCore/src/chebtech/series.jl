@@ -187,6 +187,8 @@ end
 
 _chebtech_series_tech(::Type{Chebyshev1}) = ChebTech1
 _chebtech_series_tech(::Type{Chebyshev2}) = ChebTech2
+_chebtech_native_family(::Type{ChebTech1}) = Chebyshev1
+_chebtech_native_family(::Type{ChebTech2}) = Chebyshev2
 
 function _chebtech_series_transform(F, u::AbstractVector{T}, dir, budget) where {T}
     return vec(_chebtech_series_transform(F, _tomat(u), dir, budget))

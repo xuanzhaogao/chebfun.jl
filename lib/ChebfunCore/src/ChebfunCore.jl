@@ -55,6 +55,10 @@ include("trigtech/include.jl")
 include("chebtech/series.jl")
 include("pref/approximation_options.jl")
 include("chebtech/evaluation.jl")
+include("chebtech/adaptive.jl")
+include("chebtech/series_calculus.jl")
+include("chebtech/series_arithmetic.jl")
+include("chebtech/series_queries.jl")
 include("precompile.jl")
 
 export abstractQR, and, assignColumns, bary, barymat, baryWeights, besselroots,
@@ -80,7 +84,8 @@ export abstractQR, and, assignColumns, bary, barymat, baryWeights, besselroots,
     trigcoeffs, trigpts, TrigTech, trigtech, ultra2ultra, ultracoeffs, ultrapts, uminus, uplus,
     VAeval, ValsCoeffs, VAorthog, VecOp, vscale, warning_off, warning_on
 
-export Chebyshev1, Chebyshev2, ApproximationOptions, ClenshawWorkspace,
+export Chebyshev1, Chebyshev2, ApproximationOptions, ConstructionContext, ClenshawWorkspace,
+    approximate,
     from_values, from_coefficients, coefficients, samplevalues, ncoefficients, ncomponents,
     evaluate!, barycentric!, chop_index, resize_series
 

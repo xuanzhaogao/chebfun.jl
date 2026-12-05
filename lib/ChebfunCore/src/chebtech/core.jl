@@ -141,6 +141,11 @@ function _chebtech_construct(T::Type{<:ChebTech}, op, data, pref)
            techPref(T, pref)
     data = chebtech_parseDataInputs(data, pref)
 
+    if !(isnumeric_op(op) || op isa ValsCoeffs)
+        fit = _chebtech_try_adaptive(T, op, data, pref)
+        fit === nothing || return fit
+    end
+
     # Force a fixed length if requested:
     if !(isnumeric_op(op) || op isa ValsCoeffs) && !isnan(pref.fixedLength) && !pref.useTurbo
         op = evalop(op, chebpts(T, Int(pref.fixedLength)))
@@ -252,12 +257,22 @@ function populate(f::ChebTech, op, data = nothing, pref = nothing)
         return f, values
     end
 
+    return _chebtech_legacy_populate(f, op, data, pref)
+end
+
+function _chebtech_legacy_populate(f, op, data, pref, first_values=nothing)
+    T = typeof(f)
     values = zeros(0, 0)
     ishappy = false
     while true
         # Call the appropriate refinement routine:
-        values, giveUp = refine(T, op, values, pref)
-        giveUp && break
+        if first_values === nothing
+            values, giveUp = refine(T, op, values, pref)
+            giveUp && break
+        else
+            values = first_values
+            first_values = nothing
+        end
 
         # Update vertical scale (only include finite values):
         valuesTemp = copy(values)
@@ -309,12 +324,18 @@ end
 # Grid size of the next 'resampling' refinement step (shared by refine and
 # compose).  Returns (n, giveUp); giveUp == true means stop.
 function _resamplingSize(values, pref)
-    if isempty(values)
-        # Choose initial n based upon minSamples:
-        n = 2^ceil(Int, log2(pref.minSamples - 1)) + 1
+    previous_rows = isempty(values) ? 0 : size(values, 1)
+    return _chebtech_resampling_size(previous_rows, pref.minSamples, pref.maxLength)
+end
+
+function _chebtech_resampling_size(previous_rows, min_samples, max_length)
+    if previous_rows == 0
+        n = min_samples == 1 ? 1 : 2^ceil(Int, log2(min_samples - 1)) + 1
+    elseif previous_rows == 1
+        n = 2
     else
         # (Approximately) powers of sqrt(2):
-        pow = log2(size(values, 1) - 1)
+        pow = log2(previous_rows - 1)
         if pow == floor(pow) && pow > 5
             n = Int(mround(mpower(2.0, floor(pow) + 0.5))) + 1
             n = n - mod(n, 2) + 1
@@ -323,10 +344,10 @@ function _resamplingSize(values, pref)
         end
     end
     # n is too large:
-    if n > pref.maxLength
+    if n > max_length
         # Don't give up if we haven't sampled at least once.
-        if isempty(values)
-            return Int(pref.maxLength), false
+        if previous_rows == 0
+            return Int(max_length), false
         else
             return n, true
         end
@@ -606,11 +627,12 @@ end
 # MATLAB filter(b, a, x) (direct form II transposed).
 function _mfilter(b::AbstractVector, a::AbstractVector, x::AbstractVector)
     nb = max(length(a), length(b))
-    bb = zeros(nb); bb[1:length(b)] = b
-    aa = zeros(nb); aa[1:length(a)] = a
+    T = float(promote_type(eltype(a), eltype(b), eltype(x)))
+    bb = zeros(T, nb); bb[1:length(b)] = b
+    aa = zeros(T, nb); aa[1:length(a)] = a
     bb = bb ./ aa[1]
     aa = aa ./ aa[1]
-    z = zeros(promote_type(eltype(x), Float64), nb)
+    z = zeros(T, nb)
     y = similar(z, length(x))
     for k in eachindex(x)
         xk = x[k]
@@ -626,26 +648,27 @@ function _mfilter(b::AbstractVector, a::AbstractVector, x::AbstractVector)
     return y
 end
 
-function _plateauCheckColumn(absCoeff::AbstractVector, epslevel)
+function _plateauCheckColumn(absCoeff::AbstractVector{R}, epslevel) where {R<:AbstractFloat}
     ishappy = false
     n = length(absCoeff)
     idx = findlast(>=(epslevel / 50), absCoeff)
     cutoff = idx === nothing ? nothing : 4 + idx
-    if cutoff !== nothing && cutoff < 0.95 * n
+    if cutoff !== nothing && cutoff < R(0.95) * n
         ishappy = true
     else
-        thresh = max((2 / 3) * mlog(epslevel), mlog(1e-7))
+        thresh = max((R(2) / 3) * mlog(epslevel), mlog(R(1e-7)))
         logAbs = mlog(absCoeff)
-        logAbs = mmax(logAbs, mlog(eps() / 1000))
+        logAbs = mmax(logAbs, mlog(eps(R) / 1000))
         winSize = 6
+        n <= winSize && return false, epslevel, (cutoff === nothing ? n : cutoff)
         winMax = logAbs
         for k in 1:winSize
             winMax = mmax(winMax[1:end-1], logAbs[k+1:end])
         end
         n = length(winMax)
         lag = 6
-        LPA = [1; zeros(lag - 1); -2; zeros(lag - 1); 1] ./ (lag^2)
-        LPB = [1.0, -2.0, 1.0]
+        LPA = [1; zeros(R, lag - 1); -2; zeros(R, lag - 1); 1] ./ (lag^2)
+        LPB = R[1, -2, 1]
         smoothLAC = _mfilter(LPA, LPB, winMax)
         i1 = findfirst(<(thresh), smoothLAC)
         if i1 === nothing
@@ -656,17 +679,17 @@ function _plateauCheckColumn(absCoeff::AbstractVector, epslevel)
             return ishappy, epslevel, (cutoff === nothing ? n : cutoff)
         end
         LSWindow = 24
-        A = [ones(LSWindow) collect(1:LSWindow) ./ LSWindow]
+        A = [ones(R, LSWindow) R.(1:LSWindow) ./ LSWindow]
         index = (0:LSWindow-1) .+ transpose(1:length(smoothLAC)-LSWindow)
         LSLines = A \ smoothLAC[index]
         slopes = LSLines[2, :]
-        slopes = [fill(NaN, LSWindow); slopes]
+        slopes = [fill(R(NaN), LSWindow); slopes]
         slopeMin = mminimum(slopes)
-        tstart = findlast(<(0.3 * slopeMin), slopes)
+        tstart = findlast(<(R(0.3) * slopeMin), slopes)
         if tstart === nothing
             slow = Int[]
         else
-            isSlow = slopes[tstart:end] .> 0.01 * slopeMin
+            isSlow = slopes[tstart:end] .> R(0.01) * slopeMin
             slow = tstart - 1 .+ findall(isSlow)
         end
         numHits = 6
@@ -683,7 +706,7 @@ function _plateauCheckColumn(absCoeff::AbstractVector, epslevel)
     else
         epslevel = absCoeff[n]
     end
-    epslevel = max(epslevel, eps())
+    epslevel = max(epslevel, eps(R))
     return ishappy, epslevel, cutoff
 end
 
@@ -816,51 +839,47 @@ function extrapolate(f::ChebTech, values)
     maskInf = vec(any(isinf.(values); dims = 2))
     mask = maskNaN .| maskInf
     if any(mask)
-        values = copy(values)
         n = size(values, 1)
         x = chebpts(typeof(f), n)
-        xgood = x[.!mask]
-        if isempty(xgood)
-            cheb_error("CHEBFUN:CHEBTECH:extrapolate:nansInfs", "Too many NaNs/Infs to handle.")
-        end
-        xbad = x[mask]
         w = barywts(typeof(f), n)
-        w = w[.!mask]
-        for k in eachindex(xbad)
-            w = w .* (xgood .- xbad[k])
-        end
-        newvals = zeros(eltype(values), length(xbad), size(values, 2))
-        good = values[.!mask, :]
-        for k in eachindex(xbad)
-            w2 = w ./ (xbad[k] .- xgood)
-            # MATLAB: (w2.'*values(~mask,:)) / sum(w2).  Both sums are formed
-            # sequentially, in the same order: that is MATLAB's order for up
-            # to 43 good points (where MATLAB's numerator also agrees with it
-            # most often); for more points MATLAB's numerator is an MKL
-            # product whose order cannot be reproduced.  Summing numerator and
-            # denominator alike keeps constant data exact (as MATLAB does on
-            # small grids), and on a test battery gave extrapolation errors
-            # ~10x below MATLAB's own (this sum is cancellation-prone at an
-            # endpoint where the function vanishes).
-            den = zero(eltype(w2))
-            for i in eachindex(w2)
-                den += w2[i]
-            end
-            for j in axes(good, 2)
-                s = zero(eltype(newvals))
-                for i in eachindex(w2)
-                    s += w2[i] * good[i, j]
-                end
-                newvals[k, j] = s / den
-            end
-        end
-        values[mask, :] = newvals
-    elseif vin isa AbstractVector
-        return vec(values), maskNaN, maskInf
+        values = _chebtech_extrapolate(values, x, w, mask)
     end
     return (vin isa AbstractVector ? vec(values) : values), maskNaN, maskInf
 end
 extrapolate(::Type{T}, values) where {T<:ChebTech} = extrapolate(T(), values)
+
+_chebtech_extrapolation_error() =
+    cheb_error("CHEBFUN:CHEBTECH:extrapolate:nansInfs", "Too many NaNs/Infs to handle.")
+
+function _chebtech_extrapolate(values, x, w, mask)
+    xgood = x[.!mask]
+    isempty(xgood) && _chebtech_extrapolation_error()
+    xbad = x[mask]
+    w = w[.!mask]
+    for k in eachindex(xbad)
+        w = w .* (xgood .- xbad[k])
+    end
+    dest = copy(values)
+    good = values[.!mask, :]
+    for (k, row) in enumerate(findall(mask))
+        w2 = w ./ (xbad[k] .- xgood)
+        # MATLAB: (w2.'*values(~mask,:)) / sum(w2). Both sums are
+        # sequential to match MATLAB's rounding on small grids and to
+        # preserve cancellation in the numerator and denominator alike.
+        den = zero(eltype(w2))
+        for i in eachindex(w2)
+            den += w2[i]
+        end
+        for j in axes(good, 2)
+            s = zero(eltype(dest))
+            for i in eachindex(w2)
+                s += w2[i] * good[i, j]
+            end
+            dest[row, j] = s / den
+        end
+    end
+    return dest
+end
 
 # ------------------------------------------------------------------ prolong --
 """Port of @chebtech/prolong.m: pad with zeros or truncate to `nOut` coefficients."""
