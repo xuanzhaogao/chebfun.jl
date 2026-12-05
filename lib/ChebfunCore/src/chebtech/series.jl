@@ -191,7 +191,7 @@ _chebtech_native_family(::Type{ChebTech1}) = Chebyshev1
 _chebtech_native_family(::Type{ChebTech2}) = Chebyshev2
 
 function _chebtech_series_transform(F, u::AbstractVector{T}, dir, budget) where {T}
-    return vec(_chebtech_series_transform(F, _tomat(u), dir, budget))
+    return vec(_chebtech_series_transform(F, _tomat(u), dir, budget))::Vector{T}
 end
 function _chebtech_series_transform(F, u::AbstractMatrix{T}, dir, budget) where {T}
     (isempty(u) || size(u, 1) == 1) && return Matrix{T}(u)
@@ -200,7 +200,7 @@ function _chebtech_series_transform(F, u::AbstractMatrix{T}, dir, budget) where 
     # In the established second-kind double-precision route, retaining the
     # port's real narrowing before FFT is important to MATLAB rounding.
     out = _chebtech_data_transform(tech, v, dir, budget)
-    dest = out isa Matrix{T} ? out : Matrix{T}(out)
+    dest = (out isa Matrix{T} ? out : Matrix{T}(out))::Matrix{T}
     # Single precision FFTs can leave roundoff modes in a constant column,
     # especially at prime lengths. Keep exactly constant data exact.
     real(T) === Float32 && _chebtech_preserve_constants!(dest, v, dir)

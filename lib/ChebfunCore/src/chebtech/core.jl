@@ -815,7 +815,8 @@ end
 Port of @chebtech/sampleTest.m: compare `op` and `f` at two arbitrary points.
 """
 function sampleTest(op, values, f::ChebTech, data, pref)
-    tol = sqrt(max(eps(), pref.chebfuneps))
+    rawtol = pref.chebfuneps
+    tol = sqrt.(mmax(eps(), rawtol isa AbstractVector ? rowmat(rawtol) : rawtol))
     vscaleF = mmaxdim(abs.(floatmat(values)), 1)
     tol = tol .* mmax(data.hscale .* vscaleF, data.vscale)
     xeval = [-0.357998918959666, 0.036785641195074]

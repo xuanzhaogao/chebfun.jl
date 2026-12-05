@@ -68,6 +68,24 @@ end
     end
 end
 
+@testset "mixed-precision quotients sample in promoted precision" begin
+    x = [-0.971, -0.715, -0.13, 0.345, 0.861]
+    for F in (Chebyshev1, Chebyshev2)
+        f = from_coefficients(F, [2.0, 0.25])
+        g = from_coefficients(F, Float32[2, 0.25])
+        for q in ((@inferred f ./ g), (@inferred g ./ f))
+            @test eltype(q) === Float64
+            @test ishappy(q) && length(q) == 1
+            @test q(x) == ones(length(x))
+        end
+        q = @inferred 2.0 ./ g
+        ref = 2.0 ./ f
+        @test eltype(q) === Float64
+        @test ishappy(q) && length(q) == length(ref)
+        @test maximum(abs, q(x) - 2.0 ./ f(x)) <= 8eps()
+    end
+end
+
 @testset "native product chopping bounds the discarded tail" begin
     setprecision(192) do
         x = BigFloat[-1, -0.75, 0, 0.375, 1]

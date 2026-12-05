@@ -103,6 +103,18 @@ end
     @test_throws DimensionMismatch chebtech2(x -> [x, x^2], nothing, strict)
 end
 
+@testset "legacy sample test uses the original tolerance row" begin
+    op(x) = 1 + 0.004cos(32acos(x))
+    pref = MStruct(chebfuneps=[eps() 1e-4], maxLength=65)
+    f = chebtech2(op, nothing, pref)
+    @test ishappy(f) && length(f) == 33  # MATLAB R2025a
+    @test feval(f, 0.375) ≈ 1.003859663197372 atol=8eps() rtol=0
+
+    pref.happinessCheck = ChebfunCore.standardCheck
+    legacy = chebtech2(op, nothing, pref)
+    @test ishappy(legacy) && legacy.coeffs == f.coeffs
+end
+
 @testset "legacy resampling with changing component width" begin
     for ctor in (chebtech1, chebtech2)
         batches = Int[]

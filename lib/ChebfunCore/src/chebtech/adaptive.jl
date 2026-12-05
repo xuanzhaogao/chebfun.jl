@@ -409,7 +409,9 @@ function _chebtech_adaptive_fit(F, sample::S, values::C, o::ApproximationOptions
         happy, cutoff, tol = _chebtech_convergence_check(F, sample, coeffs, safe,
             hscale, check_scale, sample_scale, rtol, o, envelope)
         if happy && o.sample_test
-            happy = _chebtech_sample_test(sample, coeffs, hscale, check_scale, sample_scale, rtol)
+            # MATLAB normalizes the tolerance width for chopping only.
+            sample_tol = sample isa _ChebtechLegacySampler ? o.rtol : rtol
+            happy = _chebtech_sample_test(sample, coeffs, hscale, check_scale, sample_scale, sample_tol)
         end
         if happy
             coeffs = _chebtech_fit_truncate(coeffs, cutoff)
@@ -461,14 +463,14 @@ function _chebtech_sample_test(sample, coeffs, hscale::R, scale, sample_scale, r
     x = R[-0.357998918959666, 0.036785641195074]
     op_vals = _tomat(sample(x))
     c = _tomat(coeffs)
-    size(op_vals, 2) in (1, size(c, 2)) || size(c, 2) == 1 ||
-        throw(DimensionMismatch("sample test received an inconsistent component width"))
+    columns = only(Base.Broadcast.broadcast_shape((axes(c, 2),), (axes(op_vals, 2),), axes(rtol)))
     T = eltype(c)
-    for j in 1:max(size(c, 2), size(op_vals, 2))
+    for j in columns
         k = min(j, size(c, 2))
         col = view(c, :, k)
         vj = min(j, size(op_vals, 2))
-        tolerance = sqrt(max(eps(R), rtol[k])) * mmax(hscale * sample_scale[k], scale[k])
+        tol = rtol isa Real ? rtol : rtol[min(j, end)]
+        tolerance = sqrt(mmax(eps(R), tol)) * mmax(hscale * sample_scale[k], scale[k])
         err = mmax(abs(op_vals[1, vj] - _chebtech_clenshaw_at(x[1], col, T, R)),
                    abs(op_vals[2, vj] - _chebtech_clenshaw_at(x[2], col, T, R)))
         err <= tolerance || return false
@@ -658,7 +660,10 @@ function _chebtech_try_adaptive(T::Type{<:ChebTech}, op, data, pref)
         return nothing
     end
     tol = pref.chebfuneps
-    tol = tol isa AbstractVecOrMat{<:Real} ? vec(tol) : tol
+    if tol isa AbstractMatrix{<:Real}
+        size(tol, 1) == 1 || return nothing
+        tol = vec(tol)
+    end
     tol isa Real || tol isa AbstractVector{<:Real} || return nothing
     o = ApproximationOptions(Float64; rtol=tol, min_samples, max_length,
         fixed_length=isnan(fixed) ? nothing : Int(fixed), extrapolate=pref.extrapolate,

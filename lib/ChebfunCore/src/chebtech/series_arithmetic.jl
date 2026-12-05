@@ -155,12 +155,23 @@ function _chebtech_legacy_quotient(T, a, b, n)
 end
 
 function _chebtech_quotient(F, a, b, n, ::Type{T}, budget) where {T}
-    refine = _ChebQuotientRefinement(F, a, b, T, budget)
-    options = ApproximationOptions(real(T); refinement=refine, min_samples=n, sample_test=false)
-    result = _chebtech_approximate(F, identity, options, ConstructionContext(real(T)), T, budget)
+    R = real(T)
+    # Evaluate on the refinement grid at the precision of the fit. Keep
+    # real operands real to retain their real transform path.
+    numerator = _chebtech_quotient_precision(a, R)
+    denominator = _chebtech_quotient_precision(b, R)
+    refine = _ChebQuotientRefinement(F, numerator, denominator, T, budget)
+    options = ApproximationOptions(R; refinement=refine, min_samples=n, sample_test=false)
+    result = _chebtech_approximate(F, identity, options, ConstructionContext(R), T, budget)
     # The concrete numerator/denominator layouts determine the shape before
     # the first adaptive sample. Keep that invariant visible to inference.
     return _chebtech_quotient_result(F, result, a, b, T)
+end
+
+_chebtech_quotient_precision(a::Number, ::Type) = a
+function _chebtech_quotient_precision(c::AbstractVecOrMat{T}, ::Type{R}) where {T,R}
+    P = promote_type(T, R)
+    return T === P ? c : P.(c)
 end
 
 function _chebtech_quotient_result(::Type{F}, result, a, b, ::Type{T}) where {F,T}

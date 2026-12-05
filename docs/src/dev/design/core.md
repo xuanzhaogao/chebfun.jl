@@ -1815,7 +1815,67 @@ inherited broken entries and zero failures or errors. The independent
 192-bit and scale-preservation probes passed 22 checks. R2025a passed 243
 upstream checks. The separate FFTW 3.3.8 fixture run passed 72 assertions.
 The full adaptive inference check with FFTW 3.3.8 reports the same Float64
-inference error on `766ed8f` and this revision.
+inference error on `766ed8f` and `c260f3e`.
+
+### Review round 2
+
+Native quotients widen the operands' coefficient precision before the
+refinement transforms, preserving each operand's real or complex layout.
+For the same polynomial stored in Float64 and Float32, both families now
+produce a happy, one-coefficient quotient with zero sampled error. The
+previous fits exhausted the 65,537-coefficient cap with sampled error up
+to `1.65e-7`. The promoted reciprocals both use 14 coefficients and agree
+with the analytic values within `2.22e-16`.
+
+The legacy sample test broadcasts the original tolerance row. With
+`chebfuneps=[eps() 1e-4]`, the second-kind constructor now refines the
+aliased first batch to the same happy, 33-coefficient fit as R2025a.
+On FFTW 3.3.8, the native and legacy constructor replays each matched all
+24 R2025a lengths and happiness flags with maximum sampled error
+`4.97e-16`.
+
+The native transform wrapper preserves the concrete coefficient container
+type through the compatibility FFT. All native inference assertions pass
+with FFTW 3.3.8. Its two inherited ComplexF32 round-trip failures reproduce
+the baseline values at the original tolerance.
+
+The paired mixed-precision probe compares `c260f3e` with this round using
+bundled FFTW and one BLAS thread. Each entry gives the median of 15 warmed
+calls in ms, bytes, allocation count and the ordered first call in ms.
+Julia used CPU 12 for one thread and CPUs 8–15 for eight threads.
+
+| Mixed-precision call | 1 thread before | 1 thread after | 8 threads before | 8 threads after |
+| --- | ---: | ---: | ---: | ---: |
+| First-kind quotient | 39.04 / 12,568,320 / 1,374 / 984 | 0.0149 / 4,400 / 83 / 1,285 | 41.28 / 12,568,128 / 1,374 / 995 | 0.0147 / 4,400 / 83 / 761 |
+| Second-kind quotient | 29.84 / 67,424,904 / 3,460 / 628 | 0.0208 / 23,936 / 382 / 51 | 31.96 / 67,423,912 / 3,460 / 582 | 0.0228 / 23,936 / 382 / 28 |
+| First-kind reciprocal | 27.19 / 8,974,704 / 1,038 / 362 | 0.0233 / 7,680 / 119 / 926 | 27.63 / 8,974,640 / 1,038 / 367 | 0.0376 / 7,680 / 119 / 453 |
+| Second-kind reciprocal | 19.44 / 42,200,264 / 1,594 / 424 | 0.0322 / 41,200 / 477 / 804 | 20.69 / 42,200,104 / 1,594 / 339 | 0.0379 / 41,200 / 477 / 395 |
+
+Clean Core precompilation with two workers on CPUs 6–7 took
+175.8 → 181.6 s. The combined Core and extension images occupied
+122.01 → 122.13 MB. Three alternating cached imports per revision took
+3.40 s at both revisions on CPU 23 and 3.28 → 3.31 s on CPUs 16–23 with
+eight threads.
+
+The 39 construction, arithmetic, calculus and query cases were replayed
+at both thread counts. A pinned one-thread repeat measured native
+construction at 1.038 → 1.028 ms and 2,641,232 → 2,640,528 bytes
+in 1,022 → 994 allocations. Its first call took 173 → 97 ms.
+Legacy roots used 1.05 MB per call at both revisions with either thread
+count. Native `cumsum` used roughly 33.4 kB per call. Three alternating
+eight-thread repeats of the same-precision native quotient produced
+the same 1,972 coefficients in 2,516 → 2,498 allocations and median
+times of 3.63 → 3.61 ms across the repeats.
+
+With the bundled FFTW, standalone Core passed 5,328 checks and the
+eight-thread native suite passed 1,511. The FFTW 3.3.8 native run passed
+1,502 checks with the two inherited failures and zero errors. R2025a
+passed 443 upstream checks and both tolerance-row assertions. The
+192-bit mixed-precision probe passed eight checks, with maximum sampled
+error `1.71e-16`. The threading probe passed 40 checks, including exact
+serial and automatic agreement and preservation of FFTW and BLAS settings.
+The 46 numerical umbrella components passed 13,368 checks with zero
+failures or errors and the two inherited broken entries.
 
 ## Risks and open decisions
 

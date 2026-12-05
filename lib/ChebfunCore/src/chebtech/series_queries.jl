@@ -80,4 +80,3 @@ function Base.findmax(f::_ChebyshevSeries)
     _, hi, _, xmax = _chebtech_native_extrema(f)
     return hi, xmax
 end
-
