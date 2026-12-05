@@ -903,9 +903,22 @@ radix-2 or Bluestein FFT. The serial fallback scales extreme inputs by a
 power of two to protect intermediates and clears imaginary roundoff on
 forward transforms of circularly conjugate-symmetric inputs. A finite
 impulse at the first sample returns its exact value at every frequency,
-bypassing both scaling and phase arithmetic. FFTW 3.3.8
-keeps the original grouping and ported algorithms for bit parity. DCT and
-DST I–IV use native r2r, as do first-kind Chebyshev conversions. DCT-IV,
+bypassing both scaling and phase arithmetic. Bluestein can mix real and
+imaginary components that differ by hundreds of orders of magnitude.
+For example, the cold length-37 transform of a second-sample impulse
+`complex(1e308, 1e-300)` can lose the imaginary DC component.
+The fallback transforms finite components once and adds exceptional
+components at their DFT phases. Zero phase weights contribute zero.
+At length 37, `fft([Inf; ones(36)])` returns infinities, including at DC,
+as in R2025a. FFTW's butterfly schedules can change nonfinite propagation
+at other layouts. On the bundled FFTW, a length-32 real FFT of this
+input gave 5 infinities and 12 NaNs with `ESTIMATE`. With
+`ESTIMATE | NO_SIMD`, all 17 bins were infinite, as in the serial
+fallback. FFTW 3.3.8 keeps the original grouping and ported
+algorithms for bit parity. DCT and DST I–IV use native r2r on the FFTW
+provider, as do first-kind Chebyshev conversions. The MKL provider uses
+the ported FFT adapters. Compatibility entry points pack offset axes
+into one-based arrays before reaching either adapter. DCT-IV,
 DST-IV, DCT-VII and DST-VI use the precision of MATLAB's double-precision
 assignment work arrays. Their corresponding inverse branches inherit that
 precision. The remaining DCT/DST routes preserve single precision through
@@ -921,6 +934,30 @@ at the plan's precision before the in-place multiply. The combined
 Legendre normalization and transpose applies the normalization diagonal
 to the input, as in the port. The ultraspherical zero-parameter limit
 retains its existing Jacobi scaling.
+
+The fast Float64 Jacobi plans accept lengths through 128 with all
+parameters in `[-0.99, 2]`, and lengths 129–4,096 with parameters in
+`[-0.75, 1]`. Other finite inputs with valid Jacobi parameters, and
+nonfinite fast results from finite inputs, use the source polynomial
+recurrence in the target coefficient basis. This Clenshaw recurrence
+uses linear workspace, skips exact trailing zeros, and avoids the
+large gamma products in the port. At length 4,096 with `(25, 25)`, it
+preserves padded constants exactly in both directions. On input
+`c[k] = sin(k/7)/k^2` at the same length and parameters, the new
+`cheb2jac` and `jac2cheb` coefficient errors against 256-bit reference
+plans were `1.93e-18` and `4.51e-13` in relative max norm. The
+corresponding errors on the base revision were `5.80e31` and `2.33e38`.
+
+The round-three sweep used lengths 32, 512, 513, 1,024 and 4,096, and
+all pairs from `{-0.95, -0.5, 0, 0.25, 0.75, 2, 5, 10, 25, 50}`.
+All 1,000 conversions of the same decaying series returned finite
+coefficients. At seven points, including both endpoints, 256-bit
+evaluation used the error scale `max(1, |p(x)|, sum(abs, c .* basis(x)))`.
+Against `65aa9e8`, the worst scaled errors fell from 1.00 to
+`3.98e-13` for `cheb2jac` and from 1.00 to `3.83e-11` for
+`jac2cheb`. At the largest parameters, severe cancellation can
+still produce a large error relative to the value of the polynomial
+at individual points in Float64.
 
 At length 4,096 with `(α,β)=(0.25,0.75)`, seven pointwise comparisons
 against a 256-bit recurrence, including both endpoints, gave scaled
@@ -1043,6 +1080,28 @@ Median first-kind forward and inverse calls in fresh processes on CPU 12
 were 159.8 → 9.5 ms and 124.9 → 9.9 ms. The median cached umbrella import
 on CPU 15 was 1.05 → 3.44 s. Clean Core precompilation with two workers
 on CPUs 10 and 11 took 98.47 → 213.50 s during the test runs.
+
+The round-three warm DCT-II medians were 48.18 → 2.78 ms on CPU 14
+and 30.81 → 1.14 ms on CPUs 0–7. The one-thread allocation fell from
+67.51 MB in 273 allocations to 2.10 MB in 9. First calls in three
+fresh Core sessions gave 115.7 → 6.3 ms for first-kind forward
+and 109.1 → 6.2 ms for inverse. Clean Core precompilation took
+79.33 → 202.75 s with two workers on the same workstation.
+In an alternating one-thread rerun on CPU 15, second-kind forward
+medians were 34.25 → 40.57 ms with GC and 32.36 → 32.99 ms after
+subtracting GC. The 60.82 MB allocation total grew by about 1.5 kB.
+
+In three alternating cached runs on CPU 15, the median import was
+1.12 s on `65aa9e8` and 3.50 s after round three. The review revision
+`ecc88b4` and the round-three revision measured 3.23 and 3.40 s in a
+separate set of three alternating cached runs. Loading
+FastTransforms and its dependencies first cost 2.39 s, followed by
+1.04 s for Chebfun. In that split run Core's initializer took 6.1 ms,
+and loading the two Chebfun workload extensions took 58.5 ms.
+`--trace-compile` reported the initial thread-setter specialization
+and no import-time recompilations. The first `chebfun(identity)`
+still took about 0.41 s, including residual recompilation. An explicit
+constructor precompile hint did not reduce it and was dropped.
 
 ### Upstream issue draft
 

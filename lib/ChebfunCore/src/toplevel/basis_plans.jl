@@ -63,6 +63,7 @@ _basis_realtype(::Type{T}) where {T} = real(float(T))
 
 function _basis_convert(kind::Symbol, C::AbstractMatrix{T}, parameters...;
                         normleg::Bool=false, trans::Bool=false) where {T}
+    Base.require_one_based_indexing(C)
     isassigned(_basis_backend) || return nothing
     isconcretetype(T) && T <: Number || return nothing
     R = promote_type(_basis_realtype(T), map(typeof, parameters)...)

@@ -16,6 +16,9 @@ else
 end
 const _r2r_threading = Threads.Atomic{Bool}(true)
 
+# MKL's FFTW interface does not implement all the r2r plans we use.
+_r2r_provider_supported(provider=FFTW.fftw_provider) = provider == "fftw"
+
 struct _R2RAdapter{R}
     scale::R
     first_input::R
@@ -116,7 +119,8 @@ function _r2r_transform(u::AbstractMatrix{T}, kind, scale;
                         first_input=1, first_output=1,
                         reverse_input=false, reverse_output=false, parity=:none,
                         threading::Bool=_r2r_threading[]) where {T<:_R2RNumber}
-    _fft_matlab_batching() && return nothing
+    Base.require_one_based_indexing(u)
+    _r2r_provider_supported() && !_fft_matlab_batching() || return nothing
     n, m = size(u)
     isempty(u) && return Matrix(u)
     R = real(T)

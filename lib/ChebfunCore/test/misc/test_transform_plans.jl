@@ -33,14 +33,17 @@ using ChebfunCore, FFTW, LinearAlgebra, Test
                 symmetric = ChebfunCore.mfft(ComplexF64[1, 2+3im, 4+im, 4-im, 2-3im])
                 impulses = [ChebfunCore.mfft([z; zeros(ComplexF64, n-1)])
                             for z in (complex(1e308, 1e-300), 1.0im), n in (37, 32)]
-                large, constant, symmetric, impulses
+                nonfinite = ChebfunCore.mfft(hcat([Inf; ones(36)], [NaN; ones(36)]))
+                large, constant, symmetric, impulses, nonfinite
             end
             status = timedwait(() -> istaskdone(child), 5; pollint=0.01)
             @test FFTW.get_num_threads() == 3
             status, child
         end
         @test status === :ok
-        large, constant, symmetric, impulses = fetch(task)
+        large, constant, symmetric, impulses, nonfinite = fetch(task)
+        @test all(==(Inf), nonfinite[:, 1])
+        @test all(isnan, nonfinite[:, 2])
         @test large isa Vector{Float64}
         @test all(isfinite, large)
         @test maximum(abs, large ./ 1e308 .- 1) <= 4eps()
@@ -67,6 +70,9 @@ using ChebfunCore, FFTW, LinearAlgebra, Test
 end
 
 @testset "Native r2r adapters" begin
+    @test ChebfunCore._r2r_provider_supported("fftw")
+    @test !ChebfunCore._r2r_provider_supported("mkl")
+    @test ChebfunCore._r2r_provider_supported() == (FFTW.fftw_provider == "fftw")
     for T in (Float32, Float64, ComplexF32, ComplexF64), n in (2, 19, 32)
         u = T[sin(i*j) for i in 1:n, j in 1:3]
         T <: Complex && (u .+= im .* reverse(u; dims=1))
@@ -273,7 +279,7 @@ end
 
 @testset "Prepared r2r chunks under a caller FFTW scope" begin
     if VERSION >= v"1.12" && Threads.nthreads() > 1 &&
-       (FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9")
+       ChebfunCore._r2r_provider_supported() && !ChebfunCore._fft_matlab_batching()
         C = ChebfunCore
         x = [sin(i*j/7) for i in 1:16384, j in 1:8]
         serial = C._r2r_transform(x, FFTW.REDFT10, 0.5; threading=false)
@@ -323,4 +329,44 @@ end
             end
         end
     end
+end
+
+@testset "Offset axes in transform adapters" begin
+    data = reshape(collect(1.0:20.0), 5, 4)
+    u = view(data, Base.IdentityUnitRange(2:4), Base.IdentityUnitRange(2:3))
+    v = view(data[:, 1], Base.IdentityUnitRange(2:4))
+    for x in (u, v)
+        for f in (cheb2leg, leg2cheb, x -> cheb2jac(x, 0.25, 0.75),
+                  x -> jac2cheb(x, 0.25, 0.75), x -> ultra2ultra(x, 0.5, 1.0),
+                  x -> ultra2ultra(x, 0.0, 0.5))
+            @test f(x) == f(collect(x))
+        end
+        for f in (chebfun_dct, chebfun_idct, chebfun_dst, chebfun_idst), kind in 1:4
+            @test f(x, kind) == f(collect(x), kind)
+        end
+        for f in (ChebfunCore.vals2coeffs, ChebfunCore.coeffs2vals)
+            @test f(ChebTech1, x) == f(ChebTech1, collect(x))
+        end
+    end
+end
+
+@testset "Jacobi conversion of padded constants" begin
+    x = [1.0; zeros(4095)]
+    for (a, b) in ((25.0, 25.0), (0.25, 50.0), (50.0, -0.75))
+        @test cheb2jac(x, a, b) == x
+        @test jac2cheb(x, a, b) == x
+    end
+end
+
+@testset "Jacobi conversion outside the fast plan range" begin
+    # P₁^(50,25)(x) = (25 + 77x)/2.
+    x = zeros(ComplexF64, 4096, 2)
+    x[1, :] .= (1, -im)
+    x[2, :] .= (2im, 3)
+    j = copy(x)
+    j[1, :] .-= (25 / 77) .* x[2, :]
+    j[2, :] .*= 2 / 77
+    @test cheb2jac(x, 50.0, 25.0) ≈ j rtol=4eps()
+    @test jac2cheb(j, 50.0, 25.0) ≈ x rtol=4eps()
+    @test all(iszero, view(cheb2jac(x, 50.0, 25.0), 3:4096, :))
 end

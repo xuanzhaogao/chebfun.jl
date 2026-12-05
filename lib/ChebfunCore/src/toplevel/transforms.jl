@@ -4,8 +4,8 @@
 # All transforms act on the columns of a matrix; a Vector input gives a
 # Vector output.
 
-_tomat(u::AbstractVector) = reshape(u, :, 1)
-_tomat(u::AbstractMatrix) = u
+_tomat(u::AbstractVector) = reshape(Base.has_offset_axes(u) ? collect(u) : u, :, 1)
+_tomat(u::AbstractMatrix) = Base.has_offset_axes(u) ? collect(u) : u
 _tomat(u::Number) = fill(u, 1, 1)
 _fromat(y, u::AbstractVector) = vec(y)
 _fromat(y, u) = y

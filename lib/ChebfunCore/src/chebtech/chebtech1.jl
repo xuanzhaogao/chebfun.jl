@@ -119,6 +119,7 @@ Port of `chebtech1.vals2coeffs`: values at 1st-kind points -> Chebyshev
 coefficients (via the FFT).  A Vector input gives a Vector.
 """
 function vals2coeffs(::Type{ChebTech1}, values::AbstractMatrix)
+    values = _tomat(values)
     n = size(values, 1)
     n <= 1 && return _fft_prep(values)
     values = _chebtech1_fft_input(values)
@@ -141,7 +142,7 @@ function vals2coeffs(::Type{ChebTech1}, values::AbstractMatrix)
     coeffs[1:2:end, isOdd] .= 0
     return floatmat(coeffs)
 end
-vals2coeffs(T::Type{ChebTech1}, values::AbstractVector) = vec(vals2coeffs(T, reshape(values, :, 1)))
+vals2coeffs(T::Type{ChebTech1}, values::AbstractVector) = vec(vals2coeffs(T, _tomat(values)))
 vals2coeffs(T::Type{ChebTech1}, values::Number) = values
 
 """
@@ -151,6 +152,7 @@ Port of `chebtech1.coeffs2vals`: Chebyshev coefficients -> values at
 1st-kind points.  A Vector input gives a Vector.
 """
 function coeffs2vals(::Type{ChebTech1}, coeffs::AbstractMatrix)
+    coeffs = _tomat(coeffs)
     n, m = size(coeffs)
     n <= 1 && return _fft_prep(coeffs)
     coeffs = _chebtech1_fft_input(coeffs)
@@ -177,7 +179,7 @@ function coeffs2vals(::Type{ChebTech1}, coeffs::AbstractMatrix)
     values[:, isOdd] = (values[:, isOdd] .- flipud(values[:, isOdd])) ./ 2
     return floatmat(values)
 end
-coeffs2vals(T::Type{ChebTech1}, coeffs::AbstractVector) = vec(coeffs2vals(T, reshape(coeffs, :, 1)))
+coeffs2vals(T::Type{ChebTech1}, coeffs::AbstractVector) = vec(coeffs2vals(T, _tomat(coeffs)))
 coeffs2vals(T::Type{ChebTech1}, coeffs::Number) = coeffs
 
 """
