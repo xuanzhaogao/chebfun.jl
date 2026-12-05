@@ -20,7 +20,7 @@ ChebfunCoreFastTransformsExt = "FastTransforms"
 
 [compat]
 FastTransforms = "=0.17.7"
-FFTW = "1.10.0"
+FFTW = "~1.10.0"
 Libdl = "1"
 LinearAlgebra = "1"
 PrecompileTools = "1"

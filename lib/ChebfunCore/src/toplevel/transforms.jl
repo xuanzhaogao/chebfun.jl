@@ -14,6 +14,17 @@ const _CHEBFUN_DCT_KINDS = (FFTW.REDFT00, FFTW.REDFT10, FFTW.REDFT01, FFTW.REDFT
 const _CHEBFUN_DST_KINDS = (FFTW.RODFT00, FFTW.RODFT10, FFTW.RODFT01, FFTW.RODFT11)
 const _CHEBFUN_R2R_INVERSE = (1, 3, 2, 4)
 
+function _chebfun_transform_scale(u::AbstractMatrix{T}, scale) where {T}
+    return (T <: Union{Float32,ComplexF32} ? Float32(scale) : scale) .* u
+end
+
+# The compatibility FFT and Chebyshev helpers use double precision.
+# Restore single precision after the fallback, keeping any real narrowing.
+_chebfun_transform_precision(y, ::Type) = y
+_chebfun_transform_precision(y::AbstractMatrix{S}, ::Type{T}) where
+    {S,T<:Union{Float32,ComplexF32}} =
+    convert(Matrix{S <: Complex ? ComplexF32 : Float32}, y)
+
 function _chebfun_r2r(u, kind, sine::Bool, inverse::Bool)
     n = size(u, 1)
     # MATLAB's type-IV embedding uses a double-precision work array.
@@ -29,7 +40,7 @@ function _chebfun_r2r(u, kind, sine::Bool, inverse::Bool)
         # Use the port's DCT-I narrowing before dividing by zero.
         !sine && inverse && kind == 1 && return nothing
         factor = actual == 4 ? sqrt(2.0) : actual == 3 || (!sine && actual == 1) ? 1.0 : 2.0
-        y = (scale * factor) .* u
+        y = _chebfun_transform_scale(u, scale * factor)
         if sine && kind == 1 && !isreal(u) && all(iszero ∘ real, u)
             return imag(y)
         end
@@ -91,7 +102,7 @@ function _chebfun_dct(u::AbstractMatrix, type::Integer)
         y = y[1:2:end, :]
     elseif type == 7
         # DCT-VII
-        v = zeros(T, 2n - 1, m)
+        v = zeros(promote_type(T, Float64), 2n - 1, m)
         v[1:2:end, :] = u
         v[1, :] = 2 .* v[1, :]
         y = _chebfun_dct(v, 3)
@@ -103,7 +114,7 @@ function _chebfun_dct(u::AbstractMatrix, type::Integer)
     else
         cheb_error("CHEBEFUN:CHEBFUN:dct:type", "Unknown DCT type.")
     end
-    return y
+    return 1 <= type <= 3 ? _chebfun_transform_precision(y, T) : y
 end
 
 """
@@ -125,36 +136,37 @@ function _chebfun_idct(u::AbstractMatrix, type::Integer)
         if n == 1 && eltype(v) <: Complex
             # MATLAB preserves a zero component in a nonzero complex
             # entry when scaling by Inf. A zero entry gives real NaN.
+            inf = oftype(real(zero(eltype(v))), Inf)
             return map(v) do z
                 re, imaginary = reim(z)
-                iszero(imaginary) && return complex(Inf * re, imaginary)
-                return complex(iszero(re) ? re : Inf * re, Inf * imaginary)
+                iszero(imaginary) && return complex(inf * re, imaginary)
+                return complex(iszero(re) ? re : inf * re, inf * imaginary)
             end
         end
-        y = (2 / (n - 1)) .* v
+        y = _chebfun_transform_scale(v, 2 / (n - 1))
     elseif type == 2
-        y = (2 / n) .* _chebfun_dct(u, 3)
+        y = _chebfun_transform_scale(_chebfun_dct(u, 3), 2 / n)
     elseif type == 3
-        y = (2 / n) .* _chebfun_dct(u, 2)
+        y = _chebfun_transform_scale(_chebfun_dct(u, 2), 2 / n)
     elseif type == 4
-        y = (2 / n) .* _chebfun_dct(u, 4)
+        y = _chebfun_transform_scale(_chebfun_dct(u, 4), 2 / n)
     elseif type == 5
         u = Matrix{T}(u)
         u[1, :] = u[1, :] ./ 2
-        y = (4 / (2n - 1)) .* _chebfun_dct(u, 5)
+        y = _chebfun_transform_scale(_chebfun_dct(u, 5), 4 / (2n - 1))
         y[1, :] = y[1, :] ./ 2
     elseif type == 6
         u = Matrix{T}(u)
         u[1, :] = u[1, :] ./ 2
-        y = (4 / (2n - 1)) .* _chebfun_dct(u, 7)
+        y = _chebfun_transform_scale(_chebfun_dct(u, 7), 4 / (2n - 1))
         y[end, :] = y[end, :] ./ 2
     elseif type == 7
         u = Matrix{T}(u)
         u[end, :] = u[end, :] ./ 2
-        y = (4 / (2n - 1)) .* _chebfun_dct(u, 6)
+        y = _chebfun_transform_scale(_chebfun_dct(u, 6), 4 / (2n - 1))
         y[1, :] = y[1, :] ./ 2
     elseif type == 8
-        y = (4 / (2n + 1)) .* _chebfun_dct(u, 8)
+        y = _chebfun_transform_scale(_chebfun_dct(u, 8), 4 / (2n + 1))
     else
         cheb_error("CHEBEFUN:CHEBFUN:idct:type", "Unknown IDCT type.")
     end
@@ -184,6 +196,7 @@ function _chebfun_dst(u::AbstractMatrix, type::Integer)
         elseif isreal(im .* u)
             y = imag(y)
         end
+        y = _chebfun_transform_precision(y, T)
     elseif type == 2
         u = Matrix{T}(u)
         u[1:2:end, :] = -u[1:2:end, :]
@@ -203,7 +216,7 @@ function _chebfun_dst(u::AbstractMatrix, type::Integer)
         y = _chebfun_dst([u; zeros(T, n, m)], 1)
         y = y[2:2:end, :]
     elseif type == 6
-        y = zeros(T, 2n, m)
+        y = zeros(promote_type(T, Float64), 2n, m)
         y[1:2:end, :] = u
         y = _chebfun_dst(y, 1)
         y = y[1:n, :]
@@ -233,19 +246,19 @@ function _chebfun_idst(u::AbstractMatrix, type::Integer)
     end
     n, m = size(u)
     if type == 1
-        y = (2 / (n + 1)) .* _chebfun_dst(u, 1)
+        y = _chebfun_transform_scale(_chebfun_dst(u, 1), 2 / (n + 1))
     elseif type == 2
-        y = (2 / n) .* _chebfun_dst(u, 3)
+        y = _chebfun_transform_scale(_chebfun_dst(u, 3), 2 / n)
     elseif type == 3
-        y = (2 / n) .* _chebfun_dst(u, 2)
+        y = _chebfun_transform_scale(_chebfun_dst(u, 2), 2 / n)
     elseif type == 4
-        y = (2 / n) .* _chebfun_dst(u, 4)
+        y = _chebfun_transform_scale(_chebfun_dst(u, 4), 2 / n)
     elseif type == 5
-        y = (4 / (2n + 1)) .* _chebfun_dst(u, 5)
+        y = _chebfun_transform_scale(_chebfun_dst(u, 5), 4 / (2n + 1))
     elseif type == 6
-        y = (4 / (2n + 1)) .* _chebfun_dst(u, 7)
+        y = _chebfun_transform_scale(_chebfun_dst(u, 7), 4 / (2n + 1))
     elseif type == 7
-        y = (4 / (2n + 1)) .* _chebfun_dst(u, 6)
+        y = _chebfun_transform_scale(_chebfun_dst(u, 6), 4 / (2n + 1))
     elseif type == 8
         cheb_error("CHEBFUN:CHEBFUN:IDST:EIGHT", "Not implemented")
     else

@@ -23,7 +23,7 @@ using ChebfunCore, FFTW, LinearAlgebra, Test
         @test BLAS.get_num_threads() == blas
 
         cache = ChebfunCore._fft_workspace_cache()
-        for (kind, len) in ((:r2c, 37), (:r2c, 5), (:fwd, 5))
+        for (kind, len) in ((:r2c, 37), (:r2c, 5), (:fwd, 5), (:fwd, 37), (:fwd, 32))
             ChebfunCore._fft_take(cache, (kind, len, 1))
         end
         status, task = FFTW.set_num_threads(3) do
@@ -31,14 +31,16 @@ using ChebfunCore, FFTW, LinearAlgebra, Test
                 large = ChebfunCore.mfft([1e308; zeros(36)])
                 constant = ChebfunCore.mfft(ones(5))
                 symmetric = ChebfunCore.mfft(ComplexF64[1, 2+3im, 4+im, 4-im, 2-3im])
-                large, constant, symmetric
+                impulses = [ChebfunCore.mfft([z; zeros(ComplexF64, n-1)])
+                            for z in (complex(1e308, 1e-300), 1.0im), n in (37, 32)]
+                large, constant, symmetric, impulses
             end
             status = timedwait(() -> istaskdone(child), 5; pollint=0.01)
             @test FFTW.get_num_threads() == 3
             status, child
         end
         @test status === :ok
-        large, constant, symmetric = fetch(task)
+        large, constant, symmetric, impulses = fetch(task)
         @test large isa Vector{Float64}
         @test all(isfinite, large)
         @test maximum(abs, large ./ 1e308 .- 1) <= 4eps()
@@ -46,6 +48,10 @@ using ChebfunCore, FFTW, LinearAlgebra, Test
         @test constant ≈ [5, 0, 0, 0, 0] atol=4eps()
         @test symmetric isa Vector{Float64}
         @test symmetric ≈ real.(FFTW.fft(ComplexF64[1, 2+3im, 4+im, 4-im, 2-3im]))
+        @test all(==(complex(1e308, 1e-300)), impulses[1, 1])
+        @test all(==(1.0im), impulses[2, 1])
+        @test all(==(complex(1e308, 1e-300)), impulses[1, 2])
+        @test all(==(1.0im), impulses[2, 2])
 
         status, tasks = FFTW.set_num_threads(1) do
             expected = chebfun_dct(x)
@@ -65,7 +71,12 @@ end
         u = T[sin(i*j) for i in 1:n, j in 1:3]
         T <: Complex && (u .+= im .* reverse(u; dims=1))
         for (f, inverse) in ((chebfun_dct, chebfun_idct), (chebfun_dst, chebfun_idst)), k in 1:4
-            @test inverse(f(u, k), k) ≈ u
+            expected_type = k == 4 ? promote_type(T, Float64) : T
+            y = f(u, k)
+            v = inverse(y, k)
+            @test eltype(y) === expected_type
+            @test eltype(v) === expected_type
+            @test v ≈ u
         end
     end
     @test chebfun_dst(im .* [1., 2., 3.]) ≈ [2 + 2sqrt(2), -2, 2sqrt(2) - 2]
@@ -89,6 +100,60 @@ end
                 y = transform(u, 4)
                 @test eltype(y) === (eltype(u) <: Real ? Float64 : ComplexF64)
                 @test y ≈ scale .* expected rtol=4eps()
+            end
+        end
+    end
+end
+
+@testset "Single-precision transform result types" begin
+    # MATLAB R2025a uses double for the zero-array assignments in DCT-IV,
+    # DCT-VII and DST-VI. Concatenation with zeros keeps single precision.
+    transforms = ((chebfun_dct, 8, (4, 7)), (chebfun_idct, 8, (4, 6)),
+                  (chebfun_dst, 8, (4, 6)), (chebfun_idst, 7, (4, 7)))
+    for u in (Float32[1, 2, 3], ComplexF32[1-4im, 2+5im, 3+6im],
+              Float32[4], ComplexF32[4+2im], zeros(Float32, 3, 0))
+        T = eltype(u)
+        for (f, last, double_kinds) in transforms, k in 1:last
+            y = f(u, k)
+            @test eltype(y) === (k in double_kinds ? promote_type(T, Float64) : T)
+            # The singleton IDCT-I is singular, with signed infinities.
+            expected = f(promote_type(T, Float64).(u), k)
+            if f === chebfun_idct && k == 1 && size(u, 1) == 1
+                @test y == expected
+            else
+                @test y ≈ expected rtol=8eps(Float32)
+            end
+        end
+    end
+    for (f, _, _) in transforms, k in 1:4
+        y = f(Float32[], k)
+        @test isempty(y)
+        @test eltype(y) === (k == 4 ? Float64 : Float32)
+    end
+    for f in (chebfun_dst, chebfun_idst)
+        y = f(ComplexF32[1im, 2im, 3im], 1)
+        @test eltype(y) === Float32
+        @test y ≈ f(ComplexF64[1im, 2im, 3im], 1) rtol=8eps(Float32)
+    end
+
+    if ChebfunCore._fft_has_thread_query()
+        cache = ChebfunCore._r2r_workspace_cache()
+        for T in (Float32, ComplexF32)
+            u = T[1, 2, 3]
+            T <: Complex && (u .+= im .* reverse(u))
+            for kind in (ChebfunCore._CHEBFUN_DCT_KINDS..., ChebfunCore._CHEBFUN_DST_KINDS...)
+                ChebfunCore._fft_take(cache, (T, Int32(kind), length(u), 1, 0))
+            end
+            cold = FFTW.set_num_threads(3) do
+                [f(u, k) for (f, last, _) in transforms for k in 1:last]
+            end
+            warm = FFTW.set_num_threads(1) do
+                [f(u, k) for (f, last, _) in transforms for k in 1:last]
+                [f(u, k) for (f, last, _) in transforms for k in 1:last]
+            end
+            for (y, expected) in zip(cold, warm)
+                @test eltype(y) === eltype(expected)
+                @test y ≈ expected rtol=8eps(Float32)
             end
         end
     end

@@ -880,13 +880,15 @@ JULIA_NUM_PRECOMPILE_TASKS=2 JULIA_DEPOT_PATH="$cache:" \
 ## Phase 2, step 2 implementation
 
 FastTransforms 0.17.7 is a required Core dependency. Core starts it during
-initialization so it can read FFTW's planner count immediately before loading
-the dependency, then restore that count if it changed. If FastTransforms is
-already loaded or the active backend lacks the query (FFTW 3.3.8), Core
-restores FFTW.jl's fresh-load default of one thread. The FastTransforms C
-library uses `CHEBFUN_FASTTRANSFORMS_THREADS` when set, otherwise the first
-value of `OMP_NUM_THREADS`, with one thread as the default. Its basis
-conversions run outside Julia chunk workers. Core's transform chunks use
+initialization. Core holds the FFTW.jl 1.10 planner lock while reading the
+count, loading FastTransforms, and restoring the count. The import waits
+for another task's scoped planner setting to expire before taking the
+snapshot. Core's FFTW.jl compatibility bound follows the 1.10 lock API.
+If FastTransforms is already loaded or the active backend lacks the
+query (FFTW 3.3.8), Core restores FFTW.jl's fresh-load default of one thread.
+The FastTransforms C library uses `CHEBFUN_FASTTRANSFORMS_THREADS` when set,
+otherwise the first value of `OMP_NUM_THREADS`, with one thread as the
+default. Its basis conversions run outside Julia chunk workers. Core's transform chunks use
 prepared one-thread FFTW plans. The transform precompile workload runs in
 the FastTransforms extension, after the dependency has added its methods
 to the shared FFT and linear algebra generics. The FFTW 3.3.8 preference
@@ -899,13 +901,18 @@ New FFTW plans use the caller's existing one-thread setting. A cold miss
 under a foreign planner lock or a non-one count uses the port with a serial
 radix-2 or Bluestein FFT. The serial fallback scales extreme inputs by a
 power of two to protect intermediates and clears imaginary roundoff on
-forward transforms of circularly conjugate-symmetric inputs. FFTW 3.3.8
+forward transforms of circularly conjugate-symmetric inputs. A finite
+impulse at the first sample returns its exact value at every frequency,
+bypassing both scaling and phase arithmetic. FFTW 3.3.8
 keeps the original grouping and ported algorithms for bit parity. DCT and
-DST I–IV use native r2r, as do first-kind Chebyshev conversions. The four
-type-IV adapters widen single-precision inputs to match the MATLAB
-double-precision embedding. Singleton IDCT-I applies the port's real
-narrowing before the singular inverse scale. First-kind adapters retain
-their compatibility double precision. Second-kind transforms retain the port.
+DST I–IV use native r2r, as do first-kind Chebyshev conversions. DCT-IV,
+DST-IV, DCT-VII and DST-VI use the precision of MATLAB's double-precision
+assignment work arrays. Their corresponding inverse branches inherit that
+precision. The remaining DCT/DST routes preserve single precision through
+the singleton and empty bypasses, native transforms and FFT fallbacks.
+Singleton IDCT-I applies the port's real narrowing before the singular
+inverse scale. First-kind adapters retain their compatibility double precision.
+Second-kind transforms retain the port.
 
 The six basis conversions use size-, parameter-, option- and
 precision-specific FastTransforms plans. Cache entries lease the native
@@ -1024,6 +1031,19 @@ forward and inverse calls went from 153/155 ms to 6.6/6.3 ms.
 Clean Core precompilation with two workers on CPUs 10 and 11 took
 60.62 s before and 158.15 s after.
 
+The second review reran the transform cases against `65aa9e8` on the
+same workstation during the test runs. Warmed DCT-II medians were
+55.23 → 2.97 ms on CPU 12 with one Julia thread and 41.08 → 2.89 ms on
+CPUs 12–19 with eight. Julia allocations fell from 67.51 to 2.10 MB per
+call in both runs. In separate eight-thread repeats, the medians for
+NUFFT I, NUFFT II and `chebpts` were 33.15 → 30.80 ms,
+25.02 → 23.22 ms and 15.68 → 15.69 ms, respectively.
+
+Median first-kind forward and inverse calls in fresh processes on CPU 12
+were 159.8 → 9.5 ms and 124.9 → 9.9 ms. The median cached umbrella import
+on CPU 15 was 1.05 → 3.44 s. Clean Core precompilation with two workers
+on CPUs 10 and 11 took 98.47 → 213.50 s during the test runs.
+
 ### Upstream issue draft
 
 **FastTransforms initialization changes the process-wide FFTW planner count**
@@ -1045,6 +1065,10 @@ and then calls `ft_fftw_plan_with_nthreads(ceil(Int, Sys.CPU_THREADS/2))`.
 The C library and FFTW.jl can share the same FFTW planner state. The
 initializer also sets the C library's OpenMP count from the CPU count,
 overriding its OpenMP environment default.
+
+The C setter bypasses FFTW.jl's planner lock. Loading FastTransforms from
+one task can therefore change the count while another task owns an active
+`FFTW.set_num_threads(f, n)` scope.
 
 Please preserve the caller's FFTW planner count when loading
 FastTransforms and honor the OpenMP runtime default. An explicit

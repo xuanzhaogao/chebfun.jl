@@ -42,6 +42,11 @@ end
 
 function _fft_serial_dft(x::Vector{ComplexF64}, backward::Bool)
     n = length(x)
+    # The zeroth sample has unit phase at every frequency. Bypass scaling
+    # and chirp convolution for an impulse there to preserve both parts.
+    if isfinite(x[1]) && all(iszero, view(x, 2:n))
+        return fill!(x, x[1])
+    end
     if ispow2(n)
         scale = _fft_serial_input_scale(x, trailing_zeros(n) + 2)
         scale != 1 && (x .*= scale)

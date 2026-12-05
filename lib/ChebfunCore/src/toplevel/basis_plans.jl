@@ -19,16 +19,21 @@ function _basis_init()
     # A top-level import would initialize FastTransforms before this
     # initializer. Load the required dependency here so FFTW can be sampled
     # immediately before FastTransforms initializes in this process.
-    was_loaded = Base.root_module_exists(_BASIS_FASTTRANSFORMS)
-    can_query = _fft_has_thread_query()
-    previous = !was_loaded && can_query ? FFTW.get_num_threads() : 1
-    try
-        # Load by the declared identity so downstream precompilation does
-        # not record FastTransforms as a dependency of its top-level module.
-        _basis_backend[] = Base.require(_BASIS_FASTTRANSFORMS)
-    finally
-        if !can_query || FFTW.get_num_threads() != previous
-            FFTW.set_num_threads(previous)
+    # Hold FFTW 1.10's planner lock across the snapshot, the dependency's
+    # native initializer and restoration. Another task's scoped thread
+    # count must expire before we take the snapshot.
+    lock(FFTW.fftwlock) do
+        was_loaded = Base.root_module_exists(_BASIS_FASTTRANSFORMS)
+        can_query = _fft_has_thread_query()
+        previous = !was_loaded && can_query ? FFTW.get_num_threads() : 1
+        try
+            # Load by the declared identity so downstream precompilation does
+            # not record FastTransforms as a dependency of its top-level module.
+            _basis_backend[] = Base.require(_BASIS_FASTTRANSFORMS)
+        finally
+            if !can_query || FFTW.get_num_threads() != previous
+                FFTW.set_num_threads(previous)
+            end
         end
     end
 
@@ -56,7 +61,7 @@ end
 
 _basis_realtype(::Type{T}) where {T} = real(float(T))
 
-function _basis_convert(kind, C::AbstractMatrix{T}, parameters...;
+function _basis_convert(kind::Symbol, C::AbstractMatrix{T}, parameters...;
                         normleg::Bool=false, trans::Bool=false) where {T}
     isassigned(_basis_backend) || return nothing
     isconcretetype(T) && T <: Number || return nothing
@@ -67,7 +72,7 @@ function _basis_convert(kind, C::AbstractMatrix{T}, parameters...;
     return _basis_convert(R, kind, C, parameters, normleg, trans)
 end
 
-function _basis_convert(::Type{R}, kind, C, parameters, normleg, trans) where {R}
+function _basis_convert(::Type{R}, kind::Symbol, C, parameters, normleg, trans) where {R}
     n, m = size(C)
     m == 0 && return Matrix(C)
     params = map(R, parameters)
