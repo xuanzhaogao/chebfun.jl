@@ -52,22 +52,27 @@ function ultrapts(n::Real, lambda::Real, int = nothing, meth = nothing; nargout:
         end
     end
 
-    out(x, w, v, t) = nargout <= 1 ? x : (x, w, v, t)[1:min(nargout, 4)]
-
     # Special cases:
     if n < 0
         cheb_error("CHEBFUN:ultrapts:n", "First input should be positive number.")
     end
     n = Int(n)
+    # The legacy second-kind special case observes the preferred Chebyshev domain.
+    points = n > 2 && lambda == 1 ? chebpts(n + 2, 2) : nothing
+    return _legpts_out(nargout, _ultrapts_rule(n, lambda, interval, method, method_set, nargout, points)...)
+end
+
+function _ultrapts_rule(n::Int, lambda::Float64, interval::Vector, method::String,
+                        method_set::Bool, nargout::Int, points::Union{Nothing,Vector} = nothing)
     if n == 0      # Return empty vectors if n == 0
-        return out(Float64[], Float64[], Float64[], Float64[])
+        return Float64[], Float64[], Float64[], Float64[]
     elseif n == 1
         x = [0.0]
         w = [sqrt(pi) * exp(loggamma(lambda + 0.5) - loggamma(lambda + 1))]
         v = [1.0]
         t = [1.0]
         x, w = _ultrapts_rescale(x, w, interval, lambda)
-        return out(x, w, v, t)
+        return x, w, v, t
     elseif n == 2
         x = [-1.0, 1.0] ./ sqrt(2 * (1 + lambda))
         w1 = sqrt(pi) * exp(loggamma(lambda + 0.5) - loggamma(lambda + 1))
@@ -75,32 +80,44 @@ function ultrapts(n::Real, lambda::Real, int = nothing, meth = nothing; nargout:
         v = [1.0, -1.0]
         t = acos.(x)
         x, w = _ultrapts_rescale(x, w, interval, lambda)
-        return out(x, w, v, t)
+        return x, w, v, t
     end
 
     # Special lambda cases:
     if lambda == 0          # Gauss-Chebyshev: lambda = 0
-        x, _, v = chebpts(n, interval, 1; nargout = 3)
+        x = _chebpts_scaleNodes(_chebpts_nodes(ChebTech1, n), (interval[1], interval[2]))
+        v = _chebpts_barycentric(ChebTech1, n)
         w = fill(pi / n, n)
         _, w = _ultrapts_rescale(x, w, interval, lambda)
         t = macos(x)     # (x is already scaled: complex if outside [-1, 1], as in MATLAB)
-        return out(x, w, v, t)
+        if interval isa Vector{Float64}
+            t isa Vector{Float64} && return x, w, v, t
+            return x, w, v, t::Vector{ComplexF64}
+        end
+        return x, w, v, t
     elseif lambda == 1      # Gauss-Chebyshev2: lambda = 1
-        x = chebpts(n + 2, 2)
+        x = points === nothing ? _chebpts_nodes(ChebTech2, n + 2) : points
         x = x[2:n+1]
         w = pi / (n + 1) .* (1 .- x .^ 2)
-        t = acos.(x)
+        t = macos(x)
         v = (1 .- x .^ 2)
         v[2:2:end] .= -v[2:2:end]
         x, w = _ultrapts_rescale(x, w, interval, lambda)
-        return out(x, w, v, t)
+        return x, w, v, t
     elseif lambda == 0.5    # Gauss-Legendre: lambda = 1/2
-        x, w, v, t = legpts(n, method; nargout = 4)
+        selector = QuadratureOptions(method=Symbol(lowercase(method))).method
+        x, w, v, t = _legpts_rule(n, _POINTS_INTERVAL, selector, 4)
         x, w = _ultrapts_rescale(x, w, interval, lambda)
-        return out(x, w, v, t)
+        return x, w, v, t
     end
 
+    return _ultrapts_general_rule(n, lambda, interval, method, method_set, nargout)
+end
+
+function _ultrapts_general_rule(n::Int, lambda::Float64, interval::Vector, method::String,
+                                method_set::Bool, nargout::Int)
     # Choose the method:
+    local x::Vector{Float64}, w::Vector{Float64}, v::Vector{Float64}, t::Vector{Float64}
     t = Float64[]
     nrec = lambda <= 3 ? 100 : lambda <= 8 ? 500 : lambda <= 13 ? 1000 : lambda <= 20 ? 2000 : 3000
     if (n < nrec && !method_set) || lowercase(method) == "rec"
@@ -123,7 +140,7 @@ function ultrapts(n::Real, lambda::Real, int = nothing, meth = nothing; nargout:
     v = abs.(v)
     v[2:2:end] .= -v[2:2:end]
     v = v ./ maximum(abs.(v))
-    return out(x, w, v, t)
+    return x, w, v, t
 end
 
 function _ultrapts_rescale(x, w, interval, lambda)

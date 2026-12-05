@@ -54,58 +54,93 @@ function legpts(n::Real, int = nothing, meth = nothing; nargout::Int = 1)
         cheb_error("CHEBFUN:legpts:nNonInteger", "First input should be an integer.")
     end
     n = Int(n)
-    local x, w, v, t
-    if n == 0
-        x = Float64[]; w = Float64[]; v = Float64[]; t = Float64[]
-        return _legpts_out(nargout, x, w, v, t)
-    elseif n == 1
-        x = [(interval[1] + interval[2]) / 2]
-        w = [interval[2] - interval[1]]
-        v = [1.0]
-        t = [pi / 2]
-        return _legpts_out(nargout, x, w, v, t)
-    elseif n == 2
-        x0 = [-1.0, 1.0] ./ sqrt(3)
-        x = (interval[2] - interval[1]) / 2 .* (x0 .+ 1) .+ interval[1]
-        w = [1.0, 1.0] .* (interval[2] - interval[1]) ./ 2
-        v = [1.0, -1.0]
-        t = acos.(x0)
-        return _legpts_out(nargout, x, w, v, t)
-    end
-
-    if n <= 20
-        method = "rec"
-        method_set = true
-    end
-
-    t = Float64[]
-    if (n < 100 && !method_set) || lowercase(method) == "rec"
-        x, w, v = _legpts_rec(n)
-    elseif lowercase(method) == "gw"
-        x, w, v = _legpts_gw(n)
-    else
-        x, w, v, t = _legpts_asy(n, nargout)
-    end
-
-    if nargout > 2
-        v = abs.(v)
-        v = v ./ maximum(v)
-        v[2:2:end] .= -v[2:2:end]
-    end
-
-    if nargout == 4 && isempty(t)
-        t = acos.(x)
-    end
-
-    if !(interval[1] == -1 && interval[2] == 1)
-        dab = interval[2] - interval[1]
-        x = (x .+ 1) ./ 2 .* dab .+ interval[1]
-        w = dab .* w ./ 2
-    end
-    return _legpts_out(nargout, x, w, v, t)
+    n == 0 && return _legpts_out(nargout, Float64[], Float64[], Float64[], Float64[])
+    selector = method_set ? QuadratureOptions(method=Symbol(lowercase(method))).method : _QUAD_AUTO
+    return _legpts_out(nargout, _legpts_rule(n, (interval[1], interval[2]), selector, nargout)...)
 end
 
 _legpts_out(nargout, x, w, v, t) = nargout <= 1 ? x : (x, w, v, t)[1:min(nargout, 4)]
+
+function _legpts_rule(n::Int, interval::Tuple{T,T}, method::_QuadratureMethod,
+                      nargout::Int, backend::Bool = true) where {T<:Number}
+    if n == 0
+        return T[], T[], Float64[], Float64[]
+    elseif n == 1
+        return [(interval[1] + interval[2]) / 2], [interval[2] - interval[1]], [1.0], [pi / 2]
+    elseif n == 2
+        x0 = [-1.0, 1.0] ./ sqrt(3)
+        xm = (interval[2] - interval[1]) / 2 .* (x0 .+ 1) .+ interval[1]
+        wm = [1.0, 1.0] .* (interval[2] - interval[1]) ./ 2
+        return xm, wm, [1.0, -1.0], acos.(x0)
+    end
+
+    local x::Vector{Float64}, w::Vector{Float64}, v::Vector{Float64}, t::Vector{Float64}
+    t = Float64[]
+    # Auxiliary outputs need the port's accurate angles near the endpoints.
+    if backend && method === _QUAD_AUTO && nargout < 3 && _legpts_backend_qualified(n)
+        x, w = FastGaussQuadrature.gausslegendre(n)::Tuple{Vector{Float64},Vector{Float64}}
+        v = Float64[]
+    else
+        if n <= 20 || (n < 100 && method === _QUAD_AUTO) || method === _QUAD_REC
+            x, w, v = _legpts_rec(n)
+        elseif method === _QUAD_GW
+            x, w, v = _legpts_gw(n)
+        else
+            x, w, v, t = _legpts_asy(n, nargout)
+        end
+        if nargout > 2
+            v = abs.(v)
+            v ./= maximum(v)
+            v[2:2:end] .= -v[2:2:end]
+        end
+        if nargout == 4 && isempty(t)
+            t = acos.(x)
+        end
+    end
+
+    if interval != _POINTS_INTERVAL
+        dab = interval[2] - interval[1]
+        if T === Float64
+            x .= (x .+ 1) ./ 2 .* dab .+ interval[1]
+            w .= dab .* w ./ 2
+        else
+            return (x .+ 1) ./ 2 .* dab .+ interval[1], dab .* w ./ 2, v, t
+        end
+    end
+    return x, w, v, t
+end
+
+function _legpts_grid_rule(grid::LegendreGrid{R}, n::Integer, options::QuadratureOptions,
+                           nargout::Int) where {R}
+    d = grid.interval
+    n = _point_grids_count(n)
+    if R === Float64
+        return _legpts_rule(n, d, options.method, nargout)
+    end
+    x, w, v, t = _legpts_rule(n, _POINTS_INTERVAL, options.method, nargout, false)
+    scale = d[2] - d[1]
+    xr = _point_grids_cast(R, x)
+    wr = _point_grids_cast(R, w)
+    if d != _POINTS_INTERVAL
+        xr .= (xr .+ 1) ./ 2 .* scale .+ d[1]
+        wr .= scale .* wr ./ 2
+    end
+    return xr, wr, _point_grids_cast(R, v), _point_grids_cast(R, t)
+end
+
+nodes(grid::LegendreGrid, n::Integer; options::QuadratureOptions = QuadratureOptions()) =
+    _legpts_grid_rule(grid, n, options, 1)[1]
+
+function quadrature(grid::LegendreGrid, n::Integer; options::QuadratureOptions = QuadratureOptions())
+    x, w, _, _ = _legpts_grid_rule(grid, n, options, 2)
+    return x, w
+end
+
+barycentric_weights(grid::LegendreGrid, n::Integer; options::QuadratureOptions = QuadratureOptions()) =
+    _legpts_grid_rule(grid, n, options, 3)[3]
+
+angles(grid::LegendreGrid, n::Integer; options::QuadratureOptions = QuadratureOptions()) =
+    _legpts_grid_rule(grid, n, options, 4)[4]
 
 function _legpts_gw(n)
     beta = 0.5 ./ sqrt.(1 .- (2 .* (1:n-1)) .^ (-2.0))   # 3-term recurrence coeffs

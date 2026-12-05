@@ -74,6 +74,33 @@ function chebcolloc_baryDiffMat(x::AbstractVector, w = nothing, k::Integer = 1, 
     return D
 end
 
+# Fuse the angular differences and barycentric ratios for the first derivative.
+# Entries below the anti-diagonal use the reflected difference but their own
+# weight ratio, preserving the operation order of the general recurrence.
+function _chebcolloc_first_derivative(w::Vector{Float64}, t::Vector{Float64})
+    n = length(w)
+    n <= 1 && return zeros(n, n)
+    tt = reverse(t) ./ 2
+    D = Matrix{Float64}(undef, n, n)
+    @inbounds for j in 1:n
+        for i in 1:n+1-j
+            reciprocal = 1 / (2 * sin(tt[i] + tt[j]) * sin(tt[i] - tt[j]))
+            if i != j
+                D[i, j] = (w[j] / w[i]) * reciprocal
+                if i + j < n + 1
+                    ir, jr = n + 1 - i, n + 1 - j
+                    D[ir, jr] = (w[jr] / w[ir]) * (-reciprocal)
+                end
+            end
+        end
+    end
+    _negsumtrick!(D)
+    @inbounds for i in 1:fld(n, 2)
+        D[n+1-i, n+1-i] = -D[i, i]
+    end
+    return D
+end
+
 # D(ii) = 0; D(ii) = -sum(D, 2)
 function _negsumtrick!(D::AbstractMatrix)
     N = size(D, 1)
@@ -92,18 +119,36 @@ rot180(A::AbstractMatrix) = A[end:-1:1, end:-1:1]
 
 """Port of chebcolloc1.diffmat(N, k): differentiation matrix on 1st-kind points."""
 function chebcolloc1_diffmat(N::Integer, k::Integer = 1)
-    x = chebpts(ChebTech1, N)
-    w = barywts(ChebTech1, N)
-    t = angles(ChebTech1, N)
-    return chebcolloc_baryDiffMat(x, w, k, t)
+    return _chebcolloc_diffmat(ChebTech1, N, k)
 end
 
 """Port of chebcolloc2.diffmat(N, k): differentiation matrix on 2nd-kind points."""
 function chebcolloc2_diffmat(N::Integer, k::Integer = 1)
-    x = chebpts(ChebTech2, N)
-    w = barywts(ChebTech2, N)
-    t = angles(ChebTech2, N)
-    return chebcolloc_baryDiffMat(x, w, k, t)
+    return _chebcolloc_diffmat(ChebTech2, N, k)
+end
+
+function _chebcolloc_diffmat(::Type{T}, N::Integer, k::Integer) where {T<:ChebTech}
+    w = barywts(T, N)
+    t = angles(T, N)
+    if k == 1 && w isa Vector{Float64} && t isa Vector{Float64}
+        return _chebcolloc_first_derivative(w, t)
+    end
+    return chebcolloc_baryDiffMat(chebpts(T, N), w, k, t)
+end
+
+"""
+    differentiation_matrix(grid::ChebyshevGrid, n; order=1)
+
+Dense collocation differentiation matrix on the given Chebyshev grid.
+"""
+function differentiation_matrix(grid::ChebyshevGrid{K,R}, n::Integer; order::Integer = 1) where {K,R}
+    n = _point_grids_count(n)
+    order >= 0 || throw(DomainError(order, "expected a nonnegative derivative order"))
+    D = K == 1 ? chebcolloc1_diffmat(n, order) : chebcolloc2_diffmat(n, order)
+    a, b = grid.interval
+    result = convert(Matrix{R}, D::Matrix{Float64})::Matrix{R}
+    result .*= (2 / (b - a))^order
+    return result
 end
 
 const _CHEBCOLLOC1_CUMSUMMAT_CACHE = Dict{Int,Matrix{Float64}}()
