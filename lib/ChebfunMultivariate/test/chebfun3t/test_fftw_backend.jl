@@ -40,10 +40,10 @@ end
             end
         end
         @test fftw.get_num_threads() == original_threads
-        @test haskey(cache, (:fwd, length(small), 1))
-        @test !haskey(cache, (:fwd, length(small), 2))
-        @test !haskey(cache, (:fwd, length(small), 8))
-        @test all(n -> haskey(cache, (:fwd, length(large), n)), (1, 2, 8))
+        @test haskey(cache, (Float64, :fwd, length(small), 1))
+        @test !haskey(cache, (Float64, :fwd, length(small), 2))
+        @test !haskey(cache, (Float64, :fwd, length(small), 8))
+        @test all(n -> haskey(cache, (Float64, :fwd, length(large), n)), (1, 2, 8))
     end
 end
 
@@ -83,7 +83,7 @@ end
             expected = mfft(x)
             for num_threads in (1, 2, 3)
                 fftw.set_num_threads(num_threads)
-                selected_output = cache[(:fwd, n, 1)].output
+                selected_output = cache[(Float64, :fwd, n, 1)].output
                 # A serial fallback can return the same values. Inspect the
                 # workspace to verify the cached one-thread plan ran.
                 sentinel = complex(Inf, Inf)

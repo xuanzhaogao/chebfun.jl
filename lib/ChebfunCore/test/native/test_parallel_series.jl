@@ -51,8 +51,8 @@ end
         cache = core._fft_workspace_cache()
         product_length = 4n - 3
         weight_length = 1 << 17
-        product_plans = ((:r2c, product_length), (:c2r, product_length))
-        weight_plan = (:bwd, weight_length)
+        product_plans = ((Float64, :r2c, product_length), (Float64, :c2r, product_length))
+        weight_plan = (Float64, :bwd, weight_length)
         previous = set_threading!(false)
         try
             FFTW.set_num_threads(8) do
@@ -115,19 +115,19 @@ end
             values = [sinpi(3j / n) + cospi(2j / n) for j in 1:n]
             cache = C._fft_workspace_cache()
             for kind in (:c2r, :r2c), count in (1, 8)
-                C._fft_take(cache, (kind, fft_length, count))
+                C._fft_take(cache, (Float64, kind, fft_length, count))
             end
             f = @inferred from_values(Chebyshev2, values; execution=serial)
             reconstructed = @inferred samplevalues(f; execution=serial)
             for kind in (:c2r, :r2c)
-                @test haskey(cache.idle, (kind, fft_length, 1))
-                @test !haskey(cache.idle, (kind, fft_length, 8))
+                @test haskey(cache.idle, (Float64, kind, fft_length, 1))
+                @test !haskey(cache.idle, (Float64, kind, fft_length, 8))
             end
             @test maximum(abs, reconstructed - values) <= 16eps()
             automatic = @inferred from_values(Chebyshev2, values)
             @test maximum(abs, samplevalues(automatic) - values) <= 16eps()
             for kind in (:c2r, :r2c)
-                @test haskey(cache.idle, (kind, fft_length, 8))
+                @test haskey(cache.idle, (Float64, kind, fft_length, 8))
             end
             @test FFTW.get_num_threads() == 8
 
@@ -153,5 +153,97 @@ end
             end
         end
         @test FFTW.get_num_threads() == fftw_threads
+    end
+end
+
+@testset "Chebyshev sampling preserves the execution policy at entry" begin
+    C = ChebfunCore
+    if VERSION >= v"1.12" && C._fft_has_thread_query()
+        n = 65_537
+        len = 2(n - 1)
+        options = ApproximationOptions(Chebyshev2; fixed_length=n)
+        cache = C._fft_workspace_cache()
+        saved = set_threading!(true)
+        try
+            FFTW.set_num_threads(8) do
+                for (initial, callback, execution, selected) in (
+                    (true, false, ExecutionOptions(), 8),
+                    (false, true, ExecutionOptions(), 1),
+                    (true, true, ExecutionOptions(threading=:serial), 1),
+                )
+                    set_threading!(initial)
+                    for count in (1, 8)
+                        C._fft_take(cache, (Float64, :bwd, len, count))
+                    end
+                    op = VecOp(x -> begin
+                        set_threading!(callback)
+                        cospi.(x)
+                    end)
+                    f = approximate(Chebyshev2, op; options, execution, value_type=Float64)
+                    @test abs(f(0.3) - cospi(0.3)) <= 5eps()
+                    @test haskey(cache.idle, (Float64, :bwd, len, selected))
+                    @test !haskey(cache.idle, (Float64, :bwd, len, 9 - selected))
+                    @test FFTW.get_num_threads() == 8
+                end
+            end
+        finally
+            set_threading!(saved)
+        end
+    end
+end
+
+@testset "Legacy ChebTech2 quotient uses one execution policy" begin
+    C = ChebfunCore
+    if VERSION >= v"1.12" && C._fft_has_thread_query()
+        n = 65_537
+        len = 2(n - 1)
+        c = zeros(n)
+        c[1:2] .= (2.0, 0.5)
+        denominator = ChebTech2(c)
+        cache = C._fft_workspace_cache()
+        saved = set_threading!(true)
+        try
+            FFTW.set_num_threads(8) do
+                for (threading, selected) in ((true, 8), (false, 1))
+                    set_threading!(threading)
+                    for kind in (:r2c, :bwd), count in (1, 8)
+                        C._fft_take(cache, (Float64, kind, len, count))
+                    end
+                    q = rdivide(1.0, denominator)
+                    @test q.ishappy
+                    @test abs(q(0.3) - inv(2 + 0.5 * 0.3)) <= 5eps()
+                    for kind in (:r2c, :bwd)
+                        @test haskey(cache.idle, (Float64, kind, len, selected))
+                        @test !haskey(cache.idle, (Float64, kind, len, 9 - selected))
+                    end
+                    @test FFTW.get_num_threads() == 8
+                end
+
+                if C._r2r_provider_supported()
+                    set_threading!(true)
+                    n, m = 32_769, 4
+                    c = zeros(n, m)
+                    c[1, :] .= 2
+                    c[2, :] .= (1:m) ./ 8
+                    cache = C._r2r_workspace_cache()
+                    key = (Float64, Int32(FFTW.REDFT00), n, m, 0)
+                    for count in (1, 8)
+                        C._fft_take(cache, (key..., count))
+                    end
+                    for slot in 1:m
+                        C._fft_take(cache, (Float64, Int32(FFTW.REDFT00), n, 1, slot, 1))
+                    end
+                    q = rdivide(1.0, ChebTech2(c))
+                    @test q.ishappy
+                    @test maximum(abs, vec(q(0.3)) .- inv.(2 .+ (1:m) .* (0.3 / 8))) <= 5eps()
+                    @test haskey(cache.idle, (key..., 8))
+                    @test !haskey(cache.idle, (key..., 1))
+                    @test all(key -> key[3] != n || key[5] == 0, keys(cache.idle))
+                    @test FFTW.get_num_threads() == 8
+                end
+            end
+        finally
+            set_threading!(saved)
+        end
     end
 end

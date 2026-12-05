@@ -90,7 +90,7 @@ end
 _chebtech_quotient_grid(a::Number, F, n, threading) = a
 function _chebtech_quotient_grid(c::AbstractMatrix, T::Type{<:ChebTech}, n, threading)
     data = _chebtech_pad_columns(c, n, size(c, 2))
-    return coeffs2vals(T, data)
+    return _chebtech_legacy_fit_transform(T, data, Val(false), threading)
 end
 function _chebtech_quotient_grid(c::AbstractVecOrMat, F, n, threading)
     data = _chebtech_pad_columns(_tomat(c), n, size(c, 2))
@@ -140,14 +140,15 @@ function _chebtech_refine_custom(sample::_ChebtechLegacySampler, previous,
 end
 
 function _chebtech_legacy_quotient(T, a, b, n)
+    threading = _execution_threading()
     # The ordinary composition contract can use the typed refinement loop.
     # Keep the compatibility transform grouping, real narrowing and checks.
-    ref = _ChebQuotientRefinement(T, a, b, Nothing, false)
+    ref = _ChebQuotientRefinement(T, a, b, Nothing, threading)
     o = ApproximationOptions(; refinement=ref, min_samples=n, sample_test=false)
     values, _ = ref(/, nothing, o)
     sample = _ChebtechLegacySampler(/)
     c, happy, _, _, last_values = _chebtech_adaptive_fit(_chebtech_native_family(T), sample, values,
-        o, 1.0, zeros(size(values, 2)), false)
+        o, 1.0, zeros(size(values, 2)), threading)
     f = T()
     _chebtech_set_arith_coeffs!(f, c)
     f.ishappy = happy
