@@ -1877,6 +1877,45 @@ serial and automatic agreement and preservation of FFTW and BLAS settings.
 The 46 numerical umbrella components passed 13,368 checks with zero
 failures or errors and the two inherited broken entries.
 
+### Review round 3
+
+The legacy sample test broadcasts a single callback row across both probe
+points and raises `DimensionMismatch` for incompatible row counts after
+one probe call. Both Chebyshev families agree with R2025a on the singleton
+constant, the second-point check and the three-row rejection. Native
+zero-length interpolation returns a happy empty series. Pointwise
+component results have zero columns because there are no samples to
+establish their width. Batched callbacks can supply the width directly.
+
+FFTW 3.3.8 disables the real-to-real path. The mirrored FFTs at first-kind
+length 257 and second-kind length 64 use the ComplexF32 Bluestein fallback.
+The inherited test used a fixed Frobenius-norm bound and accumulated
+roundoff over the sample matrix. Forcing the same fallback with bundled
+FFTW reproduced both errors. The native regression now bounds absolute
+error at each node by eight Float32 epsilons against the analytic
+expansion evaluated at 192-bit precision. Across both families and five
+lengths, the largest pointwise round-trip errors were 3.01 Float32
+epsilons on bundled FFTW 3.3.11 and 4.54 on FFTW 3.3.8. All MATLAB-ported
+checks use their original tolerances.
+
+Standalone Core passed 5,374 checks. The native suite passed 1,557 checks
+with eight Julia threads on bundled FFTW and 1,550 with one thread on
+FFTW 3.3.8. The 46 numerical umbrella components passed 13,368 checks
+with the two inherited broken entries and zero failures or errors.
+R2025a passed 1,030 upstream ChebTech checks and six sample-test
+regressions. With FFTW 3.3.8, both Julia constructor paths matched all 24
+R2025a lengths and happiness flags. The largest sampled error was
+`4.97e-16`.
+
+With the same Core source and clean Core and extension caches, the
+Step 3b workload added 33.4 s to the FastTransforms extension stage
+(48.7 → 82.1 s). Total Core precompile took 155.1 → 185.7 s. This pair
+used bundled FFTW, one BLAS thread, two precompile workers on CPUs 6–7,
+and cached dependencies. In three fresh processes per case on CPU 6,
+the workload reduced median first calls for a Float32 sine fit from
+5.70 s to 176 ms, a second-kind quotient from 2.38 s to 15.4 ms, and
+first-kind Float32 roots from 1.36 s to 3.87 ms. The workload was retained.
+
 ## Risks and open decisions
 
 - **Accuracy near cutoffs and endpoints.** FMA, batching and new sums can

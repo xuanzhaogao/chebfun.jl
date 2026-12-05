@@ -46,6 +46,9 @@ otherwise `options` determines the precision. Later batches must retain the
 same shape and be convertible to the selected type.
 
 Set `options.fixed_length` to interpolate at a prescribed number of nodes.
+At zero length the series is empty and happy. A pointwise callback with
+component output has zero columns until there are samples to establish
+its width. A `VecOp` can supply its width in a zero-row matrix.
 The default convergence rule looks for a negligible coefficient tail, with
 an optional test at two additional points. Use `context` to supply initial
 scale estimates and `execution` to control numerical work partitioning.
@@ -102,9 +105,10 @@ _chebtech_component_type(::Type, ::Type{T}, raw) where {T} = T
 _chebtech_is_components(y) = y isa Union{Tuple,AbstractArray}
 
 function _chebtech_component_samples(raw, R, value_type)
+    T = _chebtech_component_type(R, value_type, raw)
+    isempty(raw) && return Matrix{T}(undef, 0, 0)
     m = length(first(raw))
     m > 0 || throw(DimensionMismatch("the callback must return at least one component"))
-    T = _chebtech_component_type(R, value_type, raw)
     values = Matrix{T}(undef, length(raw), m)
     for (i, y) in enumerate(raw)
         _chebtech_is_components(y) && length(y) == m ||
@@ -117,10 +121,8 @@ function _chebtech_component_samples(raw, R, value_type)
 end
 
 _chebtech_pack_samples(raw::AbstractVector{<:Number}, R, T) = _chebtech_scalar_samples(raw, R, T)
-function _chebtech_pack_samples(raw::AbstractVector{<:Union{Tuple,AbstractArray}}, R, T)
-    isempty(raw) && throw(ArgumentError("cannot infer the component layout without samples"))
-    return _chebtech_component_samples(raw, R, T)
-end
+_chebtech_pack_samples(raw::AbstractVector{<:Union{Tuple,AbstractArray}}, R, T) =
+    _chebtech_component_samples(raw, R, T)
 function _chebtech_pack_samples(raw, R, T)
     # A callback with runtime-dependent shape can still have a uniform batch.
     all(y -> y isa Number, raw) && return _chebtech_scalar_samples(raw, R, T)
@@ -203,7 +205,7 @@ end
 
 function _chebtech_initial_fit(F, op::O, o::ApproximationOptions{R}, value_type) where {O,R}
     T = _chebtech_series_tech(F)
-    fixed = o.fixed_length !== nothing && !o.turbo
+    fixed = o.fixed_length === 0 || (o.fixed_length !== nothing && !o.turbo)
     if fixed || o.refinement isa _ApproximationMode
         n = fixed ? o.fixed_length : _chebtech_resampling_size(0, o.min_samples, o.max_length)[1]
         x = _chebtech_fit_nodes(T, n, R)
@@ -234,7 +236,7 @@ function _chebtech_finish_fit(F, op::O, values::C, give_up, o, context, budget) 
     width = size(values, 2)
     initial_scale = _chebtech_initial_scale(context.vscale, width)
     tech = _chebtech_series_tech(F)
-    if o.fixed_length !== nothing && !o.turbo
+    if o.fixed_length === 0 || (o.fixed_length !== nothing && !o.turbo)
         safe_values = all(isnan, values) ? values : _chebtech_interpolation_values(tech, values)[1]
         coeffs = _chebtech_series_transform(F, safe_values, Val(true), budget)
         scale = _chebtech_sample_scale(safe_values)
@@ -462,6 +464,10 @@ end
 function _chebtech_sample_test(sample, coeffs, hscale::R, scale, sample_scale, rtol) where {R}
     x = R[-0.357998918959666, 0.036785641195074]
     op_vals = _tomat(sample(x))
+    # MATLAB broadcasts a singleton callback row across both test points.
+    nrows = size(op_vals, 1)
+    nrows in (1, length(x)) ||
+        throw(DimensionMismatch("expected one or two rows from the sample-test callback"))
     c = _tomat(coeffs)
     columns = only(Base.Broadcast.broadcast_shape((axes(c, 2),), (axes(op_vals, 2),), axes(rtol)))
     T = eltype(c)
@@ -472,10 +478,10 @@ function _chebtech_sample_test(sample, coeffs, hscale::R, scale, sample_scale, r
         tol = rtol isa Real ? rtol : rtol[min(j, end)]
         tolerance = sqrt(mmax(eps(R), tol)) * mmax(hscale * sample_scale[k], scale[k])
         err = mmax(abs(op_vals[1, vj] - _chebtech_clenshaw_at(x[1], col, T, R)),
-                   abs(op_vals[2, vj] - _chebtech_clenshaw_at(x[2], col, T, R)))
+                   abs(op_vals[nrows, vj] - _chebtech_clenshaw_at(x[2], col, T, R)))
         err <= tolerance || return false
     end
-    return true
+    return !isempty(columns)
 end
 
 function _chebtech_convergence_check(F, sample, coeffs, values, hscale::R, scale,

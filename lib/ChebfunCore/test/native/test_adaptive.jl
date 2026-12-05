@@ -115,6 +115,49 @@ end
     @test ishappy(legacy) && legacy.coeffs == f.coeffs
 end
 
+@testset "legacy sample test row broadcasting" begin
+    @testset "$ctor" for ctor in (chebtech1, chebtech2)
+        batches = Int[]
+        oversize = VecOp(x -> begin
+            push!(batches, length(x))
+            length(x) == 2 ? ones(3) : ones(length(x))
+        end)
+        @test_throws DimensionMismatch ctor(oversize)
+        @test batches == [17, 2]
+
+        empty!(batches)
+        constant = VecOp(x -> begin
+            push!(batches, length(x))
+            length(x) == 2 ? [1.0] : ones(length(x))
+        end)
+        fit = ctor(constant)
+        @test ishappy(fit) && length(fit) == 1 && feval(fit, 0.375) == 1
+        @test batches == [17, 2]
+
+        first_only = VecOp(x -> length(x) == 2 ? [first(x)] : x)
+        fit = ctor(first_only, nothing, MStruct(maxLength=17))
+        @test !ishappy(fit)
+    end
+end
+
+@testset "zero fixed length" begin
+    for F in (Chebyshev1, Chebyshev2), turbo in (false, true)
+        options = ApproximationOptions(Float32; fixed_length=0, turbo, max_length=17)
+        scalar = @inferred approximate(F, sin; options)
+        tuple = @inferred approximate(F, _adaptive_array; options)
+        array = @inferred approximate(F, x -> [x, x^2]; options)
+        batch = @inferred approximate(F, VecOp(x -> hcat(x, x)); options)
+        complex_tuple = @inferred approximate(F, x -> (x, im*x); options)
+        for fit in (scalar, tuple, array, batch, complex_tuple)
+            @test length(fit) == 0 && ishappy(fit) && fit.epslevel === nothing
+        end
+        @test coefficients(scalar) isa Vector{Float32}
+        @test size(coefficients(tuple)) == size(coefficients(array)) == (0, 0)
+        @test size(coefficients(batch)) == (0, 2)
+        @test coefficients(complex_tuple) isa Matrix{ComplexF32}
+    end
+end
+
 @testset "legacy resampling with changing component width" begin
     for ctor in (chebtech1, chebtech2)
         batches = Int[]
