@@ -86,7 +86,7 @@ function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_Quadrat
         return x, w, [1.0]
     end
 
-    # Native grids retain BigFloat here when narrowing would reach -1.
+    # The native endpoint fallback evaluates the recurrence in BigFloat.
     high_precision = T !== Float64 && !legacy
 
     # Special cases:
@@ -170,21 +170,38 @@ function _jacpts_grid_rule(grid::JacobiGrid{R}, n::Integer, options::QuadratureO
         x, w = _jacpts_chebyshev_rule(n, a, b)
         v = barycentric ? _jacpts_chebyshev_barycentric(w, a, b) : R[]
         x, w = _jacpts_rescale(x, w, grid.interval, a, b)
+    elseif n > 1 && min(a, b) < -0.5 &&
+           2 * Float64(min(a, b) + 1) <= 32eps() * n * (n + Float64(a) + Float64(b) + 1)
+        # P_n(1)/P_n'(1) estimates the distance of the outer root to 1
+        # near alpha = -1. Reflection gives the same test at the left.
+        x, w, v = _jacpts_endpoint_rule(grid, n, barycentric)
     elseif R === Float64 || n <= 1
         x, w, v = _jacpts_rule(n, a, b, grid.interval, options.method, barycentric, budget)
     else
-        af, bf = Float64(a), Float64(b)
-        if min(af, bf) == -1
-            x, w, v = _jacpts_rule(n, a, b, grid.interval, _QUAD_REC, barycentric, 1; backend=false)
-        else
-            # The ultraspherical and asymptotic Bessel kernels use doubles.
-            # Keep the grid endpoints and the weight scaling in grid precision.
-            x, w, v = _jacpts_rule(n, af, bf, _POINTS_INTERVAL, options.method, barycentric, 1; backend=false)
-            x, w = _jacpts_rescale(_point_grids_cast(R, x), _point_grids_cast(R, w), grid.interval, a, b)
-        end
+        # The ultraspherical and asymptotic Bessel kernels use doubles.
+        # Keep the grid endpoints and the weight scaling in grid precision.
+        x, w, v = _jacpts_rule(n, Float64(a), Float64(b), _POINTS_INTERVAL, options.method,
+                               barycentric, 1; backend=false)
+        x, w = _jacpts_rescale(_point_grids_cast(R, x), _point_grids_cast(R, w), grid.interval, a, b)
     end
     return _point_grids_cast(R, x)::Vector{R}, _point_grids_cast(R, w)::Vector{R},
            _point_grids_cast(R, v)::Vector{R}
+end
+
+function _jacpts_endpoint_rule(grid::JacobiGrid{R}, n::Int, barycentric::Bool) where {R}
+    a, b = grid.alpha, grid.beta
+    output_bits = precision(BigFloat)
+    # Use the original exponents so the small distance from -1 survives.
+    gap = 2 * (min(a, b) + 1) / (BigFloat(n) * (n + BigFloat(a) + BigFloat(b) + 1))
+    working_bits = max(output_bits, precision(a), precision(b), maximum(precision, grid.interval))
+    # Weight formation divides by 1 - x^2, losing the bits in the gap.
+    # Retain those bits through the recurrence, normalization and scaling.
+    working_bits += max(0, -exponent(gap)) + 32
+    rule = setprecision(BigFloat, working_bits) do
+        _jacpts_rule(n, BigFloat(a), BigFloat(b), map(BigFloat, grid.interval),
+                     _QUAD_REC, barycentric, 1; backend=false)
+    end
+    return R === BigFloat ? map(v -> BigFloat.(v; precision=output_bits), rule) : rule
 end
 
 function _jacpts_second_kind(points, n::Int, interval, a, b)
@@ -326,7 +343,7 @@ function _jacpts_rec(n, a, b, tol = sqrt(eps()) / 1000)
     return x, w, v
 end
 
-function _jacpts_rec_main(n, a, b, flag, tol)
+function _jacpts_rec_main(n, a, b, flag, tol = sqrt(eps()) / 1000)
     r = flag ? collect(cld(n, 2):-1:1) : collect(fld(n, 2):-1:1)
     C = (2 .* r .+ a .- 0.5) .* pi ./ (2 * n + a + b + 1)
     T = C .+ 1 / (2 * n + a + b + 1)^2 .* ((0.25 - a^2) .* cot.(0.5 .* C) .- (0.25 - b^2) .* tan.(0.5 .* C))
@@ -538,8 +555,8 @@ function _jacpts_interior(n::Int, a::T, b::T) where {T<:AbstractFloat}
     return _JacobiInterior(n, a, b, phi, phi2, C, C2)
 end
 
-function _jacpts_fix_cosine!(work::_JacobiInteriorWorkspace{T}, t::Vector{T}, idx::UnitRange{Int},
-                             n::Int, a::T, b::T) where {T}
+function _jacpts_fix_cosine!(work::_JacobiInteriorWorkspace{T}, t::Vector{T}, idx::AbstractVector{Int},
+                             included, n::Int, a::T, b::T) where {T}
     tmp, dh, dh2 = work.corrected_cos, work.correction_power, work.correction_sq
     pia = 3.1415927410125732
     pib = -8.742278000372485e-08   # pi - pia
@@ -563,7 +580,7 @@ function _jacpts_fix_cosine!(work::_JacobiInteriorWorkspace{T}, t::Vector{T}, id
             dc = sgn * dh[i] / fact
             tmp[i] += dc
             dh[i] *= dh2[i]
-            if i in idx
+            if i in included
                 change = max(change, abs(dc))
             end
         end
@@ -588,12 +605,13 @@ function _jacpts_fix_cosine!(work::_JacobiInteriorWorkspace{T}, t::Vector{T}, id
 end
 
 function _jacpts_feval_asy1!(work::_JacobiInteriorWorkspace{T}, params::_JacobiInterior{T},
-                            t::Vector{T}, idx::UnitRange{Int}, flag::Bool) where {T}
+                            t::Vector{T}, idx::AbstractVector{Int}, flag::Bool) where {T}
     (; n, a, b, phi, phi2, C, C2) = params
     (; sc, sin_t, cos_t, sec_half, vals, ders, next_vals, next_ders, corrected_cos) = work
     L = length(t)
     M = _JACPTS_INTERIOR_TERMS
-    flag && _jacpts_fix_cosine!(work, t, idx, n, a, b)
+    included = idx isa AbstractRange ? idx : BitSet(idx)
+    flag && _jacpts_fix_cosine!(work, t, idx, included, n, a, b)
     fill!(vals, zero(T))
     fill!(ders, zero(T))
     @inbounds for i in 1:L
@@ -629,7 +647,7 @@ function _jacpts_feval_asy1!(work::_JacobiInteriorWorkspace{T}, params::_JacobiI
             dS2 = odd * sa
             next_vals[i] = (vals[i] + dS1) + dS2
             next_ders[i] = (ders[i] + even2 * ca2) + odd2 * sa2
-            if m > 11 && i in idx
+            if m > 11 && i in included
                 maxterm = max(maxterm, abs(dS1 + dS2))
             end
             for l in 1:m
@@ -663,8 +681,10 @@ end
 # Keep the qualified compatibility binding for callers of the old evaluator.
 function _jacpts_feval_asy1(n, a, b, t, idx, flag)
     T = eltype(t)
+    selected = eachindex(t)[idx]
+    selected = selected isa Int ? (selected:selected) : vec(selected)
     return _jacpts_feval_asy1!(_JacobiInteriorWorkspace(t), _jacpts_interior(Int(n), T(a), T(b)),
-                              t, idx, flag)
+                              t, selected, flag)
 end
 
 function _jacpts_asy2(n, a, b, npts)

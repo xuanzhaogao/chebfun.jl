@@ -976,11 +976,14 @@ from the quadrature weights and the sine of the angles indexed from the
 nearest endpoint. The native Jacobi fallback uses reference-interval
 nodes independently of `chebfunpref`. It maps non-double intervals in the
 grid's precision, using double-precision kernels for general rules.
-If narrowing an exponent would round it to −1, the native rule uses the
-Jacobi recurrence with the stopping tolerance and weight normalization in
-grid precision. The fused first derivative requires Float64 barycentric
-weights and angles. Other types, including those produced by `BigInt`
-counts, use the original collocation recurrence.
+Near the integrability boundary, the native rule estimates the gap
+between the outer root and the endpoint from the Jacobi polynomial and
+its derivative at the endpoint. A gap at most `32eps(Float64)` selects a
+recurrence with enough working precision to resolve that gap before
+forming and scaling the weights and rounding the outputs. The fused
+first derivative requires Float64 barycentric weights and angles.
+Other types, including those produced by `BigInt` counts, use the
+original collocation recurrence.
 
 The qualification tests compare ordered nodes and weights, including both
 tails, to 192- or 256-bit references and check moments 0–2. They also check
@@ -1069,6 +1072,31 @@ or errors. Julia counted the existing periodic ChebFun3 composition check
 and the opt-in FFTW 3.3.8 parity skip as two broken checks. R2025a passed
 174 assertions across seven affected reference files and a mapped
 ultraspherical-angle probe. The original numerical tolerances were retained.
+
+Round 3 passed 576 analytic mass and first-moment checks for native
+Jacobi rules with exponents adjacent to −1, including reflected,
+symmetric and mapped rules at 80, 256 and 512 bits. The qualified
+recurrence and asymptotic evaluator passed 15 comparisons with the
+baseline. R2025a passed 74 assertions across the Jacobi and
+ultraspherical reference tests and the preferred-domain probe, which
+covered one and four outputs of `ultrapts(3, 1)`.
+
+A 17-point second-kind `chebpts` call in Core's workload covers the
+two-output adapter. Three paired fresh processes on CPU 14 in round 3
+measured a first-call median of 306.5 → 56.6 ms for the 262,145-point
+case. The warmed median of 11-call medians was 23.2 → 25.0 ms, with
+22.81 MB per call in 93 → 91 allocations. Median import was 1.940 →
+2.111 s, measured from the archived `a0146ed` checkout and the patched
+worktree. One paired replay of the 32,768-point Jacobi call measured
+167.0 → 163.4 ms on first call and 73.4 → 75.7 ms warmed, with 11.28 →
+11.29 MB per call in 3,716 allocations. With clean user compiled caches
+and two workers on CPUs 4–5, strict precompile took 285.6 → 292.1 s
+and Core's package image grew from 74.16 to 74.31 MB.
+
+The standalone Core, 1D and Operators suites passed 2,812, 3,147 and
+2,405 checks. The eight-thread point and matrix run passed 154 checks.
+The six numerical umbrella shards passed 12,360 checks with the two
+inherited broken entries and zero failures or errors.
 
 ## Risks and open decisions
 

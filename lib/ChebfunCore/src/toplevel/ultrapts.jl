@@ -99,7 +99,7 @@ function _ultrapts_rule(n::Int, lambda::Float64, interval::Vector, method::Strin
         x = points === nothing ? _chebpts_nodes(ChebTech2, n + 2) : points
         x = x[2:n+1]
         w = pi / (n + 1) .* (1 .- x .^ 2)
-        t = acos.(x)
+        t = macos(x)
         v = (1 .- x .^ 2)
         v[2:2:end] .= -v[2:2:end]
         x, w = _ultrapts_rescale(x, w, interval, lambda)

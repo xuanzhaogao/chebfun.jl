@@ -78,7 +78,37 @@ end
             @test all(isfinite, w) && all(>(0), w)
             @test abs(sum(w) / mass - 1) < big"1e-40"
         end
+        for a in (BigFloat(nextfloat(-1.0)), nextfloat(big(-1.0)))
+            mass = big(2)^(a + 1) / (a + 1)
+            for (alpha, beta_exponent) in ((a, zero(a)), (zero(a), a))
+                x, w = @inferred quadrature(JacobiGrid(alpha, beta_exponent), 2)
+                @test -1 <= x[1] < x[2] <= 1
+                @test all(isfinite, w) && all(>(0), w)
+                @test abs(sum(w) / mass - 1) <= 8eps(BigFloat)
+                @test all(t -> precision(t) == precision(BigFloat), x)
+                @test all(t -> precision(t) == precision(BigFloat), w)
+            end
+        end
+        a64 = nextfloat(-1.0)
+        mass64 = big(2)^(BigFloat(a64) + 1) / (BigFloat(a64) + 1)
+        x, w = @inferred quadrature(JacobiGrid(a64, 0.0), 2)
+        @test -1 <= x[1] < x[2] <= 1
+        @test all(isfinite, w) && all(>(0), w)
+        @test abs(sum(w) / mass64 - 1) <= 8eps()
     end
+end
+
+@testset "Qualified Jacobi calling conventions" begin
+    core = ChebfunCore
+    @test core._jacpts_rec_main(8, 0.25, 0.75, true) ==
+          core._jacpts_rec_main(8, 0.25, 0.75, true, sqrt(eps()) / 1000)
+    t = [1.1, 1.0, 0.9]
+    evaluate(idx, flag) = core._jacpts_feval_asy1(42, 0.25, 0.75, t, idx, flag)
+    @test evaluate([1, 2], true) == evaluate(1:2, true)
+    @test evaluate(2, false) == evaluate(2:2, false)
+    @test evaluate([1, 3], true) == evaluate(1:2:3, true)
+    @test evaluate(reshape([3, 1], 1, 2), false) == evaluate([3, 1], false)
+    @test evaluate([true, false, true], false) == evaluate([1, 3], false)
 end
 
 @testset "Point-rule worker inference" begin
@@ -121,6 +151,15 @@ end
         alpha = ((Int64(1) << 54) + 1) // (Int64(1) << 55)
         @test radaupts(4, alpha, -1//2)[2:end] == points
         @test lobpts(5, alpha - 1, -1//2)[2:4] == points
+
+        chebfunpref_setDefaults("domain", [-2.0, 2.0])
+        x = ultrapts(3, 1)
+        x4, _, _, t = ultrapts(3, 1; nargout=4)
+        @test x == x4
+        @test maximum(abs, x .- [-sqrt(2.0), 0.0, sqrt(2.0)]) < 4eps()
+        h = acosh(sqrt(2.0))
+        @test t isa Vector{ComplexF64}
+        @test maximum(abs, t .- [pi - im * h, pi / 2, im * h]) < 4eps()
     finally
         chebfunpref_setDefaults(prior)
     end
