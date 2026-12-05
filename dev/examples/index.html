@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Examples · Chebfun.jl</title><meta name="title" content="Examples · Chebfun.jl"/><meta property="og:title" content="Examples · Chebfun.jl"/><meta property="twitter:title" content="Examples · Chebfun.jl"/><meta name="description" content="Documentation for Chebfun.jl."/><meta property="og:description" content="Documentation for Chebfun.jl."/><meta property="twitter:description" content="Documentation for Chebfun.jl."/><script data-outdated-warner src="../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL=".."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../assets/documenter.js"></script><script src="../search_index.js"></script><script src="../siteinfo.js"></script><script src="../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../">Chebfun.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../">Home</a></li><li><a class="tocitem" href="../method/">Method</a></li><li><a class="tocitem" href="../usage/">Usage</a></li><li class="is-active"><a class="tocitem" href>Examples</a><ul class="internal"><li><a class="tocitem" href="#Runge-function"><span>Runge function</span></a></li><li><a class="tocitem" href="#Roots-and-extrema"><span>Roots and extrema</span></a></li><li><a class="tocitem" href="#Boundary-value-problem"><span>Boundary value problem</span></a></li><li><a class="tocitem" href="#Dirichlet-eigenfunctions"><span>Dirichlet eigenfunctions</span></a></li><li><a class="tocitem" href="#Surface-and-zero-contour"><span>Surface and zero contour</span></a></li><li><a class="tocitem" href="#A-function-on-the-sphere"><span>A function on the sphere</span></a></li><li><a class="tocitem" href="#Allen–Cahn-equation"><span>Allen–Cahn equation</span></a></li><li><a class="tocitem" href="#Quadrature-grids"><span>Quadrature grids</span></a></li></ul></li><li><a class="tocitem" href="../accuracy/">Accuracy and cost</a></li><li><a class="tocitem" href="../matlab_differences/">MATLAB differences</a></li><li><span class="tocitem">API</span><ul><li><a class="tocitem" href="../api/">API reference</a></li><li><a class="tocitem" href="../api/core/">Core</a></li><li><a class="tocitem" href="../api/intervals/">Functions on intervals</a></li><li><a class="tocitem" href="../api/operators/">Operators</a></li><li><a class="tocitem" href="../api/multivariate/">Functions in 2D and 3D</a></li><li><a class="tocitem" href="../api/geometries/">Sphere, disk, and ball</a></li><li><a class="tocitem" href="../api/spin/">Time-dependent PDEs</a></li><li><a class="tocitem" href="../api/cheb/">Umbrella</a></li></ul></li><li><span class="tocitem">Developer notes</span><ul><li><a class="tocitem" href="../dev/architecture/">Architecture</a></li><li><a class="tocitem" href="../dev/roadmap/">Roadmap</a></li><li><a class="tocitem" href="../dev/design/core/">ChebfunCore design proposal</a></li><li><a class="tocitem" href="../dev/validation/">Validation</a></li><li><a class="tocitem" href="../dev/porting_notes/">Porting notes</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li class="is-active"><a href>Examples</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Examples</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/xuanzhaogao/chebfun.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Examples"><a class="docs-heading-anchor" href="#Examples">Examples</a><a id="Examples-1"></a><a class="docs-heading-anchor-permalink" href="#Examples" title="Permalink"></a></h1><p>Each example runs on its own with Chebfun and CairoMakie installed. The <a href="../usage/">numerical guide</a> describes the options used below.</p><h2 id="Runge-function"><a class="docs-heading-anchor" href="#Runge-function">Runge function</a><a id="Runge-function-1"></a><a class="docs-heading-anchor-permalink" href="#Runge-function" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Chebfun
+import CairoMakie as CM
+
+f = chebfun(x -&gt; 1 / (1 + 25x^2))
+c = abs.(vec(chebcoeffs(f)))
+k = findall(&gt;(0), c) .- 1
+
+fig = CM.Figure(size=(820, 310))
+ax = CM.Axis(fig[1, 1]; title=&quot;Runge function&quot;, xlabel=&quot;x&quot;, ylabel=&quot;f(x)&quot;)
+CM.lines!(ax, f)
+ax = CM.Axis(fig[1, 2]; title=&quot;Chebyshev coefficients&quot;, xlabel=&quot;Degree&quot;,
+             ylabel=&quot;Magnitude&quot;, yscale=log10)
+CM.scatter!(ax, k, c[k .+ 1]; markersize=5)
+fig</code></pre><p><img src="../assets/runge.png" alt="Runge function and its decreasing Chebyshev coefficient magnitudes on a log scale"/></p><p>The nonzero even coefficients decay approximately geometrically. The odd coefficients vanish by symmetry, up to rounding.</p><h2 id="Roots-and-extrema"><a class="docs-heading-anchor" href="#Roots-and-extrema">Roots and extrema</a><a id="Roots-and-extrema-1"></a><a class="docs-heading-anchor-permalink" href="#Roots-and-extrema" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Chebfun
+import CairoMakie as CM
+
+f = chebfun(x -&gt; exp(-x^2) * sin(8x), [-2, 2])
+r = roots(f)
+c = roots(diff(f))
+
+fig, ax, _ = CM.lines(f; axis=(; xlabel=&quot;x&quot;, ylabel=&quot;f(x)&quot;))
+CM.hlines!(ax, [0.0]; color=:gray, linestyle=:dash)
+CM.scatter!(ax, r, f(r); color=:darkorange, label=&quot;Roots&quot;)
+CM.scatter!(ax, c, f(c); color=:seagreen, marker=:diamond, label=&quot;Stationary points&quot;)
+CM.axislegend(ax; position=:rt)
+fig</code></pre><p><img src="../assets/roots-extrema.png" alt="A damped sinusoid marked at its zeros and at the peaks and troughs"/></p><p>Roots of <code>f</code> locate the zero crossings. Roots of <code>diff(f)</code> locate the interior peaks and troughs of this function.</p><h2 id="Boundary-value-problem"><a class="docs-heading-anchor" href="#Boundary-value-problem">Boundary value problem</a><a id="Boundary-value-problem-1"></a><a class="docs-heading-anchor-permalink" href="#Boundary-value-problem" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Chebfun
+import CairoMakie as CM
+
+N = chebop(u -&gt; diff(u, 2), [-1, 1], &quot;dirichlet&quot;)
+u = N \ (-2)
+x = range(-1, 1; length=9)
+
+fig, ax, _ = CM.lines(u; axis=(; xlabel=&quot;x&quot;, ylabel=&quot;u(x)&quot;), label=&quot;Chebop&quot;)
+CM.scatter!(ax, x, 1 .- x.^2; color=:darkorange, label=&quot;Exact&quot;)
+CM.axislegend(ax; position=:rt)
+fig</code></pre><p><img src="../assets/boundary-value.png" alt="The parabolic Chebop solution lies on top of nine exact solution markers"/></p><p>For <span>$u&#39;&#39;=-2$</span> with <span>$u(-1)=u(1)=0$</span>, the computed solution passes through the reference values of <span>$1-x^2$</span>.</p><h2 id="Dirichlet-eigenfunctions"><a class="docs-heading-anchor" href="#Dirichlet-eigenfunctions">Dirichlet eigenfunctions</a><a id="Dirichlet-eigenfunctions-1"></a><a class="docs-heading-anchor-permalink" href="#Dirichlet-eigenfunctions" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Chebfun, LinearAlgebra
+import CairoMakie as CM
+
+N = chebop(u -&gt; -diff(u, 2), [0, pi], &quot;dirichlet&quot;)
+V, D = eigs(N, 3, 0.0; nargout=2)
+λ = real.(diag(D))
+
+fig = CM.Figure()
+ax = CM.Axis(fig[1, 1]; xlabel=&quot;x&quot;, ylabel=&quot;Eigenfunction&quot;)
+colors = (:steelblue, :darkorange, :seagreen)
+for (i, k) in enumerate(sortperm(λ))
+    v = real(V[1, k])
+    v = v * sign(diff(v)(0.0))
+    CM.lines!(ax, v; color=colors[i], label=&quot;λ ≈ $(round(Int, λ[k]))&quot;)
+end
+CM.axislegend(ax; position=:rt)
+fig</code></pre><p><img src="../assets/eigenfunctions.png" alt="The three lowest modes of the Dirichlet Laplacian on the interval from zero to pi"/></p><p>The first three eigenvalues of <span>$-u&#39;&#39;$</span> on <span>$[0,\pi]$</span> with zero boundary values are 1, 4, and 9. The numerical eigenfunctions have the shapes of <span>$\sin(x)$</span>, <span>$\sin(2x)$</span>, and <span>$\sin(3x)$</span>.</p><h2 id="Surface-and-zero-contour"><a class="docs-heading-anchor" href="#Surface-and-zero-contour">Surface and zero contour</a><a id="Surface-and-zero-contour-1"></a><a class="docs-heading-anchor-permalink" href="#Surface-and-zero-contour" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Chebfun
+import CairoMakie as CM
+
+f = chebfun2((x, y) -&gt; x^2 + 2y^2 - 0.5)
+
+fig = CM.Figure(size=(820, 360))
+ax3 = CM.Axis3(fig[1, 1]; title=&quot;Surface&quot;, xlabel=&quot;x&quot;, ylabel=&quot;y&quot;, zlabel=&quot;f(x, y)&quot;,
+               protrusions=(60, 30, 30, 30))
+CM.surface!(ax3, f; colormap=:viridis)
+ax = CM.Axis(fig[1, 2]; title=&quot;Zero contour&quot;, xlabel=&quot;x&quot;, ylabel=&quot;y&quot;,
+             aspect=CM.DataAspect())
+CM.contour!(ax, f; levels=[0.0], color=:steelblue, linewidth=2.5)
+CM.limits!(ax, -1, 1, -1, 1)
+fig</code></pre><p><img src="../assets/surface-contour.png" alt="A bowl-shaped surface and the ellipse where its height is zero"/></p><p>The zero contour is the ellipse <span>$x^2+2y^2=1/2$</span>. The surface rises outside this ellipse and falls below zero inside it.</p><h2 id="A-function-on-the-sphere"><a class="docs-heading-anchor" href="#A-function-on-the-sphere">A function on the sphere</a><a id="A-function-on-the-sphere-1"></a><a class="docs-heading-anchor-permalink" href="#A-function-on-the-sphere" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Chebfun
+import CairoMakie as CM
+
+f = spherefun((x, y, z) -&gt; z)
+fig = CM.Figure(size=(580, 370))
+ax = CM.Axis3(fig[1, 1]; aspect=:data, azimuth=0.9, elevation=0.35)
+CM.hidedecorations!(ax)
+CM.hidespines!(ax)
+CM.surface!(ax, f; colormap=:cividis, colorrange=(-1, 1))
+CM.Colorbar(fig[1, 2]; colormap=:cividis, limits=(-1, 1), label=&quot;z&quot;)
+fig</code></pre><p><img src="../assets/sphere.png" alt="The unit sphere colored by height, from negative at the south pole to positive at the north pole"/></p><p>The color gives the height <span>$z$</span> at each point on the unit sphere. The integral <code>sum2(f)</code> is zero to rounding by north–south symmetry.</p><h2 id="Allen–Cahn-equation"><a class="docs-heading-anchor" href="#Allen–Cahn-equation">Allen–Cahn equation</a><a id="Allen–Cahn-equation-1"></a><a class="docs-heading-anchor-permalink" href="#Allen–Cahn-equation" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Chebfun
+import CairoMakie as CM
+
+S = spinop(&quot;AC&quot;)
+S.tspan = [0.0, 5.0]
+u = spin(S, 128, 0.05, &quot;plot&quot;, &quot;off&quot;, &quot;scheme&quot;, &quot;etdrk4&quot;)
+
+fig, ax, _ = CM.lines(S.init; label=&quot;t = 0&quot;, color=:gray,
+                      axis=(; xlabel=&quot;x&quot;, ylabel=&quot;u(x, t)&quot;))
+CM.lines!(ax, u; label=&quot;t = 5&quot;)
+CM.axislegend(ax; position=:lb)
+fig</code></pre><p><img src="../assets/allen-cahn.png" alt="Initial data and the evolved periodic Allen–Cahn profile at time five"/></p><p>The Allen–Cahn gallery problem evolves under <span>$u_t=0.005u_{xx}+u-u^3$</span>. By <span>$t=5$</span>, much of the profile has moved toward <span>$\pm1$</span>, with narrow transitions between those regions.</p><h2 id="Quadrature-grids"><a class="docs-heading-anchor" href="#Quadrature-grids">Quadrature grids</a><a id="Quadrature-grids-1"></a><a class="docs-heading-anchor-permalink" href="#Quadrature-grids" title="Permalink"></a></h2><pre><code class="language-julia hljs">using Chebfun, LinearAlgebra
+import CairoMakie as CM
+
+x, wx = chebpts(9; nargout=2)
+y, wy = legpts(9; nargout=2)
+q_cc = dot(wx, exp.(x))
+q_gl = dot(wy, exp.(y))
+
+fig = CM.Figure(size=(720, 250))
+ax = CM.Axis(fig[1, 1]; xlabel=&quot;Node position&quot;,
+             yticks=([1, 2], [&quot;Gauss–Legendre&quot;, &quot;Clenshaw–Curtis&quot;]))
+CM.scatter!(ax, y, fill(1, length(y)); color=:darkorange, marker=:diamond)
+CM.scatter!(ax, x, fill(2, length(x)); color=:steelblue)
+CM.ylims!(ax, 0.5, 2.5)
+fig</code></pre><p><img src="../assets/quadrature.png" alt="Two rows of nine quadrature nodes, with endpoints included only for Clenshaw–Curtis"/></p><p>Both rules cluster nodes near the endpoints. The Clenshaw–Curtis grid includes the endpoints, and the Gauss–Legendre nodes lie in the interior.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../usage/">« Usage</a><a class="docs-footer-nextpage" href="../accuracy/">Accuracy and cost »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Saturday 5 December 2026 17:18">Saturday 5 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
