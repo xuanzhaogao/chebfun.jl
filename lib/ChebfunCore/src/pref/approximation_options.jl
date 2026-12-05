@@ -109,7 +109,7 @@ function ApproximationOptions(family, legacy::Union{ChebfunPref,TechPrefsProxy,M
     return ApproximationOptions(precision; rtol=tol, min_samples=p.minSamples, max_length=p.maxLength,
         fixed_length=fixed, extrapolate=_prefbool(:extrapolate, p.extrapolate),
         sample_test=_prefbool(:sampleTest, p.sampleTest),
-        turbo=isfield(p, :useTurbo) && _prefbool(:useTurbo, p.useTurbo),
+        turbo=T <: ChebTech && _prefbool(:useTurbo, p.useTurbo),
         refinement=p.refinementFunction, convergence=_chebtech_legacy_convergence(T, p.happinessCheck))
 end
 

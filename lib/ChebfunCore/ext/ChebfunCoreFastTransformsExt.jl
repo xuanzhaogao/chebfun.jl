@@ -25,6 +25,7 @@ using PrecompileTools: @setup_workload, @compile_workload
         end
         ChebfunCore.vals2coeffs(ChebTech2, vals)
         ChebfunCore.coeffs2vals(ChebTech2, vals)
+        feval(ChebTech2(vals), 0.25)
         for T in (Float32, Float64, ComplexF32, ComplexF64)
             R = real(T)
             x = collect(range(R(-1), R(1); length=32))

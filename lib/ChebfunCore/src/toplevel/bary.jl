@@ -4,8 +4,9 @@
 Port of bary.m: barycentric interpolation of the values `fvals` (n x m) at
 nodes `xk` with weights `vk`, evaluated at `x`. For one component the result
 has the shape of `x`. For multiple components, the interpolated blocks are
-concatenated horizontally and `x` must have at most two dimensions. Constant
-and NaN data retain the legacy flattened multicomponent layout.
+concatenated horizontally and `x` must have at most two dimensions. For
+constant data or when every sample column contains a NaN, array inputs with
+two or more dimensions give a `length(x)` by `m` matrix.
 """
 function bary(x, fvals::AbstractVecOrMat, xk = nothing, vk = nothing)
     F = fvals isa AbstractVector ? reshape(fvals, :, 1) : fvals
@@ -27,12 +28,16 @@ function bary(x, fvals::AbstractVecOrMat, xk = nothing, vk = nothing)
         return scalarx ? x : copy(x)
     end
     T = promote_type(eltype(F), eltype(xv), eltype(vk), Float64)
-    has_nan_samples = n != 1 && any(isnan, F)
-    if n == 1
-        fx = repeat(Matrix{T}(F), length(xv), 1)
-    elseif has_nan_samples
-        fx = fill(T(NaN), length(xv), m)
-    elseif length(xv) < 4 * length(xk)
+    # MATLAB returns early for constants and when every column has a NaN.
+    if n == 1 || (m > 0 && all(col -> any(isnan, col), eachcol(F)))
+        fx = n == 1 ? repeat(Matrix{T}(F), length(xv), 1) : fill(T(NaN), length(xv), m)
+        if m == 1
+            scalarx && return fx[1, 1]
+            length(sizex) < 2 && return reshape(fx, sizex)
+        end
+        return fx
+    end
+    if length(xv) < 4 * length(xk)
         fx = zeros(T, length(xv), m)
         _chebtech_barycentric_blas!(fx, xv, F, xk, vk)
     else
@@ -48,7 +53,7 @@ function bary(x, fvals::AbstractVecOrMat, xk = nothing, vk = nothing)
     if m == 1
         scalarx && return fx[1, 1]
         return length(sizex) == 1 ? vec(fx) : reshape(fx, sizex)
-    elseif m > 1 && length(sizex) == 2 && n != 1 && !has_nan_samples
+    elseif m > 1 && length(sizex) == 2
         return reshape(fx, sizex[1], sizex[2] * m)
     end
     return fx

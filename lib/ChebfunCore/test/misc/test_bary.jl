@@ -63,7 +63,26 @@ using ChebfunCore: linspace
         "CHEBFUN:bary:evalArrayAtNDArray",
         "BARY does not support evaluation of vectors of polynomials at inputs with more than two dimensions.",
     ) bary(xr_3mtx, q(xk), xk, vk)
-    @test bary(xr_mtx[1:3, 1:4], [2.0 5.0]) == repeat([2.0 5.0], 12, 1)
+    matrix_points = xr_mtx[1:3, 1:4]
+    @test bary(matrix_points, [2.0 5.0]) == repeat([2.0 5.0], 12, 1)
+    @test bary(matrix_points, [2.0]) == fill(2.0, 12, 1)
+
+    xk = [-1.0, 0.0, 1.0]
+    vk = [0.5, -1.0, 0.5]
+    samples = [NaN 1.0; 0.0 0.0; 1.0 1.0]
+    y = bary(0.3, samples, xk, vk)
+    @test isnan(y[1, 1]) && abs(y[1, 2] - 0.09) < tol
+    for copies in (1, 3) # Exercise both loop orderings.
+        x = repeat([-1.0, 0.0, 0.3, 1.0], copies)
+        y = bary(x, samples, xk, vk)
+        offnode = x .== 0.3
+        @test isequal(y[.!offnode, :], repeat(samples, copies, 1))
+        @test all(isnan, y[offnode, 1])
+        @test all(abs.(y[offnode, 2] .- 0.09) .< tol)
+    end
+    node_matrix = repeat(xk, 1, 4)
+    @test isequal(bary(node_matrix, [NaN 1.0; 0.0 NaN; 1.0 1.0], xk, vk), fill(NaN, 12, 2))
+    @test isequal(bary(node_matrix, samples[:, 1], xk, vk), fill(NaN, 12, 1))
 
     # Make sure (a smaller version of) the example from the file doesn't crash.
     ok = try

@@ -1537,6 +1537,37 @@ first calls were 27.51–29.84 → 74.59–112.80 ms. Cached umbrella imports
 ranged from 3.59 to 3.70 s on the baseline and from 3.93 to 6.00 s on the
 review revision.
 
+The second review round confirmed that MATLAB's `bary` interpolates
+valid sample columns when other columns contain NaNs and copies the
+sample row at exact nodes. When every column contains a NaN, `bary`
+returns NaNs before checking for exact nodes. The constant and NaN
+shortcuts return flattened columns for matrix points. R2025a passed
+14 upstream `bary` checks and 11 targeted assertions. Legacy option
+normalization applies `useTurbo` to the requested Chebyshev family only
+and preserves the TrigTech unknown-option warning for per-call overrides.
+Standalone Core passed 3,864 checks, including 478 native checks. The
+native suite passed all 478 checks again with eight threads. Preferences,
+Chebfun1D and ChebfunOperators passed 38, 3,147 and 2,405 checks. The
+46 numerical umbrella components passed 13,348 checks, with two inherited
+broken entries and zero failures or errors.
+
+The Core extension workload now includes scalar `feval` on `ChebTech2`.
+In three fresh cached processes per revision pinned to CPU 14, the
+median first call fell from 70.79 to 5.25 ms and its allocation from
+3,766,456 to 28,096 bytes. Median cached umbrella import was 3.85 s
+before the review fixes and 3.90 s after. Strict Core precompilation
+with two workers and clean package caches took 199.5 and 208.9 s
+in one run per revision, with numerical tests running during the second
+run. The combined Core and extension images grew by 0.14 MB.
+
+A replay of the construction and evaluation cases against `5d85960`
+used the same 15-call medians and CPU affinities as the earlier runs.
+Warmed 16,384-point legacy `feval` took 5.78 → 0.66 ms on one thread
+and 5.55 → 0.35 ms on eight. The corresponding `bary` medians were
+8.31 → 6.72 ms and 7.40 → 1.96 ms. Legacy `feval` allocated
+262,368 → 133,496 bytes on one thread and 262,368 → 142,392 bytes on
+eight. Native `batch!` used 96 bytes in one allocation in both runs.
+
 ## Risks and open decisions
 
 - **Accuracy near cutoffs and endpoints.** FMA, batching and new sums can

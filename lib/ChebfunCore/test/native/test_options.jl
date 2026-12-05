@@ -35,6 +35,18 @@ end
         @test_logs (:warn, r"'gridType'.*CHEBFUN:CHEBTECH:techPref:unknownPref") ApproximationOptions(
             Chebyshev2, legacy, MStruct(gridType=1))
     end
+
+    o = @test_logs (:warn, r"'useTurbo'.*CHEBFUN:TRIGTECH:techPref:unknownPref") ApproximationOptions(
+        TrigTech, MStruct(), MStruct(useTurbo=true))
+    @test !o.turbo
+
+    p = chebfunpref(MStruct(tech=ChebTech2, useTurbo=true, minSamples=33))
+    for legacy in (p, p.techPrefs)
+        inherited = @test_logs ApproximationOptions(TrigTech, legacy)
+        @test !inherited.turbo && inherited.min_samples == 33
+        o = @test_logs ApproximationOptions(TrigTech, legacy, MStruct(minSamples=65))
+        @test !o.turbo && o.min_samples == 65
+    end
 end
 
 @testset "legacy preference snapshots" begin
