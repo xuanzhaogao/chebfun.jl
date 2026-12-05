@@ -99,14 +99,20 @@ end
 
 @testset "native coefficient transforms" begin
     for (family, kind) in ((Chebyshev1, 1), (Chebyshev2, 2)), n in (2, 3, 17, 64, 257)
-        angles = kind == 1 ? ((2n-1):-2:1) ./ (2n) : ((n-1):-1:0) ./ (n-1)
+        numerators = kind == 1 ? ((2n-1):-2:1) : ((n-1):-1:0)
+        denominator = kind == 1 ? 2n : n-1
+        reference = setprecision(BigFloat, 192) do
+            wave = [cospi(BigFloat((n-1) * k) / denominator) for k in numerators]
+            hcat(fill(BigFloat(2), n), im .* wave)
+        end
         c = zeros(ComplexF32, n, 2)
         c[1, 1] = 2
         c[end, 2] = im
-        vals = ComplexF32.(hcat(fill(2, n), im .* cospi.((n-1) .* angles)))
-        f = from_values(family, vals)
+        f = from_values(family, ComplexF32.(reference))
         @test coefficients(f) ≈ c atol=8eps(Float32) rtol=0
-        @test samplevalues(f) ≈ vals atol=16eps(Float32) rtol=0
+        # Bound the error at each node so roundoff does not accumulate with
+        # the number of nodes as it does in a Frobenius-norm comparison.
+        @test maximum(abs, samplevalues(f) - reference) <= 8eps(Float32)
         @test all(iszero, coefficients(f)[2:2:end, 1])
         @test all(iszero, coefficients(f)[isodd(n) ? (2:2:n) : (1:2:n), 2])
     end

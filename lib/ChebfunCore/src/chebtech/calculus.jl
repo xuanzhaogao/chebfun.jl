@@ -8,22 +8,40 @@
 Port of @chebtech/sum.m (Clenshaw-Curtis quadrature in coefficient space).
 """
 function sum(f::ChebTech, dim::Integer = 1)
-    n = size(f.coeffs, 1)
     if dim == 2
         f = copy(f)
         f.coeffs = sum(f.coeffs; dims = 2)
         return f
     end
-    if isempty(f)
-        return Float64[]
-    elseif n == 1
-        return 2 .* f.coeffs
-    end
-    c = copy(f.coeffs)
-    c[2:2:end, :] .= 0
-    w = [2.0 0.0 transpose(2 ./ (1 .- (2:n-1) .^ 2))]
-    return w * c
+    isempty(f) && return Float64[]
+    return reshape(_chebtech_integral(f.coeffs), 1, :)
 end
+
+function _chebtech_integral(c::AbstractVector{T}) where {T}
+    isempty(c) && return zero(T)
+    R = real(T)
+    integral = 2 * c[1]
+    length(c) == 1 && return integral
+    correction = zero(T)
+    @inbounds for k in 2:2:length(c)-1
+        term = (R(2) / R(1 - k*k)) * c[k+1]
+        updated = integral + term
+        correction += _chebtech_moment_error(integral, term, updated)
+        integral = updated
+    end
+    return integral + correction
+end
+
+# Compensate the addition error independently for each real component.
+@inline function _chebtech_moment_error(a::Real, b::Real, total::Real)
+    isfinite(total) || return zero(total)
+    return abs(a) >= abs(b) ? (a - total) + b : (b - total) + a
+end
+@inline function _chebtech_moment_error(a::Complex, b::Complex, total::Complex)
+    return complex(_chebtech_moment_error(real(a), real(b), real(total)),
+                   _chebtech_moment_error(imag(a), imag(b), imag(total)))
+end
+_chebtech_integral(c::AbstractMatrix) = [_chebtech_integral(col) for col in eachcol(c)]
 
 """
     cumsum(f::ChebTech, dim=1)
@@ -33,43 +51,51 @@ cumulative sum of the columns (dim 2).
 """
 function cumsum(f::ChebTech, dim::Integer = 1)
     isempty(f) && return f
-    f = copy(f)
     if dim == 1
         return _cumsumContinuousDim(f)
     else
+        f = copy(f)
         f.coeffs = cumsum(f.coeffs; dims = 2)
         return f
     end
 end
 
 function _cumsumContinuousDim(f::ChebTech)
-    c = f.coeffs                                  # Chebyshev coefficients {c_r}
-    n, m = size(c)
-    c = [c; zeros(eltype(c), 2, m)]               # Pad with zeros
-    b = zeros(eltype(c), n + 1, m)                # Initialize vector b = {b_r}
-    # Compute b_(2) ... b_(n+1):
-    b[3:n+1, :] = (c[2:n, :] .- c[4:n+2, :]) ./ repeat(2 .* (2:n), 1, m)
-    b[2, :] = c[1, :] .- c[3, :] ./ 2             # Compute b_1
-    v = ones(n)
+    b = _chebtech_primitive_coefficients(f.coeffs)
+    v = ones(length(f))
     v[2:2:end] .= -1
     # Compute b_0 (satisfies f(-1) = 0): MATLAB's v*b(2:end,:).  (MATLAB's
     # MKL kernel for this product could not be reproduced bitwise; a BLAS
     # ddot per column agrees with it most often.)
-    for j in 1:m
-        bj = b[2:end, j]
-        b[1, j] = eltype(b) <: Complex ? complex(dot(v, real.(bj)), dot(v, imag.(bj))) : dot(v, bj)
+    for col in eachcol(b)
+        bj = view(col, 2:length(col))
+        col[1] = eltype(b) <: Complex ? complex(dot(v, real.(bj)), dot(v, imag.(bj))) : dot(v, bj)
     end
+    # Simplify (as suggested in Chebfun ticket #128).
+    c = narrowreal(b)
+    f.ishappy && (c = _chebtech_simplified_coefficients(c))
     f = copy(f)
-    f.coeffs = b
-    # Simplify (as suggested in Chebfun ticket #128)
-    f = simplify(f)
+    setfield!(f, :coeffs, c)
     # Ensure f(-1) = 0:
-    lv = get(f, :lval)
-    f = copy(f)
-    c2 = copy(f.coeffs)
-    c2[1:1, :] = c2[1:1, :] .- lv
-    f.coeffs = c2
+    lv = lval(f)
+    @views c[1:1, :] .-= lv
+    setfield!(f, :coeffs, narrowreal(c))
     return f
+end
+
+function _chebtech_primitive_coefficients(c::AbstractVecOrMat{T}) where {T}
+    n = size(c, 1)
+    b = similar(c, n + 1, Base.tail(size(c))...)
+    R = real(T)
+    @inbounds for (out, src) in zip(eachcol(b), eachcol(c))
+        out[1] = zero(T)
+        out[2] = src[1] - (n >= 3 ? src[3] / R(2) : zero(T))
+        for k in 2:n
+            high = k + 2 <= n ? src[k+2] : zero(T)
+            out[k+1] = (src[k] - high) / R(2k)
+        end
+    end
+    return b
 end
 
 """
@@ -105,29 +131,37 @@ function _diffFiniteDim(f::ChebTech, k::Int)
 end
 
 function _diffContinuousDim(f::ChebTech, k::Int)
-    c = f.coeffs
-    n = size(c, 1)
-    if k >= n
+    if k >= length(f)
         return make(typeof(f), zeros(1, size(f, 2)))
     end
+    out = copy(f)
+    setfield!(out, :coeffs, k < 0 ? copy(f.coeffs) : narrowreal(_chebtech_differentiate(f.coeffs, k)))
+    return out
+end
+
+function _chebtech_differentiate(c::AbstractVecOrMat{T}, k::Integer) where {T}
+    k >= size(c, 1) && return zeros(T, 1, Base.tail(size(c))...)
     for _ in 1:k
         c = _computeDerCoeffs(c)
-        n -= 1
     end
-    f = copy(f)
-    f.coeffs = c
-    return f
+    return c
 end
 
 # Recurrence relation for the coefficients of the derivative.
-function _computeDerCoeffs(c::AbstractMatrix)
-    n, m = size(c)
-    cout = zeros(eltype(c), n - 1, m)
-    w = repeat(2 .* (1:n-1), 1, m)
-    v = w .* c[2:end, :]
-    cout[n-1:-2:1, :] = cumsum(v[n-1:-2:1, :]; dims = 1)
-    cout[n-2:-2:1, :] = cumsum(v[n-2:-2:1, :]; dims = 1)
-    cout[1, :] = 0.5 .* cout[1, :]
+function _computeDerCoeffs(c::AbstractVecOrMat{T}) where {T}
+    n = size(c, 1)
+    cout = similar(c, max(1, n - 1), Base.tail(size(c))...)
+    n < 2 && return fill!(cout, zero(T))
+    @inbounds for (out, src) in zip(eachcol(cout), eachcol(c))
+        out[n-1] = (2(n-1)) * src[n]
+        if n > 2
+            out[n-2] = (2(n-2)) * src[n-1]
+        end
+        for j in n-3:-1:1
+            out[j] = out[j+2] + (2j) * src[j+1]
+        end
+        out[1] *= real(T)(0.5)
+    end
     return cout
 end
 

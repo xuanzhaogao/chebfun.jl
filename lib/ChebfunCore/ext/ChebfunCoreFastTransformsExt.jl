@@ -38,8 +38,24 @@ using PrecompileTools: @setup_workload, @compile_workload
                 f(x)
                 evaluate!(Matrix{T}(undef, length(x), 2), g, x)
                 samplevalues(g)
+                a = approximate(family, sin; value_type=T)
+                a + a
+                a - R(0.25)
+                R(2) * a
+                a / R(2)
+                a .* a
+                diff(f)
+                cumsum(g)
+                sum(f)
+                sum(g)
+                ChebfunCore.norm(g)
+                roots(a)
+                findmax(f)
             end
         end
+        a = approximate(Chebyshev2, cos; value_type=Float64)
+        a ./ (2 + a)
+        chebtech2(cos)
         chop_index(zeros(17))
         barycentric!(Vector{Float64}(undef, 3), [-0.8, 0.0, 0.5],
                      [1.0, 0.0, 1.0], [-1.0, 0.0, 1.0], [0.5, -1.0, 0.5])
