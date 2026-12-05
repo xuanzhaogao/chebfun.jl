@@ -1,10 +1,14 @@
 [deps]
+CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 Chebfun = "b17ec887-b8a6-42e7-8e1d-9ab6f4135678"
+CSV = "336ed68f-0bac-5ca0-87d4-7b16caf5d00b"
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 
 [sources]
 Chebfun = {path = ".."}
 
 [compat]
+CairoMakie = "0.15.12"
+CSV = "0.10"
 Documenter = "1"
 julia = "1.11"

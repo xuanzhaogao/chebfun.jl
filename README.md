@@ -54,7 +54,7 @@ CairoMakie.plot(f)
 
 ## Documentation
 
-Start with the [getting started guide](docs/src/getting_started.md). Common
+Start with the [usage guide](docs/src/usage.md). Common
 [MATLAB-to-Julia differences](docs/src/matlab_differences.md) include
 
 - Lowercase constructors such as `chebfun` and CamelCase types such as
