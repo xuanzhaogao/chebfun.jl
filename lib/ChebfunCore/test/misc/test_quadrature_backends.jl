@@ -71,7 +71,13 @@ function check_gaussian_rule(x, w, a, b, indices, reference, tol)
     mass = 2.0^(a + b + 1) * beta(a + 1, b + 1)
     mean = (b - a) / (a + b + 2)
     second = (1 + (b - a)^2 / (a + b + 2)) / (a + b + 3)
-    @test abs(sum(w) - mass) <= tol * max(1, mass)
+    if a == b == -0.5
+        # Each π/n weight incurs two roundings, so their exact sum has relative error at most γ₂.
+        p = BigFloat(pi)
+        @test abs(sum(BigFloat, w) - p) <= (eps() / (1 - eps())) * p
+    else
+        @test abs(sum(w) - mass) <= tol * max(1, mass)
+    end
     @test abs(sum(w .* x) - mass * mean) <= tol * max(1, mass)
     if length(x) > 1
         @test abs(sum(w .* x.^2) - mass * second) <= tol * max(1, mass)

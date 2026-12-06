@@ -27,17 +27,27 @@ function _basis_init()
         # Load by the declared identity so downstream precompilation does
         # not record FastTransforms as a dependency of its top-level module.
         load_backend = () -> Base.require(_BASIS_FASTTRANSFORMS)
-        if !was_loaded && _fft_has_thread_query()
-            _basis_backend[] = _fft_preserve_single_threads() do
-                FFTW.set_num_threads(load_backend, FFTW.get_num_threads())
-            end
-        else
+        if was_loaded
             _basis_backend[] = load_backend()
-            # FFTW 3.3.8 has no scoped setter. Undo the dependency's change
-            # with its own setter for the single-threaded comparison backend.
-            if !_fft_has_thread_query()
-                Base.invokelatest() do
-                    _basis_backend[].ft_fftw_plan_with_nthreads(1)
+        else
+            _basis_backend[] = _fft_preserve_single_threads() do
+                if _fft_has_thread_query(Float64)
+                    saved = _fft_planner_threads(Float64)
+                    try
+                        load_backend()
+                    finally
+                        if _fft_planner_threads(Float64) != saved
+                            _fft_set_planner_threads(Float64, saved)
+                        end
+                    end
+                else
+                    # FFTW 3.3.8 has no query. Restore the fresh-load count
+                    # for the single-threaded comparison backend.
+                    backend = load_backend()
+                    Base.invokelatest() do
+                        backend.ft_fftw_plan_with_nthreads(1)
+                    end
+                    backend
                 end
             end
         end

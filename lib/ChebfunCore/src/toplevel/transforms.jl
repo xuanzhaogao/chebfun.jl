@@ -32,7 +32,7 @@ function _chebfun_r2r(u, kind, sine::Bool, inverse::Bool)
         u = Matrix{promote_type(eltype(u), Float64)}(u)
     end
     isempty(u) && return Matrix{float(eltype(u))}(u)
-    _fft_matlab_batching() && return nothing
+    eltype(u) <: Union{Float64,ComplexF64} && _fft_matlab_batching() && return nothing
     actual = inverse ? _CHEBFUN_R2R_INVERSE[kind] : kind
     kinds = sine ? _CHEBFUN_DST_KINDS : _CHEBFUN_DCT_KINDS
     scale = inverse ? inv(n + (kind == 1 ? (sine ? 1 : -1) : 0)) : 0.5

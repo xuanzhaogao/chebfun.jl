@@ -52,7 +52,7 @@ end
     if VERSION >= v"1.12" && (fftw.fftw_provider != "fftw" || fftw.version >= v"3.3.9")
         x = sin.(1:(1 << 17))
         original_threads = fftw.get_num_threads()
-        expected = fftw.set_num_threads(1) do
+        expected = fftw.set_num_threads(2) do
             vals2coeffs(TrigTech, x)
         end
         status, child = fftw.set_num_threads(2) do
@@ -79,13 +79,11 @@ end
         cache = ChebfunCore._fft_workspace_cache().idle
         original_threads = fftw.get_num_threads()
         try
-            fftw.set_num_threads(1)
-            expected = mfft(x)
             for num_threads in (1, 2, 3)
                 fftw.set_num_threads(num_threads)
-                selected_output = cache[(Float64, :fwd, n, 1)].output
-                # A serial fallback can return the same values. Inspect the
-                # workspace to verify the cached one-thread plan ran.
+                expected = mfft(x)
+                selected_output = cache[(Float64, :fwd, n, num_threads)].output
+                # Inspect the workspace to verify the plan for this count ran.
                 sentinel = complex(Inf, Inf)
                 selected_output[1] = sentinel
                 status, child = lock(fftw.fftwlock) do
@@ -93,7 +91,7 @@ end
                     timedwait(() -> istaskdone(task), 5; pollint=0.01), task
                 end
                 @test status === :ok
-                @test fetch(child) ≈ expected
+                @test isequal(fetch(child), expected)
                 @test selected_output[1] != sentinel
                 @test fftw.get_num_threads() == num_threads
             end

@@ -1,112 +1,68 @@
 using ChebfunCore, FFTW, LinearAlgebra, Test
 
-@testset "One-thread transform plans and nonblocking cold misses" begin
-    if FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9"
-        n = 119
-        x = sin.(1:n)
-        reference = setprecision(BigFloat, 128) do
-            Float64[sum(x[j] * cospi((BigFloat(j) - 0.5) * k / n) for j in eachindex(x))
-                    for k in 0:n-1]
-        end
-        original = FFTW.get_num_threads()
-        blas = BLAS.get_num_threads()
-
-        dct_key = (Float64, Int32(FFTW.REDFT10), n, 1, 0, 1)
-        dct_cache = ChebfunCore._r2r_workspace_cache()
-        ChebfunCore._fft_take(dct_cache, dct_key)
-        status, task = FFTW.set_num_threads(3) do
-            child = Threads.@spawn chebfun_dct(x)
-            status = timedwait(() -> istaskdone(child), 5; pollint=0.01)
-            @test FFTW.get_num_threads() == 3
-            status, child
-        end
-        @test status === :ok
-        @test fetch(task) ≈ reference atol=2e-13
-        @test ChebfunCore._fft_take(dct_cache, dct_key) === nothing
-        @test FFTW.get_num_threads() == original
-        @test BLAS.get_num_threads() == blas
-
-        cache = ChebfunCore._fft_workspace_cache()
-        for (kind, len) in ((:r2c, 37), (:r2c, 5), (:fwd, 5), (:fwd, 37), (:fwd, 32))
-            ChebfunCore._fft_take(cache, (Float64, kind, len, 1))
-        end
-        status, task = FFTW.set_num_threads(3) do
-            child = Threads.@spawn begin
-                large = ChebfunCore.mfft([1e308; zeros(36)])
-                constant = ChebfunCore.mfft(ones(5))
-                symmetric = ChebfunCore.mfft(ComplexF64[1, 2+3im, 4+im, 4-im, 2-3im])
-                impulses = [ChebfunCore.mfft([z; zeros(ComplexF64, n-1)])
-                            for z in (complex(1e308, 1e-300), 1.0im), n in (37, 32)]
-                nonfinite = ChebfunCore.mfft(hcat([Inf; ones(36)], [NaN; ones(36)]))
-                large, constant, symmetric, impulses, nonfinite
+@testset "Cold transforms wait for FFTW planning" begin
+    C = ChebfunCore
+    # Independent cold calls exercise a complex transform, a real-to-real
+    # transform and real MATLAB-compatible column grouping on FFTW 3.3.8.
+    matrix = [sin(i*j/7) for i in 1:117, j in 1:4]
+    input = ComplexF64[cos(i/7) + im*sin(i/9) for i in 1:119]
+    dct_input = Float32[sin(i/7) for i in 1:121]
+    calls = FFTW.fftw_provider == "fftw" ?
+        (() -> C.mfft(matrix), () -> C.mifft(input), () -> chebfun_dct(dct_input)) :
+        (() -> C.mfft(matrix), () -> C.mifft(input))
+    expected = map(call -> call(), calls)
+    double = C._fft_has_thread_query(Float64) ? 1 : C._FFT_UNSPECIFIED_THREADS
+    single = C._fft_has_thread_query(Float32) ? 1 : C._FFT_UNSPECIFIED_THREADS
+    C._fft_take(C._fft_workspace_cache(), (Float64, :r2c, 117, double))
+    C._fft_take(C._fft_workspace_cache(), (Float64, :bwd, 119, double))
+    C._fft_take(C._r2r_workspace_cache(), (Float32, Int32(FFTW.REDFT10), 121, 1, 0, single))
+    ready = Channel{Nothing}(length(calls))
+    tasks = lock(FFTW.fftwlock) do
+        tasks = map(calls) do call
+            Threads.@spawn begin
+                put!(ready, nothing)
+                call()
             end
-            status = timedwait(() -> istaskdone(child), 5; pollint=0.01)
-            @test FFTW.get_num_threads() == 3
-            status, child
         end
-        @test status === :ok
-        large, constant, symmetric, impulses, nonfinite = fetch(task)
-        @test all(==(Inf), nonfinite[:, 1])
-        @test all(isnan, nonfinite[:, 2])
-        @test large isa Vector{Float64}
-        @test all(isfinite, large)
-        @test maximum(abs, large ./ 1e308 .- 1) <= 4eps()
-        @test constant isa Vector{Float64}
-        @test constant ≈ [5, 0, 0, 0, 0] atol=4eps()
-        @test symmetric isa Vector{Float64}
-        @test symmetric ≈ real.(FFTW.fft(ComplexF64[1, 2+3im, 4+im, 4-im, 2-3im]))
-        @test all(==(complex(1e308, 1e-300)), impulses[1, 1])
-        @test all(==(1.0im), impulses[2, 1])
-        @test all(==(complex(1e308, 1e-300)), impulses[1, 2])
-        @test all(==(1.0im), impulses[2, 2])
-
-        status, tasks = FFTW.set_num_threads(1) do
-            expected = chebfun_dct(x)
-            children = [Threads.@spawn(chebfun_dct(x)) for _ in 1:4]
-            status = timedwait(() -> all(istaskdone, children), 5; pollint=0.01)
-            @test expected ≈ reference atol=2e-13
-            @test FFTW.get_num_threads() == 1
-            status, children
-        end
-        @test status === :ok
-        @test all(y -> isapprox(y, reference; atol=2e-13), fetch.(tasks))
+        foreach(_ -> take!(ready), calls)
+        @test timedwait(() -> any(istaskdone, tasks), 0.5; pollint=0.01) === :timed_out
+        tasks
     end
+    status = timedwait(() -> all(istaskdone, tasks), 60; pollint=0.01)
+    @test status === :ok
+    status === :ok && @test isequal(map(fetch, tasks), expected)
 end
 
-@testset "Small transforms reuse FFTW plans at eight threads" begin
+@testset "Both precisions reuse FFTW plans at the selected thread count" begin
     C = ChebfunCore
-    if VERSION >= v"1.12" && C._r2r_provider_supported() && C._fft_has_thread_query()
-        n = 137
-        x = [sin(i*j/7) for i in 1:n, j in 1:2]
+    if VERSION >= v"1.12" && FFTW.fftw_provider == "fftw" &&
+       C._fft_has_thread_query(Float64) && C._fft_has_thread_query(Float32)
         cache = C._r2r_workspace_cache()
-        original = FFTW.get_num_threads()
-        for (transform, kind) in (
-            (chebfun_dct, FFTW.REDFT10),
-            (chebfun_dst, FFTW.RODFT00),
-            (v -> C.vals2coeffs(ChebTech1, v), FFTW.REDFT10),
-        )
-            key = (Float64, Int32(kind), n, size(x, 2), 0, 1)
-            # Record the plan returned by the first call, then verify that
-            # the second call uses its buffer and returns the same result.
-            FFTW.set_num_threads(8) do
-                C._fft_take(cache, key)
-                first_result = transform(x)
-                @test FFTW.get_num_threads() == 8
-                work = get(cache.idle, key, nothing)
-                @test work !== nothing
-                if work !== nothing
+        fft_cache = C._trigtech_fft_cache()
+        counts() = (C._fft_planner_threads(Float64), C._fft_planner_threads(Float32))
+        original = counts()
+        for count in (1, 8), T in (Float64, Float32), n in (137, 1 << 17)
+            selected = n < C._FFT_THREAD_THRESHOLD ? 1 : count
+            x = reshape(T[sin(i/7) for i in 1:n], n, 1)
+            FFTW.set_num_threads(count) do
+                for (transform, work_cache, key) in (
+                    (chebfun_dct, cache, (T, Int32(FFTW.REDFT10), n, 1, 0, selected)),
+                    (chebfun_dst, cache, (T, Int32(FFTW.RODFT00), n, 1, 0, selected)),
+                    (v -> from_values(FourierSeries, v), fft_cache, (T, :r2c, n, 0, selected)),
+                )
+                    C._fft_take(work_cache, key)
+                    expected = transform(x)
+                    @test counts() == (count, count)
+                    work = work_cache.idle[key]
                     fill!(work.input, Inf)
-                    @test transform(x) == first_result
+                    @test transform(x) == expected
+                    @test work_cache.idle[key] === work
                     @test all(isfinite, work.input)
+                    @test counts() == (count, count)
                 end
-                @test FFTW.get_num_threads() == 8
-                C._fft_take(cache, key)
-                result_at_one = FFTW.set_num_threads(() -> transform(x), 1)
-                @test result_at_one == first_result
-                @test FFTW.get_num_threads() == 8
             end
         end
-        @test FFTW.get_num_threads() == original
+        @test counts() == original
     end
 end
 
@@ -183,30 +139,6 @@ end
         @test y ≈ f(ComplexF64[1im, 2im, 3im], 1) rtol=8eps(Float32)
     end
 
-    if ChebfunCore._fft_has_thread_query()
-        cache = ChebfunCore._r2r_workspace_cache()
-        for T in (Float32, ComplexF32)
-            u = T[1, 2, 3]
-            T <: Complex && (u .+= im .* reverse(u))
-            for kind in (ChebfunCore._CHEBFUN_DCT_KINDS..., ChebfunCore._CHEBFUN_DST_KINDS...)
-                ChebfunCore._fft_take(cache, (T, Int32(kind), length(u), 1, 0, 1))
-            end
-            task = FFTW.set_num_threads(3) do
-                child = Threads.@spawn [f(u, k) for (f, last, _) in transforms for k in 1:last]
-                @test timedwait(() -> istaskdone(child), 5; pollint=0.01) === :ok
-                child
-            end
-            cold = fetch(task)
-            warm = FFTW.set_num_threads(1) do
-                [f(u, k) for (f, last, _) in transforms for k in 1:last]
-                [f(u, k) for (f, last, _) in transforms for k in 1:last]
-            end
-            for (y, expected) in zip(cold, warm)
-                @test eltype(y) === eltype(expected)
-                @test y ≈ expected rtol=8eps(Float32)
-            end
-        end
-    end
 end
 
 @testset "Basis workspace precision and normalization" begin
@@ -321,25 +253,6 @@ end
     @test chebfun_nufft(c, x, -omega, 3) == chebfun_nufft(c, x, reshape(-omega, :, 1), 3)
 end
 
-@testset "Prepared r2r chunks under a caller FFTW scope" begin
-    if VERSION >= v"1.12" && Threads.nthreads() > 1 &&
-       ChebfunCore._r2r_provider_supported() && !ChebfunCore._fft_matlab_batching()
-        C = ChebfunCore
-        x = [sin(i*j/7) for i in 1:16384, j in 1:8]
-        serial = C._r2r_transform(x, FFTW.REDFT10, 0.5; threading=false)
-        expected = chebfun_dct(x)
-        @test expected ≈ serial
-        status, task = FFTW.set_num_threads(3) do
-            child = Threads.@spawn chebfun_dct(x)
-            status = timedwait(() -> istaskdone(child), 5; pollint=0.01)
-            @test FFTW.get_num_threads() == 3
-            status, child
-        end
-        @test status === :ok
-        @test fetch(task) == expected
-    end
-end
-
 @testset "Cold planning restores the caller's FFTW count" begin
     if Threads.nthreads() > 1 && (FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9")
         for (count, n) in ((1, 1031), (3, 1049))
@@ -400,26 +313,15 @@ end
 
 @testset "Offset axes in cold and warm FFTs" begin
     C = ChebfunCore
-    if C._fft_has_thread_query()
-        for (f, reference, x, kind) in (
-            (C.mfft, FFTW.fft, sin.(1:48), :r2c),
-            (C.mifft, FFTW.ifft, cis.(1:48), :bwd),
-        )
-            offset = view(x, Base.IdentityUnitRange(2:48))
-            packed = collect(offset)
-            C._fft_take(C._fft_workspace_cache(), (Float64, kind, length(offset), 1))
-            expected = reference(packed)
-            task = FFTW.set_num_threads(3) do
-                child = Threads.@spawn f(offset)
-                @test timedwait(() -> istaskdone(child), 5; pollint=0.01) === :ok
-                child
-            end
-            @test fetch(task) ≈ expected rtol=16eps()
-            FFTW.set_num_threads(1) do
-                warm = f(packed)
-                @test f(offset) == warm
-            end
-        end
+    for (f, reference, x, kind) in (
+        (C.mfft, FFTW.fft, sin.(1:48), :r2c),
+        (C.mifft, FFTW.ifft, cis.(1:48), :bwd),
+    )
+        offset = view(x, Base.IdentityUnitRange(2:48))
+        packed = collect(offset)
+        C._fft_take(C._fft_workspace_cache(), (Float64, kind, length(offset), 1))
+        @test f(offset) ≈ reference(packed) rtol=16eps()
+        @test f(offset) == f(packed)
     end
 end
 

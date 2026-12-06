@@ -76,6 +76,24 @@ _chebtech2_r2r(coeffs, ::Val{false}, threading; chunking::Bool=true) =
 _chebtech2_r2r_eligible(x, n) = n >= 4097 && ispow2(n-1) && size(x, 2) >= 4
 _chebtech2_r2r_chunking(x, n) = length(x) >= 262144 || n >= 32769
 
+# Match mmaxdim(abs.(values), 1) == 0, including NaN-only columns.
+function _chebtech2_zero_max(values)
+    saw_zero = false
+    for value in values
+        magnitude = abs(value)
+        isnan(magnitude) && continue
+        iszero(magnitude) || return false
+        saw_zero = true
+    end
+    return saw_zero
+end
+
+function _chebtech2_reflection_zero(op, values)
+    return map(eachcol(values)) do column
+        _chebtech2_zero_max(op(a, b) for (a, b) in zip(column, Iterators.reverse(column)))
+    end
+end
+
 """
     coeffs = vals2coeffs(ChebTech2, values)
 
@@ -96,9 +114,9 @@ function _chebtech_transform(::Type{ChebTech2}, values::Matrix{T}, ::Val{true}, 
                                 chunking=r2r_chunking && _chebtech2_r2r_chunking(values, n))
         native === nothing || return native
     end
-    isEven = vec(mmaxdim(abs.(values .- flipud(values)), 1) .== 0)
-    isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
-    tmp = [values[n:-1:2, :]; values[1:n-1, :]]
+    isEven = _chebtech2_reflection_zero(-, values)
+    isOdd = _chebtech2_reflection_zero(+, values)
+    tmp = @views [values[n:-1:2, :]; values[1:n-1, :]]
     transform(x) = _chebtech_fftcols(x; inverse=true, matlab_batch=true, threading)
     R = real(T)
     real_input = isreal(values)
@@ -114,7 +132,7 @@ function _chebtech_transform(::Type{ChebTech2}, values::Matrix{T}, ::Val{true}, 
     coeffs = coeffs[1:n, :]
     # Keep the cross term of MATLAB's scalar multiplication on imaginary data.
     scale = imaginary_input ? T(2) : 2
-    coeffs[2:n-1, :] = scale .* coeffs[2:n-1, :]
+    @views coeffs[2:n-1, :] .= scale .* coeffs[2:n-1, :]
     coeffs[2:2:end, isEven] .= 0
     coeffs[1:2:end, isOdd] .= 0
     return narrowreal(coeffs)
@@ -142,11 +160,11 @@ function _chebtech_transform(::Type{ChebTech2}, coeffs::Matrix{T}, ::Val{false},
                                 chunking=r2r_chunking && _chebtech2_r2r_chunking(coeffs, n))
         native === nothing || return native
     end
-    isEven = vec(mmaxdim(abs.(coeffs[2:2:end, :]), 1) .== 0)
-    isOdd = vec(mmaxdim(abs.(coeffs[1:2:end, :]), 1) .== 0)
+    isEven = @views map(_chebtech2_zero_max, eachcol(coeffs[2:2:end, :]))
+    isOdd = @views map(_chebtech2_zero_max, eachcol(coeffs[1:2:end, :]))
     coeffs = copy(coeffs)
-    coeffs[2:n-1, :] = coeffs[2:n-1, :] ./ 2
-    tmp = [coeffs; coeffs[n-1:-1:2, :]]
+    @views coeffs[2:n-1, :] ./= 2
+    tmp = @views [coeffs; coeffs[n-1:-1:2, :]]
     transform(x) = _chebtech_fftcols(x; matlab_batch=true, threading)
     if isreal(coeffs)
         values = real.(transform(tmp))

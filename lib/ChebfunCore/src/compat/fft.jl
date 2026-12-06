@@ -12,12 +12,33 @@
 _fft_matlab_batching() = FFTW.fftw_provider == "fftw" && FFTW.version == v"3.3.8"
 _fft_nbatch(k::Integer) = _fft_matlab_batching() ? 4 * (k ÷ 4) : 0
 
-# FFTW 1.10 supplies the lock used by all its planners. The 3.3.8
-# comparison backend is a separate, single-threaded compatibility path.
-_fft_has_thread_query() = FFTW.fftw_provider != "fftw" || FFTW.version >= v"3.3.9"
-_fft_has_planner_lock() = v"1.10" <= Base.pkgversion(FFTW) < v"1.11"
 const _FFT_THREAD_THRESHOLD = 1 << 17
 const _FFT_UNSPECIFIED_THREADS = typemin(Int)
+
+function _fft_thread_query_available(library, symbol)
+    # Inspect the actual library for each precision. FFTW.version describes
+    # only libfftw3, and preferences can select libfftw3f independently.
+    handle = Libdl.dlopen(library)
+    try
+        return Libdl.dlsym_e(handle, symbol) != C_NULL
+    finally
+        Libdl.dlclose(handle)
+    end
+end
+
+function _fft_detect_thread_queries()
+    FFTW.fftw_provider == "fftw" || return (true, true)
+    return (_fft_thread_query_available(FFTW.libfftw3_no_init, :fftw_planner_nthreads),
+            _fft_thread_query_available(FFTW.libfftw3f_no_init, :fftwf_planner_nthreads))
+end
+
+@static if VERSION >= v"1.12"
+    const _fft_thread_queries = Base.OncePerProcess{NTuple{2,Bool}}(_fft_detect_thread_queries)
+else
+    _fft_thread_queries() = _fft_detect_thread_queries()
+end
+
+_fft_has_thread_query(R=Float64) = _fft_thread_queries()[R === Float32 ? 2 : 1]
 
 @inline function _fft_planner_threads(R)
     # MKL uses FFTW.jl's shared count. FFTW itself has a planner per precision.
@@ -27,29 +48,37 @@ const _FFT_UNSPECIFIED_THREADS = typemin(Int)
     return Int(FFTW.get_num_threads())
 end
 
-# With fftwlock held, supplement FFTW.jl's scoped setter, which restores
-# both planners to the previous double-precision count.
+_fft_set_planner_threads(::Type{Float32}, count) =
+    ccall((:fftwf_plan_with_nthreads, FFTW.libfftw3f), Cvoid, (Cint,), count)
+_fft_set_planner_threads(::Type{Float64}, count) =
+    ccall((:fftw_plan_with_nthreads, FFTW.libfftw3), Cvoid, (Cint,), count)
+
+# The caller holds fftwlock and has checked that it can restore this count.
+# Only change the precision being planned, even with mixed FFTW libraries.
+function _fft_with_planner_threads(f, R, current, selected)
+    @nospecialize f
+    selected == current && return f()
+    FFTW.fftw_provider == "fftw" || return FFTW.set_num_threads(f, selected)
+    _fft_set_planner_threads(R, selected)
+    try
+        return f()
+    finally
+        _fft_set_planner_threads(R, current)
+    end
+end
+
+# With fftwlock held, preserve the single-precision count across calls to
+# external code that may change it.
 function _fft_preserve_single_threads(f)
     @nospecialize f
-    FFTW.fftw_provider == "fftw" || return f()
+    FFTW.fftw_provider == "fftw" && _fft_has_thread_query(Float32) || return f()
     saved = _fft_planner_threads(Float32)
     try
         return f()
     finally
         if _fft_planner_threads(Float32) != saved
-            ccall((:fftwf_plan_with_nthreads, FFTW.libfftw3f), Cvoid, (Cint,), saved)
+            _fft_set_planner_threads(Float32, saved)
         end
-    end
-end
-
-function _fft_try_plan(makeplan; parity::Bool = false)
-    @nospecialize makeplan
-    _fft_has_planner_lock() && (parity || _fft_has_thread_query()) || return nothing
-    trylock(FFTW.fftwlock) || return nothing
-    try
-        return makeplan()
-    finally
-        unlock(FFTW.fftwlock)
     end
 end
 
@@ -110,44 +139,29 @@ function _fft_return(cache, key, work; limit=32 << 20, entries=128)
     return
 end
 
-# The key includes the input type or real precision and the planner count.
-# Warm execution never needs the planner lock.
-# Recheck the count under the lock on a miss, since another task's scoped
-# planner call can temporarily select a different count.
-function _fft_lease(makeplan, cache, prefix::Tuple, points::Int; parity::Bool=false)
+# The key includes the input type and the planner count. The workspace
+# cache lock is released before waiting for the planner. Recheck both the
+# planner count and the cache after acquiring FFTW's lock.
+function _fft_lease(makeplan::F, cache, prefix::Tuple, points::Int; parity::Bool=false) where {F}
     R = real(first(prefix))
-    inherit_threads = points >= _FFT_THREAD_THRESHOLD && !parity && _fft_has_thread_query()
-    threads = parity ? _FFT_UNSPECIFIED_THREADS : inherit_threads ? _fft_planner_threads(R) : 1
+    can_scope = !parity && _fft_has_thread_query(R)
+    inherit_threads = can_scope && points >= _FFT_THREAD_THRESHOLD
+    threads = !can_scope ? _FFT_UNSPECIFIED_THREADS : inherit_threads ? _fft_planner_threads(R) : 1
     key = (prefix..., threads)
     cached = _fft_take(cache, key)
     cached === nothing || return cached, key
 
-    planned = _fft_try_plan(; parity) do
-        current = parity ? _FFT_UNSPECIFIED_THREADS : _fft_planner_threads(R)
+    return lock(FFTW.fftwlock) do
+        current = can_scope ? _fft_planner_threads(R) : _FFT_UNSPECIFIED_THREADS
         selected = inherit_threads ? current : threads
         plan_key = (prefix..., selected)
         work = _fft_take(cache, plan_key)
         if work === nothing
-            if selected == current
-                work = makeplan(nothing)
-            else
-                work = _fft_preserve_single_threads(() -> makeplan(selected))
-            end
+            work = _fft_with_planner_threads(makeplan, R, current, selected)
         end
         return work, plan_key
     end
-    planned === nothing || return planned
-
-    # A task can hold the planner lock while waiting for us. In that case
-    # use a prepared one-thread plan if available, or let the caller fall back.
-    if threads > 1
-        key = (prefix..., 1)
-        return _fft_take(cache, key), key
-    end
-    return nothing, key
 end
-
-include("serial_fft.jl")
 
 # The public plan_brfft API sets PRESERVE_INPUT for one transformed dimension.
 # Without that flag FFTW 3.3.8 can use the same kernels as MATLAB. For a batch,
@@ -159,20 +173,20 @@ function _fft_destructive_c2r_plan(input::StridedArray{ComplexF64,N},
         input, output, (1,), FFTW.ESTIMATE, FFTW.NO_TIMELIMIT)
 end
 
-function _fft_plan_buffers(kind, n, ::Type{Tin}, ::Type{Tout}, num_threads) where {Tin,Tout}
+function _fft_plan_buffers(kind, n, ::Type{Tin}, ::Type{Tout}) where {Tin,Tout}
     h = n ÷ 2 + 1
     input = Vector{Tin}(undef, kind === :c2r ? h : n)
     output = Vector{Tout}(undef, kind === :r2c ? h : n)
     plan = if kind === :fwd
-        FFTW.plan_fft(input; num_threads)
+        FFTW.plan_fft(input)
     elseif kind === :bwd
-        FFTW.plan_bfft(input; num_threads)
+        FFTW.plan_bfft(input)
     elseif kind === :r2c
-        FFTW.plan_rfft(input; num_threads)
-    elseif _fft_matlab_batching()
+        FFTW.plan_rfft(input)
+    elseif Tin === ComplexF64 && _fft_matlab_batching()
         _fft_destructive_c2r_plan(input, output)
     else
-        FFTW.plan_brfft(input, n; num_threads)
+        FFTW.plan_brfft(input, n)
     end
     return _FFTWorkspace(plan, input, output)
 end
@@ -185,13 +199,12 @@ end
 
 function _fft_exec(kind::Symbol, n::Int, x::AbstractVector, ::Type{Tin},
                    ::Type{Tout}, threading::Bool=_execution_threading()) where {Tin,Tout}
-    parity = _fft_matlab_batching()
+    parity = real(Tin) === Float64 && _fft_matlab_batching()
     cache = _fft_workspace_cache()
     points = threading ? n : 0
-    work, key = _fft_lease(cache, (real(Tin), kind, n), points; parity) do num_threads
-        _fft_plan_buffers(kind, n, Tin, Tout, num_threads)
+    work, key = _fft_lease(cache, (real(Tin), kind, n), points; parity) do
+        _fft_plan_buffers(kind, n, Tin, Tout)
     end
-    work === nothing && return _fft_serial(kind, n, x)
     try
         return _fft_apply!(work, x)::Vector{Tout}
     finally
@@ -290,11 +303,8 @@ function _mfft_transform(x, n, threading)
     if kb > 0
         batch = Matrix{eltype(x)}(view(x, :, 1:kb))
         planner = eltype(x) <: Real ? FFTW.plan_rfft : FFTW.plan_fft
-        plan = _fft_try_plan(() -> planner(batch, 1); parity=true)
-        if plan === nothing
-            # The column path can use cached plans or the serial fallback.
-            kb = 0
-        elseif eltype(x) <: Real
+        plan = planner(batch, 1)
+        if eltype(x) <: Real
             half = plan * batch
             h = size(half, 1)
             out[1:h, 1:kb] = half
@@ -362,20 +372,12 @@ function _mifft_transform(x, n, sym, threading)
         if symm
             half = view(batch, 1:N÷2+1, :)
             dest = view(out, :, 1:kb)
-            plan = _fft_try_plan(() -> _fft_destructive_c2r_plan(half, dest); parity=true)
-            if plan === nothing
-                kb = 0
-            else
-                mul!(dest, plan, half)
-                dest ./= N
-            end
+            plan = _fft_destructive_c2r_plan(half, dest)
+            mul!(dest, plan, half)
+            dest ./= N
         else
-            plan = _fft_try_plan(() -> FFTW.plan_bfft(batch, 1); parity=true)
-            if plan === nothing
-                kb = 0
-            else
-                out[:, 1:kb] = (plan * batch) ./ N
-            end
+            plan = FFTW.plan_bfft(batch, 1)
+            out[:, 1:kb] = (plan * batch) ./ N
         end
     end
     for j in kb+1:k

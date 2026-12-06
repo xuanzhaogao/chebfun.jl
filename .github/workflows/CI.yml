@@ -45,6 +45,10 @@ jobs:
       - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.julia }}
+      - name: Report CPU and BLAS
+        run: |
+          lscpu | sed -n '/^Model name:/p'
+          julia --startup-file=no -e 'using LinearAlgebra; @show Sys.CPU_NAME BLAS.get_config()'
       - name: Run standalone package tests
         env:
           CHEBFUN_TEST_PACKAGE: ${{ matrix.group.package }}

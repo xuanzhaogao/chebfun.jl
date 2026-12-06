@@ -30,11 +30,11 @@ struct _R2RAdapter{R}
 end
 
 function _r2r_lease(cache, kind, ::Type{T}, n, m, slot, points) where {T}
-    work, key = _fft_lease(cache, (T, Int32(kind), n, m, slot), points) do num_threads
+    work, key = _fft_lease(cache, (T, Int32(kind), n, m, slot), points) do
         buf = Matrix{T}(undef, n, m)
-        _R2RWorkspace(FFTW.plan_r2r!(buf, kind, (1,); flags=FFTW.ESTIMATE, num_threads), buf)
+        _R2RWorkspace(FFTW.plan_r2r!(buf, kind, (1,); flags=FFTW.ESTIMATE), buf)
     end
-    return work::Union{Nothing,_R2RWorkspace{T}}, key
+    return work::_R2RWorkspace{T}, key
 end
 
 function _r2r_cleanup!(out, u, col, parity, n)
@@ -96,11 +96,12 @@ end
 function _r2r_apply_chunks!(out, u::AbstractMatrix{T}, kind, spec, nchunks, cache) where {T}
     n, m = size(u)
     ranges = [(fld((i-1)*m, nchunks)+1):fld(i*m, nchunks) for i in 1:nchunks]
+    keys = _R2RKey[]
     workspaces = _R2RWorkspace{T}[]
     try
         for (slot, cols) in enumerate(ranges)
-            work, _ = _r2r_lease(cache, kind, T, n, length(cols), slot, 0)
-            work === nothing && return nothing
+            work, key = _r2r_lease(cache, kind, T, n, length(cols), slot, 0)
+            push!(keys, key)
             push!(workspaces, work)
         end
         @sync for (cols, work) in zip(ranges, workspaces)
@@ -108,8 +109,8 @@ function _r2r_apply_chunks!(out, u::AbstractMatrix{T}, kind, spec, nchunks, cach
         end
         return out
     finally
-        for (slot, (cols, work)) in enumerate(zip(ranges, workspaces))
-            _fft_return(cache, (T, Int32(kind), n, length(cols), slot, 1), work)
+        for (key, work) in zip(keys, workspaces)
+            _fft_return(cache, key, work)
         end
     end
 end
@@ -120,7 +121,7 @@ function _r2r_transform(u::AbstractMatrix{T}, kind, scale;
                         chunking::Bool=true,
                         threading::Bool=_THREADING_ENABLED[]) where {T<:_R2RNumber}
     Base.require_one_based_indexing(u)
-    _r2r_provider_supported() && !_fft_matlab_batching() || return nothing
+    _r2r_provider_supported() && !(real(T) === Float64 && _fft_matlab_batching()) || return nothing
     n, m = size(u)
     isempty(u) && return Matrix(u)
     R = real(T)
@@ -133,12 +134,10 @@ function _r2r_transform(u::AbstractMatrix{T}, kind, scale;
     cache = _r2r_workspace_cache()
     nchunks = min(Threads.nthreads(:default), m, length(u) ÷ (1 << 15))
     if threading && chunking && nchunks > 1 && n >= 4096 && length(u) >= (1 << 17)
-        result = _r2r_apply_chunks!(Matrix{T}(undef, n, m), u, kind, spec, nchunks, cache)
-        result === nothing || return result
+        return _r2r_apply_chunks!(Matrix{T}(undef, n, m), u, kind, spec, nchunks, cache)
     end
 
     work, key = _r2r_lease(cache, kind, T, n, m, 0, threading ? length(u) : 0)
-    work === nothing && return nothing
     try
         return _r2r_apply!(Matrix{T}(undef, n, m), work, u, 1:m, spec)
     finally

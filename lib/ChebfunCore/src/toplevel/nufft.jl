@@ -119,7 +119,8 @@ function _nufft_type3(c, x, omega, tol)
 end
 
 # FastTransforms' prepared type III batches the inner type I transforms.
-# Keep its mutable scratch local and inherit the guarded one-thread planner.
+# Keep its mutable scratch local and prepare its double-precision FFTs
+# under the same one-thread policy as the other FFT plans.
 _nufft_native_type3(c, x, omega, tol) = nothing
 
 function _nufft_native_type3(c::AbstractVector{<:Union{Float64,ComplexF64}},
@@ -141,11 +142,13 @@ function _nufft_native_type3(c::AbstractVector{<:Union{Float64,ComplexF64}},
     # low-rank formulas. Keep the port's existing behavior there.
     any(t -> !isinteger(n*t), x) && any(t -> !isinteger(t), omega) || return nothing
     makeplan = () -> _basis_backend[].plan_nufft3(x, omega, tol)
-    plan = _fft_try_plan() do
+    plan = lock(FFTW.fftwlock) do
         # FastTransforms does not expose FFTW's per-plan keyword.
-        FFTW.get_num_threads() == 1 ? makeplan() : FFTW.set_num_threads(makeplan, 1)
+        _fft_preserve_single_threads() do
+            _fft_has_thread_query(Float64) || return makeplan()
+            _fft_with_planner_threads(makeplan, Float64, _fft_planner_threads(Float64), 1)
+        end
     end
-    plan === nothing && return nothing
     return _nufft_apply_type3(plan, c)
 end
 
