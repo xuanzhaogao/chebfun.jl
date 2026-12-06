@@ -73,7 +73,7 @@ end
 
 # Evaluate an op at points; points where a (pointwise) Julia function throws a
 # DomainError (e.g. sin(Inf)) give NaN, as in MATLAB.
-function _chebfun_safeevalop(op, x::AbstractVector)
+Base.@nospecializeinfer function _chebfun_safeevalop(@nospecialize(op), x::AbstractVector)
     try
         return evalop(op, x)
     catch err

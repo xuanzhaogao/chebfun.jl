@@ -237,14 +237,14 @@ end
 alias(T::Type{ChebTech1}, coeffs::AbstractVector, m::Integer) = vec(alias(T, reshape(coeffs, :, 1), m))
 
 # Port of the subfunctions of @chebtech1/refine.m.
-function _refineResampling(::Type{ChebTech1}, op, values, pref)
+Base.@nospecializeinfer function _refineResampling(::Type{ChebTech1}, @nospecialize(op), values, pref)
     n, giveUp = _resamplingSize(values, pref)
     giveUp && return values, true
     x = chebpts(ChebTech1, n)
     return evalop(op, x), false
 end
 
-function _refineNested(::Type{ChebTech1}, op, values, pref)
+Base.@nospecializeinfer function _refineNested(::Type{ChebTech1}, @nospecialize(op), values, pref)
     if isempty(values)
         # We're just starting out:
         return _refineResampling(ChebTech1, op, values, pref)

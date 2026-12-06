@@ -105,9 +105,11 @@ function _lagpts_rule(n::Int, interval::Tuple{R,R}, method::String, alpha::T) wh
         end
         x, w = _lagpts_glr(n)
     elseif _strncmpi(method, "RH", 3)
-        x, w = _lagpts_newton(n, Wmethod, alpha)
+        # Compile the large asymptotic expansions only when selected. The
+        # recurrence path for small n does not need to infer their bodies.
+        x, w = Base.inferencebarrier(_lagpts_newton)(n, Wmethod, alpha)
     elseif _strncmpi(method, "exp", 3)
-        x, w = _lagpts_laguerreExp(n, Wmethod, alpha)
+        x, w = Base.inferencebarrier(_lagpts_laguerreExp)(n, Wmethod, alpha)
     else
         cheb_error("CHEBFUN:lagpts:inputs", "Unrecognised input string " * method * ".")
     end

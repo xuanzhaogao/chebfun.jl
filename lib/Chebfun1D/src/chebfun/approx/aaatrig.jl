@@ -28,7 +28,7 @@ References: Nakatsukasa, Sete & Trefethen (2018); Nakatsukasa & Trefethen
 (2020); P. J. Baddoo, "The AAAtrig algorithm for rational approximation of
 periodic functions", SIAM J. Sci. Comp. (2021).
 """
-function aaatrig(F, varargin...; nargout::Int = 1)
+Base.@nospecializeinfer function aaatrig(@nospecialize(F), @nospecialize(varargin...); nargout::Int = 1)
     # Parse inputs:
     numericData = _approx_isfloat(F)
     F, Z, M, form, dom, tol, mmax, cleanup_flag, cleanup_tol, needZ, mmax_flag, nlawson =
@@ -41,6 +41,13 @@ function aaatrig(F, varargin...; nargout::Int = 1)
         return (out..., nothing)
     end
 
+    return _aaatrig_fromSamples(F, Z, form, tol, mmax, cleanup_flag, cleanup_tol,
+                                nlawson, numericData, nargout)
+end
+
+# Specialize the iteration on the samples. Callback types stay in _approx_evalF.
+function _aaatrig_fromSamples(F, Z, form, tol, mmax, cleanup_flag, cleanup_tol,
+                              nlawson, numericData, nargout)
     # Remove any infinite or NaN function values (avoid SVD failures):
     toKeep = .!isinf.(F)
     F = F[toKeep]
@@ -259,7 +266,7 @@ end
 _aaatrig_rhandle(zj, fj, wj, form) = zz -> revaltrig(zz, zj, fj, wj, form)
 
 # ---------------------------------------------------------------- parseInputs
-function _aaatrig_parseInputs(F, varargin...)
+Base.@nospecializeinfer function _aaatrig_parseInputs(@nospecialize(F), @nospecialize(varargin...))
     args = collect(Any, varargin)
     # Check if F is empty:
     if F === nothing || (F isa AbstractArray && isempty(F)) || (F isa ChebFun && isempty(F))
@@ -475,7 +482,7 @@ function _aaatrig_cleanuptrig(r, form, finfP, finfM, pol, res, zer, z, f, w, Z, 
 end
 
 # ------------------------------------------------ Automated choice of sample set
-function _aaatrig_autoZ(F, form, dom, tol, mmax, cleanup_flag, cleanup_tol, mmax_flag, nlawson)
+Base.@nospecializeinfer function _aaatrig_autoZ(@nospecialize(F), form, dom, tol, mmax, cleanup_flag, cleanup_tol, mmax_flag, nlawson)
     isResolved = 0                            # Flag if function has been resolved
     local r, pol, res, zer, zj, fj, wj, errvec, Z
     for n in 5:14

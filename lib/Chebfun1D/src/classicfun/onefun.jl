@@ -8,7 +8,7 @@ Port of `onefun.constructor`: returns `op` if it is already a ONEFUN; a
 SINGFUN (or its smooth part, if it turns out to be smooth) if blowup is on or
 nonzero exponents are given; otherwise `smoothfun_constructor(op, data, pref)`.
 """
-function onefun_constructor(op = nothing, data = nothing, pref = nothing)
+Base.@nospecializeinfer function onefun_constructor(@nospecialize(op = nothing), data = nothing, pref = nothing)
     if _cf_isemptydata(data)
         data = MStruct()
     end
@@ -39,7 +39,7 @@ tech preferences of `pref` (MATLAB `feval(pref.tech, op, data,
 pref.techPrefs)`).  With `pref.enableFunqui` the values `op` are first turned
 into an equispaced-data interpolant by `funqui`.
 """
-function smoothfun_constructor(op = nothing, data = nothing, pref = nothing)
+Base.@nospecializeinfer function smoothfun_constructor(@nospecialize(op = nothing), data = nothing, pref = nothing)
     if _cf_isemptydata(data)
         data = MStruct()
     end

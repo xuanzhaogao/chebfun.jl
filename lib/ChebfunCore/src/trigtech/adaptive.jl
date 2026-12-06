@@ -121,8 +121,9 @@ function _trigtech_initial_fit(op::O, o::ApproximationOptions{R}, value_type) wh
     return _chebtech_batch_samples(raw, size(raw, 1), R, value_type), give_up
 end
 
-function _trigtech_finish_fit(op::O, values::C, give_up, o::ApproximationOptions{R}, context,
-                              policy) where {O,C<:AbstractVecOrMat,R}
+Base.@nospecializeinfer function _trigtech_finish_fit(@nospecialize(op), values::C, give_up,
+                                                       o::ApproximationOptions{R}, context,
+                                                       policy) where {C<:AbstractVecOrMat,R}
     running_scale = _chebtech_initial_scale(context.vscale, size(values, 2))
     if o.fixed_length !== nothing
         c = _trigtech_transform(values, Val(true), policy)
@@ -133,7 +134,7 @@ function _trigtech_finish_fit(op::O, values::C, give_up, o::ApproximationOptions
         return _trigtech_from_data(c, _trigtech_value_kind(empty_values), empty_values, false,
                                   nothing, nothing, policy)
     end
-    sample = _ChebtechNativeSampler(op, similar(values, 0, Base.tail(size(values))...))
+    sample = _ChebtechNativeSampler{Any,C}(op, similar(values, 0, Base.tail(size(values))...))
     rtol = _chebtech_fit_rtol(o.rtol, size(values, 2))
     sample_scale = similar(rtol)
     paired, envelope = R[], R[]

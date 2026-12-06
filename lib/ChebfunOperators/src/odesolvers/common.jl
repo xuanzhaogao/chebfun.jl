@@ -62,14 +62,40 @@ end
 
 # -------------------------------------------------------- argument handling --
 
+# Keep the user callback out of the integration loop's specialization key.
+struct _ODERawRHS{E<:Tuple}
+    callback::Any
+    extras::E
+end
+
+(rhs::_ODERawRHS)(t, y) = rhs.callback(t, y, rhs.extras...)
+
+struct _ODECountedRHS{T,Promote,E<:Tuple}
+    raw::_ODERawRHS{E}
+    nfe::Base.RefValue{Int}
+end
+
+function (rhs::_ODECountedRHS{T,Promote})(t, y) where {T,Promote}
+    rhs.nfe[] += 1
+    result = _ode_evalRHS(rhs.raw.callback, t, y, rhs.raw.extras, T, Val(Promote))
+    return result::(Promote ? Union{Vector{Float64},Vector{ComplexF64}} : Vector{T})
+end
+
+# The callback and conversion specialize together, independently of the solver.
+@noinline function _ode_evalRHS(callback, t, y, extras, ::Type{T}, ::Val{Promote}) where {T,Promote}
+    fy = callback(t, y, extras...)
+    return _ode_vec(Promote ? _ode_eltype(y, fy) : T, fy)
+end
+
 """
 Process the arguments common to all ODE solvers (MATLAB `odearguments`).
 Returns a NamedTuple. The counted right-hand side `fcn(t, y)` normally
 returns `Vector{T}`. With `promote_rhs`, real inputs can also yield a complex
 derivative. `nfe` is a `Ref{Int}` counting the evaluations.
 """
-function _ode_arguments(solver::String, odefun, tspan, y0, options, extras;
-                        explicit_mass::Bool = true, promote_rhs::Bool = false)
+Base.@nospecializeinfer function _ode_arguments(
+    solver::String, @nospecialize(odefun), tspan, y0, options, extras;
+    explicit_mass::Bool = true, promote_rhs::Bool = false)
     if options === nothing || (options isa AbstractArray && isempty(options))
         options = odeset()
     end
@@ -90,7 +116,7 @@ function _ode_arguments(solver::String, odefun, tspan, y0, options, extras;
     y0v = y0 isa Number ? [y0] : vec(collect(y0))
     neq = length(y0v)
     nfe = Ref(0)
-    raw = (t, y) -> odefun(t, y, extras...)
+    raw = _ODERawRHS(odefun, extras)
     f0raw = raw(t0, y0v isa Vector{<:Union{Float64,ComplexF64}} ? copy(y0v) : float.(y0v))
     nfe[] += 1
     T = _ode_eltype(y0v, f0raw)
@@ -99,11 +125,7 @@ function _ode_arguments(solver::String, odefun, tspan, y0, options, extras;
     length(f0) == neq || cheb_error("MATLAB:odearguments:SizeIC",
         "$solver: the number of elements of odefun(t0, y0) ($(length(f0))) must " *
         "equal the length of the initial conditions vector ($neq).")
-    fcn = (t, y) -> begin
-        nfe[] += 1
-        fy = raw(t, y)
-        return _ode_vec(promote_rhs ? _ode_eltype(y, fy) : T, fy)
-    end
+    fcn = _ODECountedRHS{T,promote_rhs,typeof(extras)}(raw, nfe)
 
     rtol = odeget(options, "RelTol", 1e-3)
     (rtol isa Number && rtol > 0) || cheb_error("MATLAB:odearguments:RelTolNotPosScalar",
@@ -170,7 +192,7 @@ function _ode_arguments(solver::String, odefun, tspan, y0, options, extras;
             y0 = y0T, neq = neq, f0 = f0, options = options,
             rtol = rtol, atol = atol, normcontrol = normcontrol, normy = normy,
             threshold = threshold, hmax = hmax, htry = htry,
-            Mtype = Mtype, Mfun = Mfun, extras = extras, odefun = odefun)
+            Mtype = Mtype, Mfun = Mfun, extras = extras)
 end
 
 # Non-negativity constraints (Shampine, Thompson, Kierzenka & Byrne 2005).
@@ -438,7 +460,7 @@ function _ode_finish(a, o::_ODEOutput, ev, stats::MStruct, idata::MStruct,
     if nargout <= 1
         sol = MStruct()
         sol.solver = solvername
-        sol.extdata = MStruct(odefun = a.odefun, options = a.options,
+        sol.extdata = MStruct(odefun = a.raw.callback, options = a.options,
                               varargin = collect(Any, a.extras))
         sol.x = reshape(copy(o.tout), 1, :)
         sol.y = _ode_ymat(T, o.yout, a.neq)

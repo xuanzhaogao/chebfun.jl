@@ -71,7 +71,8 @@ DAEs `M(t, y) y' = f(t, y)`.  Options as [`ode45`](@ref) plus Jacobian
 (`"yes"/"no"/"maybe"`), MStateDependence, MaxOrder (5), BDF (`"on"` uses
 BDFs instead of NDFs).  Default Refine = 1.
 """
-function ode15s(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 1)
+Base.@nospecializeinfer function ode15s(
+    @nospecialize(odefun), tspan, y0, options = nothing, extras...; nargout::Int = 1)
     a = _ode_arguments("ode15s", odefun, tspan, y0, options, extras; explicit_mass = false)
     T = a.T
     fcn = a.fcn

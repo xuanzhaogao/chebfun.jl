@@ -27,7 +27,7 @@ a `VecOp` (called on whole matrices of points), a number, a matrix of
 samples, a string (`"cos(x) + sin(x.*y)"`, simple MATLAB expressions) or a
 CHEBFUN2.  `chebfun2()` is the empty CHEBFUN2.
 """
-function chebfun2(@nospecialize(args...); kw...)
+Base.@nospecializeinfer function chebfun2(@nospecialize(args...); kw...)
     if !isempty(kw)
         extra = Any[]
         for (k, v) in kw
@@ -53,7 +53,7 @@ _chebfun2_isemptyop(op) = op === nothing || (op isa AbstractArray && isempty(op)
     (op isa AbstractString && isempty(op)) || (op isa SeparableApprox && isempty(op))
 
 # ------------------------------------------------------------- constructor ---
-function _chebfun2_constructor(g::ChebFun2, @nospecialize(op), @nospecialize(varargin...))
+Base.@nospecializeinfer function _chebfun2_constructor(g::ChebFun2, @nospecialize(op), @nospecialize(varargin...))
     # Parse the inputs:
     op, dom, prefx, prefy, isEqui, isTrig, fixedRank, vectorize =
         _chebfun2_parseInputs(op, varargin...)
@@ -477,18 +477,23 @@ Evaluate `op` on the matrices `xx`, `yy`.  A Julia function is evaluated
 pointwise (MATLAB's 'vectorize' loop); a `VecOp` is called on the whole
 matrices unless `flag` is set; a CHEBFUN2 is evaluated with FEVAL.
 """
-function _chebfun2_evaluate(@nospecialize(op), xx, yy, flag)
+Base.@nospecializeinfer function _chebfun2_evaluate(@nospecialize(op), xx, yy, flag)
     if flag
-        # (MATLAB loops over xx(1, kk) and yy(jj, 1).)
-        vals = Matrix{Any}(undef, size(yy, 1), size(xx, 2))
-        for jj in 1:size(yy, 1)
-            for kk in 1:size(xx, 2)
-                vals[jj, kk] = _sa_evalscalar(op, xx[1, kk], yy[jj, 1])
-            end
-        end
-        return _sa_tonummat(vals)
+        return _sa_tonummat(_chebfun2_samplegrid(op, xx, yy))
     end
     return _sa_evalarrays(op, xx, yy)
+end
+
+# Keep the pointwise loop specialized on the callback, including in vectorize mode.
+@noinline function _chebfun2_samplegrid(op::F, xx, yy) where {F}
+    # MATLAB loops over xx(1, kk) and yy(jj, 1).
+    vals = Matrix{Any}(undef, size(yy, 1), size(xx, 2))
+    for jj in 1:size(yy, 1)
+        for kk in 1:size(xx, 2)
+            vals[jj, kk] = _sa_evalscalar(op, xx[1, kk], yy[jj, 1])
+        end
+    end
+    return vals
 end
 
 _sa_evalscalar(op, x, y) = (v = op(x, y); v isa AbstractArray ? first(v) : v)
@@ -497,10 +502,21 @@ _sa_evalscalar(op::SeparableApprox, x, y) = feval(op, x, y)
 _sa_evalscalar(op::Number, x, y) = op
 
 # Evaluate op at the arrays x, y (of equal size), MATLAB `op(x, y)`.
-function _sa_evalarrays(@nospecialize(op), x::AbstractArray, y::AbstractArray)
-    return _sa_tonummat(map((a, b) -> op(a, b), x, y), size(x))
+Base.@nospecializeinfer function _sa_evalarrays(@nospecialize(op), x::AbstractArray, y::AbstractArray)
+    # Dense tensor grids and Halton vectors share one column-major sampler.
+    if x isa Array{Float64} && y isa Array{Float64} && size(x) == size(y)
+        return _sa_tonummat(_chebfun2_sampledense(op, vec(x), vec(y)), size(x))
+    end
+    return _sa_tonummat(_chebfun2_samplearrays(op, x, y), size(x))
 end
-function _sa_evalarrays(op::VecOp, x::AbstractArray, y::AbstractArray)
+
+@noinline function _chebfun2_sampledense(op::F, x::Vector{Float64}, y::Vector{Float64}) where {F}
+    return [op(x[i], y[i]) for i in eachindex(x, y)]
+end
+
+@noinline _chebfun2_samplearrays(op::F, x, y) where {F} = map((a, b) -> op(a, b), x, y)
+
+Base.@nospecializeinfer function _sa_evalarrays(@nospecialize(op::VecOp), x::AbstractArray, y::AbstractArray)
     v = op.f(x, y)
     v isa Number && return _sa_tonummat(fill(v, size(x)), size(x))
     return _sa_tonummat(v, length(v) == length(x) ? size(x) : size(v))
@@ -688,7 +704,7 @@ _sa_ispref(p) = p isa ChebfunPref ||
      length(p) < 3 && any(q -> q isa ChebfunPref, p))
 
 # Does op take one argument only (MATLAB nargin(op) == 1)?
-function _sa_nargin1(op)
+Base.@nospecializeinfer function _sa_nargin1(@nospecialize(op))
     op isa Function || return false
     op isa VecOp && return _sa_nargin1(op.f)
     ms = methods(op)
@@ -697,7 +713,7 @@ function _sa_nargin1(op)
     return has1 && !has2
 end
 
-function _chebfun2_parseInputs(@nospecialize(op), @nospecialize(varargin...))
+Base.@nospecializeinfer function _chebfun2_parseInputs(@nospecialize(op), @nospecialize(varargin...))
     varargin = Any[varargin...]
 
     if op isa AbstractString     # CHEBFUN2( CHAR )
@@ -922,7 +938,7 @@ _sa_coeffs2vals(T, c::AbstractMatrix) = coeffs2vals(T, Matrix(c))
 # ------------------------------------------------------------- vectorCheck ---
 # Check for cases: @(x,y) x*y, and @(x,y) x*y'.  Julia functions are
 # evaluated pointwise, so only vectorised ops (VecOp) can fail this check.
-function _chebfun2_vectorCheck(@nospecialize(op), dom, pseudoLevel)
+Base.@nospecializeinfer function _chebfun2_vectorCheck(@nospecialize(op), dom, pseudoLevel)
     vectorize = false
     if op isa ChebFun2 || !(op isa VecOp)
         return vectorize, op

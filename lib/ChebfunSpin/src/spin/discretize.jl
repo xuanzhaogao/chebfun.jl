@@ -20,7 +20,7 @@ function discretize(S::SpinOp, N)
     return L, Nc
 end
 
-function _spinop_discretize1(op, nVars, dom, N, pref)
+Base.@nospecializeinfer function _spinop_discretize1(@nospecialize(op), nVars, dom, N, pref)
     # Add the independent variable for CHEBOP's system convention.
     op = op isa VecOp ? op.f : op
     func = _chebop_withnargs(nVars+1, (x, u...) -> op(u...))
@@ -69,7 +69,7 @@ Base.:-(p::_SpinOpHarmonicProbe) = _spinop_withvalue(p, -p.value)
 _spinop_coefficient(x) = x
 _spinop_coefficient(p::_SpinOpHarmonicProbe) = p.value
 
-function _spinop_harmonicCoeffs(op, nVars, active, used)
+Base.@nospecializeinfer function _spinop_harmonicCoeffs(@nospecialize(op), nVars, active, used)
     op = op isa VecOp ? op.f : op
     probe = _SpinOpHarmonicProbe(active, used, 1.0)
     value = op(ntuple(_ -> probe, nVars)...)

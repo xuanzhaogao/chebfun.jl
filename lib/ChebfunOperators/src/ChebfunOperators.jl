@@ -47,6 +47,12 @@ include("linop/include.jl")
 include("chebop/include.jl")
 include("linop/include_ode.jl")
 include("linop/ode/domain.jl")
+
+function _chebop_registerValsDisc!()
+    ChebfunCore._tech_valsdisc_factories[] = (chebcolloc1, chebcolloc2, TrigColloc)
+    return nothing
+end
+
 include("precompile.jl")
 
 export AbstractChebMatrix, adchebfun, ADChebfun, adchebfun_taylorTesting,
@@ -82,7 +88,7 @@ export chebcolloc1, chebcolloc2, chebmatrix, linop, operatorBlock_outer, operato
     operatorBlock_fred, functionalBlock_sum, operatorBlock_volt, operatorBlock_zeros
 
 function __init__()
-    ChebfunCore._tech_valsdisc_factories[] = (chebcolloc1, chebcolloc2, TrigColloc)
+    _chebop_registerValsDisc!()
     Chebfun1D._chebfun_operator_factories[] = (;
         chebmatrix, linop, operatorBlock_outer, operatorBlock_mult, operatorBlock_cumsum,
         operatorBlock_diff, operatorBlock_eye, functionalBlock_feval, operatorBlock_fred,

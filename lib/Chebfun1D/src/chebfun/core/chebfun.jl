@@ -45,7 +45,7 @@ Keyword arguments are an extra Julia convenience: flags as `kw = true`
 (`trig = true`, `splitting = true`, `vectorize = true`, ...) and preferences as
 `name = value` (`eps = 1e-10`, `maxdegree = 100`, ...).
 """
-function chebfun(args...; kw...)
+Base.@nospecializeinfer function chebfun(@nospecialize(args...); kw...)
     if !isempty(kw)
         args = (args..., _chebfun_kwargs2args(kw)...)
     end
@@ -119,7 +119,7 @@ end
 Convenience alias for `chebfun(op, args...)` when `op` is a function or a
 number.  (`ChebFun()` is the empty ChebFun.)
 """
-ChebFun(op::Union{Function,Number}, args...; kw...) = chebfun(op, args...; kw...)
+ChebFun(@nospecialize(op::Union{Function,Number}), args...; kw...) = chebfun(op, args...; kw...)
 
 # MATLAB `isempty(varargin{1})` for the first constructor argument.
 _chebfun_isemptyop(op) = op === nothing || (op isa AbstractArray && isempty(op)) ||
@@ -190,7 +190,7 @@ end
 
 Port of the private function `parseInputs` in @chebfun/chebfun.m.
 """
-function chebfun_parseInputs(op, varargin...)
+Base.@nospecializeinfer function chebfun_parseInputs(@nospecialize(op), @nospecialize(varargin...))
     # Non-preferences that need to live beyond parseInputs.
     flags = _ChebfunFlags(false, false, false)
 
@@ -658,7 +658,7 @@ whether a vectorised op (`VecOp`) returns column output of the right size, and
 wrap it if not.  (Plain Julia functions are always evaluated pointwise and do
 not need this check.)
 """
-function _chebfun_vectorCheck(op, dom, vectorize)
+Base.@nospecializeinfer function _chebfun_vectorCheck(@nospecialize(op), dom, vectorize)
     y = Float64[dom[1], dom[end]]
 
     # Make a slightly narrower domain to evaluate on. (Endpoints can be

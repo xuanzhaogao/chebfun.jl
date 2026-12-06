@@ -24,7 +24,7 @@ constant vector or a function `x -> y` (vector).  Returns an `MStruct` with
 fields `solver = "bvpinit"`, `x` (1 x N Matrix), `y` (n x N), `yinit` and
 `parameters` (if given).
 """
-function bvpinit(x, yinit, parameters = nothing)
+Base.@nospecializeinfer function bvpinit(x, @nospecialize(yinit), parameters = nothing)
     xv = Vector{Float64}(vec(collect(x)))
     N = length(xv)
     N >= 2 || cheb_error("MATLAB:bvpinit:XNotEnoughPoints",
@@ -72,7 +72,7 @@ mutable struct _BVPProblem
     rtol::Float64
 end
 
-function _bvp_problem(odefun, bcfun, n, npar, options, rtol, atol)
+Base.@nospecializeinfer function _bvp_problem(@nospecialize(odefun), @nospecialize(bcfun), n, npar, options, rtol, atol)
     fjac = bvpget(options, "FJacobian", nothing)
     bcjac = bvpget(options, "BCJacobian", nothing)
     thr = length(atol) == 1 ? fill(atol[1] / rtol, n) : atol ./ rtol
@@ -600,7 +600,7 @@ end
 
 # --------------------------------------------------------------- drivers ---
 
-function _bvp_setup(solver, odefun, bcfun, solinit, options)
+Base.@nospecializeinfer function _bvp_setup(solver, @nospecialize(odefun), @nospecialize(bcfun), solinit, options)
     options === nothing && (options = bvpset())
     x = Vector{Float64}(vec(solinit.x))
     Y = Matrix{Float64}(solinit.y isa AbstractVector ? reshape(solinit.y, :, 1) : solinit.y)
@@ -642,7 +642,7 @@ Stats.  Returns an `MStruct` with fields `solver = "bvp4c"`, `x` (1 x N),
 `parameters`; evaluate it with [`deval`](@ref).  Multipoint BVPs and the
 SingularTerm option are not supported.
 """
-function bvp4c(odefun, bcfun, solinit, options = nothing)
+Base.@nospecializeinfer function bvp4c(@nospecialize(odefun), @nospecialize(bcfun), solinit, options = nothing)
     x, Y, p, P, rtol, Nmax, showstats = _bvp_setup("bvp4c", odefun, bcfun, solinit, options)
     n = P.n
     local F, res
@@ -711,7 +711,7 @@ error (Kierzenka & Shampine 2008).  Same interface as [`bvp4c`](@ref); the
 solution has fields `solver = "bvp5c"`, `x`, `y`, `idata` (`yp`, `ymid`),
 `stats` (`nmeshpoints, maxerr, nODEevals, nBCevals`) and `parameters`.
 """
-function bvp5c(odefun, bcfun, solinit, options = nothing)
+Base.@nospecializeinfer function bvp5c(@nospecialize(odefun), @nospecialize(bcfun), solinit, options = nothing)
     x, Y, p, P, rtol, Nmax, showstats = _bvp_setup("bvp5c", odefun, bcfun, solinit, options)
     n = P.n
     c = _LOB4_C

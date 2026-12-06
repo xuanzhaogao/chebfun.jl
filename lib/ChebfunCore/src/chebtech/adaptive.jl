@@ -172,8 +172,8 @@ function (s::_ChebtechNativeSampler{O,C})(x) where {O,C}
     return _chebtech_same_samples(batch, s.layout)::C
 end
 
-struct _ChebtechLegacySampler{O}
-    op::O
+struct _ChebtechLegacySampler
+    op::Any
 end
 (s::_ChebtechLegacySampler)(x) = evalop(s.op, x)
 
@@ -252,7 +252,8 @@ function _chebtech_approximate(F, op::O, o::ApproximationOptions, context, value
     return _chebtech_finish_fit(F, op, values, give_up, o, context, threading)
 end
 
-function _chebtech_finish_fit(F, op::O, values::C, give_up, o, context, threading) where {O,C<:AbstractVecOrMat}
+Base.@nospecializeinfer function _chebtech_finish_fit(F::Type{S}, @nospecialize(op), values::C,
+                                                       give_up, o, context, threading) where {S,C<:AbstractVecOrMat}
     width = size(values, 2)
     if o.fixed_length === 0
         # Scalar output and zero-row batches with columns still have a known width.
@@ -270,7 +271,9 @@ function _chebtech_finish_fit(F, op::O, values::C, give_up, o, context, threadin
         coeffs = similar(values, 0, Base.tail(size(values))...)
         return _chebtech_owned(F, coeffs, false, _chebtech_sample_scale(coeffs), nothing)
     end
-    sampling = _ChebtechNativeSampler(op, similar(values, 0, Base.tail(size(values))...))
+    # Specialize the adaptive loop on the layout. The sampling kernel
+    # receives the concrete callback through dispatch.
+    sampling = _ChebtechNativeSampler{Any,C}(op, similar(values, 0, Base.tail(size(values))...))
     coeffs, happy, scale, tol, _ = _chebtech_adaptive_fit(F, sampling, values, o, context.hscale, initial_scale, threading)
     if happy && o.turbo
         coeffs = _chebtech_turbo_fit(op, coeffs, o.fixed_length, threading)
@@ -650,7 +653,7 @@ function _chebtech_plateau_fit(c, scale, sample_scale, rtol::Vector{R}) where {R
     return true, cutoff, tol
 end
 
-function _chebtech_turbo_fit(op::O, c::C, fixed, threading) where {O,C<:AbstractVecOrMat}
+Base.@nospecializeinfer function _chebtech_turbo_fit(@nospecialize(op), c::C, fixed, threading) where {C<:AbstractVecOrMat}
     T = eltype(c)
     R = real(T)
     n = fixed === nothing ? 2size(c, 1) : fixed
@@ -673,7 +676,7 @@ end
 
 # Only the built-in, ordinary constructor contract crosses this adapter.
 # Legacy callback preferences and turbo keep their original mutable state.
-function _chebtech_try_adaptive(T::Type{<:ChebTech}, op, data, pref)
+Base.@nospecializeinfer function _chebtech_try_adaptive(T::Type{<:ChebTech}, @nospecialize(op), data, pref)
     ref, check = pref.refinementFunction, pref.happinessCheck
     ref isa Union{AbstractString,Symbol} && check isa Union{AbstractString,Symbol} || return nothing
     refinement, convergence = lowercase(String(ref)), lowercase(String(check))

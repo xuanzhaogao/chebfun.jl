@@ -19,7 +19,7 @@ boundary data du/dr(1,lambda,theta) = BC(lambda,theta).
 
 See also `poisson`.
 """
-function helmholtz(f::BallFun, K, BC, m, varargin...)
+Base.@nospecializeinfer function helmholtz(f::BallFun, K, @nospecialize(BC), m, varargin...)
     # Empty check:
     if isempty(f)
         return f
@@ -167,17 +167,17 @@ end
 
 # Compute the boundary conditions (Fourier coefficients in lambda and theta)
 # and the boundary rows (ComputeBoundary in helmholtz.m).
-function _ballfun_ComputeBoundary(BC, m, n, p, isNeumann)
+Base.@nospecializeinfer function _ballfun_ComputeBoundary(@nospecialize(BC), m, n, p, isNeumann)
     if BC isa Function
         if !applicable(BC, 0.0, 0.0) && applicable(BC, 0.0, 0.0, 0.0)
             # BC is a function of (x, y, z) on the unit sphere
             BC0 = BC
-            BC = (lam, th) -> BC0(cos(lam) * sin(th), sin(lam) * sin(th), cos(th))
+            BC = _ballfun_cartesianBC(BC0)
         end
         # Evaluate BC on a grid
         th = pi .* trigpts(p)
         lam = pi .* trigpts(n)
-        BC1 = [_ballfun_evalbc(BC, lam[i], th[j]) for i in 1:n, j in 1:p]
+        BC1 = _ballfun_sampleBC(BC, lam, th)
         BC1 = narrowreal(_tofloatarr(BC1))
         # Convert to Fourier coefficients
         BC1 = permutedims(vals2coeffs(TrigTech, permutedims(vals2coeffs(TrigTech, BC1))))
@@ -202,6 +202,13 @@ function _ballfun_ComputeBoundary(BC, m, n, p, isNeumann)
     bc = [bc1; bc2]
     return BC1, BC2, bc
 end
+_ballfun_cartesianBC(BC::F) where {F} =
+    (lam, th) -> BC(cos(lam) * sin(th), sin(lam) * sin(th), cos(th))
+
+@noinline function _ballfun_sampleBC(BC::F, lam, th) where {F}
+    return [_ballfun_evalbc(BC, lam[i], th[j]) for i in eachindex(lam), j in eachindex(th)]
+end
+
 _ballfun_evalbc(BC, lam, th) = (v = BC(lam, th); v isa AbstractArray ? first(v) : v)
 _ballfun_evalbc(BC::VecOp, lam, th) = (v = BC.f(lam, th); v isa AbstractArray ? first(v) : v)
 
@@ -213,4 +220,4 @@ Poisson solver with Dirichlet or Neumann boundary conditions (port of
 
 See also `helmholtz`.
 """
-poisson(f::BallFun, varargin...) = helmholtz(f, 0, varargin...)
+poisson(f::BallFun, @nospecialize(varargin...)) = helmholtz(f, 0, varargin...)

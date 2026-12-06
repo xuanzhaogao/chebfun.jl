@@ -48,7 +48,7 @@ spectral method, J. Comput. Phys., 299 (2015), pp. 106-123.
 Warning: This PDE solver is an experimental feature.  CHEBOP2 cannot do
 nonlinear problems.
 """
-function chebop2(varargin...)
+Base.@nospecializeinfer function chebop2(@nospecialize(varargin...))
     N = ChebOp2()
 
     # Get CHEBFUN2 preferences.
@@ -244,7 +244,7 @@ end
 # MATLAB nargin(fh) for a function handle: the number of arguments of a
 # Julia function (the largest fixed count if it has several methods; -1 for
 # varargs functions).
-function _chebop2_nargin(f)
+Base.@nospecializeinfer function _chebop2_nargin(@nospecialize(f))
     f isa VecOp && return _chebop2_nargin(f.f)
     ms = try
         collect(methods(f))

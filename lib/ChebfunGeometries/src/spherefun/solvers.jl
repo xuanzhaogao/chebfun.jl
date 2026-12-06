@@ -18,7 +18,7 @@ longitudinal Fourier modes; each mode is a banded linear system in the
 Fourier coefficients in theta (the zeroth mode is constrained by the
 integral condition).
 """
-function spherefun_poisson(f, c, m, n = m)
+Base.@nospecializeinfer function spherefun_poisson(@nospecialize(f), c, m, n = m)
     m = Int(m)
     n = Int(n)
 
@@ -111,7 +111,7 @@ discretization (m in latitude, n in longitude).  `f` is a SPHEREFUN or a
 function of (lambda, theta).  If K = sqrt(l(l+1)) for an integer l the
 solution is not unique and an error is thrown.
 """
-function spherefun_helmholtz(f, K, m, n = m)
+Base.@nospecializeinfer function spherefun_helmholtz(@nospecialize(f), K, m, n = m)
     c = 1  # Coefficient of the Laplacian.
 
     # If K = 0, then use the Poisson solver:

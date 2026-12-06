@@ -72,7 +72,8 @@ end
 MATLAB-compatible variable-order Adams-Bashforth-Moulton PECE solver
 (Shampine-Gordon).  Same interface as [`ode45`](@ref) (default Refine = 1).
 """
-function ode113(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 1)
+Base.@nospecializeinfer function ode113(
+    @nospecialize(odefun), tspan, y0, options = nothing, extras...; nargout::Int = 1)
     a = _ode_arguments("ode113", odefun, tspan, y0, options, extras)
     T = a.T
     fcn = a.fcn

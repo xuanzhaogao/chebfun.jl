@@ -19,7 +19,7 @@ function Base.propertynames(S::SpinOperator, private::Bool = false)
     return private ? (fields..., :nonlinearPartCoeffs, :nonlinearPartVals) : fields
 end
 
-function Base.setproperty!(S::SpinOperator, name::Symbol, value)
+Base.@nospecializeinfer function Base.setproperty!(S::SpinOperator, name::Symbol, @nospecialize(value))
     if name === :domain || name === :tspan
         setfield!(S, name, value === nothing ? Float64[] : _spinop_domainvec(value))
     else
@@ -29,7 +29,7 @@ function Base.setproperty!(S::SpinOperator, name::Symbol, value)
 end
 
 _spinoperator_nargin(f) = _chebop_nargin(f)
-_spinoperator_nargin(f::VecOp) = _chebop_nargin(f.f)
+Base.@nospecializeinfer _spinoperator_nargin(@nospecialize(f::VecOp)) = _chebop_nargin(f.f)
 _spinoperator_call(f, args...) = f(args...)
 _spinoperator_call(f::VecOp, args...) = f.f(args...)
 
@@ -54,7 +54,7 @@ function _spinoperator_resolveBinding(target, code)
     return target
 end
 
-function _spinoperator_splitDiff(N)
+Base.@nospecializeinfer function _spinoperator_splitDiff(@nospecialize(N))
     N isa VecOp && return _spinoperator_splitDiff(N.f)
     N === diff && return (1, identity)
     N = chebop_vectorizeOp(N)

@@ -138,7 +138,8 @@ function _rk_store_stage!(work::_RKWorkspace, j, fy)
     return nothing
 end
 
-function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, nargout::Int)
+Base.@nospecializeinfer function _ode_explicit_rk(
+    m::_RKMethod, @nospecialize(odefun), tspan, y0, options, extras, nargout::Int)
     a = _ode_arguments(m.name, odefun, tspan, y0, options, extras; promote_rhs = true)
     T = _ode_eltype(a.y0, a.f0)
     fcn = a.fcn
@@ -408,7 +409,7 @@ x, y, stats, idata` and `xe, ye, ie` with events; `x` is a 1 x N Matrix,
 at the points of `tspan` if `length(tspan) > 2`; `nargout = 5` also returns
 the events `te` (Vector), `ye` (ne x neq), `ie` (Vector{Int}).
 """
-ode45(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 1) =
+Base.@nospecializeinfer ode45(@nospecialize(odefun), tspan, y0, options = nothing, extras...; nargout::Int = 1) =
     _ode_explicit_rk(_RK_DP5, odefun, tspan, y0, options, extras, nargout)
 
 """
@@ -417,5 +418,5 @@ ode45(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 1) =
 MATLAB-compatible Bogacki-Shampine 3(2) solver.  Same interface as
 [`ode45`](@ref) (default Refine = 1).
 """
-ode23(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 1) =
+Base.@nospecializeinfer ode23(@nospecialize(odefun), tspan, y0, options = nothing, extras...; nargout::Int = 1) =
     _ode_explicit_rk(_RK_BS3, odefun, tspan, y0, options, extras, nargout)

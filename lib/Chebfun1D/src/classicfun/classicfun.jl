@@ -30,7 +30,7 @@ end
 Port of `classicfun.constructor`: constructs a BndFun or an UnbndFun,
 depending on whether `data.domain` (default `pref.domain`) is bounded.
 """
-function classicfun_constructor(op = nothing, data = nothing, pref = nothing)
+Base.@nospecializeinfer function classicfun_constructor(@nospecialize(op = nothing), data = nothing, pref = nothing)
     data = _cf_isemptydata(data) ? MStruct() : copy(data)
     pref = pref === nothing ? chebfunpref() : chebfunpref(pref)
 

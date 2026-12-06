@@ -168,7 +168,7 @@ function expinteg_gammaEval(j, k, LR, N, dim, nVars)
     return _expinteg_contourMean(g(LR), N, dim, nVars)
 end
 
-function _expinteg_nonlinear(coeffs, Nc, Nv, N, nVars, v2c, c2v)
+Base.@nospecializeinfer function _expinteg_nonlinear(coeffs, Nc, @nospecialize(Nv), N, nVars, v2c, c2v)
     vals = _spinoperator_transform(c2v, coeffs, N, nVars)
     vals = Nv(vals)
     return Nc .* _spinoperator_transform(v2c, vals, N, nVars)
@@ -187,7 +187,7 @@ nonlinear parts `Nc` (coefficient space) and `Nv` (value space) for spin
 operator `S` with `nVars` unknowns. Return the updated solution and nonlinear
 histories with the newest step first.
 """
-function oneStep(K::ExpInteg, _, schemeCoeffs, Nc, Nv, nVars, S, uSol, NuSol)
+Base.@nospecializeinfer function oneStep(K::ExpInteg, _, schemeCoeffs, Nc, @nospecialize(Nv), nVars, S, uSol, NuSol)
     s = K.stages
     q = K.steps
     N = size(uSol[1], 1) ÷ nVars
@@ -243,7 +243,7 @@ Build the start-up history of integrator `K` from initial Fourier
 coefficients and nonlinear evaluations. Exponential integrators use ETDRK2
 followed by fixed-point refinement, and IMEX integrators use LIRK4.
 """
-function startMultistep(K::ExpInteg, dt, L, Nc, Nv, pref, S, uInit, NuInit)
+Base.@nospecializeinfer function startMultistep(K::ExpInteg, dt, L, Nc, @nospecialize(Nv), pref, S, uInit, NuInit)
     M = pref.M
     q = K.steps
     errTol = min(1e-2, max(1e-10, dt^q))
@@ -350,7 +350,7 @@ function computeCoeffs(K::Imex, dt, Lap, _, S)
     return MStruct(precond = precond, linmat = Lap, lufactors = lufactors)
 end
 
-function oneStep(K::Imex, dt, schemeCoeffs, gc, gv, nVars, S, uSol, NuSol)
+Base.@nospecializeinfer function oneStep(K::Imex, dt, schemeCoeffs, gc, @nospecialize(gv), nVars, S, uSol, NuSol)
     q = K.steps
     N = isqrt(size(uSol[1], 1) ÷ nVars)
 
@@ -399,7 +399,7 @@ function oneStep(K::Imex, dt, schemeCoeffs, gc, gv, nVars, S, uSol, NuSol)
            _spinscheme_updateHistory(Nv, NuSol, q)
 end
 
-function startMultistep(K::Imex, dt, L, Nc, Nv, _, S, uInit, NuInit)
+Base.@nospecializeinfer function startMultistep(K::Imex, dt, L, Nc, @nospecialize(Nv), _, S, uInit, NuInit)
     q = K.steps
     nVars = S.numVars
 

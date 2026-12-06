@@ -2536,6 +2536,80 @@ checks. The FFTW 3.3.8 bit-parity fixture passed 107 checks with
 with two inherited broken entries in Multivariate. These runs had zero
 failures or errors.
 
+## First-call results
+
+The legacy constructors and adaptive loops share compiled code across user
+callbacks. Sampling still specializes on the callable when evaluating a
+batch. Native approximation keeps the initial sampling path specialized so
+Julia can infer the sample shape and precision. Subsequent passes specialize
+on that layout, and `VecOp` still retains its concrete callback captures.
+
+On the workstation baseline, SnoopCompile attributed 11.75 seconds of
+inference in the small Laguerre recurrence probe to the unused explicit
+asymptotic expansion and 2.47 seconds to the Riemann–Hilbert method.
+The dispatcher now infers those methods when selected. Hermite's Airy
+polynomials evaluate the same terms in a scalar kernel, avoiding the
+nested broadcast types that dominated its inference trace. All nodes,
+weights, and barycentric weights matched bit for bit at six even and odd
+orders from 200 through 16,385.
+
+These probes used fresh Core-only processes on the same Xeon Gold 6234
+core with Julia 1.13.4 and one BLAS thread. Each column is one run with
+cached package images. The new-closure rows follow an initial call to the
+same constructor with a different callback.
+
+| Core probe | Baseline (s) | First-call changes (s) |
+| --- | ---: | ---: |
+| `lagpts(100)` | 19.961 | 0.012 |
+| `hermpts(16384; nargout=2)` | 12.896 | 0.706 |
+| `chebtech2`, new closure | 0.894 | 0.110 |
+| `approximate(Chebyshev2, op)`, new closure | 0.946 | 0.065 |
+| `approximate(FourierSeries, op)`, new closure | 0.390 | 0.094 |
+
+The legacy quotient keeps the refinement callback outside the fit's type
+parameters. This lets the same compiled fitting loop handle operands with
+different coefficient storage. The native quotient retains the typed
+refinement used for its return-type guarantees.
+
+The eight-thread native suite passed 2,301 checks on Julia 1.13.4.
+A scratch three-way replay with the cifix Core changes passed 2,226
+checks on Julia 1.11.9 with eight threads.
+
+Strict umbrella precompilation rebuilt the nine local package and
+extension images with third-party images already cached. On the shared
+workstation, the initial expanded workloads raised wall time from 661
+to 919 seconds, exceeding the 20% budget. The local shared-library images
+grew from 235.58 to 343.47 MB in that trial.
+SnoopCompile recorded 201 import invalidation trees before and 172 after.
+The variadic TreeVar printing invalidation disappeared, and the detected
+method ambiguity list was identical.
+
+The expanded workload trial cut the single-thread, 86-case first-call sum
+from 349.67 to 79.04 seconds on the Xeon workstation. It replayed the saved
+R2025a reference and matched all 86 cases. All Julia shape and sampled
+fingerprint fields were bitwise identical to the baseline.
+
+The reduced workloads and shared ChebOp syntax rewrite brought the
+single-thread sum to 65.07 seconds, a 5.37× improvement over the baseline.
+All 86 cases again matched the R2025a reference and the baseline Julia
+fingerprints. The warmed median geometric mean was 0.592 times the
+baseline, and every case stayed within the 15% warm regression limit on
+this replay. Timings vary with workstation load. The full per-case
+report is in `/tmp/codex-firstcall/first-call-cases.md`.
+
+With both strict rebuilds pinned to the same CPUs and reusing third-party
+images, the final precompile took 671.24 seconds versus 660.59 seconds
+for the baseline. Local package images grew from 235.70 to 333.58 MB.
+Three alternating fresh process pairs on the same core put median cached
+import at 3.56 seconds before and 4.43 seconds after. That 24.2% increase
+exceeds the 10% import budget.
+
+In the final fresh umbrella probe, the second callbacks took 148 ms for
+`chebfun`, 191 ms for `chebfun2`, and 528 ms for the ChebOp probe that
+switches from constant to variable coefficients. Fresh callbacks that
+reuse an already exercised variable-coefficient operator shape took
+about 12 ms in the standalone Operators probe.
+
 ## Risks and open decisions
 
 - **Accuracy near cutoffs and endpoints.** FMA, batching and new sums can

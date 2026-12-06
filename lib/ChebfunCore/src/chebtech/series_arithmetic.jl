@@ -134,8 +134,18 @@ function _chebtech_quotient_interleave(previous, next, n, ::Type)
     return values
 end
 
+# Reuse the legacy fit across quotient operands and technology kinds. The
+# refinement still specializes on the coefficient storage for grid evaluation.
+struct _ChebtechLegacyQuotientRefinement
+    refinement::_ChebQuotientRefinement
+end
+
+function (ref::_ChebtechLegacyQuotientRefinement)(op, previous, options)
+    return Base.inferencebarrier(ref.refinement)(op, previous, options)
+end
+
 function _chebtech_refine_custom(sample::_ChebtechLegacySampler, previous,
-                                 o::ApproximationOptions{R,E,F}) where {R,E,F<:_ChebQuotientRefinement}
+                                 o::ApproximationOptions{R,E,_ChebtechLegacyQuotientRefinement}) where {R,E}
     return o.refinement(sample.op, previous, o)
 end
 
@@ -143,7 +153,7 @@ function _chebtech_legacy_quotient(T, a, b, n)
     threading = _execution_threading()
     # The ordinary composition contract can use the typed refinement loop.
     # Keep the compatibility transform grouping, real narrowing and checks.
-    ref = _ChebQuotientRefinement(T, a, b, Nothing, threading)
+    ref = _ChebtechLegacyQuotientRefinement(_ChebQuotientRefinement(T, a, b, Nothing, threading))
     o = ApproximationOptions(; refinement=ref, min_samples=n, sample_test=false)
     values, _ = ref(/, nothing, o)
     sample = _ChebtechLegacySampler(/)

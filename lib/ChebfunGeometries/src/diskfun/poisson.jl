@@ -24,7 +24,7 @@ radial direction.  The matrix equation decouples into n linear systems
 which, using parity properties, are tridiagonal + rank-1 and are solved with
 the Sherman-Morrison formula (O(m n) complexity).  (A. Townsend, H. Wilber.)
 """
-function diskfun_poisson(f, bc, m, n = m)
+Base.@nospecializeinfer function diskfun_poisson(@nospecialize(f), @nospecialize(bc), m, n = m)
     # Call Helmholtz code with K = 0:
     return diskfun_helmholtz(f, 0, bc, m, n)
 end
@@ -44,7 +44,7 @@ u(theta, 1) = bc(theta).  `f` may be a function of (theta, r), a DISKFUN,
 or a matrix of Fourier-Chebyshev coefficients.  The solution is returned as
 a DISKFUN.  See `diskfun_poisson` for the method.
 """
-function diskfun_helmholtz(f, K, bc, m, n = m)
+Base.@nospecializeinfer function diskfun_helmholtz(@nospecialize(f), K, @nospecialize(bc), m, n = m)
     m = 2 * m + 1
 
     # Is n even?
@@ -69,7 +69,7 @@ function diskfun_helmholtz(f, K, bc, m, n = m)
     local F, realValued
     if f isa Function
         f0 = f
-        fs = (r, th) -> f0(th, r)   # switch convention
+        fs = _diskfun_helmholtz_swap(f0)
         rhs_r, rhs_theta = _sa_meshgrid(x0, th0)
         F = rhs_r .^ 2 .* _sa_evalarrays(fs, rhs_r, rhs_theta)
         # If F is real-valued, we will use symmetry to reduce # computations
@@ -143,6 +143,9 @@ function diskfun_helmholtz(f, K, bc, m, n = m)
     # Solution returned as a diskfun:
     return diskfun_coeffs2diskfun(CFS)
 end
+
+# Switch the callback convention while keeping a concrete capture for sampling.
+_diskfun_helmholtz_swap(f::F) where {F} = (r, th) -> f(th, r)
 
 # MATLAB feval(bc, th) of the boundary data: a function of theta (evaluated
 # pointwise), a CHEBFUN or a number.

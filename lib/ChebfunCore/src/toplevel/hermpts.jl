@@ -380,16 +380,23 @@ end
 # HERMPOLY_ASY evaluation hermite poly using Airy asymptotic formula in
 # theta-space.
 function _hermpts_hermpoly_asy_airy(n, theta)
+    # Evaluate the same terms at each angle without compiling nested
+    # broadcast expressions for the asymptotic polynomials.
+    samples = map(t -> _hermpts_hermpoly_asy_airy_at(n, t), theta)
+    return first.(samples), last.(samples)
+end
+
+function _hermpts_hermpoly_asy_airy_at(n, theta)
     musq = 2 * n + 1
-    cosT = cos.(theta)
-    sinT = sin.(theta)
-    sin2T = 2 .* cosT .* sinT
-    eta = 0.5 .* theta .- 0.25 .* sin2T
-    chi = -(3 .* eta ./ 2) .^ (2 / 3)
-    phi = (-chi ./ sinT .^ 2) .^ (1 / 4)
-    C = 2 * sqrt(pi) * musq^(1 / 6) .* phi
-    Airy0 = real.(airyai.(musq .^ (2 / 3) .* chi))
-    Airy1 = real.(airyaiprime.(musq .^ (2 / 3) .* chi))
+    cosT = cos(theta)
+    sinT = sin(theta)
+    sin2T = 2 * cosT * sinT
+    eta = 0.5 * theta - 0.25 * sin2T
+    chi = -(3 * eta / 2) ^ (2 / 3)
+    phi = (-chi / sinT ^ 2) ^ (1 / 4)
+    C = 2 * sqrt(pi) * musq^(1 / 6) * phi
+    Airy0 = real(airyai(musq ^ (2 / 3) * chi))
+    Airy1 = real(airyaiprime(musq ^ (2 / 3) * chi))
 
     # Terms in (12.10.43):
     a0 = 1
@@ -403,58 +410,58 @@ function _hermpts_hermpoly_asy_airy(n, theta)
 
     # u polynomials in (12.10.9)
     u0 = 1
-    u1 = (cosT .^ 3 .- 6 .* cosT) ./ 24
-    u2 = (-9 .* cosT .^ 4 .+ 249 .* cosT .^ 2 .+ 145) ./ 1152
-    u3 = (-4042 .* cosT .^ 9 .+ 18189 .* cosT .^ 7 .- 28287 .* cosT .^ 5 .- 151995 .* cosT .^ 3 .- 259290 .* cosT) ./ 414720
+    u1 = (cosT ^ 3 - 6 * cosT) / 24
+    u2 = (-9 * cosT ^ 4 + 249 * cosT ^ 2 + 145) / 1152
+    u3 = (-4042 * cosT ^ 9 + 18189 * cosT ^ 7 - 28287 * cosT ^ 5 - 151995 * cosT ^ 3 - 259290 * cosT) / 414720
 
     # first term
     A0 = 1
-    val = A0 .* Airy0
+    val = A0 * Airy0
 
     # second term
-    B0 = -(a0 .* phi .^ 6 .* u1 .+ a1 * u0) ./ chi .^ 2
-    val = val .+ B0 .* Airy1 ./ musq .^ (4 / 3)
+    B0 = -(a0 * phi ^ 6 * u1 + a1 * u0) / chi ^ 2
+    val = val + B0 * Airy1 / musq ^ (4 / 3)
 
     # third term
-    A1 = (b0 .* phi .^ 12 .* u2 .+ b1 .* phi .^ 6 .* u1 .+ b2 * u0) ./ chi .^ 3
-    val = val .+ A1 .* Airy0 ./ musq .^ 2
+    A1 = (b0 * phi ^ 12 * u2 + b1 * phi ^ 6 * u1 + b2 * u0) / chi ^ 3
+    val = val + A1 * Airy0 / musq ^ 2
 
     # fourth term
-    B1 = -(phi .^ 18 .* u3 .+ a1 .* phi .^ 12 .* u2 .+ a2 .* phi .^ 6 .* u1 .+ a3 * u0) ./ chi .^ 5
-    val = val .+ B1 .* Airy1 ./ musq .^ (4 / 3 + 2)
+    B1 = -(phi ^ 18 * u3 + a1 * phi ^ 12 * u2 + a2 * phi ^ 6 * u1 + a3 * u0) / chi ^ 5
+    val = val + B1 * Airy1 / musq ^ (4 / 3 + 2)
 
-    val = C .* val
+    val = C * val
 
     ## Derivative
-    eta = 0.5 .* theta .- 0.25 .* sin2T
-    chi = -(3 .* eta ./ 2) .^ (2 / 3)
-    phi = (-chi ./ sinT .^ 2) .^ (1 / 4)
-    C = sqrt(2 * pi) * musq^(1 / 3) ./ phi
+    eta = 0.5 * theta - 0.25 * sin2T
+    chi = -(3 * eta / 2) ^ (2 / 3)
+    phi = (-chi / sinT ^ 2) ^ (1 / 4)
+    C = sqrt(2 * pi) * musq^(1 / 3) / phi
 
     # v polynomials in (12.10.10)
     v0 = 1
-    v1 = (cosT .^ 3 .+ 6 .* cosT) ./ 24
-    v2 = (15 .* cosT .^ 4 .- 327 .* cosT .^ 2 .- 143) ./ 1152
-    v3 = (259290 .* cosT .+ 238425 .* cosT .^ 3 .- 36387 .* cosT .^ 5 .+ 18189 .* cosT .^ 7 .-
-          4042 .* cosT .^ 9) ./ 414720
+    v1 = (cosT ^ 3 + 6 * cosT) / 24
+    v2 = (15 * cosT ^ 4 - 327 * cosT ^ 2 - 143) / 1152
+    v3 = (259290 * cosT + 238425 * cosT ^ 3 - 36387 * cosT ^ 5 + 18189 * cosT ^ 7 -
+          4042 * cosT ^ 9) / 414720
 
     # first term
-    C0 = -(b0 .* phi .^ 6 .* v1 .+ b1 .* v0) ./ chi
-    dval = C0 .* Airy0 ./ musq .^ (2 / 3)
+    C0 = -(b0 * phi ^ 6 * v1 + b1 * v0) / chi
+    dval = C0 * Airy0 / musq ^ (2 / 3)
 
     # second term
     D0 = a0 * v0
-    dval = dval .+ D0 .* Airy1
+    dval = dval + D0 * Airy1
 
     # third term
-    C1 = -(phi .^ 18 .* v3 .+ b1 .* phi .^ 12 .* v2 .+ b2 .* phi .^ 6 .* v1 .+ b3 * v0) ./ chi .^ 4
-    dval = dval .+ C1 .* Airy0 ./ musq .^ (2 / 3 + 2)
+    C1 = -(phi ^ 18 * v3 + b1 * phi ^ 12 * v2 + b2 * phi ^ 6 * v1 + b3 * v0) / chi ^ 4
+    dval = dval + C1 * Airy0 / musq ^ (2 / 3 + 2)
 
     # fourth term
-    D1 = (a0 .* phi .^ 12 .* v2 .+ a1 .* phi .^ 6 .* v1 .+ a2 * v0) ./ chi .^ 3
-    dval = dval .+ D1 .* Airy1 ./ musq .^ 2
+    D1 = (a0 * phi ^ 12 * v2 + a1 * phi ^ 6 * v1 + a2 * v0) / chi ^ 3
+    dval = dval + D1 * Airy1 / musq ^ 2
 
-    dval = C .* dval
+    dval = C * dval
     return val, dval
 end
 

@@ -74,7 +74,8 @@ function feval(N::ChebOp, varargin...)
 end
 
 # Shared by FEVAL and callback properties when a ChebMatrix is supplied.
-function _chebop_evalOp(op, dom, varargin...)
+# Dispatch on the callback at its evaluation sites.
+Base.@nospecializeinfer function _chebop_evalOp(@nospecialize(op), dom, varargin...)
     nargs = length(varargin)
     numberOfInputs = _chebop_nargin(op)
 
@@ -152,7 +153,7 @@ _chebop_numcols(v::AbstractChebMatrix) = size(v, 2)
 _chebop_numcols(v::AbstractMatrix) = size(v, 2)
 _chebop_numcols(v) = 1
 
-function _chebop_doEval(op, dom, numberOfInputs, args)
+Base.@nospecializeinfer function _chebop_doEval(@nospecialize(op), dom, numberOfInputs, args)
     if length(args) == numberOfInputs - 1
         x = chebfun(t -> t, dom)
         args = Any[x; args]

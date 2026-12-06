@@ -11,7 +11,7 @@ endpoints are negated (they describe the growth/decay rate at infinity) and
 blowup is turned on; otherwise blowup is turned on if `op` is infinite at an
 infinite endpoint.  `unbndfun()` is empty.
 """
-function unbndfun(op = nothing, data = nothing, pref = nothing)
+Base.@nospecializeinfer function unbndfun(@nospecialize(op = nothing), data = nothing, pref = nothing)
     # Construct an empty unbndfun:
     if _cf_isemptyop(op)
         return UnbndFun(Float64[], nothing, nothing)

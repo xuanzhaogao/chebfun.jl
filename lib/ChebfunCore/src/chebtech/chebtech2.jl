@@ -164,7 +164,7 @@ coeffs2vals(T::Type{ChebTech2}, coeffs::AbstractVector) = vec(coeffs2vals(T, res
 coeffs2vals(T::Type{ChebTech2}, coeffs::Number) = coeffs
 
 # Port of the subfunctions of @chebtech2/refine.m.
-function _refineResampling(::Type{ChebTech2}, op, values, pref)
+Base.@nospecializeinfer function _refineResampling(::Type{ChebTech2}, @nospecialize(op), values, pref)
     n, giveUp = _resamplingSize(values, pref)
     giveUp && return values, true
     x = chebpts(ChebTech2, n)
@@ -178,7 +178,7 @@ function _refineResampling(::Type{ChebTech2}, op, values, pref)
     return values, false
 end
 
-function _refineNested(::Type{ChebTech2}, op, values, pref)
+Base.@nospecializeinfer function _refineNested(::Type{ChebTech2}, @nospecialize(op), values, pref)
     if isempty(values)
         # We're just starting out:
         return _refineResampling(ChebTech2, op, values, pref)

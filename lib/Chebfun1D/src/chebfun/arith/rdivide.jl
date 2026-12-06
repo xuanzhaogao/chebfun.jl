@@ -108,6 +108,9 @@ function _rdivide_tryquasi2cheb(h)
     end
 end
 
+_rdivide_invalid_breakpoint(h, f, g, tol) =
+    (isnan(h) & !(isnan(f) | isnan(g))) | (isinf(h) & (abs(f) < tol))
+
 function _rdivide_columnRdivide(f, g, pref)
     # Trivial case:
     if _arith_isnum(g)
@@ -148,8 +151,8 @@ function _rdivide_columnRdivide(f, g, pref)
         fpv = f.pointValues
         gpv = g.pointValues
         vsf = rowmat(vscale(f))
-        idx = (isnan.(hpv) .& .!(isnan.(fpv) .| isnan.(gpv))) .|
-              (isinf.(hpv) .& (abs.(fpv) .< 100 * chebfuneps() .* vsf))
+        tol = 100 * chebfuneps() .* vsf
+        idx = _rdivide_invalid_breakpoint.(hpv, fpv, gpv, tol)
         if any(idx)
             pvavg = (_arith_fevalmat(h, h.domain, "left") .+
                      _arith_fevalmat(h, h.domain, "right")) ./ 2
