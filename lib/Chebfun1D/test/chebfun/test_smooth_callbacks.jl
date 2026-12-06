@@ -45,3 +45,59 @@ using ChebfunCore: VecOp, Chebyshev2, ApproximationOptions, approximate
     @test_throws DimensionMismatch approximate(Chebyshev2, op;
         options=ApproximationOptions(; refinement=:resampling))
 end
+
+@testset "Legacy resampling replays the observed shape" begin
+    domain = [-1, 1]
+    resampling = ("resampling", "on")
+    shrinking = VecOp(x -> length(x) == 17 ? hcat(sin.(50x), cos.(50x)) : sin.(50x))
+    f = chebfun(shrinking, domain, resampling...)
+    @test size(f, 2) == 1
+    @test length(f) == 90
+    @test f(0.23) ≈ sin(50 * 0.23) atol=1e-13
+
+    requests = Int[]
+    irregular = VecOp(x -> begin
+        push!(requests, length(x))
+        length(x) == 17 && return sin.(50x)
+        rows = length(x) == 33 ? 32 : length(x)
+        return hcat(ones(rows), fill(2.0, rows))
+    end)
+    g = chebfun(irregular, domain, resampling...)
+    @test filter(>=(17), requests) == [17, 33, 33]
+    @test length(g) == 1
+    @test g(0.23) == [1.0 2.0]
+    @test_throws DimensionMismatch chebfun(Float64, irregular, domain, resampling...)
+    @test_throws DimensionMismatch approximate(Chebyshev2, irregular;
+        options=ApproximationOptions(; refinement=:resampling))
+end
+
+@testset "Typed compatibility fits validate all samples" begin
+    domain = [-1, 1]
+    interior(x) = abs(x) == 1 ? 0.0 : im*(1-x*x)
+    accept = (args...) -> (true, 3)
+    @test_throws InexactError chebfun(Float64, interior, domain, "vscale", [1.0 1.0])
+    @test_throws InexactError chebfun(Float64, interior, domain, "happinessCheck", accept)
+
+    later(x) = 0.99 < x < 1 ? complex(sin(50x), 0.0) : sin(50x)
+    @test_throws InexactError chebfun(Float64, later, domain, "vscale", [1.0 1.0])
+    independent(x) = x == -0.357998918959666 ? 1im : 0.0
+    @test_throws InexactError chebfun(Float64, independent, domain, "happinessCheck", accept)
+
+    wrong_rows = VecOp(x -> length(x) == 33 ? sin.(50x[1:end-1]) : sin.(50x))
+    @test_throws DimensionMismatch chebfun(Float64, wrong_rows, domain,
+        "happinessCheck", (args...) -> (false, 17), "resampling", "on")
+end
+
+@testset "Postprocessing preserves the selected storage type" begin
+    domain = [-1, 1]
+    truncated = chebfun(ComplexF64, sin, domain, "trunc", 5)
+    @test length(truncated) == 5
+    inferred = chebfun(x -> complex(sin(x), 0.0), domain, "trunc", 5)
+    split = chebfun(ComplexF64, x -> abs(x-0.2), domain, "splitting", "on")
+    @test length(breakpoints(split)) > 2
+    for f in (truncated, inferred, split)
+        @test eltype(pointvalues(f)) === ComplexF64
+        @test all(k -> eltype(coefficients(f, k)) === ComplexF64, 1:length(breakpoints(f))-1)
+        @test isreal(f)
+    end
+end

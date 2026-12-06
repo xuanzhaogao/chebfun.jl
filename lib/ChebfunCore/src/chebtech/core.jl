@@ -176,7 +176,8 @@ Base.@nospecializeinfer function _chebtech_construct(T::Type{<:ChebTech}, @nospe
 
     # Force a fixed length if requested:
     if !(isnumeric_op(op) || op isa ValsCoeffs) && !isnan(pref.fixedLength) && !pref.useTurbo
-        op = evalop(op, chebpts(T, Int(pref.fixedLength)))
+        sampler = _ChebtechLegacySampler(op, data)
+        op = _chebtech_sample(sampler, chebpts(T, Int(pref.fixedLength)), 0, _ChebtechFullGrid)
     end
 
     # Actual construction takes place here:
@@ -290,12 +291,13 @@ end
 
 Base.@nospecializeinfer function _chebtech_legacy_populate(f, @nospecialize(op), data, pref, first_values=nothing)
     T = typeof(f)
+    sampler = _ChebtechLegacySampler(op, data)
     values = zeros(0, 0)
     ishappy = false
     while true
         # Call the appropriate refinement routine:
         if first_values === nothing
-            values, giveUp = refine(T, op, values, pref)
+            values, giveUp = refine(T, op, values, pref; sampler)
             giveUp && break
         else
             values = first_values
@@ -309,12 +311,14 @@ Base.@nospecializeinfer function _chebtech_legacy_populate(f, @nospecialize(op),
 
         # Extrapolate out NaNs:
         values, maskNaN, maskInf = extrapolate(f, values)
+        values = _chebtech_requested_values(values, sampler.value_type)
 
         # Compute the Chebyshev coefficients:
-        f.coeffs = vals2coeffs(T, values)
+        coeffs = vals2coeffs(T, values)
+        setfield!(f, :coeffs, _chebtech_requested_values(coeffs, sampler.value_type))
 
         # Check for happiness:
-        ishappy, cutoff = happinessCheck(f, op, values, data, pref)
+        ishappy, cutoff = happinessCheck(f, op, values, data, pref; sampler)
 
         if ishappy
             f = prolong(f, cutoff)
@@ -337,16 +341,24 @@ Port of @chebtech1/refine.m and @chebtech2/refine.m: dispatch to the
 'nested' or 'resampling' refinement strategies, or call a user-supplied
 `pref.refinementFunction(op, values, pref)`.
 """
-Base.@nospecializeinfer function refine(T::Type{<:ChebTech}, @nospecialize(op), values = zeros(0, 0), pref = techPref(T))
+Base.@nospecializeinfer function refine(T::Type{<:ChebTech}, @nospecialize(op), values = zeros(0, 0), pref = techPref(T);
+                                       sampler=_ChebtechLegacySampler(op))
     refFunc = pref.refinementFunction
     if refFunc isa Union{AbstractString,Symbol} && lowercase(String(refFunc)) == "nested"
-        values, giveUp = _chebtech_refine_legacy(T, op, values, pref, _NestedRefinement)
+        values, giveUp = _chebtech_refine_legacy(T, sampler, values, pref, _NestedRefinement)
     elseif refFunc isa Union{AbstractString,Symbol} && lowercase(String(refFunc)) == "resampling"
-        values, giveUp = _chebtech_refine_legacy(T, op, values, pref, _ResamplingRefinement)
+        values, giveUp = _chebtech_refine_legacy(T, sampler, values, pref, _ResamplingRefinement)
     else
-        values, giveUp = refFunc(op, values, pref)
+        raw, giveUp = refFunc(op, values, pref)
+        if !giveUp && sampler.strict_shape && !isempty(values) && size(raw, 2) != size(values, 2)
+            throw(DimensionMismatch("custom refinement changed the component width"))
+        end
+        if !giveUp && sampler.value_type === Float64 && _chebtech_has_complex(raw)
+            throw(_ChebtechWiden(0im))
+        end
+        values = raw
     end
-    return floatmat(values), giveUp
+    return _chebtech_requested_values(floatmat(values), sampler.value_type), giveUp
 end
 
 # Grid size of the next 'resampling' refinement step (shared by refine and
@@ -392,7 +404,8 @@ Port of @chebtech/happinessCheck.m.  `pref.happinessCheck` may be "standard",
 `(f, values, data, pref) -> (ishappy, cutoff)`.  As in MATLAB,
 `happinessCheck(f, pref::MStruct)` is accepted.
 """
-Base.@nospecializeinfer function happinessCheck(f::ChebTech, @nospecialize(op = nothing), values = nothing, data = nothing, pref = nothing)
+Base.@nospecializeinfer function happinessCheck(f::ChebTech, @nospecialize(op = nothing), values = nothing, data = nothing, pref = nothing;
+                                               sampler=_ChebtechLegacySampler(op))
     if op isa MStruct && values === nothing && data === nothing && pref === nothing
         pref = op
         op = nothing
@@ -426,7 +439,7 @@ Base.@nospecializeinfer function happinessCheck(f::ChebTech, @nospecialize(op = 
 
     # Check also that sampleTest is happy:
     if ishappy && op !== nothing && !isnumeric_op(op) && pref.sampleTest
-        ishappy = sampleTest(op, values, f, data, pref)
+        ishappy = sampleTest(op, values, f, data, pref; sampler)
         if !ishappy
             # It wasn't. Revert cutoff value.
             cutoff = size(values, 1)
@@ -842,14 +855,15 @@ end
 
 Port of @chebtech/sampleTest.m: compare `op` and `f` at two arbitrary points.
 """
-Base.@nospecializeinfer function sampleTest(@nospecialize(op), values, f::ChebTech, data, pref)
+Base.@nospecializeinfer function sampleTest(@nospecialize(op), values, f::ChebTech, data, pref;
+                                          sampler=_ChebtechLegacySampler(op))
     rawtol = pref.chebfuneps
     tol = sqrt.(mmax(eps(), rawtol isa AbstractVector ? rowmat(rawtol) : rawtol))
     vscaleF = mmaxdim(abs.(floatmat(values)), 1)
     tol = tol .* mmax(data.hscale .* vscaleF, data.vscale)
     xeval = [-0.357998918959666, 0.036785641195074]
     vFun = feval_mat(f, xeval)
-    vOp = evalop(op, xeval)
+    vOp = _chebtech_sample(sampler, xeval, size(values, 2), _ChebtechCheckBatch)
     err = abs.(vOp .- vFun)
     return mtrue(mmax(abs.(err)) .<= tol)
 end

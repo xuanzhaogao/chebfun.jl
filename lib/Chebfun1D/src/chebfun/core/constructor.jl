@@ -62,19 +62,19 @@ Base.@nospecializeinfer function _chebfun_construct_pieces(@nospecialize(op), do
         !mtrue(pref.enableFunqui) && pref.tech in (ChebTech1, ChebTech2) && pref.techPrefs.useTurbo === false
     if !smooth
         value_type === nothing || throw(ArgumentError("fixed element type requires a smooth bounded Chebyshev fit"))
-        return _chebfun_piece_attempt(op, dom, data, pref, double_length, nothing)
+        return _chebfun_piece_attempt(op, dom, data, pref, double_length, nothing), nothing
     end
     inferred_type = _chebfun_sample_type(op)
     T = value_type === nothing ? something(inferred_type, Float64) : value_type
     detect_complex = T === Float64 && inferred_type !== Float64
     strict_shape = value_type !== nothing
     try
-        return _chebfun_piece_attempt(op, dom, data, pref, double_length, T, detect_complex, strict_shape)
+        return _chebfun_piece_attempt(op, dom, data, pref, double_length, T, detect_complex, strict_shape), T
     catch err
         err isa _ChebtechWiden && T === Float64 || rethrow()
         value_type === nothing ||
             throw(InexactError(:chebfun, Float64, err.value))
-        return _chebfun_piece_attempt(op, dom, data, pref, double_length, ComplexF64, false, strict_shape)
+        return _chebfun_piece_attempt(op, dom, data, pref, double_length, ComplexF64, false, strict_shape), ComplexF64
     end
 end
 
@@ -111,16 +111,25 @@ Base.@nospecializeinfer function _chebfun_piece_attempt(@nospecialize(op), dom, 
         pref.techPrefs.fixedLength = 2 * length(funs[1]) - 1
         funs, ends = chebfun_constructor(op, dom, data, pref)
     end
-    vals = chebfun_getValuesAtBreakpoints(funs, ends, op; detect_complex, strict_shape)
+    vals = chebfun_getValuesAtBreakpoints(funs, ends, op; detect_complex, strict_shape, storage_type)
     storage_type === Float64 && eltype(vals) <: Complex && throw(_ChebtechWiden(first(vals)))
     f = ChebFun(ends, funs, vals, false)
     if storage_type === ComplexF64
         setfield!(f, :pointValues, Matrix{ComplexF64}(vals))
-        for piece in funs
-            onefun = (piece::BndFun).onefun::ChebTech
-            if onefun.coeffs isa Matrix{Float64}
-                setfield!(onefun, :coeffs, Matrix{ComplexF64}(onefun.coeffs))
-            end
+        _chebfun_complex_storage!(f)
+    end
+    return f
+end
+
+# Legacy constructors and setters can narrow all-real complex data.
+function _chebfun_complex_storage!(f::ChebFun)
+    if f.pointValues isa Matrix{Float64}
+        setfield!(f, :pointValues, Matrix{ComplexF64}(f.pointValues))
+    end
+    for piece in f.funs
+        onefun = (piece::BndFun).onefun::ChebTech
+        if onefun.coeffs isa Matrix{Float64}
+            setfield!(onefun, :coeffs, Matrix{ComplexF64}(onefun.coeffs))
         end
     end
     return f

@@ -1707,8 +1707,8 @@ inference assertion at the selected Laguerre-reduction worker.
 
 | Package | Base | Gate 1 | Change |
 | --- | ---: | ---: | ---: |
-| Chebfun1D | 28,091 | 28,232 | +141 |
-| ChebfunCore | 21,778 | 22,029 | +251 |
+| Chebfun1D | 28,091 | 28,245 | +154 |
+| ChebfunCore | 21,778 | 22,158 | +380 |
 | ChebfunGeometries | 13,487 | 13,487 | +0 |
 | ChebfunMultivariate | 17,606 | 17,606 | +0 |
 | ChebfunOperators | 22,024 | 22,024 | +0 |
@@ -1856,3 +1856,107 @@ geometric mean is 0.911 and the maximum is 1.138. The raw retest
 files are under `runs/simplify1/{base,gate}-outlier{1,2,3}`. See
 `measure-outliers.sh` and `warm-targets.py` for the replay and
 aggregation.
+
+### Review follow-up
+
+Width restarts record both the requested grid and the returned batch
+shape. Replay checks the same request against the observed shape. A
+singleton width can continue with a longer legacy scale row through the
+compatibility checks. The two-to-one replay retains 90 coefficients in
+Julia and MATLAB R2025a. A stable 32-row, two-column reply on a 33-point
+request also fits in the legacy entry. The native entry requires a
+matching number of rows and a consistent layout and width.
+
+Compatibility fits apply the selected type on initial and subsequent
+batches and on the independent sample check. The explicit entry also
+checks the selected width. Tests cover fallback from an irregular
+vertical scale and from a custom happiness check, including complex
+interior samples with real endpoints. Construction carries the
+selected type through merging and truncation.
+
+The callback still uses `Core.OpaqueClosure`. The factory erases the
+callable from its specialization key and captures a concretely typed
+batch adapter at runtime. The adaptive loop specializes on the
+shared argument and result types. The initial grid, refinement and breakpoint
+sampling share the scalar evaluation worker, including the legacy
+retry on a complex coordinate for a `DomainError`. Compatibility
+callbacks with polymorphic return types normalize at the sample
+boundary to a union of two concrete matrix types.
+
+The unfiltered Julia 1.13.4 JET reports for the saved native and
+legacy scalar and `VecOp` thunks and the captured adapters contain
+zero diagnostics for `Float64` and `ComplexF64`. The optimized LLVM
+for those same thunks contains no generic Julia dispatch.
+`_chebtech_sample` still has the annotated indirect invocation and
+the fit retains its Base and library diagnostics. Julia 1.11.9
+infers the packet return type from the concrete adapter without
+putting a type assertion in the opaque closure body. That assertion
+triggered a compiler error in the initial review fix. Julia 1.11.9
+also reports zero JET diagnostics in the scalar thunks and adapters.
+Its saved thunks call the adapters directly. The adapters' LLVM
+contains generic calls on the branches that construct shape
+exceptions.
+
+The prototype replay passed 724 comparisons and matched all 81
+coefficient matrices numerically bit for bit. Nine of the matrices
+use the expected complex storage with zero imaginary parts. The
+review regression tests are additions to
+`lib/Chebfun1D/test/chebfun/test_smooth_callbacks.jl`. Original
+numerical assertions and tolerances were retained. The review
+scripts and raw outputs are under `/tmp/codex-simplify1/fix1`.
+
+The cold review build used the same pinned CPUs, two precompile tasks
+and staged dependencies as the base release build. Its wall time was
+612.10 seconds versus 565.59 seconds for the base. The local package
+images were 294.626 MiB versus 307.486 MiB.
+
+Three alternating fresh umbrella pairs on CPU 7 measured the
+following construction times in milliseconds. In each process
+three type-distinct callbacks followed the first one. The table
+uses the median for each position.
+
+| Entry | Base first | Review first | Base subsequent | Review subsequent |
+| --- | ---: | ---: | --- | --- |
+| `chebfun` | 482.43 | 961.72 | 26.91, 27.34, 27.66 | 42.54, 42.39, 41.33 |
+| `chebfun2` | 1,244.05 | 1,097.36 | 17.38, 17.12, 17.04 | 16.83, 16.99, 16.60 |
+| Linear ChebOp | 5,540.87 | 4,864.17 | 20.21, 17.00, 14.04 | 17.96, 14.01, 13.95 |
+| Nonlinear ChebOp | 2,295.88 | 2,504.09 | | |
+
+The cached umbrella import medians were 5.445 seconds for the base
+and 5.446 seconds for the review build. The first `chebfun` trace
+contained 18 entries on both revisions. Each subsequent trace
+contained three entries on the review build, including two tied to
+the new callback. The Float64 construction trace contained no
+unrelated ComplexF64, BigFloat or Float32 workers.
+
+In the full benchmark replay, each pair alternated the two revisions
+case by case. The single-thread pair used CPU 7. The eight-thread
+pair used CPUs `0-3,6-7,28-29` and eight threads each for Julia, FFTW
+and BLAS. Both used FFTW 3.3.11 and OpenBLAS 0.3.30.
+
+| Configuration | MATLAB R2025a agreement | Base first-call sum | Review first-call sum | Warm geometric mean after retests | Maximum warm ratio after retests |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Single thread | 86/86 | 53.37 s | 51.49 s | 0.942 | 1.112 |
+| Eight threads | 86/86 | 50.97 s | 47.76 s | 0.857 | 1.135 |
+
+The raw warm geometric means were 0.968 and 0.889. Five single-thread
+cases and one eight-thread case exceeded 1.15 initially. The first
+three retests brought five under the limit. Five more alternating
+pairs on CPU 7 at a load average of nine or less resolved the
+`ode113` timing variation. The ratio of the revision medians over
+all eight `ode113` retests was 0.995. All 86 benchmark fingerprints
+matched the base bitwise in both configurations. The single-thread
+coefficient replay matched all 930 stored arrays bitwise.
+
+The timing pairs are in `runs/simplify1/{base,gate}-fix1` under
+`/tmp/codex-simplify1`. The warm retests use the
+`fix1-outlier{1,2,3,4,5,6,7,8}` labels. Scripts to replay
+the timing, outliers and coefficient comparisons are in the review
+scratch directory.
+
+The full numerical dispatcher passed 13,530 assertions across
+46 components, with the two existing broken or skipped checks.
+The eight-thread native suites passed 3,114 assertions on Julia
+1.13.4 and 3,039 on Julia 1.11.9. Each Julia version also passed
+nine production callback checks for inference, exceptions,
+recursion, vectorization and world age.

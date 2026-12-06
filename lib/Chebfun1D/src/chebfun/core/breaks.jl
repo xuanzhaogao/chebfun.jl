@@ -74,7 +74,7 @@ the left and right limits of the funs.  Otherwise the left/right limits are
 averaged.
 """
 Base.@nospecializeinfer function chebfun_getValuesAtBreakpoints(funs, ends = nothing, @nospecialize(op = nothing);
-                                                         detect_complex=false, strict_shape=false)
+                                                         detect_complex=false, strict_shape=false, storage_type=nothing)
     numFuns = length(funs)
 
     if numFuns == 1 && isempty(funs[1])
@@ -99,7 +99,7 @@ Base.@nospecializeinfer function chebfun_getValuesAtBreakpoints(funs, ends = not
 
     # Evaluate OP at the breakpoints:
     x = collect(Float64, ends)
-    v = _chebfun_safeevalop(op, x, detect_complex)
+    v = _chebfun_safeevalop(op, x, detect_complex, storage_type)
     if strict_shape && size(v) != (numFuns + 1, numCols)
         throw(DimensionMismatch("the callback changed shape at the breakpoints"))
     end
@@ -138,16 +138,17 @@ end
 
 # Evaluate an op at points; points where a (pointwise) Julia function throws a
 # DomainError (e.g. sin(Inf)) give NaN, as in MATLAB.
-Base.@nospecializeinfer function _chebfun_safeevalop(@nospecialize(op), x::AbstractVector, detect_complex=false)
+Base.@nospecializeinfer function _chebfun_safeevalop(@nospecialize(op), x::AbstractVector,
+                                                    detect_complex=false, storage_type=nothing)
     try
-        return _chebtech_legacy_samples(op, x, detect_complex)
+        return _chebtech_legacy_samples(op, x, detect_complex, storage_type)
     catch err
         (err isa DomainError || err isa InexactError) || rethrow()
         op isa VecOp && rethrow()
         vals = Any[]
         for xk in x
             vk = try
-                _chebtech_legacy_samples(op, [xk], detect_complex)
+                _chebtech_legacy_samples(op, [xk], detect_complex, storage_type)
             catch err2
                 (err2 isa DomainError || err2 isa InexactError) || rethrow()
                 fill(NaN, 1, 1)
