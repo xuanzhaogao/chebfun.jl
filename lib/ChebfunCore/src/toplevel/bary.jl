@@ -45,7 +45,7 @@ function bary(x, fvals::AbstractVecOrMat, xk = nothing, vk = nothing)
         _chebtech_legacy_barycentric!(fx, xv, F, xk, vk)
     end
     for k in findall(isnan, view(fx, :, 1))
-        index = findfirst(==(xv[k]), xk)
+        index = findfirst(==(xv[k]), vec(xk))
         if index !== nothing
             fx[k, :] = F[index, :]
         end
