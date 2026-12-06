@@ -25,7 +25,7 @@ function barymat(y, x, w = nothing, s = nothing, r = nothing, doFlip::Bool = fal
 
     # Nodes and evaluation points are equal:
     if M == N && all(xv .== yv)
-        return eye(N)
+        return eye(Int(N))
     end
 
     # Default to the Chebyshev barycentric weights:

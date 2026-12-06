@@ -197,6 +197,11 @@ local processes. For repeated work in one session, warmed timings
 describe the execution cost after those first calls.
 [Phase 2 summary](@ref "Phase 2 summary") · [Follow-up fixes](@ref "Follow-up fixes").
 
+Constructors reuse compiled adaptive loops across callbacks. Julia still
+compiles the small sampling kernel for a new callback type and any numerical
+paths that the package's precompile workload did not exercise.
+[First-call results](@ref "First-call results").
+
 ### Building a sysimage
 
 A Julia sysimage can reduce import and first-call latency for repeated
@@ -228,8 +233,11 @@ julia --project=@chebfun-sysimage -e '
 julia --project=. --sysimage=ChebfunSysimage.so
 ```
 
-If the checkout has a Makefile, `make sysimage SYSIMAGE=ChebfunSysimage.so
-SYSIMAGE_WORKLOAD=workload.jl` runs the same build.
+The root Makefile can run the same build.
+
+```sh
+make sysimage SYSIMAGE=ChebfunSysimage.so SYSIMAGE_WORKLOAD=workload.jl
+```
 
 Start Julia with `--sysimage` and use `using Chebfun` as usual. Aim to exercise each
 solver, representation, and numeric type you need in the execution script.

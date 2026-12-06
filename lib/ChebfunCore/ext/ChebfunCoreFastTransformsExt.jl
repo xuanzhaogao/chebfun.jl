@@ -67,6 +67,11 @@ using PrecompileTools: @setup_workload, @compile_workload
         a ./ (2 + a)
         chebtech2(cos)
         jacpts(256, 0.25, 0.75; nargout=2)
+        hermpts(200; nargout=2)
+        lagpts(32; nargout=2)
+        # 3,000 is the first order using the Riemann–Hilbert branch.
+        lagpts(3000; nargout=2)
+        diffmat(17)
         quadrature(JacobiGrid(0.25, 0.75), 42)
         chop_index(zeros(17))
         barycentric!(Vector{Float64}(undef, 3), [-0.8, 0.0, 0.5],
@@ -78,11 +83,9 @@ using PrecompileTools: @setup_workload, @compile_workload
         jac2jac(c, 0.25, 0.75, 0.4, 0.7)
         cheb2jac(c, 0.25, 0.75)
         jac2cheb(c, 0.25, 0.75)
+        k = collect(0.0:31.0)
+        chebfun_nufft(cis.(k ./ 5), k .+ 0.1 .* sin.(k), 1)
     end
-
-    # Cache the numerical kernels without tracing every rule-selection branch.
-    precompile(ChebfunCore._hermpts_hermpoly_asy_airy_at, (Int, Float64))
-    precompile(ChebfunCore._lagpts_rec, (Int, Float64, Bool))
 end
 
 end

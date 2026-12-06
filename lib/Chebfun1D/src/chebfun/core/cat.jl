@@ -61,7 +61,7 @@ function _chebfun_horzcat(varargin...)
         end
         return _chebfun_horzcat(args...)
     end
-    varargin = [v isa Quasimatrix ? v.columns[1] : v for v in varargin]
+    varargin = ChebFun[v isa Quasimatrix ? v.columns[1] : v for v in varargin]
 
     # Check the domains:
     allDomainsCell = [v.domain for v in varargin]

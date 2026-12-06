@@ -101,7 +101,8 @@ Base.@nospecializeinfer function _chebfun2_constructor(g::ChebFun2, @nospecializ
     end
 
     absTol = 0.0
-    local pivotVal, pivotPos, rowVals, colVals, pivPos, PP
+    local pivotVal, pivotPos, rowVals, colVals, pivPos
+    local PP::Matrix{Int}
     while !isHappy && !failure
         grid = copy(minSample)
 
@@ -183,7 +184,7 @@ Base.@nospecializeinfer function _chebfun2_constructor(g::ChebFun2, @nospecializ
                 xx, yy = _sa_meshgrid(pivPos[:, 1], _chebfun2_myPoints(n, dom[3:4], prefy))
                 colVals = _chebfun2_evaluate(op, xx, yy, vectorize)
                 # Find location of pivots on new grid (using nesting property).
-                PP[:, 1] = nesting[PP[:, 1]]
+                PP[:, 1] = (nesting::Vector{Int})[PP[:, 1]]
             else
                 xx, yy = _sa_meshgrid(pivPos[:, 1], _chebfun2_myPoints(n, dom[3:4], prefy))
                 colVals = _chebfun2_evaluate(op, xx, yy, vectorize)
@@ -193,22 +194,16 @@ Base.@nospecializeinfer function _chebfun2_constructor(g::ChebFun2, @nospecializ
                 xx, yy = _sa_meshgrid(_chebfun2_myPoints(m, dom[1:2], prefx), pivPos[:, 2])
                 rowVals = _chebfun2_evaluate(op, xx, yy, vectorize)
                 # find location of pivots on new grid  (using nesting property).
-                PP[:, 2] = nesting[PP[:, 2]]
+                PP[:, 2] = (nesting::Vector{Int})[PP[:, 2]]
             else
                 xx, yy = _sa_meshgrid(_chebfun2_myPoints(m, dom[1:2], prefx), pivPos[:, 2])
                 rowVals = _chebfun2_evaluate(op, xx, yy, vectorize)
             end
 
             # Do GE on the skeleton to update slices:
-            nn = length(pivotVal)
             colVals = _sa_promote(colVals, rowVals)
             rowVals = _sa_promote(rowVals, colVals)
-            for kk in 1:nn-1
-                colVals[:, kk+1:end] = colVals[:, kk+1:end] .-
-                    colVals[:, kk] .* transpose(rowVals[kk, PP[kk+1:nn, 2]] ./ pivotVal[kk])
-                rowVals[kk+1:end, :] = rowVals[kk+1:end, :] .-
-                    colVals[PP[kk+1:nn, 1], kk] .* transpose(rowVals[kk, :] ./ pivotVal[kk])
-            end
+            _chebfun2_eliminate_slices!(colVals, rowVals, pivotVal, PP)
 
             # Are the columns and rows resolved now?
             # Use the default data explicitly so both phases share a constructor.
@@ -284,6 +279,17 @@ end
 _chebfun2_isdouble(op) = op isa Number || op isa AbstractArray{<:Number}
 
 # Make two sample matrices of a common element type (real or complex).
+@noinline function _chebfun2_eliminate_slices!(colVals, rowVals, pivotVal, PP)
+    nn = length(pivotVal)
+    for kk in 1:nn-1
+        colVals[:, kk+1:end] = colVals[:, kk+1:end] .-
+            colVals[:, kk] .* transpose(rowVals[kk, PP[kk+1:nn, 2]] ./ pivotVal[kk])
+        rowVals[kk+1:end, :] = rowVals[kk+1:end, :] .-
+            colVals[PP[kk+1:nn, 1], kk] .* transpose(rowVals[kk, :] ./ pivotVal[kk])
+    end
+    return nothing
+end
+
 _sa_promote(A::Matrix{Float64}, B::Matrix{ComplexF64}) = ComplexF64.(A)
 _sa_promote(A::AbstractMatrix, B) = A
 

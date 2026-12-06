@@ -2554,116 +2554,30 @@ failures or errors.
 
 ## First-call results
 
-The legacy constructors and adaptive loops share compiled code across user
-callbacks. The dense pointwise samplers specialize a small loop on the
-callable and keep previously evaluated samples if a batch mixes return
-types. Native approximation specializes initial sampling to infer the sample
-shape and precision. Subsequent passes specialize on that layout, and
-`VecOp` retains its concrete callback captures.
+The legacy constructors and adaptive loops reuse compiled code across user
+callbacks. Dense samplers specialize the point-evaluation loop on the
+callback. If a batch mixes return types, the sampler keeps the values
+already evaluated. Callback bounds checks run under Julia's default
+bounds-checking mode. Native approximation keeps the typed initial sampling
+that infers the sample layout and retains concrete `VecOp` captures.
+Subsequent adaptive passes specialize on the sample layout.
 
-The explicit Runge–Kutta solvers dispatch on the normalized state and a
-callback-independent RHS wrapper before entering the stage loop. The
-wrapper passes Float64 times through a typed field, avoiding a boxed
-scalar at each RHS evaluation. If the mass solve promotes the initial
-derivative, the step controller and RHS preserve the promoted stage times.
+The explicit Runge–Kutta stage loop dispatches on the normalized state and
+RHS wrapper. The ordinary Float64 path passes the time through a typed field.
+If a mass solve promotes the initial derivative, the step controller and RHS
+preserve the promoted stage times.
 
-On the workstation baseline, SnoopCompile attributed 11.75 seconds of
-inference in the small Laguerre recurrence probe to the unused explicit
-asymptotic expansion and 2.47 seconds to the Riemann–Hilbert method.
-The dispatcher now infers those methods when selected. Hermite's Airy
-polynomials evaluate the same terms in a scalar kernel, avoiding the
-nested broadcast types that dominated its inference trace. All nodes,
-weights, and barycentric weights matched bit for bit at six even and odd
-orders from 200 through 16,385.
+The Laguerre dispatcher infers the long asymptotic expansions only when it
+selects them. The Hermite Airy expansion evaluates the same terms in a scalar
+kernel to avoid compiling nested broadcast expressions. The legacy quotient
+keeps the refinement callback out of the fit's type parameters. The native
+quotient retains its typed refinement to preserve return-type inference.
 
-These probes used fresh Core-only processes on the same Xeon Gold 6234
-core with Julia 1.13.4 and one BLAS thread. Each column is one run with
-cached package images. The new-closure rows follow an initial call to the
-same constructor with a different callback.
-
-| Core probe | Baseline (s) | First-call changes (s) |
-| --- | ---: | ---: |
-| `lagpts(100)` | 19.961 | 0.012 |
-| `hermpts(16384; nargout=2)` | 12.896 | 0.706 |
-| `chebtech2`, new closure | 0.894 | 0.110 |
-| `approximate(Chebyshev2, op)`, new closure | 0.946 | 0.065 |
-| `approximate(FourierSeries, op)`, new closure | 0.390 | 0.094 |
-
-The legacy quotient keeps the refinement callback outside the fit's type
-parameters. This lets the same compiled fitting loop handle operands with
-different coefficient storage. The native quotient retains the typed
-refinement used for its return-type guarantees.
-
-The eight-thread native suite passed 2,301 checks on Julia 1.13.4.
-A scratch three-way replay with the cifix Core changes passed 2,226
-checks on Julia 1.11.9 with eight threads.
-
-Strict umbrella precompilation rebuilt the nine local package and
-extension images with third-party images already cached. On the shared
-workstation, the initial expanded workloads raised wall time from 661
-to 919 seconds, exceeding the 20% budget. The local shared-library images
-grew from 235.58 to 343.47 MB in that trial.
-SnoopCompile recorded 201 import invalidation trees before and 172 after.
-The variadic TreeVar printing invalidation disappeared, and the detected
-method ambiguity list was identical.
-
-The expanded workload trial cut the single-thread, 86-case first-call sum
-from 349.67 to 79.04 seconds on the Xeon workstation. It replayed the saved
-R2025a reference and matched all 86 cases. All Julia shape and sampled
-fingerprint fields were bitwise identical to the baseline.
-
-The initial workload reduction and shared ChebOp syntax rewrite brought the
-single-thread sum to 65.07 seconds, a 5.37× improvement over the baseline.
-All 86 cases again matched the R2025a reference and the baseline Julia
-fingerprints. The warmed median geometric mean was 0.592 times the
-baseline on that replay. Independent, paired runs identified an `ode45`
-regression and measured an increase from 235.64 to 333.60 MB in local
-package images. These runs also found an import and a strict precompile
-regression.
-
-The follow-up workloads exercise refinement of a ChebFun2 cross and a
-variable-coefficient collocation solve. The product worker compiles for
-the coefficient storage present at runtime, and collocation constructs its
-diagonal from concrete samples. The `chebfun` implementation lives behind
-a private function so adding the ChebMatrix conversion preserves the
-constructor body in the cache.
-
-### Review measurements
-
-The baseline was `7e8a477` on the Xeon Gold 6234 workstation with Julia
-1.13.4. The strict rebuilds used one worker on CPUs 3–4 and reused
-third-party images. Cached import is the median of four alternating
-fresh-process pairs on CPU 0. Callback times are the medians from three
-pairs using the original probe on the same core.
-
-| Measurement | Baseline | Revised |
-| --- | ---: | ---: |
-| Strict umbrella precompile (s) | 481.28 | 392.87 |
-| Local shared-library images (MB) | 235.63 | 248.61 |
-| Cached `using Chebfun` (s) | 3.93 | 4.54 |
-| New `chebfun` callback (ms) | 371 | 27 |
-| New `chebfun2` callback (ms) | 369 | 48 |
-| ChebOp switch to variable coefficients (ms) | 977 | 122 |
-
-The import increase exceeds 10%, and the variable-coefficient ChebOp
-probe exceeds 50 ms. SnoopCompile found 201 → 152 invalidation trees.
-Adding the ChebMatrix conversion no longer invalidated the general
-constructor's 124 dependents. BandedMatrices still invalidated the
-`Base.push!` specialization on `Vector{AbstractArray}` with zero
-descendants.
-
-The warmed `chebfun_ode45` wrapper took 14.47 → 9.36 ms and
-14.84 → 9.56 ms in two fresh-process pairs on CPU 13. Allocations
-fell from 133,113 to 86,958 per solve.
-
-The final single-thread replay on CPU 6 measured 254.90 → 126.76 seconds
-across 86 first calls, a 2.01× speedup. The sampled Julia values, shapes
-and coefficient counts matched the baseline bit for bit. All 86 cases
-agreed with the R2025a run. The warmed median geometric mean was 0.705
-times the baseline, with every case within the 15% per-case limit
-on this replay. The first-call sum remains above the 3× target.
-Sphere Poisson, classical ChebFun3 and ChebFun2 roots were the three
-longest first calls. [Per-case timings](firstcall-single.csv).
+The package workloads exercise small problems through the same constructor,
+quadrature, rootfinding, discretization, and solver paths as the benchmarks.
+They include both collocation and coefficient-space solves and both adaptive
+and classic ChebFun3 construction. The geometry workloads sample low-rank
+functions and solve low-order problems.
 
 ## Risks and open decisions
 

@@ -34,10 +34,11 @@ end
 
 @inline function _evalop_homogeneous(op, x, vals::AbstractArray{T}, firstval) where {T}
     @inbounds vals[1] = firstval
-    @inbounds for i in 2:length(x)
-        v = _evalpt(op, x[i])
+    for i in 2:length(x)
+        xi = @inbounds x[i]
+        v = _evalpt(op, xi)
         v isa T || return _evalop_mixed(op, x, vals, v, i)
-        vals[i] = v
+        @inbounds vals[i] = v
     end
     return vals isa Matrix ? vals : _stackvals(vals, length(x))
 end
@@ -47,8 +48,10 @@ Base.@nospecializeinfer @noinline function _evalop_mixed(
     vals = Vector{Any}(undef, length(x))
     copyto!(vals, 1, prefix, 1, i - 1)
     vals[i] = v
-    @inbounds for j in (i + 1):length(x)
-        vals[j] = _evalpt(op, x[j])
+    for j in (i + 1):length(x)
+        xj = @inbounds x[j]
+        value = _evalpt(op, xj)
+        @inbounds vals[j] = value
     end
     return _stackvals(vals, length(x))
 end
