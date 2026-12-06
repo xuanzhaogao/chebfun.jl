@@ -177,3 +177,19 @@ end
         @test maximum(abs, actual - expected) <= 8eps(Float32) * maximum(abs, expected)
     end
 end
+
+@testset "Native Chebyshev samples from large single-precision coefficients" begin
+    serial = ExecutionOptions(threading=:serial)
+    cases = ((Chebyshev1, Float32[-6.5f37, -2.9f38, 2.3f38]),
+             (Chebyshev2, ComplexF32[
+                 -7.802844f36 - 4.094448f37im, 2.020041f38 - 1.0650904f38im,
+                 -2.6219913f37 + 3.68651f36im, -1.823119f38 - 9.542073f37im,
+                 -1.987332f37 - 6.7066384f37im]))
+    for (family, c) in cases
+        actual = samplevalues(from_coefficients(family, c); execution=serial)
+        expected = samplevalues(from_coefficients(family, widen.(c)); execution=serial)
+        @test eltype(actual) === eltype(c)
+        @test all(isfinite, actual)
+        @test maximum(abs, actual - expected) <= 8eps(Float32) * maximum(abs, expected)
+    end
+end

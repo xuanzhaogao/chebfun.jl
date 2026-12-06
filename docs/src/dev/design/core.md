@@ -1404,9 +1404,11 @@ single-precision second-kind transforms use REDFT00 with both endpoint
 factors and the same parity cleanup. Single-precision constant columns retain exact
 constant coefficients and samples. The double-precision second-kind
 adapter retains the mirrored FFT and borrows packed legacy inputs before
-transforming. A native single-precision plan miss uses the same Chebyshev
-FFT formulas with serial Float32 radix-2 or Bluestein work arrays. The
-legacy FFTW 3.3.8 grouping remains available for bit comparisons.
+transforming. At this step, a native single-precision plan miss used the
+same Chebyshev FFT formulas with serial Float32 radix-2 or Bluestein work
+arrays. The [Phase 2 follow-up](@ref "Follow-up fixes") records the move to
+FFTW.jl plans for all transforms. The legacy FFTW 3.3.8 grouping remains
+available for bit comparisons.
 
 Native evaluation uses Clenshaw. The Xeon sweep crossed 3,999, 4,000,
 4,001 and 8,193 coefficients independently with 3,999, 4,000, 4,001 and
@@ -2441,7 +2443,8 @@ Operations prepare all worker plans on the calling task. Workers execute
 their plans concurrently without taking the planner lock. Root subdivision
 builds its matrices before taking the subdivision cache lock to publish them.
 Native single-precision Chebyshev transforms scale large inputs by a power
-of two before the backward FFT and undo the scale during normalization.
+of two before either FFT direction and undo the scale at the output.
+The backward transform also divides by the FFT length.
 
 Core checks each loaded precision library for its planner-count query.
 It scopes changes to the precision being planned and restores the count
