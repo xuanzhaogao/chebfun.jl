@@ -1,6 +1,6 @@
 # Port of tests/chebfun/test_aaatrig.m
 using ChebfunCore, Chebfun1D, Test, LinearAlgebra, Random, SpecialFunctions
-using ChebfunCore: linspace, warning_off, warning_on
+using ChebfunCore: linspace, mmod, warning_off, warning_on
 
 _mgamma_t(x::Real) = (x <= 0 && isinteger(x)) ? Inf : gamma(x)
 
@@ -93,7 +93,7 @@ _mgamma_t(x::Real) = (x <= 0 && isinteger(x)) ? Inf : gamma(x)
         # A couple of tests of residues (as in MATLAB, these use the default form)
         X = linspace(-1.337, 2, 537)
         r, pol, res = aaatrig(cot.(X / 2) .* exp.(1im * tan.(X / 2)), X; nargout = 3)
-        ii = findall(abs.(mod.(real.(pol), 2 * pi)) .< 1e-8)
+        ii = findall(abs.(mmod.(real.(pol), 2 * pi)) .< 1e-8)
         @test length(ii) == 1 && abs(res[ii[1]] - 2) < 1e-10
         r, pol, res = aaatrig(tan.(X / 2) .* log.(5 .+ sin.(X)), X; nargout = 3)
         ii = findall(abs.(pol .- pi) .< 1e-8)
