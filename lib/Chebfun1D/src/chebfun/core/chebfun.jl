@@ -45,7 +45,15 @@ Keyword arguments are an extra Julia convenience: flags as `kw = true`
 (`trig = true`, `splitting = true`, `vectorize = true`, ...) and preferences as
 `name = value` (`eps = 1e-10`, `maxdegree = 100`, ...).
 """
-Base.@nospecializeinfer function chebfun(@nospecialize(args...); kw...)
+Base.@nospecializeinfer chebfun(@nospecialize(op::Function), @nospecialize(args...); kw...) =
+    _chebfun_construct((op, args...), kw)
+
+Base.@nospecializeinfer chebfun(@nospecialize(args...); kw...) =
+    _chebfun_construct(args, kw)
+
+# Keep the constructor body cached when a downstream package adds a
+# conversion method to the public generic (e.g. for a ChebMatrix).
+Base.@nospecializeinfer function _chebfun_construct(@nospecialize(args::Tuple), @nospecialize(kw))
     if !isempty(kw)
         args = (args..., _chebfun_kwargs2args(kw)...)
     end

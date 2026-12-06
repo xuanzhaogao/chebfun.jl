@@ -211,12 +211,13 @@ Base.@nospecializeinfer function _chebfun2_constructor(g::ChebFun2, @nospecializ
             end
 
             # Are the columns and rows resolved now?
+            # Use the default data explicitly so both phases share a constructor.
             if !resolvedCols
-                colTech = make(techy, msum(colVals, 2))
+                colTech = make(techy, msum(colVals, 2), MStruct())
                 resolvedCols = happinessCheck(colTech, nothing, msum(colVals, 2), colData, prefy)[1]
             end
             if !resolvedRows
-                rowTech = make(techx, msum(transpose(rowVals), 2))
+                rowTech = make(techx, msum(transpose(rowVals), 2), MStruct())
                 resolvedRows = happinessCheck(rowTech, nothing, msum(transpose(rowVals), 2),
                                               rowData, prefx)[1]
             end
@@ -511,7 +512,30 @@ Base.@nospecializeinfer function _sa_evalarrays(@nospecialize(op), x::AbstractAr
 end
 
 @noinline function _chebfun2_sampledense(op::F, x::Vector{Float64}, y::Vector{Float64}) where {F}
-    return [op(x[i], y[i]) for i in eachindex(x, y)]
+    n = length(x)
+    n == 0 && return Float64[]
+    v = op(x[1], y[1])
+    T = typeof(v)
+    vals = Vector{T}(undef, n)
+    @inbounds vals[1] = v
+    @inbounds for i in 2:n
+        v = op(x[i], y[i])
+        v isa T || return _chebfun2_samplemixed(op, x, y, vals, v, i)
+        vals[i] = v
+    end
+    return vals
+end
+
+Base.@nospecializeinfer @noinline function _chebfun2_samplemixed(
+    @nospecialize(op), x::Vector{Float64}, y::Vector{Float64}, @nospecialize(prefix),
+    @nospecialize(v), i::Int)
+    vals = Vector{Any}(undef, length(x))
+    copyto!(vals, 1, prefix, 1, i - 1)
+    vals[i] = v
+    @inbounds for j in (i + 1):length(x)
+        vals[j] = op(x[j], y[j])
+    end
+    return vals
 end
 
 @noinline _chebfun2_samplearrays(op::F, x, y) where {F} = map((a, b) -> op(a, b), x, y)

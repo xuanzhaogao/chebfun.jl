@@ -69,6 +69,14 @@ Base.@nospecializeinfer function helmholtz(f::BallFun, K, @nospecialize(BC), m, 
     # Boundary conditions
     BC1, BC2, bc = _ballfun_ComputeBoundary(BC, m, n, p, isNeumann)
 
+    # The callback-independent solve uses the concrete sample and matrix types.
+    spectral = (; DC2, S12, Mr, Mr2, DC1, Msin2, Ip, S02, DF2, Mcossin, DF1)
+    return _ballfun_helmholtz_solve(K, F, BC1, BC2, bc, m, n, p, isNeumann, spectral)
+end
+
+function _ballfun_helmholtz_solve(K, F, BC1, BC2, bc, m, n, p, isNeumann, spectral)
+    (; DC2, S12, Mr, Mr2, DC1, Msin2, Ip, S02, DF2, Mcossin, DF1) = spectral
+
     # Solution coefficients
     CFS = zeros(ComplexF64, m, p, n)
 

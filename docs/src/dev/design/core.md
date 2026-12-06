@@ -2539,10 +2539,16 @@ failures or errors.
 ## First-call results
 
 The legacy constructors and adaptive loops share compiled code across user
-callbacks. Sampling still specializes on the callable when evaluating a
-batch. Native approximation keeps the initial sampling path specialized so
-Julia can infer the sample shape and precision. Subsequent passes specialize
-on that layout, and `VecOp` still retains its concrete callback captures.
+callbacks. The dense pointwise samplers specialize a small loop on the
+callable and keep previously evaluated samples if a batch mixes return
+types. Native approximation specializes initial sampling to infer the sample
+shape and precision. Subsequent passes specialize on that layout, and
+`VecOp` retains its concrete callback captures.
+
+The explicit Runge–Kutta solvers dispatch on the normalized state and a
+callback-independent RHS wrapper before entering the stage loop. The
+wrapper also passes the time through a typed field, avoiding a boxed scalar
+at each RHS evaluation.
 
 On the workstation baseline, SnoopCompile attributed 11.75 seconds of
 inference in the small Laguerre recurrence probe to the unused explicit
@@ -2589,26 +2595,58 @@ from 349.67 to 79.04 seconds on the Xeon workstation. It replayed the saved
 R2025a reference and matched all 86 cases. All Julia shape and sampled
 fingerprint fields were bitwise identical to the baseline.
 
-The reduced workloads and shared ChebOp syntax rewrite brought the
+The initial workload reduction and shared ChebOp syntax rewrite brought the
 single-thread sum to 65.07 seconds, a 5.37× improvement over the baseline.
 All 86 cases again matched the R2025a reference and the baseline Julia
 fingerprints. The warmed median geometric mean was 0.592 times the
-baseline, and every case stayed within the 15% warm regression limit on
-this replay. Timings vary with workstation load. The full per-case
-report is in `/tmp/codex-firstcall/first-call-cases.md`.
+baseline on that replay. Independent, paired runs identified an `ode45`
+regression and measured an increase from 235.64 to 333.60 MB in local
+package images. These runs also found an import and a strict precompile
+regression.
 
-With both strict rebuilds pinned to the same CPUs and reusing third-party
-images, the final precompile took 671.24 seconds versus 660.59 seconds
-for the baseline. Local package images grew from 235.70 to 333.58 MB.
-Three alternating fresh process pairs on the same core put median cached
-import at 3.56 seconds before and 4.43 seconds after. That 24.2% increase
-exceeds the 10% import budget.
+The follow-up workloads exercise refinement of a ChebFun2 cross and a
+variable-coefficient collocation solve. The product worker compiles for
+the coefficient storage present at runtime, and collocation constructs its
+diagonal from concrete samples. The `chebfun` implementation lives behind
+a private function so adding the ChebMatrix conversion preserves the
+constructor body in the cache.
 
-In the final fresh umbrella probe, the second callbacks took 148 ms for
-`chebfun`, 191 ms for `chebfun2`, and 528 ms for the ChebOp probe that
-switches from constant to variable coefficients. Fresh callbacks that
-reuse an already exercised variable-coefficient operator shape took
-about 12 ms in the standalone Operators probe.
+### Review measurements
+
+The baseline was `7e8a477` on the Xeon Gold 6234 workstation with Julia
+1.13.4. The strict rebuilds used one worker on CPUs 3–4 and reused
+third-party images. Cached import is the median of four alternating
+fresh-process pairs on CPU 0. Callback times are the medians from three
+pairs using the original probe on the same core.
+
+| Measurement | Baseline | Revised |
+| --- | ---: | ---: |
+| Strict umbrella precompile (s) | 481.28 | 392.87 |
+| Local shared-library images (MB) | 235.63 | 248.61 |
+| Cached `using Chebfun` (s) | 3.93 | 4.54 |
+| New `chebfun` callback (ms) | 371 | 27 |
+| New `chebfun2` callback (ms) | 369 | 48 |
+| ChebOp switch to variable coefficients (ms) | 977 | 122 |
+
+The import increase exceeds 10%, and the variable-coefficient ChebOp
+probe exceeds 50 ms. SnoopCompile found 201 → 152 invalidation trees.
+Adding the ChebMatrix conversion no longer invalidated the general
+constructor's 124 dependents. BandedMatrices still invalidated the
+`Base.push!` specialization on `Vector{AbstractArray}` with zero
+descendants.
+
+The warmed `chebfun_ode45` wrapper took 14.47 → 9.36 ms and
+14.84 → 9.56 ms in two fresh-process pairs on CPU 13. Allocations
+fell from 133,113 to 86,958 per solve.
+
+The final single-thread replay on CPU 6 measured 254.90 → 126.76 seconds
+across 86 first calls, a 2.01× speedup. The sampled Julia values, shapes
+and coefficient counts matched the baseline bit for bit. All 86 cases
+agreed with the R2025a run. The warmed median geometric mean was 0.705
+times the baseline, with every case within the 15% per-case limit
+on this replay. The first-call sum remains above the 3× target.
+Sphere Poisson, classical ChebFun3 and ChebFun2 roots were the three
+longest first calls. [Per-case timings](firstcall-single.csv).
 
 ## Risks and open decisions
 

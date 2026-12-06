@@ -162,8 +162,10 @@ function times(f::ChebTech, g::ChebTech, varargin...)
     end
     happy = f.ishappy && g.ishappy
     F = _chebtech_native_family(typeof(f))
-    c = _chebtech_product_coefficients(F, f.coeffs, g.coeffs, happy,
-                                      _execution_threading())
+    # Legacy coefficient fields can hold either real or complex matrices.
+    # Compile the product for the storage actually present on this call.
+    c = Base.inferencebarrier(_chebtech_product_coefficients)(
+        F, f.coeffs, g.coeffs, happy, _execution_threading())
     f = copy(f)
     _chebtech_set_arith_coeffs!(f, c)
     f.ishappy = happy

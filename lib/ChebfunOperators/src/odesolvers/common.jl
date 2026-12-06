@@ -70,20 +70,24 @@ end
 
 (rhs::_ODERawRHS)(t, y) = rhs.callback(t, y, rhs.extras...)
 
-struct _ODECountedRHS{T,Promote,E<:Tuple}
+mutable struct _ODECountedRHS{T,Promote,E<:Tuple}
     raw::_ODERawRHS{E}
     nfe::Base.RefValue{Int}
+    t::Float64
 end
 
-function (rhs::_ODECountedRHS{T,Promote})(t, y) where {T,Promote}
+function (rhs::_ODECountedRHS{T,Promote})(t::Float64, y) where {T,Promote}
     rhs.nfe[] += 1
-    result = _ode_evalRHS(rhs.raw.callback, t, y, rhs.raw.extras, T, Val(Promote))
+    # The wrapper is local to the solve. Pass time through its unboxed field
+    # so dynamic dispatch on the callback needs no boxed time per stage.
+    rhs.t = t
+    result = _ode_evalRHS(rhs.raw.callback, rhs, y)
     return result::(Promote ? Union{Vector{Float64},Vector{ComplexF64}} : Vector{T})
 end
 
 # The callback and conversion specialize together, independently of the solver.
-@noinline function _ode_evalRHS(callback, t, y, extras, ::Type{T}, ::Val{Promote}) where {T,Promote}
-    fy = callback(t, y, extras...)
+@noinline function _ode_evalRHS(callback, rhs::_ODECountedRHS{T,Promote}, y) where {T,Promote}
+    fy = callback(rhs.t, y, rhs.raw.extras...)
     return _ode_vec(Promote ? _ode_eltype(y, fy) : T, fy)
 end
 
@@ -125,7 +129,7 @@ Base.@nospecializeinfer function _ode_arguments(
     length(f0) == neq || cheb_error("MATLAB:odearguments:SizeIC",
         "$solver: the number of elements of odefun(t0, y0) ($(length(f0))) must " *
         "equal the length of the initial conditions vector ($neq).")
-    fcn = _ODECountedRHS{T,promote_rhs,typeof(extras)}(raw, nfe)
+    fcn = _ODECountedRHS{T,promote_rhs,typeof(extras)}(raw, nfe, t0)
 
     rtol = odeget(options, "RelTol", 1e-3)
     (rtol isa Number && rtol > 0) || cheb_error("MATLAB:odearguments:RelTolNotPosScalar",
