@@ -175,10 +175,9 @@ See [validation](validation.md) for the test and MATLAB comparison workflow.
 
 ## Build the documentation
 
-Run these commands from the repository root. Open `docs/build/index.html`
-to preview the result.
-
-```sh
-julia --project=docs -e 'using Pkg; Pkg.develop(path="."); Pkg.instantiate()'
-julia --project=docs docs/make.jl
-```
+From the repository root, run `make init` to prepare the umbrella, library,
+and documentation environments, or `make init-docs` to prepare only the
+documentation environment. Run `make docs` and open `docs/build/index.html`,
+or run `make serve` for a live preview at `http://localhost:8000`.
+`make serve` installs LiveServer in the shared `@liveserver` environment
+if needed. Run `make figures` to regenerate the documentation figures.

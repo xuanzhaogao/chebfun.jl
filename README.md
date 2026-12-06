@@ -71,6 +71,18 @@ The test suite contains roughly 12,300 checks. The MATLAB `chebgui` is omitted
 by design. See [validation](docs/src/dev/validation.md) for coverage and known
 exceptions.
 
+## Development
+
+Run `make init` from the repository root to set up all local environments.
+Use `make test` for the numerical suites, `make test COMPONENTS="chebtech1 chebtech2"`
+for selected components, `make test-spin` for a standalone package, or
+`make test-umbrella` for a quick smoke run. Set `JOBS` to change the default
+of four parallel test processes, or select Julia with `make JL="julia +1.11"`.
+Use `make coverage` to collect coverage and `make update` to refresh
+dependencies within their compatibility bounds. Run `make docs` to build
+the documentation, `make serve` to preview it with LiveServer, or `make help`
+for the full target list.
+
 ## Attribution and citation
 
 Chebfun.jl is MIT-licensed. The license file also retains the original
