@@ -219,10 +219,11 @@ N = chebop(u -> diff(u, 2) - u, [-1, 1], "dirichlet")
 N \ 1
 ```
 
-From the checkout, install PackageCompiler in a separate environment and
-build the image. These commands name the Linux image explicitly.
+From the checkout, instantiate Chebfun and install PackageCompiler in a
+separate environment. These commands name the Linux image explicitly.
 
 ```sh
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
 julia --project=@chebfun-sysimage -e 'using Pkg; Pkg.add("PackageCompiler")'
 julia --project=@chebfun-sysimage -e '
     using PackageCompiler

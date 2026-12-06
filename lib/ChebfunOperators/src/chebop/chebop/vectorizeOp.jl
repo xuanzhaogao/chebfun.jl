@@ -106,8 +106,14 @@ end
 function _chebop_vectorizeBody(m::Method)
     ci = Base.uncompressed_ast(m)
     ci isa Core.CodeInfo || return nothing
-    body = [_chebop_vectorizeCalls(stmt, ci.code) for stmt in ci.code]
-    all(i -> body[i] === ci.code[i], eachindex(body)) && return nothing
+    original = ci.code
+    body = copy(original)
+    changed = false
+    for i in eachindex(original)
+        body[i] = _chebop_vectorizeCalls(original[i], original)
+        changed |= body[i] !== original[i]
+    end
+    changed || return nothing
     ci.code = body
     return _ChebopVectorizedBody(m, ci, ReentrantLock(), nothing)
 end
@@ -158,7 +164,7 @@ function _chebop_compileVectorized(f::_ChebopVectorized, sig, sparams)
     end
 end
 
-function _chebop_vectorizeCalls(stmt, code)
+Base.@nospecializeinfer function _chebop_vectorizeCalls(@nospecialize(stmt), code::Vector{Any})
     stmt isa Expr || return stmt
     if stmt.head === :new
         # A nested anonymous body has its own method. At the construction
@@ -202,14 +208,21 @@ function _chebop_vectorizeCalls(stmt, code)
                 end
             end
             if newOp !== nothing
-                args = [_chebop_vectorizeCalls(arg, code) for arg in stmt.args[2:end]]
+                args = Vector{Any}(undef, length(stmt.args) - 1)
+                for i in eachindex(args)
+                    args[i] = _chebop_vectorizeCalls(stmt.args[i + 1], code)
+                end
                 return Expr(:call, GlobalRef(@__MODULE__, newOp), args...)
             end
         end
     end
-    args = [_chebop_vectorizeCalls(arg, code) for arg in stmt.args]
-    all(i -> args[i] === stmt.args[i], eachindex(args)) && return stmt
-    return Expr(stmt.head, args...)
+    args = copy(stmt.args)
+    changed = false
+    for i in eachindex(args)
+        args[i] = _chebop_vectorizeCalls(args[i], code)
+        changed |= args[i] !== stmt.args[i]
+    end
+    return changed ? Expr(stmt.head, args...) : stmt
 end
 
 function _chebop_vectorizeClosureType(operand, code)

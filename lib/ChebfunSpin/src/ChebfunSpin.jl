@@ -8,7 +8,7 @@ Base.Experimental.@max_methods 1
 using LinearAlgebra
 using SparseArrays
 using FFTW
-using PrecompileTools: @setup_workload
+using PrecompileTools: @setup_workload, @compile_workload
 using SpecialFunctions
 using Random
 using Printf

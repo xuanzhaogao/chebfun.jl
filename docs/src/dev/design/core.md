@@ -2567,17 +2567,70 @@ RHS wrapper. The ordinary Float64 path passes the time through a typed field.
 If a mass solve promotes the initial derivative, the step controller and RHS
 preserve the promoted stage times.
 
+Against `e82087b`, the ChebFun2 callback regression raises the same
+`BoundsError` with default Julia flags. In the `ode45` regression for
+`2y′ = -y`, the initial RHS evaluation uses a Float64 time and the
+adaptive stages use BigFloat times. All 12 mesh points and the final
+value agree bit for bit.
+
 The Laguerre dispatcher infers the long asymptotic expansions only when it
 selects them. The Hermite Airy expansion evaluates the same terms in a scalar
 kernel to avoid compiling nested broadcast expressions. The legacy quotient
 keeps the refinement callback out of the fit's type parameters. The native
 quotient retains its typed refinement to preserve return-type inference.
 
+ChebOp rewrites lowered statements in the existing `Vector{Any}` layout.
+This removes compilation of widening collectors when a callback introduces
+new statement types. The one-dimensional gallery defers inference of the
+Blasius solve, Daubechies construction, and motto until the selected branch
+runs.
+
 The package workloads exercise small problems through the same constructor,
 quadrature, rootfinding, discretization, and solver paths as the benchmarks.
 They include both collocation and coefficient-space solves and both adaptive
 and classic ChebFun3 construction. The geometry workloads sample low-rank
 functions and solve low-order problems.
+
+The single-thread Julia replays used fresh processes on the same Xeon Gold
+6234 core and reused the R2025a reference. Against `e82087b`, the sum of
+median per-case first calls fell from 259.76 s to 71.32 s (3.64×). The two
+pairs measured 326.40 → 73.92 s and 193.13 → 68.71 s. All 86 sampled
+fingerprints and shapes matched the baseline bit for bit. All 86 cases
+agreed with MATLAB at the benchmark tolerances. The final replay after
+the scalar ChebFun2 grid check took 67.27 s, with the same 86 fingerprint
+matches and 86 MATLAB agreements. [Per-case timings](firstcall-single.csv).
+
+The final strict-cache probes used three alternating fresh-process pairs.
+The median times for new callbacks were 30.7 ms for ChebFun, 24.3 ms for
+ChebFun2, and 17.9 ms for the shifted ChebOp callback with the previously
+exercised coefficient shape. The first constant-to-variable coefficient
+transition took 121.0 ms. The second SphereFun callback took 97.5 → 114.5 ms.
+
+The warm per-case median ratios from the interleaved replay had a
+geometric mean of 0.951. Longer follow-ups on another pinned core put
+the largest remaining increase at 10.1%.
+
+Clean strict precompile took 366.28 → 535.14 s (+46.1%) with two
+precompile workers pinned to the same CPU set. The nine local native
+package images grew from 234.67 to 325.02 MB (+38.5%).
+
+Five alternating imports from the paired strict-build caches took a median
+of 3.99 → 5.02 s, with ranges of 3.90–4.13 s and 4.97–5.10 s. This
+exceeded the 15% budget. Import profiling attributed
+the extra work to restoration of package images and verification of
+their method graphs. SnoopCompile found 111 → 100 package-caused Base
+invalidation pairs and the same 124 method ambiguities.
+
+The largest first calls in the final replay were AAAtrig (3.66 s),
+adaptive SphereFun construction (3.17 s), and classic ChebFun3
+construction (2.90 s). Continuous quasimatrix QR took 2.66 s.
+The profiling runs attributed their remaining compilation to the AAAtrig
+pole pencil, SphereFun's second adaptive phase and Fourier transforms,
+and the local ChebTech factorization. The wider workload experiment took
+63.30 s in a quick replay and 772.81 s to build on CPU 21. The matched
+clean comparison for the earlier interrupted workload took 389.11 → 608.87 s
+on CPU 22, exceeding the 50% build cap. A smaller experiment raised
+cached import by 15.9% and took 90.76 s in its quick replay.
 
 ## Risks and open decisions
 

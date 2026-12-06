@@ -219,12 +219,12 @@ Base.@nospecializeinfer function _chebfun2_constructor(g::ChebFun2, @nospecializ
             isHappy = resolvedRows & resolvedCols
 
             # STOP if degree is over maxLength:
-            sampleCheck = [m, n] .< maxSample
-            if !all(sampleCheck)
-                k = findall(.!sampleCheck)
+            sampleCheck = (m < maxSample[1], n < maxSample[2])
+            k = findfirst(!, sampleCheck)
+            if k !== nothing
                 cheb_warn("CHEBFUN:CHEBFUN2:constructor:notResolved",
                           @sprintf("Unresolved with maximum CHEBFUN length: %u.",
-                                   Int(maxSample[k[1]])))
+                                   Int(maxSample[k])))
                 failure = true
             end
         end
