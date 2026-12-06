@@ -81,9 +81,17 @@ function _chebtech_fftcols(u::AbstractMatrix{T}; inverse=false, matlab_batch=fal
     out = Matrix{ComplexF32}(undef, n, m)
     isempty(out) && return out
     kind = inverse ? :bwd : :fwd
-    for j in axes(u, 2)
-        col = _fft_exec(kind, n, view(u, :, j), ComplexF32, ComplexF32, threading)
-        out[:, j] = inverse ? col ./ Float32(n) : col
+    normalization = Float32(n)
+    # Leave room for the unnormalized backward FFT to sum both components
+    # of every sample. Fold the power-of-two input scale into normalization.
+    input_scale = inv(4f0 * Float32(nextpow(2, n)))
+    limit = floatmax(Float32) * input_scale
+    for (j, col) in enumerate(eachcol(u))
+        needs_scale = inverse && any(z -> max(abs(real(z)), abs(imag(z))) > limit, col)
+        input = needs_scale ? col .* input_scale : col
+        transformed = _fft_exec(kind, n, input, ComplexF32, ComplexF32, threading)
+        divisor = needs_scale ? normalization * input_scale : normalization
+        out[:, j] = inverse ? transformed ./ divisor : transformed
     end
     return out
 end

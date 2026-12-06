@@ -2438,7 +2438,10 @@ creates fresh plans and process-local plan reuse starts with Julia 1.12.
 A cache miss releases the workspace lock before waiting on FFTW.jl's
 planner lock, then checks the cache again. Planning errors propagate.
 Operations prepare all worker plans on the calling task. Workers execute
-their plans concurrently without taking the planner lock.
+their plans concurrently without taking the planner lock. Root subdivision
+builds its matrices before taking the subdivision cache lock to publish them.
+Native single-precision Chebyshev transforms scale large inputs by a power
+of two before the backward FFT and undo the scale during normalization.
 
 Core checks each loaded precision library for its planner-count query.
 It scopes changes to the precision being planned and restores the count

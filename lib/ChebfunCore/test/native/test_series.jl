@@ -163,3 +163,17 @@ end
         end
     end
 end
+
+@testset "Native Chebyshev coefficients from large single-precision samples" begin
+    serial = ExecutionOptions(threading=:serial)
+    for family in (Chebyshev1, Chebyshev2), T in (Float32, ComplexF32)
+        u = fill(T(2f37), 17)
+        u[1] = T(2.1f37)
+        T === ComplexF32 && (u[3] += ComplexF32(0, 1f36))
+        actual = coefficients(from_values(family, u; execution=serial))
+        expected = coefficients(from_values(family, widen.(u); execution=serial))
+        @test eltype(actual) === T
+        @test all(isfinite, actual)
+        @test maximum(abs, actual - expected) <= 8eps(Float32) * maximum(abs, expected)
+    end
+end
