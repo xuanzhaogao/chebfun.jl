@@ -208,7 +208,8 @@ end
         end)
         pref = MStruct(refinementFunction="resampling", maxLength=33, sampleTest=false)
         f = ctor(op, nothing, pref)
-        @test batches == [17, 33]
+        # The full grid that changed width is sampled again on restart.
+        @test batches == [17, 33, 33]
         @test ishappy(f) && length(f) == 3
         @test feval(f, [0.375]) ≈ [0.375 0.140625] atol=8eps()
     end

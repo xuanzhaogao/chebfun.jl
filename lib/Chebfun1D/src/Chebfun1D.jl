@@ -53,7 +53,7 @@ include("toplevel/pswf.jl")
 include("toplevel/intmat.jl")
 include("precompile.jl")
 
-export Fun
+export Fun, breakpoints, pointvalues, coefficients, ncoefficients
 
 export @chebvar, aaa, aaatrig, addBreaks, addBreaksAtRoots, anyDelta, arcLength, atan2, atan2d,
     blowup, BndFun, bndfun, cell2quasi, cf, changeMap, changeTech, cheb2cell, cheb2quasi,

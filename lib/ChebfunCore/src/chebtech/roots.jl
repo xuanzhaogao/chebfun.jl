@@ -158,7 +158,7 @@ const _ROOTS_TRIGHT = Ref{Union{Nothing,Matrix{Float64}}}(nothing)
 const _CHEBTECH_SUBDIVISION_LOCK = ReentrantLock()
 const _ROOTS_SPLITPOINT = -0.004849834917525  # (an arbitrary number)
 
-_chebptsAB(n, a, b) = (x = chebpts(ChebTech2, n); b .* (x .+ 1) ./ 2 .+ a .* (1 .- x) ./ 2)
+_chebptsAB(n, a, b) = (x = _chebtech_fit_nodes(ChebTech2, n, Float64); b .* (x .+ 1) ./ 2 .+ a .* (1 .- x) ./ 2)
 
 function _roots_subdivisionMatrix(a, b)
     x = _chebptsAB(513, a, b)
@@ -321,7 +321,7 @@ function _chebtech_legacy_extrema(tech, c::AbstractMatrix{Float64})
     pos = similar(vals)
     m == 0 && return vals, pos
     dc = n <= 1 ? c : _computeDerCoeffs(c)
-    xpts = chebpts(tech, n)
+    xpts = _chebtech_fit_nodes(tech, n, Float64)
     for j in 1:m
         v, x = _chebtech_legacy_extrema_column(tech, view(c, :, j), view(dc, :, j), xpts)
         vals[1, j], vals[2, j] = v

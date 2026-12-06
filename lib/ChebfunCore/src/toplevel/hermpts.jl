@@ -53,73 +53,80 @@ function hermpts(n::Real, varargin...; nargout::Int = 1)
 
     probabilist = type == "prob"
     if n > 1 && method == "LAG"
-        return _point_grids_legacy_output(nargout, _hermpts_rule(n, Val(:lag), probabilist)...)
+        result = Tuple{Vector{Float64},Vector{Float64},Matrix{Float64}}
+        rule = _quadrature_run(result, _hermpts_lag, (n, probabilist))
+    else
+        rule = _hermpts_rule(n, method, probabilist)
     end
-    return _point_grids_legacy_output(nargout, _hermpts_rule(n, method, probabilist)...)
+    return _point_grids_legacy_output(nargout, rule...)
 end
 
 function _hermpts_rule(n::Int, method::String, probabilist::Bool)
-    local x::Vector{Float64}, w::Vector{Float64}, v::Vector{Float64}
-    # Three cases:
-    #
-    #  N < 20:  Use Golub-Welsch
-    #  20 < N < 200: Use Newton's method with recurrence relation.
-    #  N >= 200: Use asymptotic formulae.
-
     if n == 1
-        x = [0.0]
-        w = [sqrt(pi)]
-        v = [1.0]
-    elseif (n < 21 && method == "default") || method == "GW"
-        # GW, see [1]
-        beta = sqrt.(0.5 .* collect(1:n-1))              # 3-term recurrence coeffs
-        T = diagm(1 => beta, -1 => beta)          # Jacobi matrix
-        D, V = eigen(Symmetric(T))                # Eigenvalue decomposition
-        indx = msortperm(D)
-        x = D[indx]                               # Hermite points
-        w = sqrt(pi) .* V[1, indx] .^ 2           # weights
-        v = abs.(V[1, indx])                      # Barycentric weights
-        v = v ./ maximum(v)                       # Normalize
-        v[2:2:n] .= -v[2:2:n]
-
-        # Enforce symmetry:
-        h = div(n, 2)
-        ii = 1:h
-        x = x[ii]
-        w = w[ii]
-        vmid = v[h+1]
-        v = v[ii]
-        if isodd(n)
-            x = [x; 0.0; -x[end:-1:1]]
-            w = [w; sqrt(pi) - sum(2 .* w); w[end:-1:1]]
-            v = [v; vmid; v[end:-1:1]]
-        else
-            x = [x; -x[end:-1:1]]
-            w = [w; w[end:-1:1]]
-            v = [v; -v[end:-1:1]]
-        end
-    elseif method == "GLR"
-        # GLR, see [2]
-        x, ders = _hermpts_alg0_Herm(n)          # Nodes and H_n'(x)
-        w = (2 .* exp.(-x .^ 2) ./ ders .^ 2)    # Quadrature weights
-        v = exp.(-x .^ 2 ./ 2) ./ ders           # Barycentric weights
-        v = v ./ maximum(abs.(v))                # Normalize
-        if iseven(n)
-            ii = (div(n, 2)+1):n
-            v[ii] .= -v[ii]
-        end
-    elseif (n < 200 && method == "default") || method == "REC"
-        x, w, v = _hermpts_rec(n)
+        x, w, v = [0.0], [sqrt(pi)], [1.0]
     else
-        x, w, v = _hermpts_asy(n)
+        rule = if (n < 21 && method == "default") || method == "GW"
+            _hermpts_gw
+        elseif method == "GLR"
+            _hermpts_glr
+        elseif (n < 200 && method == "default") || method == "REC"
+            _hermpts_rec
+        else
+            _hermpts_asy
+        end
+        x, w, v = _quadrature_run(NTuple{3,Vector{Float64}}, rule, (n,))
     end
 
     x, w = _hermpts_normalize(x, w, probabilist)
     return x, w, v
 end
 
+function _hermpts_gw(n)
+    # GW, see [1]
+    beta = sqrt.(0.5 .* collect(1:n-1))              # 3-term recurrence coeffs
+    T = diagm(1 => beta, -1 => beta)          # Jacobi matrix
+    D, V = eigen(Symmetric(T))                # Eigenvalue decomposition
+    indx = msortperm(D)
+    x = D[indx]                               # Hermite points
+    w = sqrt(pi) .* V[1, indx] .^ 2           # weights
+    v = abs.(V[1, indx])                      # Barycentric weights
+    v = v ./ maximum(v)                       # Normalize
+    v[2:2:n] .= -v[2:2:n]
+
+    # Enforce symmetry:
+    h = div(n, 2)
+    ii = 1:h
+    x = x[ii]
+    w = w[ii]
+    vmid = v[h+1]
+    v = v[ii]
+    if isodd(n)
+        x = [x; 0.0; -x[end:-1:1]]
+        w = [w; sqrt(pi) - sum(2 .* w); w[end:-1:1]]
+        v = [v; vmid; v[end:-1:1]]
+    else
+        x = [x; -x[end:-1:1]]
+        w = [w; w[end:-1:1]]
+        v = [v; -v[end:-1:1]]
+    end
+    return x, w, v
+end
+
+function _hermpts_glr(n)
+    # GLR, see [2]
+    x, ders = _hermpts_alg0_Herm(n)          # Nodes and H_n'(x)
+    w = (2 .* exp.(-x .^ 2) ./ ders .^ 2)    # Quadrature weights
+    v = exp.(-x .^ 2 ./ 2) ./ ders           # Barycentric weights
+    v = v ./ maximum(abs.(v))                # Normalize
+    if iseven(n)
+        ii = (div(n, 2)+1):n
+        v[ii] .= -v[ii]
+    end
+    return x, w, v
+end
+
 # The MATLAB LAG route returns a matrix of barycentric weights.
-function _hermpts_rule(n::Int, ::Val{:lag}, probabilist::Bool)
+function _hermpts_lag(n::Int, probabilist::Bool)
     if isodd(n) # Odd n
         nh = div(n - 1, 2)
         x, w = _lagpts_rule(nh, (0.0, Inf), "default", 1 / 2)
@@ -337,7 +344,11 @@ end
 function _hermpts_asy(n)
     # HERMPTS_ASY, fast and accurate Hermite nodes and weights using asymptotic
     # expansions.
-    x, w, v = _hermpts_asy0(n)
+    return _hermpts_fold(n, _hermpts_asy0(n))
+end
+
+function _hermpts_fold(n, rule::NTuple{3,Vector{T}}) where {T}
+    x, w, v = rule
     if mod(n, 2) == 1                              # fold out
         x = [-x[end:-1:1]; x[2:end]]
         w = [w[end:-1:1]; w[2:end]]
@@ -351,12 +362,16 @@ function _hermpts_asy(n)
         v = [v[end:-1:1]; -v]
         v = v ./ maximum(abs.(v))
     end
-    return x, w, v
+    return convert(NTuple{3,Vector{Float64}}, (x, w, v))
 end
 
 # Compute Hermite nodes and weights using asymptotic formula
 function _hermpts_asy0(n)
     x0 = _hermpts_HermiteInitialGuesses(n)   # get initial guesses
+    return _hermpts_asy0(n, x0)
+end
+
+function _hermpts_asy0(n, x0::Vector{T}) where {T}
     t0 = x0 ./ sqrt(2 * n + 1)
     theta0 = acos.(t0)                        # convert to theta-variable
     val = similar(theta0)
@@ -374,7 +389,7 @@ function _hermpts_asy0(n)
     ders = x .* val .+ sqrt(2) .* dval
     w = exp.(-x .^ 2) ./ ders .^ 2             # quadrature weights
     v = exp.(-x .^ 2 ./ 2) ./ ders             # Barycentric weights
-    return x, w, v
+    return (x, w, v)::NTuple{3,Vector{T}}
 end
 
 # HERMPOLY_ASY evaluation hermite poly using Airy asymptotic formula in
@@ -508,8 +523,8 @@ function _hermpts_HermiteInitialGuesses(n)
                    1 / 5 * 2^(4 / 3) .* airyrts .^ 2 .* nu^(-1 / 3) .+
                    (11 / 35 - a^2 .- 12 / 175 .* airyrts .^ 3) ./ nu .+
                    (16 / 1575 .* airyrts .+ 92 / 7875 .* airyrts .^ 4) .* 2^(2 / 3) .* nu^(-5 / 3) .-
-                   (15152 / 3031875 .* airyrts .^ 5 .+ 1088 / 121275 .* airyrts .^ 2) .* 2^(1 / 3) .* nu^(-7 / 3))
-    x_init_airy = real.(x_init[end:-1:1])
+                   (15152 / 3031875 .* airyrts .^ 5 .+ 1088 / 121275 .* airyrts .^ 2) .* 2^(1 / 3) .* nu^(-7 / 3))::Union{Vector{Float64},Vector{ComplexF64}}
+    x_init_airy = real.(x_init[end:-1:1])::Vector{Float64}
 
     # Tricomi initial guesses. Equation (2.1) in [1]. Originally in [2].
     # These initial guesses are good near x = 0 . Note: zeros of besselj(+/-.5,x)
@@ -527,14 +542,17 @@ function _hermpts_HermiteInitialGuesses(n)
     end
 
     tnk = cos.(Tnk0 ./ 2) .^ 2
-    x_init_sin = msqrt(nu .* tnk .- (5 ./ (4 .* (1 .- tnk) .^ 2) .- 1 ./ (1 .- tnk) .- 1 .+ 3 * a^2) ./ 3 ./ nu)
+    x_init_sin = msqrt(nu .* tnk .- (5 ./ (4 .* (1 .- tnk) .^ 2) .- 1 ./ (1 .- tnk) .- 1 .+ 3 * a^2) ./ 3 ./ nu)::Union{Vector{Float64},Vector{ComplexF64}}
+    return _hermpts_join_guesses(x_init_sin, x_init_airy, m, n)
+end
 
+function _hermpts_join_guesses(x_init_sin::Vector{T}, x_init_airy::Vector{Float64}, m, n) where {T}
     # Patch together
     p = 0.4985 + eps()
-    x_init = [x_init_sin[1:floor(Int, p * n)]; x_init_airy[ceil(Int, p * n):end]]
+    x_init = T[x_init_sin[1:floor(Int, p * n)]; x_init_airy[ceil(Int, p * n):end]]
 
     if mod(n, 2) == 1
-        x_init = [0; x_init]
+        x_init = T[0; x_init]
         x_init = x_init[1:m+1]
     else
         x_init = x_init[1:m]
@@ -547,6 +565,10 @@ function _hermpts_rec(n)
     # Compute Hermite nodes and weights using Newton iteration with the
     # three-term recurrence.
     x0 = _hermpts_HermiteInitialGuesses(n)
+    return _hermpts_rec(n, x0)
+end
+
+function _hermpts_rec(n, x0::Vector)
     x0 = x0 .* sqrt(2)
     for kk in 1:10
         val, dval = _hermpts_hermpoly_rec(n, x0)
@@ -562,20 +584,7 @@ function _hermpts_rec(n)
     w = exp.(-x .^ 2) ./ dval .^ 2              # Quadrature weights
     v = exp.(-x .^ 2 ./ 2) ./ dval              # Barycentric weights
 
-    if mod(n, 2) == 1                           # fold out
-        x = [-x[end:-1:1]; x[2:end]]
-        w = [w[end:-1:1]; w[2:end]]
-        w = (sqrt(pi) / sum(w)) .* w
-        v = [v[end:-1:1]; v[2:end]]
-        v = v ./ maximum(abs.(v))
-    else
-        x = [-x[end:-1:1]; x]
-        w = [w[end:-1:1]; w]
-        w = (sqrt(pi) / sum(w)) .* w
-        v = [v[end:-1:1]; -v]
-        v = v ./ maximum(abs.(v))
-    end
-    return x, w, v
+    return _hermpts_fold(n, (x, w, v))
 end
 
 # Evaluation of scaled Hermite poly using recurrence

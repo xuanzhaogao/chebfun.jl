@@ -10,19 +10,25 @@ weights `w` (a Vector, MATLAB row), the barycentric weights `v` and the
 angles `t` (`x = cos(t)`).
 """
 function chebpts(::Type{ChebTech1}, n::Integer; nargout::Int = 1)
+    T = ChebTech1
+    x = _chebtech_fit_nodes(T, n, Float64)
+    nargout <= 1 && return x
     if n == 0
-        x = Float64[]; w = Float64[]; v = Float64[]; t = Float64[]
+        w = Float64[]; v = Float64[]; t = Float64[]
     elseif n == 1
-        x = [0.0]; w = [2.0]; v = [1.0]; t = [pi / 2]
+        w = [2.0]; v = [1.0]; t = [pi / 2]
     else
-        x = [sin(pi * (k / (2 * n))) for k in (-n+1):2:(n-1)]
-        nargout <= 1 && return x
         w = quadwts(ChebTech1, n)
         v = nargout > 2 ? barywts(ChebTech1, n) : Float64[]
         t = nargout > 3 ? angles(ChebTech1, n) : Float64[]
     end
-    nargout <= 1 && return x
     return x, w, v, t
+end
+
+function _chebtech_fit_nodes(::Type{ChebTech1}, n, ::Type{Float64})
+    n == 0 && return Float64[]
+    n == 1 && return [0.0]
+    return [sin(pi * (k / (2 * n))) for k in (-n+1):2:(n-1)]
 end
 
 """Port of `chebtech1.angles`: angles of the 1st-kind points (`x = cos(t)`)."""
@@ -134,14 +140,13 @@ function _chebtech_transform(::Type{ChebTech1}, values, ::Val{true}, threading)
     native = _r2r_transform(values, FFTW.REDFT10, inv(n);
                             first_output=0.5, reverse_input=true, parity=:coefficients, threading)
     native === nothing || return native
-    # Infer the FFT fallback only when the native transform declines the input.
-    return Base.inferencebarrier(_chebtech1_values_fft)(values, threading)::Matrix{eltype(values)}
+    return _chebtech1_values_fft(values, threading)
 end
 
-function _chebtech1_values_fft(values, threading)
+@noinline function _chebtech1_values_fft(values::AbstractMatrix{T}, threading) where {T}
     n = size(values, 1)
-    isEven = vec(mmaxdim(abs.(values .- flipud(values)), 1) .== 0)
-    isOdd = vec(mmaxdim(abs.(values .+ flipud(values)), 1) .== 0)
+    isEven = _chebtech_reflection_zero(-, values)
+    isOdd = _chebtech_reflection_zero(+, values)
     R = real(eltype(values))
     w = [2 * _chebtech1_fft_rotation(k, n, R) for k in 0:n-1]
     tmp = [values[n:-1:1, :]; values]
@@ -155,7 +160,7 @@ function _chebtech1_values_fft(values, threading)
     end
     coeffs[2:2:end, isEven] .= 0
     coeffs[1:2:end, isOdd] .= 0
-    return coeffs
+    return coeffs::Matrix{T}
 end
 vals2coeffs(T::Type{ChebTech1}, values::AbstractVector) = vec(vals2coeffs(T, _tomat(values)))
 vals2coeffs(T::Type{ChebTech1}, values::Number) = values
@@ -178,13 +183,13 @@ function _chebtech_transform(::Type{ChebTech1}, coeffs, ::Val{false}, threading)
     native = _r2r_transform(coeffs, FFTW.REDFT01, 0.5;
                             first_input=2, reverse_output=true, parity=:values, threading)
     native === nothing || return native
-    return Base.inferencebarrier(_chebtech1_coeffs_fft)(coeffs, threading)::Matrix{eltype(coeffs)}
+    return _chebtech1_coeffs_fft(coeffs, threading)
 end
 
-function _chebtech1_coeffs_fft(coeffs, threading)
+@noinline function _chebtech1_coeffs_fft(coeffs::AbstractMatrix{T}, threading) where {T}
     n, m = size(coeffs)
-    isEven = vec(mmaxdim(abs.(coeffs[2:2:end, :]), 1) .== 0)
-    isOdd = vec(mmaxdim(abs.(coeffs[1:2:end, :]), 1) .== 0)
+    isEven = @views map(_chebtech_zero_max, eachcol(coeffs[2:2:end, :]))
+    isOdd = @views map(_chebtech_zero_max, eachcol(coeffs[1:2:end, :]))
     # The zero phase is positive in MATLAB's negative rotation vector.
     R = real(eltype(coeffs))
     w = [_chebtech1_fft_rotation(k, n, R) / 2 for k in 0:-1:(1-2n)]
@@ -193,16 +198,15 @@ function _chebtech1_coeffs_fft(coeffs, threading)
     w[n+2:end] = -w[n+2:end]
     c_mirror = [coeffs; ones(eltype(coeffs), 1, m); coeffs[end:-1:2, :]]
     c_weight = c_mirror .* w
-    values = _chebtech_fftcols(c_weight; matlab_batch=true, threading)
-    values = values[n:-1:1, :]
-    if eltype(coeffs) <: Real
-        values = real.(values)
+    transformed = _chebtech_fftcols(c_weight; matlab_batch=true, threading)
+    values = if T <: Real
+        _chebtech_project_values(real.(transformed), n, isEven, isOdd)
     elseif isreal(im .* coeffs)
-        values = im .* imag.(values)
+        _chebtech_project_values(im .* imag.(transformed), n, isEven, isOdd)
+    else
+        _chebtech_project_values(transformed, n, isEven, isOdd)
     end
-    values[:, isEven] = (values[:, isEven] .+ flipud(values[:, isEven])) ./ 2
-    values[:, isOdd] = (values[:, isOdd] .- flipud(values[:, isOdd])) ./ 2
-    return values
+    return values isa Matrix{T} ? values : Matrix{T}(values)
 end
 coeffs2vals(T::Type{ChebTech1}, coeffs::AbstractVector) = vec(coeffs2vals(T, _tomat(coeffs)))
 coeffs2vals(T::Type{ChebTech1}, coeffs::Number) = coeffs
@@ -239,44 +243,6 @@ function alias(::Type{ChebTech1}, coeffs::AbstractMatrix, m::Integer)
     return coeffs[1:m, :]
 end
 alias(T::Type{ChebTech1}, coeffs::AbstractVector, m::Integer) = vec(alias(T, reshape(coeffs, :, 1), m))
-
-# Port of the subfunctions of @chebtech1/refine.m.
-Base.@nospecializeinfer function _refineResampling(::Type{ChebTech1}, @nospecialize(op), values, pref)
-    n, giveUp = _resamplingSize(values, pref)
-    giveUp && return values, true
-    x = chebpts(ChebTech1, n)
-    return evalop(op, x), false
-end
-
-Base.@nospecializeinfer function _refineNested(::Type{ChebTech1}, @nospecialize(op), values, pref)
-    if isempty(values)
-        # We're just starting out:
-        return _refineResampling(ChebTech1, op, values, pref)
-    end
-    # Compute new n by tripling (1st-kind grids are nested by factors of 3):
-    n = size(values, 1)
-    if n < pref.maxLength && 3 * n > pref.maxLength
-        # Sample at maxLength points (no nesting possible).
-        n = Int(pref.maxLength)
-        x = chebpts(ChebTech1, n)
-        return evalop(op, x), false
-    elseif n < pref.maxLength
-        n = 3 * n
-        x = chebpts(ChebTech1, n)
-        x1 = x[1:3:end-2]
-        x3 = x[3:3:end]
-        v1 = evalop(op, x1)
-        v3 = evalop(op, x3)
-        T = promote_type(eltype(values), eltype(v1), eltype(v3))
-        newValues = Matrix{T}(undef, n, size(v1, 2))
-        newValues[1:3:n, :] = v1
-        newValues[3:3:n, :] = v3
-        newValues[2:3:n, :] = values
-        return newValues, false
-    else
-        return values, true
-    end
-end
 
 """Port of `chebtech1.bary`: barycentric evaluation of values at 1st-kind points."""
 function bary(::Type{ChebTech1}, x, fvals)

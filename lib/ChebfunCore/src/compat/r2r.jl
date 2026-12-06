@@ -2,8 +2,8 @@
 # records dimensions, strides, alignment and flags on the plan. Every cached
 # plan uses dimension 1 and ESTIMATE. Julia workers use one-thread plans.
 const _R2RNumber = Union{Float32,Float64,ComplexF32,ComplexF64}
-struct _R2RWorkspace{T,P}
-    plan::P
+struct _R2RWorkspace{T}
+    plan::FFTW.r2rFFTWPlan{T,Vector{Int32},true,2,Tuple{Int}}
     input::Matrix{T}
 end
 _fft_workspace_bytes(work::_R2RWorkspace) = sizeof(work.input)
@@ -30,11 +30,10 @@ struct _R2RAdapter{R}
 end
 
 function _r2r_lease(cache, kind, ::Type{T}, n, m, slot, points) where {T}
-    work, key = _fft_lease(cache, (T, Int32(kind), n, m, slot), points) do
+    return _fft_lease(cache, (T, Int32(kind), n, m, slot), points, _R2RWorkspace{T}, real(T)) do
         buf = Matrix{T}(undef, n, m)
         _R2RWorkspace(FFTW.plan_r2r!(buf, kind, (1,); flags=FFTW.ESTIMATE), buf)
     end
-    return work::_R2RWorkspace{T}, key
 end
 
 function _r2r_cleanup!(out, u, col, parity, n)

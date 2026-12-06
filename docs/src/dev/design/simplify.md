@@ -1615,3 +1615,244 @@ full sampling and both thread configurations.
   with the user.
 - Select the production callback ABI in gate 1 using the latency,
   inference, dispatch and world-age probes.
+
+## Gate 1 results
+
+Gate 1 uses the merged first-call revision `0f349f35` as its base. The
+existing `ChebFun` stores the result. Native and legacy Chebyshev fills share
+one adaptive fit with concrete numeric arrays. Its sampling packet takes the
+nodes, expected width and sampling mode, and returns an owned vector or
+matrix of the selected element type. An owned batch also accommodates the
+legacy singleton-row sample check. The packet is created once per fit attempt.
+The legacy entry restarts a full-grid width change at the grid that exposed
+it, using the previous running scale. A numeric promotion replays the
+bounded construction from its original input. The native entry checks the
+shape against the initial sample layout.
+
+### Callback ABI
+
+The independent probe used a 65-point batch, four type-distinct scalar
+callbacks per fresh process and an eight-step driver. The first call and
+each new callback were timed separately after import, using Julia 1.13.4,
+one Julia and BLAS thread and CPU 7. The numbers below are medians over
+three processes per candidate, in milliseconds.
+
+| Candidate | First | Second | Third | Fourth | ABI checks per process |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `Core.OpaqueClosure` | 370.61 | 18.50 | 18.17 | 19.17 | 9 passed |
+| FunctionWrappers 1.1.3 | 326.56 | 12.21 | 12.01 | 12.24 | 6 passed, 3 failed |
+
+On Julia 1.11.9 the corresponding opaque times were 405.07, 58.49,
+16.00 and 16.40 ms. The wrapper took 353.82, 68.31, 26.65 and
+25.81 ms. The ABI checks gave the same counts as Julia 1.13.4.
+Both candidates inferred the driver result for `Float64` and
+`ComplexF64` and propagated callback exceptions. The wrapper failed the
+three checks that require the original method world after redefinition,
+during a retry and from a task. The opaque closure retained that world.
+Julia 1.11 constructs the same opaque signature through a typed callable
+because its opaque-closure macro accepts only the argument signature.
+The candidate JET probe reports the two opaque call sites for each type.
+It reports three dispatches in FunctionWrappers' reinitialization branch.
+
+JET identifies the indirect call in `_chebtech_sample` as dynamic. The
+optimized LLVM calls the opaque closure's saved function pointer with the
+typed node array, unboxed width and unboxed sampling mode. LLVM invokes
+the saved specialization directly and returns the selected concrete array.
+The custom refinement and convergence packets use that same calling
+convention at their respective invocation sites. The built-in fit omits
+those hook packets from its specialization.
+
+Artifacts are under `/tmp/codex-simplify1`. `callback-abi.jl` and
+`callback-abi-111.jl` exercise the two candidates. The stacked environments
+are `jet` and `jet111`. The production probes save full JET output and
+optimized IR. `runs/simplify1/base` is an archive of the base revision.
+
+### Numerical and inference checks
+
+The paired prototype fixtures exercised bounded real and complex
+construction, arithmetic, calculus, roots, and callback restarts. All 81
+coefficient matrices retained their shapes and numeric bits. Nine acquired
+complex storage with zero imaginary coefficients. The sampled values,
+point values, integrals and roots had zero maximum difference. The
+width-change case replayed the 33-point grid and kept its samples and
+coefficients. The native call raised a shape error.
+
+The 86 paired benchmark fingerprints matched bitwise. The supplemental
+replay also compared 930 stored coefficient arrays from the 53 cases that
+return coefficient-bearing results. Their shapes and bits agreed across
+the two revisions. Artifacts are in `accessors/benchmark-base` and
+`accessors/benchmark-gate-postfix`.
+
+With JET 0.13.5, each first- and second-kind typed forward or inverse
+transform reported seven inherited diagnostics for both numeric types.
+These were Base task recursion, exception display and wait paths, and
+FFTW deferred plan destruction. The adaptive fit reported those same
+seven plus the opaque sampling invocation. The sampled array type
+was concrete in optimized IR in every case. The public entry delegates
+preference parsing and interval assembly to the legacy 1D boundary.
+
+The workspace probes checked eight concrete lease signatures on Julia
+1.13.4 and 1.11.9. The 1,200 FFT fingerprints matched bitwise on each of
+bundled FFTW 3.3.11 and the system 3.3.8 backend. The unfiltered lease
+and transform reports are in the `workspace` directory. A further 324
+first- and second-kind transform fixtures matched bitwise with FFTW
+3.3.8, including real and complex buffers and both transform directions.
+
+Two original test sites use revised internal expectations.
+`test/native/test_adaptive.jl` expects the exposed full grid to be sampled
+again on a width restart. `test/misc/test_point_grids.jl` points the Hermite
+inference assertion at the selected Laguerre-reduction worker.
+
+### Tracked Julia source lines
+
+| Package | Base | Gate 1 | Change |
+| --- | ---: | ---: | ---: |
+| Chebfun1D | 28,091 | 28,232 | +141 |
+| ChebfunCore | 21,778 | 22,029 | +251 |
+| ChebfunGeometries | 13,487 | 13,487 | +0 |
+| ChebfunMultivariate | 17,606 | 17,606 | +0 |
+| ChebfunOperators | 22,024 | 22,024 | +0 |
+| ChebfunSpin | 3,311 | 3,311 | +0 |
+| Chebfun | 1,988 | 1,988 | +0 |
+
+### Quadrature first calls
+
+Each value is a median in milliseconds from three alternating fresh pairs,
+with built package images and one Julia and BLAS thread on the same pinned
+CPU. Output hashes agreed across the regime probes. The raw cases, settings
+and traces are in `quadrature/release`.
+
+| Rule | Base | Gate 1 |
+| --- | ---: | ---: |
+| Laguerre, 299 points | 8.85 | 8.64 |
+| Laguerre, 300 points | 48.68 | 34.53 |
+| Laguerre, 1,000 points | 33.71 | 33.75 |
+| Laguerre, 3,000 points | 8.13 | 8.08 |
+| Hermite Golub–Welsch, 20 points | 549.67 | 320.25 |
+| Hermite recurrence, 21 points | 618.92 | 4.58 |
+| Hermite asymptotic, 200 points | 520.70 | 5.17 |
+| Jacobi recurrence, 99 points | 5.97 | 5.94 |
+| Jacobi asymptotic, 100 points | 331.55 | 11.58 |
+| Jacobi boundary rule, 20 points | 345.74 | 54.85 |
+| Jacobi FastGaussQuadrature recurrence, 100 points | 5.74 | 5.70 |
+
+The selected FastGaussQuadrature recurrence also matched the public
+selector bitwise for 144 qualified inputs. The integrated eight-thread
+quadrature suite passed 745 assertions. JET found no runtime dispatch
+in the migrated recurrence, asymptotic expansion or interior loops.
+The typed Jacobi boundary evaluator has inherited Base task and
+library diagnostics. The broader boundary driver also reports
+dispatch in the legacy collocation setup.
+
+### Construction and solver traces
+
+The fresh umbrella probes used CPU 7 and package images on Julia 1.13.4.
+Each process timed the first callback and three different callbacks in
+the same numeric call shape. Times are medians in milliseconds over
+three alternating fresh pairs using the matched release images.
+
+| Entry | Base first | Gate 1 first | Base subsequent | Gate 1 subsequent |
+| --- | ---: | ---: | --- | --- |
+| `chebfun` | 449.78 | 906.57 | 27.01, 26.28, 26.72 | 28.59, 27.70, 35.29 |
+| `chebfun2` | 1,169.91 | 1,234.71 | 17.35, 17.00, 16.99 | 17.25, 24.33, 17.02 |
+| Linear ChebOp | 5,248.99 | 4,763.38 | 18.84, 14.19, 14.27 | 17.45, 13.84, 13.83 |
+| Nonlinear ChebOp | 2,194.08 | 2,171.39 | | |
+
+The first `chebfun` segment emitted 18 trace lines in each revision,
+with three package-owned instances in the base and five in Gate 1.
+Each subsequent segment emitted two lines, including one package-owned
+instance for the new callback. The Float64 segments had no unrelated
+ComplexF64, BigFloat or Float32 workers. The adaptive specialization is
+keyed by numeric buffers, the basis and hook signatures. It is reused
+across callback identities. The first `chebfun2`, linear ChebOp and
+nonlinear ChebOp segments emitted 28, 97 and 57 trace lines in the base
+and 27, 107 and 58 in Gate 1.
+
+The cached import medians were 4.490 seconds for both revisions.
+The scripts and final traces are `closure-probe.jl`,
+`measure-closure-final.sh` and `closure-final-*.log`.
+
+### Cold package builds
+
+Both builds used fresh image directories, the same frozen third-party
+cache, CPU set 4,5, one Julia and BLAS thread and two precompile tasks.
+Each compiled 10 local packages or extensions and reused 89 dependency
+images.
+
+| Measurement | Base | Gate 1 |
+| --- | ---: | ---: |
+| Cold precompile wall time | 565.59 s | 537.57 s |
+| Local package images | 307.486 MiB | 293.156 MiB |
+
+The builds can be repeated with `precompile-clean.sh` and
+`SIMPLIFY1_STAGED` pointing to the frozen dependency depot. The two logs
+are `precompile-base-release.log` and `precompile-gate-release.log`.
+
+### Native and standalone tests
+
+| Run | Pass | Fail | Error | Broken or skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Native, Julia 1.13.4, eight threads | 3,114 | 0 | 0 | 0 |
+| Native, Julia 1.11.9, eight threads | 3,039 | 0 | 0 | 0 |
+| Standalone ChebfunCore | 6,905 | 0 | 0 | 0 |
+| Standalone Chebfun1D | 3,195 | 0 | 0 | 0 |
+| Standalone ChebfunOperators | 2,412 | 0 | 0 | 0 |
+| Standalone ChebfunMultivariate | 2,296 | 0 | 0 | 2 |
+| Standalone ChebfunGeometries | 1,457 | 0 | 0 | 0 |
+| Standalone ChebfunSpin | 77 | 0 | 0 | 0 |
+
+The Multivariate outcomes are the documented periodic composition
+comparison and the FFTW 3.3.8 check skipped with the bundled backend.
+The 1D rerun includes the fix for the return-type classifier's
+bottom-type case. The original invalid `VecOp` test exercises the
+expected callback exception.
+
+The full numerical dispatcher covered 46 components. With the corrected
+`chebfun` component rerun it reported 13,506 pass, zero fail or error,
+and two expected broken or skipped checks. The original dispatcher log,
+component rerun and consolidated counts are `full-final.log`,
+`chebfun-postfix.log` and `component-results.md`.
+
+### Full benchmarks
+
+The timed pair alternated revisions case by case in separate fresh
+processes. Both followed the original 86-case order and used the same
+benchmark manifest, FFTW 3.3.11 and OpenBLAS 0.3.30. The single-thread
+pair used CPU 7. The default pair used CPU set `0-3,6-7,28-29` and
+eight Julia, FFTW and BLAS threads. Package import and case setup were
+outside the first-call timers.
+
+| Configuration | MATLAB R2025a agreement | Base first-call sum | Gate 1 first-call sum | Warm geometric mean from full pair |
+| --- | ---: | ---: | ---: | ---: |
+| Single thread | 86/86 | 51.34 s | 48.35 s | 0.970 |
+| Default threads | 86/86 | 55.46 s | 49.72 s | 0.946 |
+
+The full pair retained the original sampling budget and used at least
+five timing samples for every case in both revisions. The raw Julia
+and MATLAB results, metadata and comparison tables are under
+`runs/simplify1/{base,gate}-interleaved`. Run
+`interleaved-pair.py single interleaved` and repeat with `default`
+to regenerate the Julia timing and fingerprint data.
+
+Cases above the 1.15 warm limit in the full pair were replayed in
+three further paired processes per configuration, with alternating
+revision order. The retest ratio uses the median of the three
+trial medians for each revision. Each timed trial used the original
+benchmark inputs, sample limits and thread policy.
+
+| Configuration | Case | Full-pair ratio | Retest ratio |
+| --- | --- | ---: | ---: |
+| Single | `quasimatrix_svd` | 1.555 | 0.985 |
+| Single | `idct` | 1.232 | 1.011 |
+| Single | `diffmat_periodic` | 1.283 | 1.009 |
+| Single | `ultras_diffmat` | 2.016 | 0.940 |
+| Default | `nufft2` | 1.280 | 0.734 |
+| Default | `nonlinear_bvp` | 5.654 | 1.105 |
+| Default | `chebfun3_adaptive` | 2.668 | 0.985 |
+
+With those targeted retests the single-thread geometric mean is
+0.952 and the maximum is 1.095. In the default configuration the
+geometric mean is 0.911 and the maximum is 1.138. The raw retest
+files are under `runs/simplify1/{base,gate}-outlier{1,2,3}`. See
+`measure-outliers.sh` and `warm-targets.py` for the replay and
+aggregation.

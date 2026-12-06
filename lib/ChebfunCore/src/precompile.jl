@@ -61,11 +61,20 @@
         a ./ (2 + a)
         chebtech2(cos)
         quadrature(JacobiGrid(0.25, 0.75), 42)
+        # The selectors infer only the chosen rule. Retain the first-call
+        # coverage of the default regimes with small representative inputs.
+        jacpts(20, 0.25, 0.75, "ASY"; nargout=2)
+        jacpts(99, 0.1, 2.0; nargout=2)
+        jacpts(101, 0.25, 0.75; nargout=2)
         chop_index(zeros(17))
         barycentric!(Vector{Float64}(undef, 3), [-0.8, 0.0, 0.5],
                      [1.0, 0.0, 1.0], [-1.0, 0.0, 1.0], [0.5, -1.0, 0.5])
+        hermpts(20; nargout=2)
+        hermpts(21; nargout=2)
         hermpts(200; nargout=2)
         lagpts(32; nargout=2)
+        lagpts(32, "GW"; nargout=2)
+        lagpts(32, "GLR"; nargout=2)
         # First order using the Riemann–Hilbert branch.
         lagpts(3000; nargout=2)
         diffmat(17)

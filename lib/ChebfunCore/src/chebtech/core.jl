@@ -80,7 +80,7 @@ function _chebtech_fftcols(u::AbstractMatrix{T}; inverse=false, matlab_batch=fal
     n, m = size(u)
     out = Matrix{ComplexF32}(undef, n, m)
     isempty(out) && return out
-    kind = inverse ? :bwd : :fwd
+    kind = inverse ? Val(:bwd) : Val(:fwd)
     normalization = inverse ? Float32(n) : 1f0
     # Leave room for the unnormalized FFT to sum both components of every
     # sample. Fold the power-of-two input scale into the output divisor.
@@ -340,9 +340,9 @@ Port of @chebtech1/refine.m and @chebtech2/refine.m: dispatch to the
 Base.@nospecializeinfer function refine(T::Type{<:ChebTech}, @nospecialize(op), values = zeros(0, 0), pref = techPref(T))
     refFunc = pref.refinementFunction
     if refFunc isa Union{AbstractString,Symbol} && lowercase(String(refFunc)) == "nested"
-        values, giveUp = _refineNested(T, op, values, pref)
+        values, giveUp = _chebtech_refine_legacy(T, op, values, pref, _NestedRefinement)
     elseif refFunc isa Union{AbstractString,Symbol} && lowercase(String(refFunc)) == "resampling"
-        values, giveUp = _refineResampling(T, op, values, pref)
+        values, giveUp = _chebtech_refine_legacy(T, op, values, pref, _ResamplingRefinement)
     else
         values, giveUp = refFunc(op, values, pref)
     end

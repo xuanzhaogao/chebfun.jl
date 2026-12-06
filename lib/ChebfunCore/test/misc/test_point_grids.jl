@@ -160,7 +160,7 @@ end
     @test (@inferred core._jacpts_asy(256, 0.25, 0.75, 1)) isa NTuple{3,Vector{Float64}}
     @test (@inferred core._lagpts_rule(64, (0.0, Inf), "default", 0.0)) isa NTuple{3,Vector{Float64}}
     @test (@inferred core._hermpts_rule(64, "default", false)) isa NTuple{3,Vector{Float64}}
-    @test (@inferred core._hermpts_rule(64, Val(:lag), false)) isa Tuple{Vector{Float64},Vector{Float64},Matrix{Float64}}
+    @test (@inferred core._hermpts_lag(64, false)) isa Tuple{Vector{Float64},Vector{Float64},Matrix{Float64}}
     @test (@inferred core._radaupts_rule(42, 0.25, 0.75, execution)) isa NTuple{3,Vector{Float64}}
     @test (@inferred core._lobpts_rule(42, 0.25, 0.75, execution)) isa NTuple{3,Vector{Float64}}
     real_rule = NTuple{4,Vector{Float64}}

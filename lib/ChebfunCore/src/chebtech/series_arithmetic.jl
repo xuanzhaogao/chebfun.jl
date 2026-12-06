@@ -90,7 +90,7 @@ end
 _chebtech_quotient_grid(a::Number, F, n, threading) = a
 function _chebtech_quotient_grid(c::AbstractMatrix, T::Type{<:ChebTech}, n, threading)
     data = _chebtech_pad_columns(c, n, size(c, 2))
-    return _chebtech_legacy_fit_transform(T, data, Val(false), threading)
+    return narrowreal(_chebtech_legacy_fit_transform(T, data, Val(false), threading))
 end
 function _chebtech_quotient_grid(c::AbstractVecOrMat, F, n, threading)
     data = _chebtech_pad_columns(_tomat(c), n, size(c, 2))
@@ -121,12 +121,9 @@ function (ref::_ChebQuotientRefinement)(op, previous, options)
     return _chebtech_quotient_pack(v ./ w, ref.value_type), false
 end
 
-_chebtech_quotient_pack(data, ::Type{Nothing}) = narrowreal(data)
 _chebtech_quotient_pack(data::AbstractArray{T}, ::Type{T}) where {T<:_R2RNumber} = data
 _chebtech_quotient_pack(data, ::Type{T}) where {T} = T.(data)
 
-_chebtech_quotient_interleave(previous, next, n, ::Type{Nothing}) =
-    narrowreal(_interleave(previous, next, n))
 function _chebtech_quotient_interleave(previous, next, n, ::Type)
     values = similar(previous, n, Base.tail(size(previous))...)
     @views _tomat(values)[1:2:n, :] .= _tomat(previous)
@@ -134,31 +131,19 @@ function _chebtech_quotient_interleave(previous, next, n, ::Type)
     return values
 end
 
-# Reuse the legacy fit across quotient operands and technology kinds. The
-# refinement still specializes on the coefficient storage for grid evaluation.
-struct _ChebtechLegacyQuotientRefinement
-    refinement::_ChebQuotientRefinement
-end
-
-function (ref::_ChebtechLegacyQuotientRefinement)(op, previous, options)
-    return Base.inferencebarrier(ref.refinement)(op, previous, options)
-end
-
-function _chebtech_refine_custom(sample::_ChebtechLegacySampler, previous,
-                                 o::ApproximationOptions{R,E,_ChebtechLegacyQuotientRefinement}) where {R,E}
-    return o.refinement(sample.op, previous, o)
-end
-
 function _chebtech_legacy_quotient(T, a, b, n)
     threading = _execution_threading()
     # The ordinary composition contract can use the typed refinement loop.
     # Keep the compatibility transform grouping, real narrowing and checks.
-    ref = _ChebtechLegacyQuotientRefinement(_ChebQuotientRefinement(T, a, b, Nothing, threading))
+    value_type = eltype(a) <: Complex || eltype(b) <: Complex ? ComplexF64 : Float64
+    ref = _ChebQuotientRefinement(T, a, b, value_type, threading)
     o = ApproximationOptions(; refinement=ref, min_samples=n, sample_test=false)
     values, _ = ref(/, nothing, o)
-    sample = _ChebtechLegacySampler(/)
-    c, happy, _, _, last_values = _chebtech_adaptive_fit(_chebtech_native_family(T), sample, values,
-        o, 1.0, zeros(size(values, 2)), threading)
+    C = typeof(values)
+    refine = _chebtech_refine_callback(ref, /, o, C, true)
+    callbacks = _ChebtechFitCallbacks{C,Float64}(nothing, refine, nothing, true)
+    c, happy, _, _, last_values = _chebtech_adaptive_fit(_chebtech_native_family(T), callbacks, values,
+        _chebtech_numeric_options(o), 1.0, zeros(size(values, 2)), threading)
     f = T()
     _chebtech_set_arith_coeffs!(f, c)
     f.ishappy = happy

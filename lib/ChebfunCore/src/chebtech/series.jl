@@ -207,6 +207,24 @@ function _chebtech_series_transform(F, u::AbstractMatrix{T}, dir, threading) whe
     return dest
 end
 
+function _chebtech_fit_transform(F, legacy::Bool, values::C, dir, threading) where {C}
+    if legacy
+        out = _chebtech_legacy_fit_transform(_chebtech_series_tech(F), values, dir, threading)
+        return out isa C ? out : C(out)
+    end
+    return _chebtech_series_transform(F, values, dir, threading)::C
+end
+
+function _chebtech_legacy_fit_transform(T, values, dir, threading)
+    size(values, 1) <= 1 && return values
+    if T === ChebTech2
+        # Keep one batched transform, with FFTW selecting threads by size.
+        return _chebtech_transform(T, _chebtech2_fft_input(values), dir, threading;
+                                   r2r_chunking=false)
+    end
+    return _chebtech_data_transform(T, values, dir, threading)
+end
+
 function _chebtech_preserve_constants!(dest, input, ::Val{true})
     for (c, v) in zip(eachcol(dest), eachcol(input))
         value = first(v)

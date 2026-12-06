@@ -172,6 +172,7 @@ _ChebtechInitialSampler(op::O, ::Type{T}) where {O,T} =
 (s::_ChebtechInitialSampler)(x::Vector{R}) where {R} =
     _chebtech_native_sample(s.op, x, R, s.value_type)
 
+# Trigonometric construction retains these sampling adapters until its migration.
 struct _ChebtechNativeSampler{O,C}
     op::O
     layout::C
@@ -187,7 +188,164 @@ struct _ChebtechLegacySampler
 end
 (s::_ChebtechLegacySampler)(x) = evalop(s.op, x)
 
-_chebtech_fit_nodes(T, n, ::Type{Float64}) = chebpts(T, n)
+_chebtech_refine_custom(sample::_ChebtechNativeSampler, previous, o) =
+    _chebtech_custom_batch(o.refinement, sample.op, previous, o, false)
+
+# Opaque closures capture the current method world. Each packet has the same
+# input and output types for every callable with this sample representation.
+const TypedCallback{Y,A} = Core.OpaqueClosure{A,Y}
+
+@static if VERSION < v"1.12"
+    # Julia 1.11 accepts an opaque closure argument signature only. Give
+    # its inferred return type through a concrete callable with an erased
+    # payload, including when the user's callback always throws.
+    struct _ChebtechCallbackThunk{Y}
+        f::Any
+    end
+
+    Base.@nospecializeinfer @noinline function (thunk::_ChebtechCallbackThunk{Y})(args...) where {Y}
+        return thunk.f(args...)::Y
+    end
+end
+
+Base.@nospecializeinfer @noinline function _chebtech_typed_callback(
+    @nospecialize(f), ::Type{Y}, ::Type{A}) where {Y,A}
+    @static if VERSION < v"1.12"
+        thunk = _ChebtechCallbackThunk{Y}(f)
+        return Base.Experimental.@opaque A ((args...) -> thunk(args...))
+    else
+        return Base.Experimental.@opaque (A -> Y) ((args...) -> f(args...))
+    end
+end
+
+@enum _ChebtechSampleMode::UInt8 _ChebtechNestedBatch _ChebtechFullGrid _ChebtechCheckBatch
+
+struct _ChebtechWiden <: Exception
+    value::ComplexF64
+end
+
+# A full-grid width change invalidates the interleaved sample buffers.
+struct _ChebtechResize <: Exception
+    rows::Int
+    width::Int
+end
+
+struct _ChebtechFitCallbacks{C,R,F,H}
+    sample::Union{Nothing,TypedCallback{C,Tuple{Vector{R},Int,_ChebtechSampleMode}}}
+    refine::F
+    converge::H
+    legacy::Bool
+
+    function _ChebtechFitCallbacks{C,R}(sample, refine::F, converge::H, legacy) where {C,R,F,H}
+        return new{C,R,F,H}(sample, refine, converge, legacy)
+    end
+end
+
+function _chebtech_sample(callbacks::_ChebtechFitCallbacks{C,R}, x::Vector{R}, width::Int,
+                          mode::_ChebtechSampleMode) where {C,R}
+    # JET flags this call as dynamic. The opaque closure lowers to its saved
+    # thunk pointer and the input and output types are fixed by the packet.
+    return something(callbacks.sample)(x, width, mode)
+end
+
+Base.@nospecializeinfer @noinline function _chebtech_sample_callback(
+    @nospecialize(op), ::Type{C}, ::Type{R}, legacy::Bool,
+    detect_complex::Bool=false, resize::Bool=true) where {C,R}
+    sample = if legacy
+        (x, width, mode) -> _chebtech_legacy_batch(op, x, C, width, mode, detect_complex, resize)
+    else
+        (x, width, mode) -> _chebtech_native_batch(op, x, C, width)
+    end
+    return _chebtech_typed_callback(sample, C, Tuple{Vector{R},Int,_ChebtechSampleMode})
+end
+
+Base.@nospecializeinfer function _chebtech_legacy_batch(
+    @nospecialize(op), x, ::Type{C}, width, mode, detect_complex, resize) where {C}
+    batch = _chebtech_legacy_samples(op, x, detect_complex)
+    eltype(C) <: Real && eltype(batch) <: Complex &&
+        throw(_ChebtechWiden(isempty(batch) ? 0im : first(batch)))
+    if (!resize || mode != _ChebtechCheckBatch) && size(batch, 2) != width
+        resize && mode == _ChebtechFullGrid && throw(_ChebtechResize(length(x), size(batch, 2)))
+        throw(DimensionMismatch("the callback changed the component width"))
+    end
+    if !resize && size(batch, 1) != length(x)
+        throw(DimensionMismatch("the callback changed the sample count"))
+    end
+    return batch isa C ? batch : C(batch)
+end
+
+function _chebtech_native_batch(op::O, x, ::Type{C}, width) where {O,C}
+    T = eltype(C)
+    batch = _chebtech_native_sample(op, x, real(T), T)
+    batch isa C && size(batch, 2) == width ||
+        throw(DimensionMismatch("the callback changed the sample layout or component width"))
+    return batch
+end
+
+# Known return types can use the established MATLAB conversion directly.
+# With an unknown return type, classify the actual samples before narrowing
+# an all-real complex batch.
+Base.@nospecializeinfer @noinline function _chebtech_legacy_samples(@nospecialize(op), x, detect_complex)
+    detect_complex || return evalop(op, x)
+    return _chebtech_classify_batch(op, x)
+end
+
+function _chebtech_classify_batch(op::O, x) where {O}
+    raw = _chebtech_raw_samples(t -> _evalpt(op, t), x)
+    values = _stackvals(raw, length(x))
+    return any(_chebtech_has_complex, raw) ? Matrix{ComplexF64}(values) : values
+end
+
+function _chebtech_classify_batch(op::VecOp, x)
+    raw = op(x)
+    values = _tomatrix_n(raw, length(x))
+    return _chebtech_has_complex(raw) ? Matrix{ComplexF64}(values) : values
+end
+
+_chebtech_has_complex(::Complex) = true
+_chebtech_has_complex(::Any) = false
+_chebtech_has_complex(x::AbstractArray) = eltype(x) <: Complex || any(_chebtech_has_complex, x)
+_chebtech_has_complex(x::Tuple) = any(_chebtech_has_complex, x)
+
+Base.@nospecializeinfer @noinline function _chebtech_refine_callback(
+    @nospecialize(refine), @nospecialize(op), o, ::Type{C}, legacy) where {C}
+    step = previous -> _chebtech_custom_batch(refine, op, previous, o, legacy)
+    return _chebtech_typed_callback(step, Tuple{C,Bool}, Tuple{C})
+end
+
+function _chebtech_custom_batch(refine, op, previous::C, o, legacy) where {C}
+    values, give_up = refine(op, previous, o)
+    give_up && return previous, true
+    if legacy
+        return values isa C ? values : C(values), false
+    end
+    n = size(values, 1)
+    0 < n <= o.max_length || throw(DimensionMismatch("custom refinement returned an invalid sample count"))
+    T = eltype(C)
+    packed = _chebtech_batch_samples(values, n, real(T), T)
+    return _chebtech_same_samples(packed, previous)::C, false
+end
+
+@noinline function _chebtech_converge_callback(o::ApproximationOptions{R}, ::Type{C}) where {R,C}
+    check = (coeffs, values, scale, hscale) -> begin
+        context = ConstructionContext(R; hscale, vscale=_chebtech_fit_metadata(values, scale))
+        result = o.convergence(coeffs, values, context, o)
+        happy, cutoff = result
+        tol = length(result) == 2 ? nothing : _chebtech_initial_scale(
+            _chebtech_option_tol(R, result[3]), size(coeffs, 2))
+        (happy, Int(cutoff), tol)
+    end
+    return _chebtech_typed_callback(check, Tuple{Bool,Int,Union{Nothing,Vector{R}}}, Tuple{C,C,Vector{R},R})
+end
+
+_chebtech_numeric_options(o::ApproximationOptions{R,E,_ApproximationMode,_ApproximationMode}) where {R,E} = o
+function _chebtech_numeric_options(o::ApproximationOptions{R}) where {R}
+    return ApproximationOptions(R; rtol=o.rtol, min_samples=o.min_samples, max_length=o.max_length,
+        fixed_length=o.fixed_length, extrapolate=o.extrapolate, sample_test=o.sample_test, turbo=o.turbo,
+        refinement=o.refinement isa _ApproximationMode ? o.refinement : _NestedRefinement,
+        convergence=o.convergence isa _ApproximationMode ? o.convergence : _StandardConvergence)
+end
+
 function _chebtech_fit_nodes(::Type{ChebTech1}, n, ::Type{Float32})
     n == 0 && return Float32[]
     return [sin(Float32(pi) * (Float32(k) / (2n))) for k in (1-n):2:(n-1)]
@@ -211,6 +369,18 @@ function _chebtech_sample_grid(T, sample, x, skip_endpoints)
         return _chebtech_endpoint_values(sample(x[2:end-1]))
     end
     return sample(x)
+end
+
+function _chebtech_full_batch(T, callbacks, x, width, skip_endpoints)
+    try
+        if T === ChebTech2 && skip_endpoints && length(x) > 1
+            return _chebtech_endpoint_values(_chebtech_sample(callbacks, x[2:end-1], width, _ChebtechFullGrid))
+        end
+        return _chebtech_sample(callbacks, x, width, _ChebtechFullGrid)
+    catch err
+        err isa _ChebtechResize || rethrow()
+        throw(_ChebtechResize(length(x), err.width))
+    end
 end
 
 function _chebtech_initial_fit(F, op::O, o::ApproximationOptions{R}, value_type) where {O,R}
@@ -283,8 +453,14 @@ Base.@nospecializeinfer function _chebtech_finish_fit(F::Type{S}, @nospecialize(
     end
     # Specialize the adaptive loop on the layout. The sampling kernel
     # receives the concrete callback through dispatch.
-    sampling = _ChebtechNativeSampler{Any,C}(op, similar(values, 0, Base.tail(size(values))...))
-    coeffs, happy, scale, tol, _ = _chebtech_adaptive_fit(F, sampling, values, o, context.hscale, initial_scale, threading)
+    R = real(eltype(C))
+    sample = _chebtech_sample_callback(op, C, R, false)
+    refine = o.refinement isa _ApproximationMode ? nothing :
+        _chebtech_refine_callback(o.refinement, op, o, C, false)
+    converge = o.convergence isa _ApproximationMode ? nothing : _chebtech_converge_callback(o, C)
+    callbacks = _ChebtechFitCallbacks{C,R}(sample, refine, converge, false)
+    coeffs, happy, scale, tol, _ = _chebtech_adaptive_fit(F, callbacks, values,
+        _chebtech_numeric_options(o), context.hscale, initial_scale, threading)
     if happy && o.turbo
         coeffs = _chebtech_turbo_fit(op, coeffs, o.fixed_length, threading)
         return _chebtech_series_from_data(F, coeffs::C, nothing, true, nothing, nothing, threading)
@@ -308,59 +484,67 @@ function _chebtech_initial_scale(scale::Vector, width)
     return copy(scale)
 end
 
-function _chebtech_refine_grid(T, sample, previous, o::ApproximationOptions{R}) where {R}
-    n = size(previous, 1)
-    if o.refinement === _ResamplingRefinement
-        m, give_up = _chebtech_resampling_size(n, o.min_samples, o.max_length)
+_chebtech_refine_grid(T, callbacks, previous, o::ApproximationOptions{R}) where {R} =
+    _chebtech_refine_grid(T, callbacks, previous, o.refinement, o.min_samples, o.max_length, o.extrapolate, R)
+
+function _chebtech_refine_grid(T, callbacks, previous, refinement, min_samples, max_length,
+                               extrapolate, ::Type{R}) where {R}
+    n, width = size(previous, 1), size(previous, 2)
+    if refinement === _ResamplingRefinement || isempty(previous)
+        m, give_up = _chebtech_resampling_size(isempty(previous) ? 0 : n, min_samples, max_length)
         give_up && return previous, true
         x = _chebtech_fit_nodes(T, m, R)
-        return _chebtech_sample_grid(T, sample, x, o.extrapolate), false
+        return _chebtech_full_batch(T, callbacks, x, width, extrapolate), false
     elseif T === ChebTech1
-        n >= o.max_length && return previous, true
-        m = min(3n, o.max_length)
+        n < max_length || return previous, true
+        m = 3n <= max_length ? 3n : Int(max_length)
         x = _chebtech_fit_nodes(T, m, R)
-        m < 3n && return sample(x), false
-        left = sample(x[1:3:end-2])
-        right = sample(x[3:3:end])
-        values = _chebtech_refined_storage(sample, previous, m, left, right)
+        m < 3n && return _chebtech_full_batch(T, callbacks, x, width, false), false
+        left = _chebtech_sample(callbacks, x[1:3:end-2], width, _ChebtechNestedBatch)
+        right = _chebtech_sample(callbacks, x[3:3:end], width, _ChebtechNestedBatch)
+        values = _chebtech_interleave_storage(callbacks, previous, m, left, right)
         values[1:3:m, :] = _tomat(left)
         values[2:3:m, :] = _tomat(previous)
         values[3:3:m, :] = _tomat(right)
     else
-        if n == 1
-            # The one-point second-kind grid at zero is nested in three
-            # points. With a two-point cap, take the endpoints instead.
-            m = min(3, o.max_length)
-            (m == 1 || (m == 2 && o.extrapolate)) && return previous, true
+        if n == 1 && !_chebtech_uses_legacy_grid(callbacks)
+            # The one-point native grid is nested in three points.
+            m = min(3, max_length)
+            (m == 1 || (m == 2 && extrapolate)) && return previous, true
             x = _chebtech_fit_nodes(T, m, R)
-            return _chebtech_sample_grid(T, sample, x, o.extrapolate), false
+            return _chebtech_full_batch(T, callbacks, x, width, extrapolate), false
         end
         m = 2n - 1
-        m > o.max_length && return previous, true
+        m > max_length && return previous, true
         x = _chebtech_fit_nodes(T, m, R)
-        new_samples = sample(x[2:2:end-1])
-        values = _chebtech_refined_storage(sample, previous, m, new_samples)
+        new_samples = _chebtech_sample(callbacks, x[2:2:end-1], width, _ChebtechNestedBatch)
+        values = _chebtech_interleave_storage(callbacks, previous, m, new_samples)
         values[1:2:m, :] = _tomat(previous)
         values[2:2:m, :] = _tomat(new_samples)
     end
     return values, false
 end
 
-_chebtech_refined_storage(::_ChebtechNativeSampler, previous, rows, batches...) =
+_chebtech_uses_legacy_grid(callbacks::_ChebtechFitCallbacks) = callbacks.legacy
+_chebtech_uses_legacy_grid(::_ChebtechLegacySampler) = true
+
+_chebtech_interleave_storage(::_ChebtechFitCallbacks, previous, rows, batches...) =
     similar(previous, rows, Base.tail(size(previous))...)
-_chebtech_refined_storage(::_ChebtechLegacySampler, previous, rows, batches...) =
+_chebtech_interleave_storage(::_ChebtechLegacySampler, previous, rows, batches...) =
     Matrix{promote_type(eltype(previous), map(eltype, batches)...)}(undef, rows, size(first(batches), 2))
 
-# A custom native refinement can maintain its own sampling state. The output
-# still passes through the same precision and shape checks before the fit.
-function _chebtech_refine_custom(sample::_ChebtechNativeSampler{O,C}, previous, o) where {O,C}
-    values, give_up = o.refinement(sample.op, previous, o)
-    give_up && return previous, true
-    n = size(values, 1)
-    0 < n <= o.max_length || throw(DimensionMismatch("custom refinement returned an invalid sample count"))
-    T = eltype(C)
-    packed = _chebtech_batch_samples(values, n, real(T), T)
-    return _chebtech_same_samples(packed, previous)::C, false
+_chebtech_sample(sample::_ChebtechLegacySampler, x, width, mode) = sample(x)
+
+function _chebtech_full_batch(T, sample::_ChebtechLegacySampler, x, width, extrapolate)
+    if T === ChebTech2 && extrapolate
+        return _chebtech_endpoint_values(sample(x[2:end-1]))
+    end
+    return sample(x)
+end
+
+Base.@nospecializeinfer function _chebtech_refine_legacy(T, @nospecialize(op), values, pref, mode)
+    return _chebtech_refine_grid(T, _ChebtechLegacySampler(op), values, mode, pref.minSamples,
+                                 pref.maxLength, T === ChebTech2 && pref.extrapolate, Float64)
 end
 
 function _chebtech_interpolation_values(T, values)
@@ -394,23 +578,6 @@ function _chebtech_fit_weights(::Type{ChebTech1}, n, ::Type{Float32})
     return w
 end
 
-_chebtech_fit_transform(F, sample::_ChebtechNativeSampler, values, dir, threading) =
-    _chebtech_series_transform(F, values, dir, threading)
-_chebtech_fit_transform(F, sample::_ChebtechLegacySampler, values, dir, threading) =
-    _chebtech_legacy_fit_transform(_chebtech_series_tech(F), values, dir, threading)
-
-function _chebtech_legacy_fit_transform(T, values, dir, threading)
-    if size(values, 1) <= 1
-        return values
-    end
-    if T === ChebTech2
-        # Keep one batched transform, with FFTW selecting threads by size.
-        return narrowreal(_chebtech_transform(T, _chebtech2_fft_input(values), dir, threading;
-                                              r2r_chunking=false))
-    end
-    return narrowreal(_chebtech_data_transform(T, values, dir, threading))
-end
-
 function _chebtech_fit_scales!(scales, values, finite_only)
     for (j, col) in enumerate(eachcol(values))
         s = scales[j]
@@ -424,14 +591,14 @@ function _chebtech_fit_scales!(scales, values, finite_only)
 end
 
 _chebtech_fit_rtol(tol::Real, columns) = fill(tol, columns)
-function _chebtech_fit_rtol(tol::Vector, columns)
+function _chebtech_fit_rtol(tol::Vector{R}, columns) where {R}
     isempty(tol) && throw(ArgumentError("rtol must have at least one entry"))
-    return length(tol) == columns ? copy(tol) : fill(mmaximum(tol), columns)
+    return length(tol) == columns ? copy(tol) : fill(mmaximum(tol)::R, columns)
 end
 
-function _chebtech_adaptive_fit(F, sample::S, values::C, o::ApproximationOptions{R},
-                                hscale::R, running_scale::Vector{R}, threading,
-                                legacy_state=nothing) where {S,C,R}
+@noinline function _chebtech_adaptive_fit(F, callbacks::_ChebtechFitCallbacks{C,R}, values::C,
+                                o::ApproximationOptions{R}, hscale::R,
+                                running_scale::Vector{R}, threading) where {C,R}
     T = _chebtech_series_tech(F)
     rtol = _chebtech_fit_rtol(o.rtol, size(values, 2))
     envelope = R[]
@@ -441,23 +608,23 @@ function _chebtech_adaptive_fit(F, sample::S, values::C, o::ApproximationOptions
         # Record only finite sampled values before interpolating NaNs or Infs.
         _chebtech_fit_scales!(running_scale, values, true)
         safe, mask_nan, mask_inf = _chebtech_interpolation_values(T, values)
-        coeffs = _chebtech_fit_transform(F, sample, safe, Val(true), threading)
+        coeffs = _chebtech_fit_transform(F, callbacks.legacy, safe, Val(true), threading)
         _chebtech_fit_scales!(fill!(sample_scale, R(NaN)), safe, false)
         copyto!(check_scale, running_scale)
-        if sample isa _ChebtechLegacySampler
+        if callbacks.legacy
             # MATLAB's happinessCheck also includes the scale of the current
             # coefficient expansion, obtained by transforming back to values.
-            value_check = _chebtech_fit_transform(F, sample, coeffs, Val(false), threading)
+            value_check = _chebtech_fit_transform(F, callbacks.legacy, coeffs, Val(false), threading)
             _chebtech_fit_scales!(check_scale, value_check, false)
         else
             check_scale .= mmax.(check_scale, sample_scale)
         end
-        happy, cutoff, tol = _chebtech_convergence_check(F, sample, coeffs, safe,
+        happy, cutoff, tol = _chebtech_convergence_check(F, callbacks, coeffs, safe,
             hscale, check_scale, sample_scale, rtol, o, envelope)
         if happy && o.sample_test
             # MATLAB normalizes the tolerance width for chopping only.
-            sample_tol = sample isa _ChebtechLegacySampler ? o.rtol : rtol
-            happy = _chebtech_sample_test(sample, coeffs, hscale, check_scale, sample_scale, sample_tol)
+            sample_tol = callbacks.legacy ? o.rtol : rtol
+            happy = _chebtech_sample_test(callbacks, coeffs, hscale, check_scale, sample_scale, sample_tol)
         end
         if happy
             coeffs = _chebtech_fit_truncate(coeffs, cutoff)
@@ -471,25 +638,13 @@ function _chebtech_adaptive_fit(F, sample::S, values::C, o::ApproximationOptions
             _tomat(safe)[mask_inf, :] .= eltype(safe)(Inf)
             values = safe
         end
-        refined, give_up = o.refinement isa _ApproximationMode ?
-            _chebtech_refine_grid(T, sample, values, o) : _chebtech_refine_custom(sample, values, o)
-        if give_up
-            return coeffs, false, sample_scale, tol, values
-        end
-        if legacy_state !== nothing && size(refined, 2) != length(running_scale)
-            # A fresh legacy grid can change width. Resume with the new batch
-            # and let the compatibility loop broadcast its scale row.
-            return _chebtech_resume_legacy_fit(T, sample, refined, running_scale, legacy_state...)
-        end
+        refine = callbacks.refine
+        # A custom refiner has the same opaque call boundary as sampling.
+        refined, give_up = refine === nothing ?
+            _chebtech_refine_grid(T, callbacks, values, o) : refine(values)
+        give_up && return coeffs, false, sample_scale, tol, values
         values = refined
     end
-end
-
-@noinline function _chebtech_resume_legacy_fit(T, sample, values, running_scale, data, pref)
-    data = copy(data)
-    data.vscale = rowmat(running_scale)
-    f, last_values = _chebtech_legacy_populate(T(), sample.op, data, pref, values)
-    return f.coeffs, f.ishappy, nothing, nothing, last_values
 end
 
 function _chebtech_fit_truncate(c, n)
@@ -505,9 +660,9 @@ function _chebtech_fit_truncate(c, n)
     return out
 end
 
-function _chebtech_sample_test(sample, coeffs, hscale::R, scale, sample_scale, rtol) where {R}
+function _chebtech_sample_test(callbacks, coeffs, hscale::R, scale, sample_scale, rtol) where {R}
     x = R[-0.357998918959666, 0.036785641195074]
-    op_vals = _tomat(sample(x))
+    op_vals = _tomat(_chebtech_sample(callbacks, x, size(coeffs, 2), _ChebtechCheckBatch))
     # MATLAB broadcasts a singleton callback row across both test points.
     nrows = size(op_vals, 1)
     nrows in (1, length(x)) ||
@@ -528,28 +683,27 @@ function _chebtech_sample_test(sample, coeffs, hscale::R, scale, sample_scale, r
     return !isempty(columns)
 end
 
-function _chebtech_convergence_check(F, sample, coeffs, values, hscale::R, scale,
+function _chebtech_convergence_check(F, callbacks, coeffs, values, hscale::R, scale,
                                     sample_scale, rtol, o, envelope) where {R}
-    if o.convergence === _StandardConvergence
+    converge = callbacks.converge
+    if converge !== nothing
+        # This opaque call invokes the user-supplied convergence test.
+        return converge(coeffs, values, scale, hscale)
+    elseif o.convergence === _StandardConvergence
         return _chebtech_standard_fit(coeffs, hscale, scale, sample_scale, rtol, envelope)
     elseif o.convergence === _ClassicConvergence
         x = _chebtech_fit_nodes(_chebtech_series_tech(F), size(values, 1), R)
         return _chebtech_classic_fit(_tomat(coeffs), _tomat(values), x, hscale, scale, rtol)
     elseif o.convergence === _StrictConvergence
         happy, cutoff = _chebtech_strict_fit(_tomat(coeffs), scale, rtol,
-                                            sample isa _ChebtechLegacySampler)
+                                            callbacks.legacy)
         return happy, cutoff, rtol
     elseif o.convergence === _LooseConvergence
         cheb_error("CHEBFUN:CHEBTECH:looseCheck:notDone", "This file is not implemented yet.")
     elseif o.convergence === _PlateauConvergence
         return _chebtech_plateau_fit(_tomat(coeffs), scale, sample_scale, rtol)
     end
-    context = ConstructionContext(R; hscale, vscale=_chebtech_fit_metadata(values, scale))
-    result = o.convergence(coeffs, values, context, o)
-    happy, cutoff = result
-    tol = length(result) == 2 ? nothing : _chebtech_initial_scale(
-        _chebtech_option_tol(R, result[3]), size(coeffs, 2))
-    return happy, Int(cutoff), tol
+    error("invalid convergence mode")
 end
 
 function _chebtech_standard_fit(coeffs, hscale::R, scale, sample_scale, rtol,
@@ -646,7 +800,7 @@ function _chebtech_plateau_fit(c, scale, sample_scale, rtol::Vector{R}) where {R
     n, m = size(c)
     all(col -> any(isnan, col), eachcol(c)) &&
         cheb_error("CHEBFUN:CHEBTECH:plateauCheck:nanEval", "Function returned NaN when evaluated.")
-    requested_tol = mmaximum(rtol)
+    requested_tol = isempty(rtol) ? R(NaN) : mmaximum(rtol)::R
     tol = fill(requested_tol, m)
     iszero(mmaximum(sample_scale)) && return true, 1, tol
     any(isinf, sample_scale) && return false, n, tol
@@ -654,7 +808,7 @@ function _chebtech_plateau_fit(c, scale, sample_scale, rtol::Vector{R}) where {R
     cutoff = 0
     for j in 1:m
         abs_coeffs = abs.(view(c, 1:n90, j))
-        vs = mmax(mmaximum(abs_coeffs), scale[j])
+        vs = mmax(mmaximum(abs_coeffs)::R, scale[j])
         abs_coeffs .*= inv(vs)
         happy, tol[j], col_cutoff = _plateauCheckColumn(abs_coeffs, requested_tol)
         cutoff = max(cutoff, col_cutoff)
@@ -719,42 +873,97 @@ Base.@nospecializeinfer function _chebtech_try_adaptive(T::Type{<:ChebTech}, @no
         fixed_length=isnan(fixed) ? nothing : Int(fixed), extrapolate=pref.extrapolate,
         sample_test=pref.sampleTest, refinement, convergence)
     F = _chebtech_native_family(T)
-    sample = _ChebtechLegacySampler(op)
-    return _chebtech_legacy_fit(F, sample, o, Float64(hscale), scale, data, pref)
+    value_type = isfield(data, :_chebfun_value_type) ? data._chebfun_value_type : nothing
+    detect_complex = isfield(data, :_chebfun_detect_complex) && data._chebfun_detect_complex === true
+    resize = !(isfield(data, :_chebfun_strict_shape) && data._chebfun_strict_shape === true)
+    return _chebtech_legacy_fit(F, op, o, Float64(hscale), scale, data, pref,
+                                value_type, detect_complex, resize)::T
 end
 
-function _chebtech_legacy_fit(F, sample::_ChebtechLegacySampler, o, hscale, scale, data, pref)
-    T = _chebtech_series_tech(F)
+Base.@nospecializeinfer function _chebtech_legacy_fit(F, @nospecialize(op), o, hscale, scale,
+                                                     data, pref, value_type, detect_complex, resize)
+    tech = _chebtech_series_tech(F)
     threading = _execution_threading()
     fixed = o.fixed_length
     if fixed !== nothing
-        # MATLAB samples the full grid, then imports the callback output as
-        # numeric data. VecOp can supply a different number of samples.
-        values = sample(_chebtech_fit_nodes(T, fixed, Float64))
-        safe = all(isnan, values) ? values : _chebtech_interpolation_values(T, values)[1]
-        c = _chebtech_fit_transform(F, sample, safe, Val(true), threading)
-        f = T()
-        setfield!(f, :coeffs, narrowreal(_chebtech_fit_truncate(c, fixed)))
-        setfield!(f, :ishappy, true)
-        return f
+        # Legacy fixed-length imports accept a different number of samples.
+        values = _chebtech_legacy_samples(op, _chebtech_fit_nodes(tech, fixed, Float64), detect_complex)
+        resize || size(values, 1) == fixed ||
+            throw(DimensionMismatch("expected $fixed rows from the fixed-grid callback"))
+        values = _chebtech_requested_values(values, value_type)
+        safe = all(isnan, values) ? values : _chebtech_interpolation_values(tech, values)[1]
+        c = _chebtech_fit_transform(F, true, safe, Val(true), threading)
+        return _chebtech_legacy_result(tech, _chebtech_fit_truncate(c, fixed), true, safe, pref, value_type)
     end
+
     n = _chebtech_resampling_size(0, o.min_samples, o.max_length)[1]
-    x = _chebtech_fit_nodes(T, n, Float64)
-    values = _chebtech_sample_grid(T, sample, x, o.extrapolate)
-    # Legacy VecOp may return a different number of rows. Keep its exact
-    # error and cutoff behavior if the initial layout is irregular.
+    values = _chebtech_legacy_grid(tech, op, n, o.extrapolate, detect_complex)
+    resize || size(values, 1) == n || throw(DimensionMismatch("expected $n rows from the callback"))
     width = size(values, 2)
     dimensioned_check = o.convergence === _ClassicConvergence || o.convergence === _StrictConvergence
     if size(values, 1) != n || (scale isa Vector && length(scale) != width) ||
        (dimensioned_check && o.rtol isa Vector && !(length(o.rtol) in (1, width)))
-        f, last_values = _chebtech_legacy_populate(T(), sample.op, copy(data), pref, values)
+        # Irregular MATLAB callback layouts retain the legacy compatibility
+        # rules at the parser boundary.
+        f, last_values = _chebtech_legacy_populate(tech(), op, copy(data), pref, values)
         return f.ishappy ? f : _chebtech_unhappy(f, last_values, pref)
     end
     initial_scale = _chebtech_initial_scale(scale, width)
-    coeffs, happy, _, _, last_values = _chebtech_adaptive_fit(F, sample, values, o,
-        hscale, initial_scale, threading, (data, pref))
-    f = T()
-    setfield!(f, :coeffs, narrowreal(coeffs))
+    values = _chebtech_requested_values(values, value_type)
+    try
+        return _chebtech_legacy_attempt(F, op, values, o, hscale, initial_scale, threading, pref,
+                                         value_type, detect_complex, resize)
+    catch err
+        err isa _ChebtechWiden && value_type === nothing || rethrow()
+    end
+    # Direct technology callers have no enclosing piecewise attempt.
+    return _chebtech_legacy_fit(F, op, o, hscale, scale, data, pref, ComplexF64, false, resize)
+end
+
+Base.@nospecializeinfer function _chebtech_legacy_grid(T, @nospecialize(op), n, extrapolate, detect_complex)
+    x = _chebtech_fit_nodes(T, n, Float64)
+    return _chebtech_sample_grid(T, x -> _chebtech_legacy_samples(op, x, detect_complex), x, extrapolate)
+end
+
+function _chebtech_requested_values(values::Matrix, value_type)
+    if value_type === Float64 && eltype(values) <: Complex
+        throw(_ChebtechWiden(isempty(values) ? 0im : first(values)))
+    elseif value_type === ComplexF64
+        return values isa Matrix{ComplexF64} ? values : Matrix{ComplexF64}(values)
+    end
+    return values
+end
+
+Base.@nospecializeinfer function _chebtech_legacy_attempt(F, @nospecialize(op), values::C, o,
+                                                         hscale, running_scale, threading,
+                                                         pref, value_type, detect_complex, resize) where {C}
+    tech = _chebtech_series_tech(F)
+    sampling = _chebtech_sample_callback(op, C, Float64, true, detect_complex, resize)
+    callbacks = _ChebtechFitCallbacks{C,Float64}(sampling, nothing, nothing, true)
+    while true
+        try
+            coeffs, happy, _, _, last_values = _chebtech_adaptive_fit(F, callbacks, values,
+                o, hscale, running_scale, threading)
+            return _chebtech_legacy_result(tech, coeffs, happy, last_values, pref, value_type)
+        catch err
+            err isa _ChebtechResize || rethrow()
+            batch = _chebtech_legacy_grid(tech, op, err.rows, o.extrapolate, detect_complex)
+            size(batch) == (err.rows, err.width) ||
+                throw(DimensionMismatch("the callback changed shape when resampling the same grid"))
+            widened = _chebtech_requested_values(batch, eltype(C))
+            running_scale = vec(mmax(rowmat(running_scale), zeros(1, err.width)))
+            values = widened::C
+        end
+    end
+end
+
+function _chebtech_legacy_result(tech, coeffs, happy, values, pref, value_type)
+    f = tech()
+    setfield!(f, :coeffs, value_type === ComplexF64 ? coeffs : narrowreal(coeffs))
     setfield!(f, :ishappy, happy)
-    return happy ? f : _chebtech_unhappy(f, last_values, pref)
+    f = happy ? f : _chebtech_unhappy(f, values, pref)
+    if value_type === ComplexF64 && f.coeffs isa Matrix{Float64}
+        setfield!(f, :coeffs, Matrix{ComplexF64}(f.coeffs))
+    end
+    return f
 end

@@ -77,44 +77,41 @@ end
 
 function _lagpts_rule(n::Int, interval::Tuple{R,R}, method::String, alpha::T) where {R<:Number,T<:AbstractFloat}
     # Decide to use GW, REC, GLR, or RH.
-    if lowercase(method) == "default"
+    selection = lowercase(method)
+    if selection == "default"
         if n < 300
-            method = "rec"
+            selection = "rec"
         elseif n < 1000
-            method = "gw"
+            selection = "gw"
         elseif n < 3000
             if alpha == 0
-                method = "glr"
+                selection = "glr"
             else
-                method = "gw"
+                selection = "gw"
             end
         else
-            method = "RH"
+            selection = "rh"
         end
     end
 
     # Compute nodes and weights.
-    Wmethod = lowercase(method[end:end]) == "w"
-    if lowercase(method) == "gw"
-        x, w = _lagpts_gw(n, alpha)
-    elseif _strncmpi(method, "rec", 3)
-        x, w = _lagpts_rec(n, alpha, Wmethod)
-    elseif _strncmpi(method, "glr", 3)
+    Wmethod = selection[end] == 'w'
+    result = T === Float64 ? NTuple{2,Vector{Float64}} : NTuple{2,Vector}
+    if selection == "gw"
+        x, w = _quadrature_run(result, _lagpts_gw, (n, alpha))
+    elseif startswith(selection, "rec")
+        x, w = _quadrature_run(result, _lagpts_rec, (n, alpha, Wmethod))
+    elseif startswith(selection, "glr")
         if alpha != 0
             cheb_error("CHEBFUN:lagpts:glr0", "GLR method not support for nonzero alpha.")
         end
-        x, w = _lagpts_glr(n)
-    elseif _strncmpi(method, "RH", 3)
-        # Compile the large asymptotic expansions only when selected. The
-        # recurrence path for small n does not need to infer their bodies.
-        x, w = Base.inferencebarrier(_lagpts_newton)(n, Wmethod, alpha)
-    elseif _strncmpi(method, "exp", 3)
-        x, w = Base.inferencebarrier(_lagpts_laguerreExp)(n, Wmethod, alpha)
+        x, w = _quadrature_run(NTuple{2,Vector{Float64}}, _lagpts_glr, (n,))
+    elseif selection == "rh"
+        x, w = _quadrature_run(result, _lagpts_newton, (n, Wmethod, alpha))
+    elseif startswith(selection, "exp")
+        x, w = _quadrature_run(result, _lagpts_laguerreExp, (n, Wmethod, alpha))
     else
         cheb_error("CHEBFUN:lagpts:inputs", "Unrecognised input string " * method * ".")
-    end
-    if T === Float64
-        x, w = (x, w)::NTuple{2,Vector{Float64}}
     end
 
     w = (gamma(alpha + 1) / sum(w)) .* w     # Normalise so that sum(w) = Gamma(alpha+1)
@@ -164,6 +161,11 @@ end
 ########################## Recurrence ##########################
 function _lagpts_rec(n, alpha, flag)
     # Compute Laguerre nodes and weights using recurrence relation.
+    weight_scale = gammaratio(n + 1, alpha)
+    return _lagpts_rec(n, alpha, flag, weight_scale)
+end
+
+function _lagpts_rec(n, alpha, flag, weight_scale)
     x = zeros(n)
     w = zeros(n)
     for i in 1:n
@@ -202,7 +204,7 @@ function _lagpts_rec(n, alpha, flag)
         end
         pp = (n * p1 - (n + alpha) * p2) / z  # derivative
         x[i] = z
-        w[i] = gammaratio(n + 1, alpha) / (z * pp .^ 2)
+        w[i] = weight_scale / (z * pp .^ 2)
         if w[i] == 0 && flag
             x = x[1:i]
             w = w[1:i]
@@ -408,8 +410,22 @@ function _lagpts_newton(n, compRepr, alpha)
         cheb_warn("CHEBFUN:lagpts:inputs", "A large alpha may lead to inaccurate " *
                   "results because the weight is low and R(z) is not close to identity.")
     end
+    # Select the coefficient tables for both parameters once. The Newton
+    # updates can cross region boundaries, so the region is selected per x.
+    tables = (_lagpts_rh_table(alpha), _lagpts_rh_table(alpha + 1))
+    result = Tuple{typeof(x),Vector{Float64}}
+    return _quadrature_run(result, _lagpts_rh_refine!,
+                           (x, w, n, compRepr, alpha, T, factorx, factorw, tables))
+end
+
+_lagpts_rh_table(alpha) = alpha == 0 ? Val(:zero) : alpha == 1 ? Val(:one) : Val(:general)
+
+function _lagpts_rh_refine!(x, w, n, compRepr, alpha, T, factorx, factorw,
+                             tables::Tuple{Val{K},Val{L}}) where {K,L}
+    table, shifted_table = tables
+    shifted_alpha = alpha + 1
     noUnderflow = true
-    for k in 1:mn
+    for k in eachindex(w)
         if x[k] == 0 # Use sextic extrapolation for the initial guesses.
             x[k] = dot([7, -21, 35, -35, 21, -7, 1], x[k .- (1:7)])
         end
@@ -420,9 +436,9 @@ function _lagpts_newton(n, compRepr, alpha)
         # Accuracy of the expansions up to machine precision would lower this bound.
         while abs(step) > eps() * 400 * x[k] && l < 9
             l = l + 1
-            pe = _lagpts_polyAsyRH(n, x[k], alpha, T)
+            pe = _lagpts_polyAsyRH(n, x[k], alpha, T, table)
             # poly' = (p*exp(-Q/2) )' = exp(-Q/2)*(p' -p/2) with orthonormal p
-            step = pe / (_lagpts_polyAsyRH(n - 1, x[k], alpha + 1, T) * factorx - pe / 2)
+            step = pe / (_lagpts_polyAsyRH(n - 1, x[k], shifted_alpha, T, shifted_table) * factorx - pe / 2)
             if abs(pe) >= abs(ov) * (1 - 500 * eps())
                 # The function values do not decrease enough any more due to
                 # roundoff errors.
@@ -439,7 +455,8 @@ function _lagpts_newton(n, compRepr, alpha)
         end
         if noUnderflow
             w[k] = exp(-x[k]) * factorw /
-                   (_lagpts_polyAsyRH(n - 1, x[k], alpha + 1, T) * _lagpts_polyAsyRH(n + 1, x[k], alpha, T))
+                   (_lagpts_polyAsyRH(n - 1, x[k], shifted_alpha, T, shifted_table) *
+                    _lagpts_polyAsyRH(n + 1, x[k], alpha, T, table))
         end
         if noUnderflow && w[k] == 0 && k > 1 && w[k-1] > 0  # We could stop now as the weights underflow.
             if compRepr
@@ -455,17 +472,17 @@ end
 
 # Evaluate the orthonormal polynomial of degree np with weight x^alpha*exp(-x)
 # without the exponential factor, using an expansion of the RH problem.
-function _lagpts_polyAsyRH(np, y, alpha, T)
+function _lagpts_polyAsyRH(np, y, alpha, T, table=_lagpts_rh_table(alpha))
     np = Float64(np)   # (a double in MATLAB: avoid Int overflow in np^6)
     if y < sqrt(np + alpha)
         # This value is chosen arbitrarily.
-        p = _lagpts_asyBessel(np, y, alpha, T)
+        p = _lagpts_asyBessel(np, y, alpha, T, table)
     elseif y > 3.7 * (np + alpha)
         # Use the expansion in terms of Airy functions.
-        p = _lagpts_asyAiry(np, y, alpha, T)
+        p = _lagpts_asyAiry(np, y, alpha, T, table)
     else
         # Use the expansion in the bulk.
-        p = _lagpts_asyBulk(np, y, alpha, T)
+        p = _lagpts_asyBulk(np, y, alpha, T, table)
     end
     return p
 end
@@ -480,7 +497,7 @@ _lag_pow(x::Real, p::Real) = (x < 0 && !isinteger(p)) ? complex(x)^p : x^p
 _lag_pow(x::Complex, p::Real) = x^p
 
 # Compute the expansion of the orthonormal polynomial in the bulk without e^(x/2)
-function _lagpts_asyBulk(np, y, alpha, T)
+@noinline function _lagpts_asyBulk(np, y, alpha, T, ::Val{K}=_lagpts_rh_table(alpha)) where {K}
     z = y / 4 / np
     mnxi = 2 * np * (_lag_sqrt(z) * _lag_sqrt(1 - z) - _lag_acos(_lag_sqrt(z))) # = -n*xin/i
     d = z - 1
@@ -492,7 +509,7 @@ function _lagpts_asyBulk(np, y, alpha, T)
     # can be made to get arbitrary orders for even more general weight functions.
     R1 = 0.0
     R2 = 0.0
-    if alpha == 0
+    if K === :zero
         if T >= 7
             R1 = R1 + (+6.975493821675553e-05*z^(-1) +2.308068495174802e-05*z^(-2) )/np^6
             R2 = R2 + (-8.294589753829749e-05*z^(-1) -0.0001387411504294034*z^(-2) )/np^6
@@ -555,7 +572,7 @@ function _lagpts_asyBulk(np, y, alpha, T)
         R2 = R2 + (+0.015625*z^(-1) )/np^1
         R1 = R1 + (+0.015625*d^(-1) -0.02604166666666667*d^(-2) )/np^1 + 1
         R2 = R2 + (-0.05729166666666667*d^(-1) -0.02604166666666667*d^(-2) )/np^1
-    elseif alpha == 1
+    elseif K === :one
         if T >= 7
             R1 = R1 + (+4.421050825524612e-05*z^(-1) -9.845300465477299e-05*z^(-2) )/np^6
             R2 = R2 + (-0.0004130488626772792*z^(-1) -0.0002886747975868209*z^(-2) )/np^6
@@ -726,7 +743,7 @@ function _lagpts_asyBulk(np, y, alpha, T)
 end
 
 # Compute the expansion of the orthonormal polynomial near zero without e^(x/2)
-function _lagpts_asyBessel(np, y, alpha, T)
+@noinline function _lagpts_asyBessel(np, y, alpha, T, ::Val{K}=_lagpts_rh_table(alpha)) where {K}
     z = y / 4 / np
     npb = 2 * np * (pi / 2 + _lag_sqrt(z) * _lag_sqrt(1 - z) - _lag_acos(_lag_sqrt(z))) # = 2i n sqrtphitn
     if T == 1
@@ -740,7 +757,7 @@ function _lagpts_asyBessel(np, y, alpha, T)
     # close to zero to have less calls to besselj.
     R1 = 0.0
     R2 = 0.0
-    if alpha == 0
+    if K === :zero
         if T >= 7
             R1 = R1 + (-0.01196102063075393*z^2 -0.00277571228121701*z^1 )/np^6
             R2 = R2 + (+0.1904949571852236*z^2 +0.01937961523964843*z^1 )/np^6
@@ -787,7 +804,7 @@ function _lagpts_asyBessel(np, y, alpha, T)
         R2 = R2 + (-0.02615520282186949*z^3 +0.0044973544973545*z^2 )/np^1
         R1 = R1 + (-0.03888888888888889*z^1 -3.469446951953614e-18 )/np^1 + 1
         R2 = R2 + (+0.0388888888888889*z^1 +0.08333333333333333 )/np^1
-    elseif alpha == 1
+    elseif K === :one
         if T >= 7
             R1 = R1 + (+0.1888634820675584*z^2 +0.01806148723662363*z^1 )/np^6
             R2 = R2 + (-0.2473524833501428*z^2 -0.02552670106483584*z^1 )/np^6
@@ -926,7 +943,7 @@ _lag_besselj(nu::Real, x::Real) = (x < 0 && !isinteger(nu)) ? besselj(nu, comple
 _lag_besselj(nu::Real, x::Complex) = besselj(nu, x)
 
 # Compute the expansion of the orthonormal polynomial near 4n without e^(x/2)
-function _lagpts_asyAiry(np, y, alpha, T)
+@noinline function _lagpts_asyAiry(np, y, alpha, T, ::Val{K}=_lagpts_rh_table(alpha)) where {K}
     z = y / 4 / np
     fn = (np * 3im * (_lag_sqrt(z) * _lag_sqrt(1 - z) - _lag_acos(_lag_sqrt(z))))^(2 / 3)
     d = z - 1
@@ -937,7 +954,7 @@ function _lagpts_asyAiry(np, y, alpha, T)
     end
     R1 = 0.0
     R2 = 0.0
-    if alpha == 0
+    if K === :zero
         if T >= 7
             R1 = R1 + (+1.309628097160176e-05*d^2 -6.505325803676646e-06*d^1 )/np^6
             R2 = R2 + (-0.001326131973043531*d^2 +0.0007635409517350945*d^1 )/np^6
@@ -984,7 +1001,7 @@ function _lagpts_asyAiry(np, y, alpha, T)
         R2 = R2 + (-0.01117002997002997*d^3 +0.01048155019583591*d^2 )/np^1
         R1 = R1 + (+0.01063492063492063*d^1 -0.009523809523809525 )/np^1 + 1
         R2 = R2 + (-0.009365079365079364*d^1 +0.007142857142857144 )/np^1
-    elseif alpha == 1
+    elseif K === :one
         if T >= 7
             R1 = R1 + (-0.001116872178853068*d^2 +0.0006145274231811699*d^1 )/np^6
             R2 = R2 + (+0.0003914779895445831*d^2 +0.0001817422654701506*d^1 )/np^6
