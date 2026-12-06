@@ -149,18 +149,19 @@ end
     isOdd = _chebtech_reflection_zero(+, values)
     R = real(eltype(values))
     w = [2 * _chebtech1_fft_rotation(k, n, R) for k in 0:n-1]
-    tmp = [values[n:-1:1, :]; values]
+    fft_values = narrowreal(values)
+    tmp = [fft_values[n:-1:1, :]; fft_values]
     coeffs = _chebtech_fftcols(tmp; inverse=true, matlab_batch=true, threading)
     coeffs = w .* coeffs[1:n, :]
     coeffs[1, :] = coeffs[1, :] ./ 2
-    if eltype(values) <: Real
+    if eltype(fft_values) <: Real
         coeffs = real.(coeffs)
     elseif isreal(im .* values)
         coeffs = im .* imag.(coeffs)
     end
     coeffs[2:2:end, isEven] .= 0
     coeffs[1:2:end, isOdd] .= 0
-    return coeffs::Matrix{T}
+    return coeffs isa Matrix{T} ? coeffs : Matrix{T}(coeffs)
 end
 vals2coeffs(T::Type{ChebTech1}, values::AbstractVector) = vec(vals2coeffs(T, _tomat(values)))
 vals2coeffs(T::Type{ChebTech1}, values::Number) = values

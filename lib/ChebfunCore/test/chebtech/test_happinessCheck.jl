@@ -1,6 +1,6 @@
 # Port of tests/chebtech/test_happinessCheck.m
 using ChebfunCore, Test, LinearAlgebra
-using ChebfunCore: make, techPref, chebpts, coeffs2vals, happinessCheck, classicCheck, plateauCheck, normest
+using ChebfunCore: make, techPref, chebpts, coeffs2vals, happinessCheck, classicCheck, strictCheck, plateauCheck, normest
 
 @testset "chebtech/happinessCheck" begin
     inputPref = techPref(ChebTech2)
@@ -85,6 +85,13 @@ using ChebfunCore: make, techPref, chebpts, coeffs2vals, happinessCheck, classic
         ishappy2 = happinessCheck(g2, f, values2, nothing, pref)[1]
 
         @test !ishappy1 && ishappy2
+
+        # Retain the signed real cutoff when the fit uses complex storage.
+        g = testclass()
+        c = zeros(ComplexF64, 17, 2)
+        c[1:2, :] = [1 1; 1 -2]
+        setfield!(g, :coeffs, c)
+        @test strictCheck(g, nothing, MStruct(vscale=[2.0 3.0]), pref) == (true, 2)
 
         # Test plateauCheck with an array-valued input:
         p = copy(pref)

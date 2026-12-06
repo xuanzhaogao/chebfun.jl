@@ -307,8 +307,7 @@ end
 
 function (s::_ChebtechLegacyBatch{O,C,S})(x, width, mode) where {O,C,S}
     batch = S ? _chebtech_legacy_scalar_batch(s.op, x, eltype(C), s.detect_complex) :
-        _chebtech_callback_samples(s.op, x, s.detect_complex)
-    batch = _chebtech_requested_values(batch, eltype(C))
+        _chebtech_callback_samples(s.op, x, eltype(C), s.detect_complex)
     resize = s.resize
     if (!resize || mode != _ChebtechCheckBatch) && size(batch, 2) != width
         resize && mode == _ChebtechFullGrid && throw(_ChebtechResize(length(x), size(batch)))
@@ -320,9 +319,51 @@ function (s::_ChebtechLegacyBatch{O,C,S})(x, width, mode) where {O,C,S}
     return batch::C
 end
 
-_chebtech_callback_samples(op, x, detect_complex) = _chebtech_legacy_samples(op, x, detect_complex)
-function _chebtech_callback_samples(op::VecOp, x, detect_complex)
-    return detect_complex ? _chebtech_classify_batch(op, x) : _tomatrix_n(op.f(x), length(x))
+function _chebtech_callback_samples(op::O, x::Vector{Float64}, ::Type{T}, detect_complex) where {O,T}
+    isempty(x) && return Matrix{T}(undef, 0, 0)
+    # Pack each result directly. A complex-coordinate retry can change the
+    # return type, which would otherwise require a widening collector.
+    firstval = _chebtech_legacy_point(op, x[1])
+    width = length(firstval)
+    values = Matrix{T}(undef, length(x), width)
+    _chebtech_store_sample!(values, 1, firstval, detect_complex)
+    for i in 2:length(x)
+        value = _chebtech_legacy_point(op, x[i])
+        length(value) == width || cheb_error("CHEBFUN:evalop:arraySize",
+            "Array-valued function returned values of inconsistent size.")
+        _chebtech_store_sample!(values, i, value, detect_complex)
+    end
+    return _chebtech_normalize_sample_reality!(values)
+end
+
+function _chebtech_callback_samples(op::VecOp, x::Vector{Float64}, ::Type{T}, detect_complex) where {T}
+    values = detect_complex ? _chebtech_classify_batch(op, x) : _tomatrix_n(op.f(x), length(x))
+    return _chebtech_requested_values(values, T)
+end
+
+function _chebtech_store_sample!(values::Matrix{T}, i, sample, detect_complex) where {T}
+    for j in axes(values, 2)
+        value = _chebtech_convert_sample(sample[j], T, detect_complex)
+        @inbounds values[i, j] = value
+    end
+    return nothing
+end
+
+@inline function _chebtech_convert_sample(v, ::Type{T}, detect_complex) where {T}
+    if T === Float64 && v isa Complex
+        (detect_complex || !iszero(imag(v))) && throw(_ChebtechWiden(v))
+        return real(v)
+    end
+    return v
+end
+
+function _chebtech_normalize_sample_reality!(values::Matrix{T}, detect_complex=false) where {T}
+    if T === ComplexF64 && !detect_complex && all(isreal, values)
+        @inbounds for i in eachindex(values)
+            values[i] = complex(real(values[i]))
+        end
+    end
+    return values
 end
 
 # Match the DomainError retry in evalop while keeping the scalar callback
@@ -345,20 +386,10 @@ function _chebtech_legacy_scalar_batch(op::O, x, ::Type{T}, detect_complex) wher
     isempty(x) && return Matrix{T}(undef, 0, 0)
     values = Matrix{T}(undef, length(x), 1)
     @inbounds for i in eachindex(x)
-        v = _chebtech_legacy_point(op, x[i])
-        if T === Float64 && v isa Complex
-            (detect_complex || !iszero(imag(v))) && throw(_ChebtechWiden(v))
-            v = real(v)
-        end
-        values[i] = v
+        values[i] = _chebtech_convert_sample(_chebtech_legacy_point(op, x[i]), T, detect_complex)
     end
     # Legacy evalop narrows an all-real complex batch before storing it.
-    if T === ComplexF64 && !detect_complex && all(isreal, values)
-        @inbounds for i in eachindex(values)
-            values[i] = complex(real(values[i]))
-        end
-    end
-    return values
+    return _chebtech_normalize_sample_reality!(values, detect_complex)
 end
 
 function _chebtech_native_batch(op::O, x, ::Type{C}, width) where {O,C}
@@ -401,10 +432,9 @@ _chebtech_has_complex(::Any) = false
 _chebtech_has_complex(x::AbstractArray) = eltype(x) <: Complex || any(_chebtech_has_complex, x)
 _chebtech_has_complex(x::Tuple) = any(_chebtech_has_complex, x)
 
-Base.@nospecializeinfer @noinline function _chebtech_refine_callback(
-    @nospecialize(refine), @nospecialize(op), o, ::Type{C}, legacy) where {C}
+@noinline function _chebtech_refine_callback(refine::F, op::O, o, ::Type{C}, legacy) where {F,O,C}
     step = previous -> _chebtech_custom_batch(refine, op, previous, o, legacy)
-    return _chebtech_typed_callback(step, Tuple{C,Bool}, Tuple{C})
+    return _chebtech_batch_callback(step, Tuple{C,Bool}, Tuple{C})
 end
 
 function _chebtech_custom_batch(refine, op, previous::C, o, legacy) where {C}
@@ -429,7 +459,7 @@ end
             _chebtech_option_tol(R, result[3]), size(coeffs, 2))
         (happy, Int(cutoff), tol)
     end
-    return _chebtech_typed_callback(check, Tuple{Bool,Int,Union{Nothing,Vector{R}}}, Tuple{C,C,Vector{R},R})
+    return _chebtech_batch_callback(check, Tuple{Bool,Int,Union{Nothing,Vector{R}}}, Tuple{C,C,Vector{R},R})
 end
 
 _chebtech_numeric_options(o::ApproximationOptions{R,E,_ApproximationMode,_ApproximationMode}) where {R,E} = o
@@ -889,8 +919,7 @@ function _chebtech_strict_fit(c, scale, tol, legacy)
     any(!iszero, view(testing, n-test_length+1:n, :)) && return false, n
     if legacy
         # Keep the signed cutoff of MATLAB's strictCheck implementation.
-        cutoff = findlast(i -> real(mfindmax(view(testing, i, :))[1]) > 0, 1:n)
-        return true, something(cutoff, n)
+        return true, _chebtech_strict_cutoff(testing)
     end
     # The documented strict cutoff retains any coefficient whose magnitude
     # exceeds the tolerance, including negative and imaginary coefficients.
@@ -942,7 +971,7 @@ end
 
 # Only the built-in, ordinary constructor contract crosses this adapter.
 # Legacy callback preferences and turbo keep their original mutable state.
-Base.@nospecializeinfer function _chebtech_try_adaptive(T::Type{<:ChebTech}, @nospecialize(op), data, pref)
+Base.@nospecializeinfer @noinline function _chebtech_try_adaptive(T::Type{<:ChebTech}, @nospecialize(op), data, pref)
     ref, check = pref.refinementFunction, pref.happinessCheck
     ref isa Union{AbstractString,Symbol} && check isa Union{AbstractString,Symbol} || return nothing
     refinement, convergence = lowercase(String(ref)), lowercase(String(check))
@@ -974,17 +1003,18 @@ Base.@nospecializeinfer function _chebtech_try_adaptive(T::Type{<:ChebTech}, @no
     o = ApproximationOptions(Float64; rtol=tol, min_samples, max_length,
         fixed_length=isnan(fixed) ? nothing : Int(fixed), extrapolate=pref.extrapolate,
         sample_test=pref.sampleTest, refinement, convergence)
-    F = _chebtech_native_family(T)
     value_type = isfield(data, :_chebfun_value_type) ? data._chebfun_value_type : nothing
     detect_complex = isfield(data, :_chebfun_detect_complex) && data._chebfun_detect_complex === true
     resize = !(isfield(data, :_chebfun_strict_shape) && data._chebfun_strict_shape === true)
-    return _chebtech_legacy_fit(F, op, o, Float64(hscale), scale, data, pref,
-                                value_type, detect_complex, resize)::T
+    # Keep option parsing from inferring both storage and scale variants.
+    return Base.inferencebarrier(_chebtech_legacy_fit)(T, op, o, Float64(hscale), scale, data, pref,
+                                                        Val(value_type), detect_complex, resize)::T
 end
 
-Base.@nospecializeinfer function _chebtech_legacy_fit(F, @nospecialize(op), o, hscale, scale,
-                                                     data, pref, value_type, detect_complex, resize)
-    tech = _chebtech_series_tech(F)
+Base.@nospecializeinfer @noinline function _chebtech_legacy_fit(tech::Type{<:ChebTech}, @nospecialize(op),
+                                                               o, hscale, scale, data, pref,
+                                                               ::Val{S}, detect_complex, resize) where {S}
+    value_type = S
     threading = _execution_threading()
     fixed = o.fixed_length
     if fixed !== nothing
@@ -994,7 +1024,7 @@ Base.@nospecializeinfer function _chebtech_legacy_fit(F, @nospecialize(op), o, h
             throw(DimensionMismatch("expected $fixed rows from the fixed-grid callback"))
         values = _chebtech_requested_values(values, value_type)
         safe = all(isnan, values) ? values : _chebtech_interpolation_values(tech, values)[1]
-        c = _chebtech_fit_transform(F, true, safe, Val(true), threading)
+        c = _chebtech_fit_transform(_chebtech_native_family(tech), true, safe, Val(true), threading)
         return _chebtech_legacy_result(tech, _chebtech_fit_truncate(c, fixed), true, safe, pref, value_type)
     end
 
@@ -1012,13 +1042,13 @@ Base.@nospecializeinfer function _chebtech_legacy_fit(F, @nospecialize(op), o, h
     end
     initial_scale = _chebtech_initial_scale(scale, width)
     try
-        return _chebtech_legacy_attempt(F, op, values, o, hscale, initial_scale, threading, pref,
+        return _chebtech_legacy_attempt(tech, op, values, o, hscale, initial_scale, threading, pref,
                                          data, value_type, detect_complex, resize)
     catch err
         err isa _ChebtechWiden && value_type === nothing || rethrow()
     end
     # Direct technology callers have no enclosing piecewise attempt.
-    return _chebtech_legacy_fit(F, op, o, hscale, scale, data, pref, ComplexF64, false, resize)
+    return _chebtech_legacy_fit(tech, op, o, hscale, scale, data, pref, Val(ComplexF64), false, resize)
 end
 
 Base.@nospecializeinfer function _chebtech_legacy_grid(T, @nospecialize(op), n, extrapolate, detect_complex, value_type)
@@ -1035,10 +1065,10 @@ function _chebtech_requested_values(values::Matrix, value_type)
     return values
 end
 
-Base.@nospecializeinfer function _chebtech_legacy_attempt(F, @nospecialize(op), values::C, o,
+Base.@nospecializeinfer function _chebtech_legacy_attempt(tech::Type{<:ChebTech}, @nospecialize(op), values::C, o,
                                                          hscale, running_scale, threading,
                                                          pref, data, value_type, detect_complex, resize) where {C}
-    tech = _chebtech_series_tech(F)
+    F = _chebtech_native_family(tech)
     sampling = _chebtech_sample_callback(op, C, Float64, Val(true), detect_complex, resize)
     callbacks = _ChebtechFitCallbacks{C,Float64}(sampling, nothing, nothing, true)
     while true

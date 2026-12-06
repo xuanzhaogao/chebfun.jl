@@ -82,6 +82,9 @@ Base.@nospecializeinfer function chebfun_getValuesAtBreakpoints(funs, ends = not
     end
 
     numCols = size(funs[1], 2)
+    if strict_shape && any(f -> size(f, 2) != numCols, funs)
+        throw(DimensionMismatch("the callback changed component width across pieces"))
+    end
 
     if op === nothing || isnumeric_op(op) || op isa ValsCoeffs || _chebfun_iscell(op)
         # Take the average of the left and right values:

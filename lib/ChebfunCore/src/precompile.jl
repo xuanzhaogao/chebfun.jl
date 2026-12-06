@@ -60,6 +60,7 @@
         a = approximate(Chebyshev2, cos; value_type=Float64)
         a ./ (2 + a)
         chebtech2(cos)
+        chebtech2(cos, MStruct(_chebfun_value_type=Float64), techPref(ChebTech2))
         quadrature(JacobiGrid(0.25, 0.75), 42)
         # The selectors infer only the chosen rule. Retain the first-call
         # coverage of the default regimes with small representative inputs.

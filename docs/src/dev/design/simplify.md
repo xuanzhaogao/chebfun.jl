@@ -1707,8 +1707,8 @@ inference assertion at the selected Laguerre-reduction worker.
 
 | Package | Base | Gate 1 | Change |
 | --- | ---: | ---: | ---: |
-| Chebfun1D | 28,091 | 28,245 | +154 |
-| ChebfunCore | 21,778 | 22,158 | +380 |
+| Chebfun1D | 28,091 | 28,255 | +164 |
+| ChebfunCore | 21,778 | 22,195 | +417 |
 | ChebfunGeometries | 13,487 | 13,487 | +0 |
 | ChebfunMultivariate | 17,606 | 17,606 | +0 |
 | ChebfunOperators | 22,024 | 22,024 | +0 |
@@ -1960,3 +1960,152 @@ The eight-thread native suites passed 3,114 assertions on Julia
 1.13.4 and 3,039 on Julia 1.11.9. Each Julia version also passed
 nine production callback checks for inference, exceptions,
 recursion, vectorization and world age.
+
+### Second review
+
+The shared and compatibility strict checks use real ordering when the
+thresholded coefficients are all real. The first-kind FFT fallback uses
+the real transform input for all-real samples and converts the result to
+the selected coefficient type. The tiny-interval midpoint uses the
+checked sampler before numeric construction. Explicitly typed fits
+check that every piece has the same component width.
+
+The legacy tuple sampler packs each point into the selected matrix type.
+This avoids widening a temporary collection when the complex-coordinate
+retry changes the return type. Native custom refinement captures both
+callables concretely. The opaque packet still has one type per numeric
+signature and keeps the method world from its construction.
+
+The precompile workloads exercise a scalar callback on the default and
+mapped domains and the three-argument technology call with explicit
+storage metadata. Ordinary construction defers inference of the
+splitting worker. The legacy fit receives the chosen technology and an
+explicit storage selector at the preference boundary, so inference can
+work on a single numeric variant.
+
+The nine prototype coefficient matrices that widened storage belong to
+five callbacks. The default and explicit fits each widen one matrix
+for `complex_zero`, `independent_known`, `independent_dynamic` and
+`later_interval`. The first two callbacks return complex values by
+construction, `independent_dynamic` returns a complex value at the
+independent test points, and `later_interval` returns complex values
+on the right interval. The ninth matrix belongs to `breakpoint_only`,
+which returns a complex value at the left endpoint.
+The replay passed 724 comparisons and preserved the lengths and numeric
+bits of all 81 coefficient matrices.
+The single-thread benchmark replay matched all 86 base fingerprints
+and all 86 MATLAB R2025a results. It also matched 930 coefficient
+arrays bitwise across the 53 cases that return coefficients.
+
+A targeted FFTW 3.3.8 replay passed 1,621 assertions over 324 first- and
+second-kind transform fixtures. The 21 first-kind fixtures with all-real
+complex input changed in the forward transform and the subsequent
+inverse transform. The forward transform removed roundoff in the
+imaginary coefficients. Across the changed arrays, the largest
+difference divided by `max(1, maximum(abs, base))` was `3.65e-16`.
+All other transform arrays matched bitwise after promotion to a common
+type.
+
+On the initial pinned diagnostic pair, timed compilation put the first
+`chebfun` call at 461 ms on the base and 1,002 ms before these fixes.
+The latter trace included 361 ms in the piece constructor, 215 ms in
+the technology constructor, 135 ms in the legacy fit and 161 ms
+across two compiler methods for return-type and opaque-closure
+inference. SnoopCompileCore showed 146 ms of inference in the unused
+splitting branch on the base. After deferring splitting, the remaining
+legacy-fit trace still included both real and complex attempts, which
+led to separating them at the storage selector.
+
+Unfiltered JET probes on Julia 1.13.4 and 1.11.9 report zero diagnostics
+in the typed tuple samplers and custom refiners for both element types.
+On Julia 1.13.4, the optimized adapter bodies and refiner thunks contain
+no generic Julia calls. The adaptive-loop report still identifies
+the saved opaque-pointer invocation at `_chebtech_sample`. The
+unfiltered transform and loop reports also retain the inherited Base
+task, exception and FFTW plan-destruction diagnostics.
+
+On the second-review build, cold precompile took 560.53 s versus
+610.83 s for a fresh build of the base. Both builds used CPUs 4 and 5,
+two precompile tasks, one Julia and BLAS thread, and the same 89
+staged dependency images. The local package images use 294.299 MiB
+versus 307.518 MiB on the base.
+
+The isolated umbrella probes excluded package import and alternated
+the two revisions in five fresh processes per entry. The default fit
+used CPU 0. The mapped fit used CPU 7 and three fresh lambda types
+that each evaluated the same exponential. Times below are medians
+in milliseconds.
+
+| Entry | Base first | Gate 1 first | Base subsequent | Gate 1 subsequent |
+| --- | ---: | ---: | --- | --- |
+| `chebfun(x -> sin(5x))` | 459.27 | 332.91 | 26.95, 26.88, 26.97 | 42.68, 41.48, 42.86 |
+| `chebfun(x -> exp(x), [0, 1])` | 478.69 | 350.93 | 37.85, 38.00, 39.01 | 46.12, 44.55, 43.90 |
+
+The default probe emitted 19 first-call trace entries on the base and
+18 on Gate 1, with four and six package-owned entries respectively.
+The mapped probe emitted 23 and 22 entries, with six and eight
+package-owned entries. Neither Float64 probe compiled unrelated
+precision workers. The adaptive fit signature contains the numeric
+buffer and packet types, with callback specialization confined to
+the short adapters.
+
+The probes and raw traces are in `/tmp/codex-simplify1/fix2`. The
+`firstcall.sh` script accepts `SIMPLIFY1_FIRST_CPU` and
+`SIMPLIFY1_FIRST_MODES` to repeat each pairing. The cached umbrella
+import on CPU 0 was 4.981 s for the base and 5.339 s for Gate 1.
+
+Three additional pinned pairs measured new-closure medians of
+16.76, 17.30 and 16.80 ms for `chebfun2`, and 23.78, 14.65 and
+14.44 ms for same-shape linear ChebOp solves. The first calls for
+these workloads took 1.000 s and 4.503 s on Gate 1, compared with
+1.289 s and 5.840 s on the base. The nonlinear ChebOp first call
+took 2.351 s versus 2.416 s on the base.
+
+The paired 86-case single-thread benchmark used CPU 7. Its first-call
+sum was 50.881 s versus 55.418 s on the base. The warm geometric mean
+was 0.926 and the largest ratio was 1.110. Every case had enough
+samples and agreed with MATLAB. The benchmark workers loaded Chebfun
+before BenchmarkTools on both revisions to reuse the matching
+numerical package images.
+
+The eight-thread pair used CPUs `0,2-3,5-7,28-29` and eight
+threads each for Julia, FFTW and BLAS. Its first-call sum was
+50.501 s versus 54.778 s on the base. All 86 results agreed with
+MATLAB, and the Julia fingerprints matched the base bitwise.
+The raw warm geometric mean was 0.923. Three additional pairs
+retested eight outliers. Seven came under the limit in those
+pairs. The remaining case, `legpts`, uses the same qualified
+FastGaussQuadrature worker and allocates 2,425,488 bytes per call
+on both revisions. Five isolated pairs of the same case brought
+its median ratio to 0.997. With these retests, the eight-thread
+warm geometric mean was 0.882 and the largest ratio was 1.122.
+The paired case results are in `runs/simplify1/{base,gate}-fix2`
+and the retests use the `fix2-outlier` and `fix2-leg` labels.
+
+The pinned quadrature probes matched all 11 fingerprints. Hermite
+recurrence and asymptotics fell from 608.98 and 521.15 ms to 4.42
+and 4.63 ms. Jacobi asymptotics fell from 347.97 ms to 10.97 ms, and
+the boundary rule fell from 335.32 ms to 56.05 ms. Laguerre
+Golub–Welsch fell from 57.53 ms to 33.42 ms. Five fresh paired
+retests put the Laguerre GLR rule at 34.84 ms versus 34.96 ms,
+and the recurrence at 8.90 ms versus 8.77 ms. The logs are
+`quadrature-cpu1-summary.log` and `quadrature-lag-retests.log`.
+
+The dispatcher covered all 46 numerical components with 13,543
+passes and two existing broken or skipped checks. The scratch volume
+filled during the run, so the completed component logs were retained
+and the outstanding components were rerun with output streamed
+directly. The final counts are in `fix2/component-counts.md`.
+
+| Test run | Pass | Fail | Error | Broken or skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Standalone ChebfunCore | 6,907 | 0 | 0 | 0 |
+| Standalone Chebfun1D | 3,230 | 0 | 0 | 0 |
+| Standalone ChebfunOperators | 2,412 | 0 | 0 | 0 |
+| Standalone ChebfunMultivariate | 2,296 | 0 | 0 | 2 |
+| Standalone ChebfunGeometries | 1,457 | 0 | 0 | 0 |
+| Standalone ChebfunSpin | 77 | 0 | 0 | 0 |
+| Native, Julia 1.13.4, eight threads | 3,114 | 0 | 0 | 0 |
+| Native, Julia 1.11.9, eight threads | 3,039 | 0 | 0 | 0 |
+| Umbrella numerical smoke tests | 263 | 0 | 0 | 0 |
+| Targeted FFTW 3.3.8 regressions | 77 | 0 | 0 | 0 |

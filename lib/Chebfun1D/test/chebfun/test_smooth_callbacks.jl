@@ -101,3 +101,34 @@ end
         @test isreal(f)
     end
 end
+
+@testset "Strict chopping uses real ordering for real-valued coefficients" begin
+    op(x) = (ComplexF64(1 + x), ComplexF64(1 - 2x))
+    f = chebfun(op, [-1, 1], "happinessCheck", "strict", "sampleTest", false)
+    @test length(f) == 2
+    @test f(0.25) == [1.25 0.5]
+    @test eltype(coefficients(f, 1)) === ComplexF64
+end
+
+@testset "First-kind fits preserve exact reality" begin
+    real_fit = chebfun(exp, [-1, 1], 17, "chebkind", 1)
+    complex_fit = chebfun(x -> ComplexF64(exp(x)), [-1, 1], 17, "chebkind", 1)
+    @test isreal(complex_fit)
+    @test coefficients(complex_fit, 1) == coefficients(real_fit, 1)
+    @test eltype(coefficients(complex_fit, 1)) === ComplexF64
+end
+
+@testset "Typed pieces validate midpoint samples and share a width" begin
+    tiny = [1.0, 1.0 + 2.0^-50]
+    mid = sum(tiny) / 2
+    op(x) = x == mid ? 1im : 0.0
+    @test_throws InexactError chebfun(Float64, op, tiny)
+    f = chebfun(op, tiny)
+    @test coefficients(f, 1) == fill(1im, 1, 1)
+    @test eltype(coefficients(f, 1)) === ComplexF64
+
+    wrong_rows = VecOp(x -> length(x) == 1 ? reshape([1.0, 2.0], 2, 1) : ones(length(x)))
+    @test_throws DimensionMismatch chebfun(Float64, wrong_rows, tiny, "novectorcheck")
+    wrong_width = VecOp(x -> length(x) == 3 || all(<=(0), x) ? x : hcat(x, x))
+    @test_throws DimensionMismatch chebfun(Float64, wrong_width, [-1, 0, 1], "novectorcheck")
+end

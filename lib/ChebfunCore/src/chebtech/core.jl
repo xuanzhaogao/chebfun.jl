@@ -611,14 +611,19 @@ function strictCheck(f::ChebTech, values = nothing, data = nothing, pref = nothi
     c[ac .<= epslevel] .= 0
     tail = c[end-testLength+1:end, :]
     if !any(!iszero, tail)
-        rowmax = [mfindmax(c[i, :])[1] for i in axes(c, 1)]
-        cutoff = findlast(v -> real(v) > 0, rowmax)
-        cutoff = cutoff === nothing ? n : cutoff
+        cutoff = _chebtech_strict_cutoff(c)
         ishappy = true
     else
         cutoff = n
     end
     return ishappy, cutoff
+end
+
+function _chebtech_strict_cutoff(c)
+    # All-real coefficients can have complex storage in a typed fit.
+    testing = narrowreal(c)
+    cutoff = findlast(i -> real(mfindmax(view(testing, i, :))[1]) > 0, axes(testing, 1))
+    return something(cutoff, size(testing, 1))
 end
 
 """Port of @chebtech/looseCheck.m (not implemented in MATLAB either)."""

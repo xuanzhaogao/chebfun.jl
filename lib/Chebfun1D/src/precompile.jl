@@ -5,6 +5,8 @@
         θ = (2pi / 32) .* collect(0:31)
         x = chebfun(identity, dom)
         @compile_workload begin
+            chebfun(t -> sin(5t))
+            chebfun(t -> exp(t), [0, 1])
             chebfun(cos, mapped)
             p = x.^2 - 0.25
             f = exp(x) .* p

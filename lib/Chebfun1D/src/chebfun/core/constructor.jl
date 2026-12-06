@@ -1,4 +1,4 @@
-import ChebfunCore: _ChebtechWiden
+import ChebfunCore: _ChebtechLegacySampler, _ChebtechWiden
 
 # Port of @chebfun/constructor.m (the private static method chebfun.constructor)
 # with its subfunctions constructorNoSplit, constructorSplit, getFun and
@@ -48,7 +48,8 @@ Base.@nospecializeinfer function chebfun_constructor(@nospecialize(op), dom, dat
 
     # Construct the FUNs.
     if mtrue(pref.splitting)
-        return _constructor_constructorSplit(op, dom, data, pref)
+        # Defer edge detection and split retries until splitting is enabled.
+        return Base.inferencebarrier(_constructor_constructorSplit)(op, dom, data, pref)::Tuple{Vector{Fun},Vector{Float64}}
     else
         return _constructor_constructorNoSplit(op, dom, data, pref)
     end
@@ -78,7 +79,7 @@ Base.@nospecializeinfer function _chebfun_construct_pieces(@nospecialize(op), do
     end
 end
 
-function _chebfun_sample_type(@nospecialize(op))
+Base.@nospecializeinfer @noinline function _chebfun_sample_type(@nospecialize(op))
     typ = op isa VecOp ? Base.promote_op(op.f, Vector{Float64}) : Base.promote_op(op, Float64)
     typ === Union{} && return nothing
     element = if typ <: AbstractArray
@@ -317,7 +318,11 @@ Base.@nospecializeinfer function _constructor_getFun(@nospecialize(op), dom, dat
     # If the interval is very small then skip adaptation and treat OP as a
     # constant:
     if dom[2] - dom[1] < 4 * 1e-14 * data.hscale && !isnumeric_op(op) && !(op isa ValsCoeffs)
-        op = evalop(op, [(dom[1] + dom[2]) / 2])
+        sampler = _ChebtechLegacySampler(op, data)
+        op = sampler([(dom[1] + dom[2]) / 2])
+        if sampler.strict_shape && size(op, 1) != 1
+            throw(DimensionMismatch("expected one row from the midpoint callback"))
+        end
     end
 
     # Bolt domain information onto the data structure.
