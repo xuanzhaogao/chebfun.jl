@@ -20,7 +20,9 @@ define run_pkg
 		'using Pkg; for env in ARGS; Pkg.activate(env); $(1); end' $(2)
 endef
 
-SETUP = Pkg.resolve(); Pkg.instantiate(); Pkg.precompile(; already_instantiated=true)
+# Match Pkg.instantiate's registry bootstrap before the first Pkg.resolve.
+SETUP = (env == first(ARGS)) && Pkg.Registry.download_default_registries(stderr); \
+        Pkg.resolve(); Pkg.instantiate(); Pkg.precompile(; already_instantiated=true)
 UPDATE = Pkg.update(; update_registry=(env == first(ARGS))); Pkg.precompile(; already_instantiated=true)
 
 init:
@@ -69,10 +71,11 @@ bench-quick: BENCH_FLAGS = --quick
 bench bench-quick:
 	bash benchmark/run.sh "$(BENCH_OUT)" $(BENCH_FLAGS)
 
+# Include HEAD so files staged for removal still count as tracked.
 clean:
-	@tracked=$$(git ls-files -- docs/build) && \
+	@tracked=$$(git ls-files --cached --with-tree=HEAD -- docs/build) && \
 		if [ -z "$$tracked" ] && [ ! -L docs ]; then rm -rf -- docs/build; fi
-	git ls-files -z --others -- docs/build '*.cov' '*.jl.mem' \
+	git ls-files -z --others --with-tree=HEAD -- docs/build '*.cov' '*.jl.mem' \
 		':(exclude)benchmark/results' ':(exclude).claude' | xargs -0 rm -f --
 
 help:
@@ -96,6 +99,7 @@ help:
 		'figures            Regenerate the documentation figures.' \
 		'serve              Preview and rebuild the docs with LiveServer.' \
 		'bench              Compare against MATLAB (set CHEBFUN_MATLAB_PATH and optionally BENCH_OUT).' \
+		'                   Set JULIA_EXECUTABLE to select Julia for the benchmark.' \
 		'bench-quick        Run the quick MATLAB comparison with the same options.' \
 		'clean              Remove docs output, coverage files, and allocation logs.' \
 		'help               List available targets.'
