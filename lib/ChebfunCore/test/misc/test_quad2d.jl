@@ -23,7 +23,9 @@ using ChebfunCore: VecOp
     @test abs(q - expm1(1)^2) < tol
     # MATLAB R2025a stops at the roundoff floor after 20 calls.
     @test roundoff_calls[] == 20
-    @test abs(errbnd - 4.57e-14) < 1e-15
+    # The estimate subtracts two quadrature sums. Allow roundoff on the
+    # integral's scale because the BLAS reductions round differently.
+    @test abs(errbnd - 4.57e-14) < 8eps() * abs(q)
 
     q = quad2d((x, y) -> x^2 + y, 0, 1, x -> -x, x -> x^2,
                "AbsTol", tol)

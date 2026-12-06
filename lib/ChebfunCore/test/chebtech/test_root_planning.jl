@@ -25,7 +25,10 @@ using Test
             @test status === :ok
             if status === :ok
                 first, second = fetch(owner)
-                @test second ≈ expected rtol=0 atol=15eps()
+                # Match the oscillatory MATLAB roots test's length-scaled
+                # max error on [-1, 1]. LAPACK rounding varies by BLAS kernel.
+                @test length(second) == length(expected) &&
+                      maximum(abs, second - expected) < length(f) * eps()
                 @test first == second
             end
         end
