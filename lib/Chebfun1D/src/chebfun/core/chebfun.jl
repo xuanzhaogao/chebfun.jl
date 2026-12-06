@@ -223,8 +223,8 @@ Base.@nospecializeinfer function chebfun_parseInputs(@nospecialize(op), @nospeci
 
     args = Any[varargin...]
 
-    # An op-only constructor call.
-    pref = chebfunpref()
+    # Take the default preference snapshot once, after parsing the overrides.
+    pref = nothing
 
     # Try to parse out the domain which, if passed, is the second argument.
     domainWasPassed = false
@@ -248,7 +248,6 @@ Base.@nospecializeinfer function chebfun_parseInputs(@nospecialize(op), @nospeci
     keywordPrefs = MStruct()
 
     # Parse the remaining arguments.
-    prefWasPassed = false
     isPeriodic = false
     vectorize = false
     doVectorCheck = true
@@ -261,9 +260,8 @@ Base.@nospecializeinfer function chebfun_parseInputs(@nospecialize(op), @nospeci
         if a isa MStruct || a isa ChebfunPref
             # Preference object input.  (Struct inputs not tied to a keyword
             # are interpreted as preference objects.)
-            if !prefWasPassed
+            if pref === nothing
                 pref = chebfunpref(a)
-                prefWasPassed = true
                 popfirst!(args)
             else
                 cheb_error("CHEBFUN:CHEBFUN:parseInputs:twoPrefs",
@@ -483,10 +481,10 @@ Base.@nospecializeinfer function chebfun_parseInputs(@nospecialize(op), @nospeci
 
     # Override preferences supplied via a preference object with those
     # supplied via keyword.
-    if prefWasPassed
-        pref = chebfunpref(pref, keywordPrefs)
-    else
+    if pref === nothing
         pref = chebfunpref(keywordPrefs)
+    else
+        pref = chebfunpref(pref, keywordPrefs)
     end
 
     # Use the domain of the chebfun that was passed if none was supplied.

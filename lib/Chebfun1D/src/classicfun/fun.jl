@@ -59,7 +59,8 @@ Base.@nospecializeinfer function fun_constructor(@nospecialize(op = nothing), da
     if _cf_isemptydata(data)
         data = MStruct()
     end
-    pref = pref === nothing ? chebfunpref() : chebfunpref(pref)
+    # Forward concrete preferences to the constructor that uses them.
+    pref = pref isa ChebfunPref ? pref : chebfunpref(pref)
     if op isa Fun
         # OP is already a FUN!
         return op

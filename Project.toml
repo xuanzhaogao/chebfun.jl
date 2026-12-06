@@ -12,6 +12,7 @@ ChebfunOperators = "e2fc5b32-eb09-491e-9891-348b379ee119"
 ChebfunSpin = "8dc875bb-5e2b-4f02-b7cc-6bd2f4b707ef"
 FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
@@ -27,16 +28,20 @@ ChebfunOperators = {path = "lib/ChebfunOperators"}
 ChebfunSpin = {path = "lib/ChebfunSpin"}
 
 [weakdeps]
+FastTransforms = "057dd010-8810-581a-b7be-e3fc3b93f78c"
 Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
 
 [extensions]
+ChebfunFastTransformsExt = "FastTransforms"
 ChebfunMakieExt = "Makie"
 
 [compat]
 CairoMakie = "0.15.12"
 FFTW = "1.10.0"
+FastTransforms = "=0.17.7"
 LinearAlgebra = "1"
 Makie = "0.24.12"
+PrecompileTools = "1"
 Printf = "1"
 Random = "1"
 SparseArrays = "1"

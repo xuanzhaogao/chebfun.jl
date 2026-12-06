@@ -7,6 +7,76 @@
         chebpts(17; nargout=2)
         legpts(64; nargout=2)
         nodes(ChebyshevGrid{2}(), 17)
+
+        for v in (vec(vals), hcat(vals, reverse(vals)), complex.(vals, reverse(vals)))
+            ChebfunCore.vals2coeffs(ChebTech1, v)
+            ChebfunCore.coeffs2vals(ChebTech1, v)
+            for kind in 1:4
+                chebfun_dct(v, kind)
+                chebfun_idct(v, kind)
+                chebfun_dst(v, kind)
+                chebfun_idst(v, kind)
+            end
+        end
+        ChebfunCore.vals2coeffs(ChebTech2, vals)
+        ChebfunCore.coeffs2vals(ChebTech2, vals)
+        feval(ChebTech2(vals), 0.25)
+        x = collect(range(-1.0, 1.0; length=32))
+        c = [1.0, 2.0, 3.0, 0.0, 1.0, 0.0, 1.0, 2.0, 0.0]
+        for family in (Chebyshev1, Chebyshev2)
+            f = from_coefficients(family, c)
+            g = from_values(family, hcat(c, c))
+            f(x[1])
+            g(x[1])
+            f(x)
+            evaluate!(Matrix{Float64}(undef, length(x), 2), g, x)
+            samplevalues(g)
+            a = approximate(family, sin)
+            a + a
+            a - 0.25
+            2 * a
+            a / 2
+            a .* a
+            diff(f)
+            cumsum(g)
+            sum(f)
+            sum(g)
+            ChebfunCore.norm(g)
+            roots(a)
+            findmax(f)
+
+            z = from_values(family, complex.(c, reverse(c)))
+            samplevalues(z)
+            z(x)
+        end
+        approximate(Chebyshev2, sin; value_type=Float32)
+        periodic = approximate(FourierSeries, cospi)
+        samplevalues(periodic)
+        periodic([0.125, 0.25])
+        mixed = from_values(FourierSeries, ComplexF32[1 im; 0 1; -1 -im; 0 -1])
+        samplevalues(mixed)
+        mixed(Float32[0.125, 0.25])
+
+        a = approximate(Chebyshev2, cos; value_type=Float64)
+        a ./ (2 + a)
+        chebtech2(cos)
+        quadrature(JacobiGrid(0.25, 0.75), 42)
+        chop_index(zeros(17))
+        barycentric!(Vector{Float64}(undef, 3), [-0.8, 0.0, 0.5],
+                     [1.0, 0.0, 1.0], [-1.0, 0.0, 1.0], [0.5, -1.0, 0.5])
+        hermpts(200; nargout=2)
+        lagpts(32; nargout=2)
+        # First order using the Riemann–Hilbert branch.
+        lagpts(3000; nargout=2)
+        diffmat(17)
+        k = collect(0.0:31.0)
+        chebfun_nufft(cis.(k ./ 5), k .+ 0.1 .* sin.(k), 1)
+    end
+
+    # SphereFun and TrigTech both use the real and complex batched transforms.
+    for T in (Float64, ComplexF64)
+        precompile(_trigtech_legacy_vals2coeffs, (Matrix{T},))
+        precompile(_trigtech_legacy_coeffs2vals, (Matrix{T},))
     end
 
     # Dynamic options in the 1D and multivariate constructors dispatch to

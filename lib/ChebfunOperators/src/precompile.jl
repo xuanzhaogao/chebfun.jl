@@ -3,13 +3,19 @@
     _chebop_registerValsDisc!()
     let dom = [-1, 1]
         @compile_workload begin
-            N = chebop((x, u) -> diff(u, 2) + x*u, dom, "dirichlet")
-            N \ 1
+            N = chebop((x, u) -> diff(u, 2) + x .* u, dom, 2, 3)
+            pref = cheboppref()
+            pref.discretization = chebcolloc2
+            solvebvp(N, chebfun(sin, dom), pref)
 
             N = chebop((x, u) -> diff(u, 2) + x .* u, dom, 2, 3)
             pref = cheboppref()
             pref.discretization = ultraS
             solvebvp(N, chebfun(sin, dom), pref)
+
+            N = chebop(u -> diff(u, 2) + u.^2, dom, "dirichlet")
+            N.init = chebfun(x -> 0.25 * (x^2 - 1), dom)
+            solvebvp(N, 0, pref)
 
             rhs = (t, y) -> [y[2], (1 - y[1]^2)*y[2] - y[1]]
             tspan = [0.0, 1.0]

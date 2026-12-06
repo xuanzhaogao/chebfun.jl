@@ -17,17 +17,17 @@
             maximum(f)
             norm(f)
             singfun(sqrt ∘ (t -> 1 + t), MStruct(exponents = [0.5, 0.0]))
+            A = hcat(chebfun(cos, [-1.0, 0.0, 1.0]), sin(x), p)
+            qr(A; nargout = 2)
+            aaatrig(exp.(cos.(θ)), θ, "odd", "tol", 1e-10; nargout = 5)
+            f ./ (2 + p)
+            minimax(f, 8)
         end
 
         # Compile the local entry points without collecting every dispatched
         # array operation from the setup and numerical subroutines.
         chebfun(t -> [sin(t), cos(t)], 17)
-        p = x.^2 - 0.25
-        exp(x) .* p ./ (2 + p)
-        qr(hcat(chebfun(cos, [-1.0, 0.0, 1.0]), sin(x), p); nargout = 2)
         ratinterp(chebfun(t -> exp(sin(3t))), 3, 2, nothing, "type2"; nargout = 3)
-        minimax(exp(x) .* p, 8)
-        aaatrig(exp.(cos.(θ)), θ, "odd", "tol", 1e-10; nargout = 5)
         aaa(exp.(sin.(t)), t, "tol", 1e-10; nargout = 5)
     end
 end

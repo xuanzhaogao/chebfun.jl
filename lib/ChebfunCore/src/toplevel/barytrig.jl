@@ -102,66 +102,9 @@ function in barycentric form (`form = "even"` or `"odd"`).
 """
 function prztrig(zj::AbstractVector, fj::AbstractVector, wj::AbstractVector, form)
     form = String(form)
-    m = length(wj)
-    if form == "even"   # Even (cot) approximant
-        d = zj .!= pi          # Special case with support point at half of period
-        zjp = tan.(zj[d] ./ 2)   # Coordinate transformation.
-        wjp = wj[d] .* (1 .+ zjp .^ 2)
-        if mtrue(abs.(zjp) .> 1e5)
-            cheb_warn("", "The transformation for finding the poles and zeros may be ill-conditioned.")
-        end
-        B = eye(m + 1)
-        B[1, 1] = 0
-        cd = sum(zjp .* wj[d])    # Constant term due to transformation
-        if all(d)                 # When none of the support points are pi
-            Ep = [cd transpose(wjp); ones(m) diagm(zjp)]
-        else                      # When one of the support points is pi
-            Ep = [-wj[.!d] cd transpose(wjp);
-                1 zeros(1, m);
-                zeros(m - 1) ones(m - 1) diagm(zjp)]
-            Ep[2, 2] = 0
-        end
-        polp = _meigvals(Ep, B)
-        polp = polp[.!isinf.(polp)]      # Remove spurious pole(s)
-        pol = 2 .* atan.(complex.(polp)) # Invert transformation
-        cn = sum(fj[d] .* zjp .* wj[d])  # Constant term due to transformation
-        if all(d)
-            Ez = [cn transpose(fj[d]) .* transpose(wjp); ones(m) diagm(zjp)]
-        else
-            Ez = [-fj[.!d][1] * wj[.!d][1] cn transpose(fj[d]) .* transpose(wjp);
-                1 zeros(1, m);
-                zeros(m - 1) ones(m - 1) diagm(zjp)]
-            Ez[2, 2] = 0
-        end
-        zerp = _meigvals(Ez, B)
-        zerp = zerp[.!isinf.(zerp)]      # Remove spurious zero(s)
-        zer = 2 .* atan.(complex.(zerp)) # Reverse transformation
-        zer = Vector{ComplexF64}(zer)
-        pol = Vector{ComplexF64}(pol)
-        zer[abs.(zerp .- im) .< 1e-10] .= complex(0.0, Inf)
-        zer[abs.(zerp .+ im) .< 1e-10] .= complex(0.0, -Inf)
-        pol[abs.(polp .- im) .< 1e-10] .= complex(0.0, Inf)
-        pol[abs.(polp .+ im) .< 1e-10] .= complex(0.0, -Inf)
-    else                 # Odd (csc) approximant
-        zjp = exp.(im .* zj)               # Coordinate transformation.
-        wjp = wj .* exp.(im .* zj ./ 2)
-        B = eye(m + 1)
-        B[1, 1] = 0
-        Ep = [0 transpose(wjp); ones(m) diagm(zjp)]
-        polp = _meigvals(Ep, B)
-        polp = polp[.!isinf.(polp)]        # Remove spurious pole(s)
-        pol = -im .* log.(complex.(polp))  # Invert transformation
-        Ez = [0 transpose(fj) .* transpose(wjp); ones(m) diagm(zjp)]
-        zerp = _meigvals(Ez, B)
-        zerp = zerp[.!isinf.(zerp)]        # Remove spurious zero(s)
-        zer = -im .* log.(complex.(zerp))  # Reverse transformation
-        zer = Vector{ComplexF64}(zer)
-        pol = Vector{ComplexF64}(pol)
-        zer[abs.(zerp) .< 1e-10] .= complex(0.0, Inf)
-        zer[abs.(zerp) .> 1e10] .= complex(0.0, -Inf)
-        pol[abs.(polp) .< 1e-10] .= complex(0.0, Inf)
-        pol[abs.(polp) .> 1e10] .= complex(0.0, -Inf)
-    end
+    # Each form has a different generalized eigenvalue pencil.
+    pencil = form == "even" ? _prztrig_even : _prztrig_odd
+    pol, zer = Base.inferencebarrier(pencil)(zj, fj, wj)::Tuple{Vector{ComplexF64},Vector{ComplexF64}}
     # Remove coincident poles and zeros at +1i*Inf / -1i*Inf:
     for target in (complex(0.0, Inf), complex(0.0, -Inf))
         zerI = findall(==(target), zer)
@@ -187,6 +130,72 @@ function prztrig(zj::AbstractVector, fj::AbstractVector, wj::AbstractVector, for
         res = ComplexF64[]
     end
     return pol, res, zer
+end
+
+function _prztrig_even(zj, fj, wj)
+    m = length(wj)
+    d = zj .!= pi          # Special case with support point at half of period
+    zjp = tan.(zj[d] ./ 2)   # Coordinate transformation.
+    wjp = wj[d] .* (1 .+ zjp .^ 2)
+    if mtrue(abs.(zjp) .> 1e5)
+        cheb_warn("", "The transformation for finding the poles and zeros may be ill-conditioned.")
+    end
+    B = eye(m + 1)
+    B[1, 1] = 0
+    cd = sum(zjp .* wj[d])    # Constant term due to transformation
+    if all(d)                 # When none of the support points are pi
+        Ep = [cd transpose(wjp); ones(m) diagm(zjp)]
+    else                      # When one of the support points is pi
+        Ep = [-wj[.!d] cd transpose(wjp);
+            1 zeros(1, m);
+            zeros(m - 1) ones(m - 1) diagm(zjp)]
+        Ep[2, 2] = 0
+    end
+    polp = _meigvals(Ep, B)
+    polp = polp[.!isinf.(polp)]      # Remove spurious pole(s)
+    pol = 2 .* atan.(complex.(polp)) # Invert transformation
+    cn = sum(fj[d] .* zjp .* wj[d])  # Constant term due to transformation
+    if all(d)
+        Ez = [cn transpose(fj[d]) .* transpose(wjp); ones(m) diagm(zjp)]
+    else
+        Ez = [-fj[.!d][1] * wj[.!d][1] cn transpose(fj[d]) .* transpose(wjp);
+            1 zeros(1, m);
+            zeros(m - 1) ones(m - 1) diagm(zjp)]
+        Ez[2, 2] = 0
+    end
+    zerp = _meigvals(Ez, B)
+    zerp = zerp[.!isinf.(zerp)]      # Remove spurious zero(s)
+    zer = 2 .* atan.(complex.(zerp)) # Reverse transformation
+    zer = Vector{ComplexF64}(zer)
+    pol = Vector{ComplexF64}(pol)
+    zer[abs.(zerp .- im) .< 1e-10] .= complex(0.0, Inf)
+    zer[abs.(zerp .+ im) .< 1e-10] .= complex(0.0, -Inf)
+    pol[abs.(polp .- im) .< 1e-10] .= complex(0.0, Inf)
+    pol[abs.(polp .+ im) .< 1e-10] .= complex(0.0, -Inf)
+    return pol, zer
+end
+
+function _prztrig_odd(zj, fj, wj)
+    m = length(wj)
+    zjp = exp.(im .* zj)               # Coordinate transformation.
+    wjp = wj .* exp.(im .* zj ./ 2)
+    B = eye(m + 1)
+    B[1, 1] = 0
+    Ep = [0 transpose(wjp); ones(m) diagm(zjp)]
+    polp = _meigvals(Ep, B)
+    polp = polp[.!isinf.(polp)]        # Remove spurious pole(s)
+    pol = -im .* log.(complex.(polp))  # Invert transformation
+    Ez = [0 transpose(fj) .* transpose(wjp); ones(m) diagm(zjp)]
+    zerp = _meigvals(Ez, B)
+    zerp = zerp[.!isinf.(zerp)]        # Remove spurious zero(s)
+    zer = -im .* log.(complex.(zerp))  # Reverse transformation
+    zer = Vector{ComplexF64}(zer)
+    pol = Vector{ComplexF64}(pol)
+    zer[abs.(zerp) .< 1e-10] .= complex(0.0, Inf)
+    zer[abs.(zerp) .> 1e10] .= complex(0.0, -Inf)
+    pol[abs.(polp) .< 1e-10] .= complex(0.0, Inf)
+    pol[abs.(polp) .> 1e10] .= complex(0.0, -Inf)
+    return pol, zer
 end
 
 """

@@ -2591,46 +2591,93 @@ They include both collocation and coefficient-space solves and both adaptive
 and classic ChebFun3 construction. The geometry workloads sample low-rank
 functions and solve low-order problems.
 
-The single-thread Julia replays used fresh processes on the same Xeon Gold
-6234 core and reused the R2025a reference. Against `e82087b`, the sum of
-median per-case first calls fell from 259.76 s to 71.32 s (3.64×). The two
-pairs measured 326.40 → 73.92 s and 193.13 → 68.71 s. All 86 sampled
-fingerprints and shapes matched the baseline bit for bit. All 86 cases
-agreed with MATLAB at the benchmark tolerances. The final replay after
-the scalar ChebFun2 grid check took 67.27 s, with the same 86 fingerprint
-matches and 86 MATLAB agreements. [Per-case timings](firstcall-single.csv).
+Coefficient construction takes one snapshot of the process defaults after
+parsing overrides. The abstract constructor layers pass concrete
+preferences through to the bounded or unbounded constructor, which
+takes its own copy before construction. The odd and even AAAtrig pole
+pencils compile independently and retain the original matrix construction
+and eigensolves.
 
-The final strict-cache probes used three alternating fresh-process pairs.
-The median times for new callbacks were 30.7 ms for ChebFun, 24.3 ms for
-ChebFun2, and 17.9 ms for the shifted ChebOp callback with the previously
-exercised coefficient shape. The first constant-to-variable coefficient
-transition took 121.0 ms. The second SphereFun callback took 97.5 → 114.5 ms.
+Core compiles shared quadrature, transforms and native series operations
+before the dependent packages build their images. The FastTransforms
+extension caches the basis plans and the Jacobi, trigonometric and QR
+paths that depend on its method registrations. The umbrella extension
+covers continuous QR, adaptive SphereFun, a spherical Poisson solve and
+the classic ChebFun3 and Cartesian BallFun constructors after the full
+method graph is available.
 
-The warm per-case median ratios from the interleaved replay had a
-geometric mean of 0.951. Longer follow-ups on another pinned core put
-the largest remaining increase at 10.1%.
+The clean strict builds used the same CPU set on a Xeon Gold 6234, two
+precompile workers, and installed sources and artifacts. Image sizes sum
+the native package images for Chebfun and its local packages, including
+extensions.
 
-Clean strict precompile took 366.28 → 535.14 s (+46.1%) with two
-precompile workers pinned to the same CPU set. The nine local native
-package images grew from 234.67 to 325.02 MB (+38.5%).
+| Workload | Strict build (s) | Package images (MB) |
+| --- | ---: | ---: |
+| Baseline `e82087b` | 430.87 | 234.79 |
+| Tracked QR and AAAtrig | 524.15 | 312.76 |
+| Shared Core workloads | 533.15 | 300.35 |
+| Wider solver workloads | 556.73 | 317.72 |
+| With the umbrella extension | 616.03 | 327.93 |
 
-Five alternating imports from the paired strict-build caches took a median
-of 3.99 → 5.02 s, with ranges of 3.90–4.13 s and 4.97–5.10 s. This
-exceeded the 15% budget. Import profiling attributed
-the extra work to restoration of package images and verification of
-their method graphs. SnoopCompile found 111 → 100 package-caused Base
-invalidation pairs and the same 124 method ambiguities.
+In the quick single-thread controls on CPU 3, first calls took 194.96 s
+on the baseline, 85.01 s with tracked QR and AAAtrig, and 79.67 s with
+shared Core workloads. The wider solver workload took 71.74 s in the
+full replay, against 233.20 s for its paired baseline on CPU 3. On CPU 9,
+the quick umbrella workload replay took 57.56 s against 205.65 s for
+its paired baseline. Two alternating quick pairs on CPU 3 reduced the
+total from 65.33 s with the wider solver workloads to 58.54 s with the
+umbrella extension. The individual totals ranged from 63.68 to 66.98 s
+and 55.05 to 62.03 s, respectively.
 
-The largest first calls in the final replay were AAAtrig (3.66 s),
-adaptive SphereFun construction (3.17 s), and classic ChebFun3
-construction (2.90 s). Continuous quasimatrix QR took 2.66 s.
-The profiling runs attributed their remaining compilation to the AAAtrig
-pole pencil, SphereFun's second adaptive phase and Fourier transforms,
-and the local ChebTech factorization. The wider workload experiment took
-63.30 s in a quick replay and 772.81 s to build on CPU 21. The matched
-clean comparison for the earlier interrupted workload took 389.11 → 608.87 s
-on CPU 22, exceeding the 50% build cap. A smaller experiment raised
-cached import by 15.9% and took 90.76 s in its quick replay.
+Three alternating single-thread pairs on CPU 9 used the final worktree.
+The full replay took 210.90 → 55.30 s. The two quick
+replays took 189.32 → 56.84 s and 179.81 →
+49.68 s. The sum of per-case medians fell from 186.80 s
+to 53.46 s (3.49×). All 86 case shapes and sampled
+fingerprints matched the baseline bit for bit in each pair. All 86
+cases agreed with MATLAB R2025a at the original benchmark tolerances.
+[Per-case timings](firstcall-single.csv).
+
+The interleaved warm measurements and BenchmarkTools follow-ups gave a
+geometric mean of 0.947× the baseline, with a largest per-case median
+increase of 12.4%. Two pinned BenchmarkTools follow-ups measured
+`chebpade` at 92.95 → 88.53 μs and 95.06 → 89.70 μs. A separate
+repeated-call probe allocated 110,176 → 84,640 bytes per call.
+
+Five alternating fresh-process imports from the final clean caches took
+a median of 5.45 → 6.05 s, with ranges of 4.48–9.68 s and 5.33–8.02 s.
+After the numerical suites finished, five more alternating pairs on the
+same core took 4.31 → 4.87 s (+13.1%), with ranges of 4.30–4.53 s and
+4.86–4.93 s.
+
+Three alternating callback probes measured medians of 28.7 ms for a new
+ChebFun callback, 17.8 ms for ChebFun2, and 19.7 ms for a ChebOp callback
+with a previously exercised coefficient shape. The second SphereFun
+callback took 103.8 → 52.1 ms. The first change from constant to variable
+ChebOp coefficients took 543.4 ms.
+
+SnoopCompile found 111 → 100 Chebfun-caused Base invalidation pairs.
+The 124 method ambiguity pairs were identical. The AAAtrig trace spent
+0.56 s inferring the sample iteration after the pole pencil was cached.
+The SphereFun trace still compiled second-phase sampling and real and
+complex Fourier transforms. The quasimatrix QR trace still specialized
+restriction and scalar division on ChebTech coefficients.
+
+The four-case experiment that added a workload after loading the umbrella
+and FastTransforms reduced the median first-call total for seven related
+benchmark cases from 22.19 to 13.35 s. It added 6.38 MB of native code and
+took 46.3 s to precompile. The final extension also includes a small
+spherical Poisson solve. Its workload took 0.22 s to execute after
+compilation. Each of the other measured workloads took at most 0.05 s.
+
+The 5× target requires another 16.10 s of first-call savings. AAAtrig,
+adaptive SphereFun, and quasimatrix QR now take 0.64, 0.68, and 1.00 s at
+their case medians. The largest remaining calls include the collocation
+BVP, classic ChebFun3, and Chebyshev differentiation matrix. The final
+build has 30.28 s of precompile headroom, and the quieter import
+measurement has about 80 ms of headroom. A second expansion with the
+measured precompile cost of the umbrella workload would exceed the
+build cap.
 
 ## Risks and open decisions
 
