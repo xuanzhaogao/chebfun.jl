@@ -195,7 +195,7 @@ coeffs)` (MATLAB `{[], coeffs}`).  `data` is an MStruct with optional fields
 `vscale`, `hscale`; `pref` an MStruct of tech preferences (see
 `techPref(TrigTech)`) or a ChebfunPref.
 """
-function trigtech(op = nothing, data = nothing, pref = nothing)
+Base.@nospecializeinfer function trigtech(@nospecialize(op = nothing), data = nothing, pref = nothing)
     if op === nothing || (op isa AbstractArray && isempty(op))
         return TrigTech()
     end
@@ -251,7 +251,7 @@ Port of @trigtech/populate.m.  Numeric `op` (values) or `ValsCoeffs` give a
 non-adaptive construction; otherwise `op` is sampled on finer and finer
 equispaced grids until happy.
 """
-function populate(f::TrigTech, op, data = MStruct(), pref = nothing)
+Base.@nospecializeinfer function populate(f::TrigTech, @nospecialize(op), data = MStruct(), pref = nothing)
     f = copy(f)
     pref = pref === nothing ? techPref(TrigTech) : pref
     data = trigtech_parseDataInputs(data)
@@ -308,7 +308,7 @@ end
 Port of @trigtech/refine.m ('nested' and 'resampling' strategies).  Uses the
 top-level `trigpts` (as the MATLAB code does).
 """
-function refine(::Type{TrigTech}, op, values = zeros(0, 0), pref = techPref(TrigTech))
+Base.@nospecializeinfer function refine(::Type{TrigTech}, @nospecialize(op), values = zeros(0, 0), pref = techPref(TrigTech))
     refFunc = pref.refinementFunction
     if (refFunc isa AbstractString || refFunc isa Symbol) && lowercase(String(refFunc)) == "nested"
         return _trigtech_refineNested(op, values, pref)
@@ -342,7 +342,7 @@ end
 
 Port of @trigtech/happinessCheck.m.
 """
-function happinessCheck(f::TrigTech, op = nothing, values = nothing, data = nothing, pref = nothing)
+Base.@nospecializeinfer function happinessCheck(f::TrigTech, @nospecialize(op = nothing), values = nothing, data = nothing, pref = nothing)
     if pref === nothing
         if op isa MStruct && values === nothing && data === nothing
             pref = op
@@ -485,7 +485,7 @@ plateauCheck(f::TrigTech, values = nothing, data = nothing, pref = nothing) =
 
 Port of @trigtech/sampleTest.m: compare `op` and `f` at two points.
 """
-function sampleTest(op, f::TrigTech, pref)
+Base.@nospecializeinfer function sampleTest(@nospecialize(op), f::TrigTech, pref)
     rawtol = pref.chebfuneps
     tol = sqrt.(max.(rawtol isa AbstractVector ? rowmat(rawtol) : rawtol, eps()))
     tol = tol .* mmax(vscale(f))

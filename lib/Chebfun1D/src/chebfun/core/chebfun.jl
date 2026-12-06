@@ -45,7 +45,15 @@ Keyword arguments are an extra Julia convenience: flags as `kw = true`
 (`trig = true`, `splitting = true`, `vectorize = true`, ...) and preferences as
 `name = value` (`eps = 1e-10`, `maxdegree = 100`, ...).
 """
-function chebfun(args...; kw...)
+Base.@nospecializeinfer chebfun(@nospecialize(op::Function), @nospecialize(args...); kw...) =
+    _chebfun_construct((op, args...), kw)
+
+Base.@nospecializeinfer chebfun(@nospecialize(args...); kw...) =
+    _chebfun_construct(args, kw)
+
+# Keep the constructor body cached when a downstream package adds a
+# conversion method to the public generic (e.g. for a ChebMatrix).
+Base.@nospecializeinfer function _chebfun_construct(@nospecialize(args::Tuple), @nospecialize(kw))
     if !isempty(kw)
         args = (args..., _chebfun_kwargs2args(kw)...)
     end
@@ -119,7 +127,7 @@ end
 Convenience alias for `chebfun(op, args...)` when `op` is a function or a
 number.  (`ChebFun()` is the empty ChebFun.)
 """
-ChebFun(op::Union{Function,Number}, args...; kw...) = chebfun(op, args...; kw...)
+ChebFun(@nospecialize(op::Union{Function,Number}), args...; kw...) = chebfun(op, args...; kw...)
 
 # MATLAB `isempty(varargin{1})` for the first constructor argument.
 _chebfun_isemptyop(op) = op === nothing || (op isa AbstractArray && isempty(op)) ||
@@ -190,7 +198,7 @@ end
 
 Port of the private function `parseInputs` in @chebfun/chebfun.m.
 """
-function chebfun_parseInputs(op, varargin...)
+Base.@nospecializeinfer function chebfun_parseInputs(@nospecialize(op), @nospecialize(varargin...))
     # Non-preferences that need to live beyond parseInputs.
     flags = _ChebfunFlags(false, false, false)
 
@@ -215,8 +223,8 @@ function chebfun_parseInputs(op, varargin...)
 
     args = Any[varargin...]
 
-    # An op-only constructor call.
-    pref = chebfunpref()
+    # Take the default preference snapshot once, after parsing the overrides.
+    pref = nothing
 
     # Try to parse out the domain which, if passed, is the second argument.
     domainWasPassed = false
@@ -240,7 +248,6 @@ function chebfun_parseInputs(op, varargin...)
     keywordPrefs = MStruct()
 
     # Parse the remaining arguments.
-    prefWasPassed = false
     isPeriodic = false
     vectorize = false
     doVectorCheck = true
@@ -253,9 +260,8 @@ function chebfun_parseInputs(op, varargin...)
         if a isa MStruct || a isa ChebfunPref
             # Preference object input.  (Struct inputs not tied to a keyword
             # are interpreted as preference objects.)
-            if !prefWasPassed
+            if pref === nothing
                 pref = chebfunpref(a)
-                prefWasPassed = true
                 popfirst!(args)
             else
                 cheb_error("CHEBFUN:CHEBFUN:parseInputs:twoPrefs",
@@ -475,10 +481,10 @@ function chebfun_parseInputs(op, varargin...)
 
     # Override preferences supplied via a preference object with those
     # supplied via keyword.
-    if prefWasPassed
-        pref = chebfunpref(pref, keywordPrefs)
-    else
+    if pref === nothing
         pref = chebfunpref(keywordPrefs)
+    else
+        pref = chebfunpref(pref, keywordPrefs)
     end
 
     # Use the domain of the chebfun that was passed if none was supplied.
@@ -658,7 +664,7 @@ whether a vectorised op (`VecOp`) returns column output of the right size, and
 wrap it if not.  (Plain Julia functions are always evaluated pointwise and do
 not need this check.)
 """
-function _chebfun_vectorCheck(op, dom, vectorize)
+Base.@nospecializeinfer function _chebfun_vectorCheck(@nospecialize(op), dom, vectorize)
     y = Float64[dom[1], dom[end]]
 
     # Make a slightly narrower domain to evaluate on. (Endpoints can be

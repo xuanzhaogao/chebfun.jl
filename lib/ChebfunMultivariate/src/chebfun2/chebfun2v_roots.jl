@@ -80,7 +80,7 @@ function _c2v_roots_resultant(F::ChebFun2v)
     nf, mf = length(f; nargout = 2)
     ng, mg = length(g; nargout = 2)
     dd = max(mf, nf, mg, ng)          # max degree
-    max_degree = min(16, dd)          # subdivision threshold degree
+    max_degree = Float64(min(16, dd)) # subdivision threshold degree, also used at half size
     reg_tol = 1e-15                   # Regularization (for Bezoutian)
     domain_overlook = 1e-10           # start by looking for zeros on larger domain.
     donewton = false                  # Newton polishing?
@@ -182,7 +182,7 @@ function _c2v_roots_resultant(F::ChebFun2v)
         # local (second) bez no subdivision
         xrootsnow, yrootsnow = _c2v_subrootsreptwo(f, g, minimum(xnow) - tolb,
                                                    maximum(xnow) + tolb, minimum(ynow) - tolb,
-                                                   maximum(ynow) + tolb, xwid, ywid, 0,
+                                                   maximum(ynow) + tolb, xwid, ywid, 0.0,
                                                    max_degree)
 
         xxx = Float64[]
@@ -194,7 +194,7 @@ function _c2v_roots_resultant(F::ChebFun2v)
                     # local (second) bez
                     xxj, yyj = _c2v_subrootsreptwo(f, g, xrootsnow[j] - tolbb,
                                                    xrootsnow[j] + tolbb, yrootsnow[j] - tolbb,
-                                                   yrootsnow[j] + tolbb, xwid, ywid, 0,
+                                                   yrootsnow[j] + tolbb, xwid, ywid, 0.0,
                                                    max_degree / 2)
                     xxx = [xxx; xxj]
                     yyy = [yyy; yyj]
@@ -442,7 +442,7 @@ function _c2v_runbezval(F, G, xmin, xmax, ymin, ymax, tol)
         ei = _c2v_chebT1rtsmatgep(B ./ nrm)
     end
     sel = (abs.(real.(ei)) .<= 1 + 10 * eps()) .& (abs.(imag.(ei)) .< sqrt(eps()) * 10)
-    yreal = sort(real.(ei[sel]))
+    yreal = sort(real.(ei[sel]))::Vector{Float64}
 
     # finally obtain x-values
     return _c2v_xunivariate(F, G, xmin, xmax, ymin, ymax, yreal, doswap)
@@ -450,6 +450,7 @@ end
 
 # Compute x-values from y; collapse if near-multiple y-values are present.
 function _c2v_xunivariate(F, G, xmin, xmax, ymin, ymax, y, doswap)
+    ncoeffs1, ncoeffs2 = size(G, 2), size(F, 2)
     magicnum = 0.004849834917525   # 'magic number'
     ep = 10 * eps()                # tolerance for collapsing
     dist = abs.(y .- [y[2:end]; 2])
@@ -479,8 +480,7 @@ function _c2v_xunivariate(F, G, xmin, xmax, ymin, ymax, y, doswap)
 
             # compute function values
             for i in 1:length(rts)
-                res[i] = max(abs(dot(coef1, _c2v_vandercheb(rts[i], size(G, 2)))),
-                             abs(dot(coef2, _c2v_vandercheb(rts[i], size(F, 2)))))
+                res[i] = _chebfun2v_rootResidual(coef1, coef2, ncoeffs1, ncoeffs2, rts[i])
             end
 
             # adopt depending on the interval size
@@ -501,10 +501,8 @@ function _c2v_xunivariate(F, G, xmin, xmax, ymin, ymax, y, doswap)
                     else
                         if abs(rtscan[i] - rtscan[i+1]) < 10 * ep
                             skipnext = true
-                            vali = max(abs(dot(coef1, _c2v_vandercheb(rtscan[i], size(G, 2)))),
-                                       abs(dot(coef2, _c2v_vandercheb(rtscan[i], size(F, 2)))))
-                            valip = max(abs(dot(coef1, _c2v_vandercheb(rtscan[i+1], size(G, 2)))),
-                                        abs(dot(coef2, _c2v_vandercheb(rtscan[i+1], size(F, 2)))))
+                            vali = _chebfun2v_rootResidual(coef1, coef2, ncoeffs1, ncoeffs2, rtscan[i])
+                            valip = _chebfun2v_rootResidual(coef1, coef2, ncoeffs1, ncoeffs2, rtscan[i+1])
                             if vali < valip
                                 push!(xtmp, rtscan[i])
                             else
@@ -533,6 +531,11 @@ function _c2v_xunivariate(F, G, xmin, xmax, ymin, ymax, y, doswap)
         yval = (ymin + ymax) / 2 .+ (ymax - ymin) / 2 .* xtmp
     end
     return xval, yval
+end
+
+@noinline function _chebfun2v_rootResidual(coef1, coef2, ncoeffs1, ncoeffs2, x)
+    return max(abs(dot(coef1, _c2v_vandercheb(x, ncoeffs1))),
+               abs(dot(coef2, _c2v_vandercheb(x, ncoeffs2))))
 end
 
 # Real roots in [-1, 1] of the polynomial with Chebyshev coefficients coef

@@ -42,7 +42,8 @@ function gallery(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY_NAMES);
         N = Chebfun.chebop(op, [0, 10], bc)
         N.init = chebfun([3.55542, 4.25907, 0.43669, -0.21367,
                         0.06382, -0.00118, -0.00865, 0.00306], [0, 10], "coeffs")
-        f = N \ 0
+        # Compile the nonlinear solve when the Blasius example is selected.
+        f = Base.inferencebarrier(\)(N, 0)
         fa = x -> f(x)
     elseif name == "bump"
         fa = x -> @. Float64(abs(x) < 1)*mexp(-1/(1-x^2))
@@ -51,7 +52,7 @@ function gallery(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY_NAMES);
         fa = x -> @. sin(x*mexp(x))
         f = chebfun(fa, [0, 5])
     elseif name == "daubechies"
-        f = _cheb_daubechies(10)
+        f = Base.inferencebarrier(_cheb_daubechies)(10)
         fa = x -> f(x)
     elseif name == "erf"
         fa = x -> merf.(x)
@@ -73,7 +74,8 @@ function gallery(name::Union{AbstractString,Symbol} = rand(_CHEB_GALLERY_NAMES);
                   mpower(inv(mcosh(1000*(x-0.6))), 6) + mpower(inv(mcosh(1000*(x-0.8))), 8)
         f = chebfun(fa, [0, 1])
     elseif name == "motto"
-        f = exp(3im*Chebfun.scribble("there is no fun like chebfun"))
+        motto = Base.inferencebarrier(Chebfun.scribble)("there is no fun like chebfun")
+        f = exp(3im*motto)
         fa = x -> f(x)
     elseif name == "random"
         f = chebfun(rand(100))

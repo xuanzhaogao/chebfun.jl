@@ -11,7 +11,7 @@ Construct a ChebFun3v (port of the MATLAB `chebfun3v` constructor).  The
 components may be functions of three variables, chebfun3 objects or
 numbers; two or three components are supported.  `chebfun3v()` is empty.
 """
-function chebfun3v(varargin...)
+Base.@nospecializeinfer function chebfun3v(@nospecialize(varargin...))
     F = ChebFun3v()
     if isempty(varargin)
         return F

@@ -27,7 +27,7 @@ a `VecOp` (called on whole matrices of points), a number, a matrix of
 samples, a string (`"cos(x) + sin(x.*y)"`, simple MATLAB expressions) or a
 CHEBFUN2.  `chebfun2()` is the empty CHEBFUN2.
 """
-function chebfun2(@nospecialize(args...); kw...)
+Base.@nospecializeinfer function chebfun2(@nospecialize(args...); kw...)
     if !isempty(kw)
         extra = Any[]
         for (k, v) in kw
@@ -53,7 +53,7 @@ _chebfun2_isemptyop(op) = op === nothing || (op isa AbstractArray && isempty(op)
     (op isa AbstractString && isempty(op)) || (op isa SeparableApprox && isempty(op))
 
 # ------------------------------------------------------------- constructor ---
-function _chebfun2_constructor(g::ChebFun2, @nospecialize(op), @nospecialize(varargin...))
+Base.@nospecializeinfer function _chebfun2_constructor(g::ChebFun2, @nospecialize(op), @nospecialize(varargin...))
     # Parse the inputs:
     op, dom, prefx, prefy, isEqui, isTrig, fixedRank, vectorize =
         _chebfun2_parseInputs(op, varargin...)
@@ -101,7 +101,8 @@ function _chebfun2_constructor(g::ChebFun2, @nospecialize(op), @nospecialize(var
     end
 
     absTol = 0.0
-    local pivotVal, pivotPos, rowVals, colVals, pivPos, PP
+    local pivotVal, pivotPos, rowVals, colVals, pivPos
+    local PP::Matrix{Int}
     while !isHappy && !failure
         grid = copy(minSample)
 
@@ -183,7 +184,7 @@ function _chebfun2_constructor(g::ChebFun2, @nospecialize(op), @nospecialize(var
                 xx, yy = _sa_meshgrid(pivPos[:, 1], _chebfun2_myPoints(n, dom[3:4], prefy))
                 colVals = _chebfun2_evaluate(op, xx, yy, vectorize)
                 # Find location of pivots on new grid (using nesting property).
-                PP[:, 1] = nesting[PP[:, 1]]
+                PP[:, 1] = (nesting::Vector{Int})[PP[:, 1]]
             else
                 xx, yy = _sa_meshgrid(pivPos[:, 1], _chebfun2_myPoints(n, dom[3:4], prefy))
                 colVals = _chebfun2_evaluate(op, xx, yy, vectorize)
@@ -193,42 +194,37 @@ function _chebfun2_constructor(g::ChebFun2, @nospecialize(op), @nospecialize(var
                 xx, yy = _sa_meshgrid(_chebfun2_myPoints(m, dom[1:2], prefx), pivPos[:, 2])
                 rowVals = _chebfun2_evaluate(op, xx, yy, vectorize)
                 # find location of pivots on new grid  (using nesting property).
-                PP[:, 2] = nesting[PP[:, 2]]
+                PP[:, 2] = (nesting::Vector{Int})[PP[:, 2]]
             else
                 xx, yy = _sa_meshgrid(_chebfun2_myPoints(m, dom[1:2], prefx), pivPos[:, 2])
                 rowVals = _chebfun2_evaluate(op, xx, yy, vectorize)
             end
 
             # Do GE on the skeleton to update slices:
-            nn = length(pivotVal)
             colVals = _sa_promote(colVals, rowVals)
             rowVals = _sa_promote(rowVals, colVals)
-            for kk in 1:nn-1
-                colVals[:, kk+1:end] = colVals[:, kk+1:end] .-
-                    colVals[:, kk] .* transpose(rowVals[kk, PP[kk+1:nn, 2]] ./ pivotVal[kk])
-                rowVals[kk+1:end, :] = rowVals[kk+1:end, :] .-
-                    colVals[PP[kk+1:nn, 1], kk] .* transpose(rowVals[kk, :] ./ pivotVal[kk])
-            end
+            _chebfun2_eliminate_slices!(colVals, rowVals, pivotVal, PP)
 
             # Are the columns and rows resolved now?
+            # Use the default data explicitly so both phases share a constructor.
             if !resolvedCols
-                colTech = make(techy, msum(colVals, 2))
+                colTech = make(techy, msum(colVals, 2), MStruct())
                 resolvedCols = happinessCheck(colTech, nothing, msum(colVals, 2), colData, prefy)[1]
             end
             if !resolvedRows
-                rowTech = make(techx, msum(transpose(rowVals), 2))
+                rowTech = make(techx, msum(transpose(rowVals), 2), MStruct())
                 resolvedRows = happinessCheck(rowTech, nothing, msum(transpose(rowVals), 2),
                                               rowData, prefx)[1]
             end
             isHappy = resolvedRows & resolvedCols
 
             # STOP if degree is over maxLength:
-            sampleCheck = [m, n] .< maxSample
-            if !all(sampleCheck)
-                k = findall(.!sampleCheck)
+            sampleCheck = (m < maxSample[1], n < maxSample[2])
+            k = findfirst(!, sampleCheck)
+            if k !== nothing
                 cheb_warn("CHEBFUN:CHEBFUN2:constructor:notResolved",
                           @sprintf("Unresolved with maximum CHEBFUN length: %u.",
-                                   Int(maxSample[k[1]])))
+                                   Int(maxSample[k])))
                 failure = true
             end
         end
@@ -283,6 +279,17 @@ end
 _chebfun2_isdouble(op) = op isa Number || op isa AbstractArray{<:Number}
 
 # Make two sample matrices of a common element type (real or complex).
+@noinline function _chebfun2_eliminate_slices!(colVals, rowVals, pivotVal, PP)
+    nn = length(pivotVal)
+    for kk in 1:nn-1
+        colVals[:, kk+1:end] = colVals[:, kk+1:end] .-
+            colVals[:, kk] .* transpose(rowVals[kk, PP[kk+1:nn, 2]] ./ pivotVal[kk])
+        rowVals[kk+1:end, :] = rowVals[kk+1:end, :] .-
+            colVals[PP[kk+1:nn, 1], kk] .* transpose(rowVals[kk, :] ./ pivotVal[kk])
+    end
+    return nothing
+end
+
 _sa_promote(A::Matrix{Float64}, B::Matrix{ComplexF64}) = ComplexF64.(A)
 _sa_promote(A::AbstractMatrix, B) = A
 
@@ -477,18 +484,23 @@ Evaluate `op` on the matrices `xx`, `yy`.  A Julia function is evaluated
 pointwise (MATLAB's 'vectorize' loop); a `VecOp` is called on the whole
 matrices unless `flag` is set; a CHEBFUN2 is evaluated with FEVAL.
 """
-function _chebfun2_evaluate(@nospecialize(op), xx, yy, flag)
+Base.@nospecializeinfer function _chebfun2_evaluate(@nospecialize(op), xx, yy, flag)
     if flag
-        # (MATLAB loops over xx(1, kk) and yy(jj, 1).)
-        vals = Matrix{Any}(undef, size(yy, 1), size(xx, 2))
-        for jj in 1:size(yy, 1)
-            for kk in 1:size(xx, 2)
-                vals[jj, kk] = _sa_evalscalar(op, xx[1, kk], yy[jj, 1])
-            end
-        end
-        return _sa_tonummat(vals)
+        return _sa_tonummat(_chebfun2_samplegrid(op, xx, yy))
     end
     return _sa_evalarrays(op, xx, yy)
+end
+
+# Keep the pointwise loop specialized on the callback, including in vectorize mode.
+@noinline function _chebfun2_samplegrid(op::F, xx, yy) where {F}
+    # MATLAB loops over xx(1, kk) and yy(jj, 1).
+    vals = Matrix{Any}(undef, size(yy, 1), size(xx, 2))
+    for jj in 1:size(yy, 1)
+        for kk in 1:size(xx, 2)
+            vals[jj, kk] = _sa_evalscalar(op, xx[1, kk], yy[jj, 1])
+        end
+    end
+    return vals
 end
 
 _sa_evalscalar(op, x, y) = (v = op(x, y); v isa AbstractArray ? first(v) : v)
@@ -497,10 +509,47 @@ _sa_evalscalar(op::SeparableApprox, x, y) = feval(op, x, y)
 _sa_evalscalar(op::Number, x, y) = op
 
 # Evaluate op at the arrays x, y (of equal size), MATLAB `op(x, y)`.
-function _sa_evalarrays(@nospecialize(op), x::AbstractArray, y::AbstractArray)
-    return _sa_tonummat(map((a, b) -> op(a, b), x, y), size(x))
+Base.@nospecializeinfer function _sa_evalarrays(@nospecialize(op), x::AbstractArray, y::AbstractArray)
+    # Dense tensor grids and Halton vectors share one column-major sampler.
+    if x isa Array{Float64} && y isa Array{Float64} && size(x) == size(y)
+        return _sa_tonummat(_chebfun2_sampledense(op, vec(x), vec(y)), size(x))
+    end
+    return _sa_tonummat(_chebfun2_samplearrays(op, x, y), size(x))
 end
-function _sa_evalarrays(op::VecOp, x::AbstractArray, y::AbstractArray)
+
+@noinline function _chebfun2_sampledense(op::F, x::Vector{Float64}, y::Vector{Float64}) where {F}
+    n = length(x)
+    n == 0 && return Float64[]
+    v = op(x[1], y[1])
+    T = typeof(v)
+    vals = Vector{T}(undef, n)
+    @inbounds vals[1] = v
+    for i in 2:n
+        xi, yi = @inbounds x[i], y[i]
+        v = op(xi, yi)
+        v isa T || return _chebfun2_samplemixed(op, x, y, vals, v, i)
+        @inbounds vals[i] = v
+    end
+    return vals
+end
+
+Base.@nospecializeinfer @noinline function _chebfun2_samplemixed(
+    @nospecialize(op), x::Vector{Float64}, y::Vector{Float64}, @nospecialize(prefix),
+    @nospecialize(v), i::Int)
+    vals = Vector{Any}(undef, length(x))
+    copyto!(vals, 1, prefix, 1, i - 1)
+    vals[i] = v
+    for j in (i + 1):length(x)
+        xj, yj = @inbounds x[j], y[j]
+        v = op(xj, yj)
+        @inbounds vals[j] = v
+    end
+    return vals
+end
+
+@noinline _chebfun2_samplearrays(op::F, x, y) where {F} = map((a, b) -> op(a, b), x, y)
+
+Base.@nospecializeinfer function _sa_evalarrays(@nospecialize(op::VecOp), x::AbstractArray, y::AbstractArray)
     v = op.f(x, y)
     v isa Number && return _sa_tonummat(fill(v, size(x)), size(x))
     return _sa_tonummat(v, length(v) == length(x) ? size(x) : size(v))
@@ -688,7 +737,7 @@ _sa_ispref(p) = p isa ChebfunPref ||
      length(p) < 3 && any(q -> q isa ChebfunPref, p))
 
 # Does op take one argument only (MATLAB nargin(op) == 1)?
-function _sa_nargin1(op)
+Base.@nospecializeinfer function _sa_nargin1(@nospecialize(op))
     op isa Function || return false
     op isa VecOp && return _sa_nargin1(op.f)
     ms = methods(op)
@@ -697,7 +746,7 @@ function _sa_nargin1(op)
     return has1 && !has2
 end
 
-function _chebfun2_parseInputs(@nospecialize(op), @nospecialize(varargin...))
+Base.@nospecializeinfer function _chebfun2_parseInputs(@nospecialize(op), @nospecialize(varargin...))
     varargin = Any[varargin...]
 
     if op isa AbstractString     # CHEBFUN2( CHAR )
@@ -922,7 +971,7 @@ _sa_coeffs2vals(T, c::AbstractMatrix) = coeffs2vals(T, Matrix(c))
 # ------------------------------------------------------------- vectorCheck ---
 # Check for cases: @(x,y) x*y, and @(x,y) x*y'.  Julia functions are
 # evaluated pointwise, so only vectorised ops (VecOp) can fail this check.
-function _chebfun2_vectorCheck(@nospecialize(op), dom, pseudoLevel)
+Base.@nospecializeinfer function _chebfun2_vectorCheck(@nospecialize(op), dom, pseudoLevel)
     vectorize = false
     if op isa ChebFun2 || !(op isa VecOp)
         return vectorize, op

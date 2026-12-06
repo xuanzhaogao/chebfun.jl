@@ -42,7 +42,7 @@ Computing with functions on the ball, in preparation.
 
 See also `chebfun2`, `chebfun3`, `diskfun`, `spherefun`, `ballfunv`.
 """
-function ballfun(@nospecialize(args...))
+Base.@nospecializeinfer function ballfun(@nospecialize(args...))
     # Return an empty BALLFUN:
     if isempty(args) || _ballfun_isemptyop(args[1])
         return BallFun()
@@ -61,7 +61,7 @@ _ballfun_streq(a, s) = (a isa AbstractString || a isa Symbol) && String(a) == s
 _ballfun_streqi(a, s) = (a isa AbstractString || a isa Symbol) && lowercase(String(a)) == lowercase(s)
 
 # ------------------------------------------------------------- constructor ---
-function _ballfun_constructor(f::BallFun, @nospecialize(op), @nospecialize(varargin...))
+Base.@nospecializeinfer function _ballfun_constructor(f::BallFun, @nospecialize(op), @nospecialize(varargin...))
     op, pref, isVectorized, fixedSize = _ballfun_parseInputs(op, varargin...)
 
     # Set preferences:
@@ -163,7 +163,7 @@ end
 # Evaluate at a Cheb-Fourier-Fourier grid of size S: returns the
 # S(1)xS(2)xS(3) values of g at a Chebyshev-Fourier-Fourier grid for the
 # function g(r, lambda, theta) (doubled up, with the BMC-III structure).
-function _ballfun_evaluate(@nospecialize(op), S, isVectorized::Bool)
+Base.@nospecializeinfer function _ballfun_evaluate(@nospecialize(op), S, isVectorized::Bool)
     m, n, p = S
 
     # Evaluation points (assuming m odd, n even and p even > 4)
@@ -184,8 +184,8 @@ end
 
 # Evaluate f1(r,lam,th) = op(r,lam,th) + 0*r + 0*lam + 0*th on the ndgrid of
 # the vectors r, l, t.
-function _ballfun_evalgrid(@nospecialize(op), r::AbstractVector, l::AbstractVector,
-                           t::AbstractVector, isVectorized::Bool)
+Base.@nospecializeinfer function _ballfun_evalgrid(@nospecialize(op), r::AbstractVector,
+                                                   l::AbstractVector, t::AbstractVector, isVectorized::Bool)
     if op isa VecOp && !isVectorized
         rr = [r[i] for i in eachindex(r), j in eachindex(l), k in eachindex(t)]
         ll = [l[j] for i in eachindex(r), j in eachindex(l), k in eachindex(t)]
@@ -197,17 +197,20 @@ function _ballfun_evalgrid(@nospecialize(op), r::AbstractVector, l::AbstractVect
         v = reshape(v, size(rr))
         return _ballfun_arr3(v .+ 0 .* rr .+ 0 .* ll .+ 0 .* tt)
     end
-    vals = [_ballfun_f1(op, r[i], l[j], t[k])
+    return _ballfun_arr3(_ballfun_samplegrid(op, r, l, t))
+end
+
+@noinline function _ballfun_samplegrid(op::F, r, l, t) where {F}
+    return [_ballfun_f1(op, r[i], l[j], t[k])
             for i in eachindex(r), j in eachindex(l), k in eachindex(t)]
-    return _ballfun_arr3(vals)
 end
 
 # Pointwise evaluation of op (with the dependence on r, lambda and theta).
-function _ballfun_f1(@nospecialize(op), r, l, t)
+function _ballfun_f1(op, r, l, t)
     v = _ballfun_evalscalar(op, r, l, t)
     return v + 0 * r + 0 * l + 0 * t
 end
-_ballfun_evalscalar(@nospecialize(op), r, l, t) = (v = op(r, l, t); v isa AbstractArray ? first(v) : v)
+_ballfun_evalscalar(op, r, l, t) = (v = op(r, l, t); v isa AbstractArray ? first(v) : v)
 _ballfun_evalscalar(op::VecOp, r, l, t) = (v = op.f(r, l, t); v isa AbstractArray ? first(v) : v)
 _ballfun_evalscalar(op::Number, r, l, t) = op
 
@@ -323,7 +326,7 @@ end
 
 # -------------------------------------------------------------- parseInputs ---
 # Parse user inputs to BALLFUN.
-function _ballfun_parseInputs(@nospecialize(op), @nospecialize(varargin...))
+Base.@nospecializeinfer function _ballfun_parseInputs(@nospecialize(op), @nospecialize(varargin...))
     isVectorized = false
     isCoeffs = false
     fixedSize = nothing
@@ -402,7 +405,7 @@ _ballfun_infnorm(X::AbstractArray) = isempty(X) ? 0.0 : maximum(abs, X)
 
 # Compose a Cartesian op with x = r*sin(th)*cos(lam), y = r*sin(th)*sin(lam),
 # z = r*cos(th).
-function _ballfun_cart2sphop(@nospecialize(op))
+function _ballfun_cart2sphop(op::F) where {F}
     if op isa VecOp
         f = op.f
         return VecOp((r, lam, th) -> f(r .* sin.(th) .* cos.(lam), r .* sin.(th) .* sin.(lam),

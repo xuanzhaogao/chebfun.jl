@@ -13,7 +13,7 @@ solution component (default RELTOL 1e-6, as MATLAB's ODE113).  With
 structure; the extra field `restartSolver` (default true) restarts the
 solver at every breakpoint of `tspan`.
 """
-chebfun_ode113(varargin...; nargout::Int = 1) =
+Base.@nospecializeinfer chebfun_ode113(@nospecialize(varargin...); nargout::Int = 1) =
     chebfun_constructODEsol(ode113, varargin...; nargout = nargout)
 
 """
@@ -22,7 +22,7 @@ chebfun_ode113(varargin...; nargout::Int = 1) =
 
 Port of CHEBFUN.ODE15S: as `chebfun_ode113`, with the stiff solver ODE15S.
 """
-chebfun_ode15s(varargin...; nargout::Int = 1) =
+Base.@nospecializeinfer chebfun_ode15s(@nospecialize(varargin...); nargout::Int = 1) =
     chebfun_constructODEsol(ode15s, varargin...; nargout = nargout)
 
 """
@@ -32,7 +32,7 @@ chebfun_ode15s(varargin...; nargout::Int = 1) =
 Port of CHEBFUN.ODE45: as `chebfun_ode113`, with the Dormand-Prince solver
 ODE45.
 """
-chebfun_ode45(varargin...; nargout::Int = 1) =
+Base.@nospecializeinfer chebfun_ode45(@nospecialize(varargin...); nargout::Int = 1) =
     chebfun_constructODEsol(ode45, varargin...; nargout = nargout)
 
 """
@@ -46,7 +46,7 @@ as an ODESET structure. The Chebfun approximation uses a default relative
 tolerance of `1e-6`. The extra option `restartSolver` (default true) restarts
 the solver at each breakpoint of `tspan`.
 """
-chebfun_ode78(varargin...; nargout::Int = 1) =
+Base.@nospecializeinfer chebfun_ode78(@nospecialize(varargin...); nargout::Int = 1) =
     chebfun_constructODEsol(ode78, varargin...; nargout = nargout)
 
 """
@@ -60,7 +60,7 @@ as an ODESET structure. The Chebfun approximation uses a default relative
 tolerance of `1e-6`. The extra option `restartSolver` (default true) restarts
 the solver at each breakpoint of `tspan`.
 """
-chebfun_ode89(varargin...; nargout::Int = 1) =
+Base.@nospecializeinfer chebfun_ode89(@nospecialize(varargin...); nargout::Int = 1) =
     chebfun_constructODEsol(ode89, varargin...; nargout = nargout)
 
 """
@@ -72,7 +72,8 @@ solvers (`ode113`, `ode15s`, `ode45`, ...) and return a CHEBFUN.  If the
 solver stopped at a terminal event (blow-up, see CHEBOP maxnorm), the
 solution is extended by NaN up to the end of `tspan`.
 """
-function chebfun_constructODEsol(solver, odefun, tspan, uinit, varargin...; nargout::Int = 1)
+Base.@nospecializeinfer function chebfun_constructODEsol(
+    solver, @nospecialize(odefun), tspan, uinit, varargin...; nargout::Int = 1)
     # Do we want to restart the solver at breakpoints?
     if length(varargin) > 0 && isfield(varargin[1], :restartSolver)
         restartSolver = mtrue(varargin[1].restartSolver)
@@ -251,7 +252,7 @@ the solution as a CHEBFUN (one column per component).  `param` is an initial
 guess for unknown parameters (returned as the second output), `opts` a
 BVPSET structure.  Default RELTOL 1e-6.
 """
-bvp4c(fun1, fun2, y0::Union{ChebFun,Quasimatrix}, varargin...; nargout::Int = 1) =
+Base.@nospecializeinfer bvp4c(@nospecialize(fun1), @nospecialize(fun2), y0::Union{ChebFun,Quasimatrix}, varargin...; nargout::Int = 1) =
     _chebfun_bvpXc(bvp4c, "bvp4c", fun1, fun2, y0, varargin...; nargout = nargout)
 
 """
@@ -260,10 +261,11 @@ bvp4c(fun1, fun2, y0::Union{ChebFun,Quasimatrix}, varargin...; nargout::Int = 1)
 
 Port of CHEBFUN/BVP5C: as CHEBFUN/BVP4C, with the BVP5C solver.
 """
-bvp5c(fun1, fun2, y0::Union{ChebFun,Quasimatrix}, varargin...; nargout::Int = 1) =
+Base.@nospecializeinfer bvp5c(@nospecialize(fun1), @nospecialize(fun2), y0::Union{ChebFun,Quasimatrix}, varargin...; nargout::Int = 1) =
     _chebfun_bvpXc(bvp5c, "bvp5c", fun1, fun2, y0, varargin...; nargout = nargout)
 
-function _chebfun_bvpXc(solver, name, fun1, fun2, y0, varargin...; nargout::Int = 1)
+Base.@nospecializeinfer function _chebfun_bvpXc(
+    solver, name, @nospecialize(fun1), @nospecialize(fun2), y0, varargin...; nargout::Int = 1)
     # Parse inputs:
     params = Any[]
     opts = Any[]

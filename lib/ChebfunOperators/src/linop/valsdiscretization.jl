@@ -115,7 +115,18 @@ Base.zero(disc::ValsDiscretization) = zeros(1, sum(disc.dimension))
 Base.zeros(disc::ValsDiscretization) = zeros(sum(disc.dimension), sum(disc.dimension))
 
 """Port of valsDiscretization/mult: `diag(toValues(disc, f))`."""
-mult(disc::ValsDiscretization, f) = diagm(0 => vec(toValues(disc, f)))
+mult(disc::ValsDiscretization, f) = _valsDiscretization_diagonal(vec(toValues(disc, f)))
+
+@noinline function _valsDiscretization_diagonal(v::Vector{T}) where {T<:Union{Float64,ComplexF64}}
+    n = length(v)
+    A = zeros(T, n, n)
+    @inbounds for k in 1:n
+        A[k, k] += v[k]  # diagm adds each entry to a zero-initialized diagonal
+    end
+    return A
+end
+
+_valsDiscretization_diagonal(v) = Base.inferencebarrier(diagm)(0 => v)
 
 """Port of valsDiscretization/outer: the discretized outer product operator."""
 function outer(disc::ValsDiscretization, f, g)

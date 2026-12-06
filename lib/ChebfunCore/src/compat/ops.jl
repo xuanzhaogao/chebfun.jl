@@ -13,8 +13,46 @@ n x m Matrix (m > 1 for array-valued functions), exactly like MATLAB's
                              vector/tuple of length m, the result is n x m.
 * `op::Number`            -> constant
 """
-function evalop(op, x::AbstractVector)
+Base.@nospecializeinfer function evalop(@nospecialize(op), x::AbstractVector)
+    x isa Vector{Float64} && return _evalop_dense(op, x)
     vals = map(v -> _evalpt(op, v), x)
+    return _stackvals(vals, length(x))
+end
+
+# Avoid compiling Base's widening collector for each pointwise callback.
+# Keep the common scalar loop specialized and widen only on a mixed batch,
+# passing the samples already taken so a stateful callback is called once.
+@noinline function _evalop_dense(op::F, x::Vector{Float64}) where {F}
+    n = length(x)
+    n == 0 && return zeros(0, 0)
+    firstval = _evalpt(op, x[1])
+    if firstval isa Float64
+        return _evalop_homogeneous(op, x, Matrix{Float64}(undef, n, 1), firstval)
+    end
+    return _evalop_homogeneous(op, x, Vector{typeof(firstval)}(undef, n), firstval)
+end
+
+@inline function _evalop_homogeneous(op, x, vals::AbstractArray{T}, firstval) where {T}
+    @inbounds vals[1] = firstval
+    for i in 2:length(x)
+        xi = @inbounds x[i]
+        v = _evalpt(op, xi)
+        v isa T || return _evalop_mixed(op, x, vals, v, i)
+        @inbounds vals[i] = v
+    end
+    return vals isa Matrix ? vals : _stackvals(vals, length(x))
+end
+
+Base.@nospecializeinfer @noinline function _evalop_mixed(
+    @nospecialize(op), x::Vector{Float64}, @nospecialize(prefix), @nospecialize(v), i::Int)
+    vals = Vector{Any}(undef, length(x))
+    copyto!(vals, 1, prefix, 1, i - 1)
+    vals[i] = v
+    for j in (i + 1):length(x)
+        xj = @inbounds x[j]
+        value = _evalpt(op, xj)
+        @inbounds vals[j] = value
+    end
     return _stackvals(vals, length(x))
 end
 
@@ -25,14 +63,18 @@ function _evalpt(op, v)
     try
         return op(v)
     catch e
-        (e isa DomainError && v isa Real) || rethrow()
-        y = try
-            op(complex(float(v)))
-        catch
-            return NaN
-        end
-        return _evalpt_narrow(y)
+        return _evalpt_retry(op, v, e)
     end
+end
+
+Base.@nospecializeinfer @noinline function _evalpt_retry(@nospecialize(op), v, @nospecialize(e))
+    (e isa DomainError && v isa Real) || rethrow()
+    y = try
+        op(complex(float(v)))
+    catch
+        return NaN
+    end
+    return _evalpt_narrow(y)
 end
 _evalpt_narrow(y::Number) = (isnan(real(y)) || isnan(imag(y))) ? NaN : (imag(y) == 0 ? real(y) : y)
 _evalpt_narrow(y::AbstractArray) = map(_evalpt_narrow, y)

@@ -30,7 +30,7 @@ The SPHEREFUN software system is based on: A. Townsend, H. Wilber, and G.
 Wright, Computing with functions in spherical and polar geometries I: The
 sphere, SIAM J. Sci. Comput., 38-4 (2016), C403-C425.
 """
-function spherefun(@nospecialize(args...))
+Base.@nospecializeinfer function spherefun(@nospecialize(args...))
     # Return an empty SPHEREFUN:
     if isempty(args) || _spherefun_isemptyop(args[1])
         return SphereFun()
@@ -62,7 +62,7 @@ row slices by sampling along the slices and performing GE (pivoting at 2x2
 matrices) on the skeleton. Sampling along each slice is increased until the
 Fourier coefficients of the slice fall below machine precision.
 """
-function _spherefun_constructor(g::SphereFun, @nospecialize(op), @nospecialize(varargin...))
+Base.@nospecializeinfer function _spherefun_constructor(g::SphereFun, @nospecialize(op), @nospecialize(varargin...))
     # Parse the inputs:
     op, dom, pref, fixedRank, vectorize = _spherefun_parseInputs(op, varargin...)
 
@@ -548,7 +548,7 @@ function _spherefun_setrow(A::AbstractMatrix, i::Integer, v)
 end
 
 # ---------------------------------------------------------------- PhaseTwo ---
-function _spherefun_PhaseTwo(h, pivotIndices, pivotArray, n, dom, vscale_, maxSample,
+Base.@nospecializeinfer function _spherefun_PhaseTwo(@nospecialize(h), pivotIndices, pivotArray, n, dom, vscale_, maxSample,
                              removePoles, vectorize, pref)
     happy_columns = false   # Not happy, until proven otherwise.
     happy_rows = false
@@ -883,7 +883,7 @@ function _spherefun_nargin(@nospecialize(op))
     return isempty(counts) ? -1 : maximum(counts)
 end
 
-function _spherefun_parseInputs(@nospecialize(op), @nospecialize(varargin...))
+Base.@nospecializeinfer function _spherefun_parseInputs(@nospecialize(op), @nospecialize(varargin...))
     varargin = Any[varargin...]
 
     if op isa AbstractString     # SPHEREFUN( CHAR )

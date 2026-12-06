@@ -37,7 +37,7 @@ Anonymous operators and boundary conditions use elementwise `*`, `/`, and
 `^` by default (see `chebop_vectorizeOp`). Set `N.vectorize = false` before
 assigning a function to keep its original operators.
 """
-function chebop(varargin...)
+Base.@nospecializeinfer function chebop(@nospecialize(varargin...))
     nargin = length(varargin)
     # Get current CHEBOPPREF settings
     p = cheboppref()
@@ -136,7 +136,7 @@ end
 Base.copy(N::ChebOp) = shallowcopy(N)
 
 # ------------------------------------------------------------ set methods --
-function Base.setproperty!(N::ChebOp, s::Symbol, val)
+Base.@nospecializeinfer function Base.setproperty!(N::ChebOp, s::Symbol, @nospecialize(val))
     # A saved callback can be assigned to another operator with its own domain.
     if s in _CHEBOP_CALLBACK_FIELDS && val isa _ChebopCallback
         val = val.callback
@@ -187,7 +187,7 @@ _chebop_isperiodici(bc) = (bc isa AbstractString || bc isa Symbol) &&
                           lowercase(String(bc)) == "periodic"
 
 """CHEBOP.SET.LBC: set the left boundary condition (parsed with parseBC)."""
-function _chebop_setLbc!(N::ChebOp, val)
+Base.@nospecializeinfer function _chebop_setLbc!(N::ChebOp, @nospecialize(val))
     val = _chebop_empty2nothing(val)
     setfield!(N, :lbc, parseBC(N, val, "lrbc"))
     setfield!(N, :lbcShow, val)
@@ -199,7 +199,7 @@ function _chebop_setLbc!(N::ChebOp, val)
 end
 
 """CHEBOP.SET.RBC: set the right boundary condition (parsed with parseBC)."""
-function _chebop_setRbc!(N::ChebOp, val)
+Base.@nospecializeinfer function _chebop_setRbc!(N::ChebOp, @nospecialize(val))
     val = _chebop_empty2nothing(val)
     setfield!(N, :rbc, parseBC(N, val, "lrbc"))
     setfield!(N, :rbcShow, val)
@@ -215,7 +215,7 @@ CHEBOP.SET.BC: set the constraints.  A number / vector or the keywords
 'dirichlet' / 'neumann' set N.LBC and N.RBC (and clear N.BC); 'periodic'
 clears N.LBC and N.RBC; a struct may have fields left, right, other.
 """
-function _chebop_setBc!(N::ChebOp, val)
+Base.@nospecializeinfer function _chebop_setBc!(N::ChebOp, @nospecialize(val))
     val = _chebop_empty2nothing(val)
     if val isa MStruct
         if isfield(val, :left)
@@ -254,7 +254,7 @@ function _chebop_setBc!(N::ChebOp, val)
 end
 
 """CHEBOP.SET.OP: set the differential equation part of a CHEBOP."""
-function _chebop_setOp!(N::ChebOp, val)
+Base.@nospecializeinfer function _chebop_setOp!(N::ChebOp, @nospecialize(val))
     val = _chebop_empty2nothing(val)
     if val === nothing
         # We can always assign an empty operator
@@ -319,7 +319,7 @@ function _chebop_getFunArgs(N::ChebOp)
     return _chebop_argnames(N.op)
 end
 
-function _chebop_argnames(f)
+Base.@nospecializeinfer function _chebop_argnames(@nospecialize(f))
     try
         ms = methods(f)
         length(ms) == 1 || return ""
@@ -340,7 +340,7 @@ Julia function (negative, -(number of fixed arguments + 1), for functions
 with varargs, as MATLAB gives for `@(x, varargin)`).  For functions with
 several methods the largest fixed count is returned.
 """
-function _chebop_nargin(f)
+Base.@nospecializeinfer function _chebop_nargin(@nospecialize(f))
     f === nothing && return 0
     ms = try
         collect(methods(f))
@@ -398,7 +398,7 @@ Largest constant index `k` in `u[k]` expressions on argument number
 This is the Julia counterpart of the regular expression on FUNC2STR(N.OP)
 in MATLAB's CHEBOP/NUMVARS (`u{k}` syntax).
 """
-function _chebop_maxIndexUsed(f, argpos::Integer)
+Base.@nospecializeinfer function _chebop_maxIndexUsed(@nospecialize(f), argpos::Integer)
     cis = try
         code_lowered(f)
     catch

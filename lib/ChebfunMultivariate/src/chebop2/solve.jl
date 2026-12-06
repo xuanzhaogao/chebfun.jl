@@ -8,7 +8,7 @@ a wrapper for `solvepde`).  See `solvepde`.
 """
 const _Chebop2Rhs = Union{Number,SeparableApprox,ChebFun,Function}
 
-mldivide(N::ChebOp2, f::_Chebop2Rhs, varargin...) = solvepde(N, f, varargin...)
+mldivide(N::ChebOp2, @nospecialize(f::_Chebop2Rhs), varargin...) = solvepde(N, f, varargin...)
 
 Base.:\(N::ChebOp2, f::_Chebop2Rhs) = mldivide(N, f)
 
@@ -34,7 +34,7 @@ For further details about the PDE solver, see: A. Townsend and S. Olver,
 The automatic solution of partial differential equations using a global
 spectral method, J. Comput. Phys., 299 (2015), pp. 106-123.
 """
-function solvepde(N::ChebOp2, f, varargin...)
+Base.@nospecializeinfer function solvepde(N::ChebOp2, @nospecialize(f), varargin...)
     nargin = 2 + length(varargin)
 
     # Try and make a CHEBFUN2 out of right hand side.

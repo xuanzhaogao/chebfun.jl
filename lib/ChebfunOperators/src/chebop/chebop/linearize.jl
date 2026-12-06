@@ -316,7 +316,7 @@ _chebop_tonum(v::AbstractArray{<:Number}) = v
 _chebop_tonum(v) = v
 
 # Linearize left and right boundary conditions.
-function _chebop_linearizeLRbc(op, u, evalPoint, BC, cellArg)
+Base.@nospecializeinfer function _chebop_linearizeLRbc(@nospecialize(op), u, evalPoint, BC, cellArg)
     # Evaluate N.lbc or N.rbc. The output will be the ADCHEBFUN LRBC. In case
     # of systems, LRBC will be an array of ADCHEBFUNs. We need different
     # calling sequences depending on whether N has a cell-argument or not.

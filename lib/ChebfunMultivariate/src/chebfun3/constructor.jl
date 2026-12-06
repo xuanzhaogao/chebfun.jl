@@ -57,27 +57,30 @@ _c3fillsize(v, x) = v
 
 # Port of the subfunction `evaluate` of chebfun3f.m / chebfun3classic.m: wrap
 # the function handle in a FOR loop if the vectorize flag is on.
-function _chebfun3_evaluate(oper, xx, yy, zz, flag)
+@noinline function _chebfun3_evaluate(oper::F, xx, yy, zz, flag) where {F}
     if flag == 1
-        if xx isa Number && yy isa Number && zz isa Number
-            return _c3evalop(oper, xx, yy, zz)
-        elseif _c3isvector(xx) && _c3isvector(yy) && _c3isvector(zz)
-            xv = vec(xx); yv = vec(yy); zv = vec(zz)
-            vals = [_c3evalop(oper, xv[ii], yv[ii], zv[ii]) for ii in eachindex(xv)]
-            return reshape(vals, size(xx))
-        else
-            n1 = size(xx, 1); n2 = size(yy, 2); n3 = size(zz, 3)
-            vals = [_c3evalop(oper, xx[ii, 1, 1], yy[1, jj, 1], zz[1, 1, kk])
-                    for ii in 1:n1, jj in 1:n2, kk in 1:n3]
-            return vals
-        end
+        # Only the explicit vectorize option uses the scalar sampling loops.
+        return Base.inferencebarrier(_chebfun3_evaluate_scalar)(oper, xx, yy, zz)
+    end
+    vals = _c3evalop(oper, xx, yy, zz)
+    if vals isa AbstractArray && xx isa AbstractArray && _c3sizediff(vals, xx)
+        # Necessary especially when a CHEBFUN2 is made out of a CHEBFUN3.
+        vals = permutedims(vals)
+    end
+    return vals
+end
+
+function _chebfun3_evaluate_scalar(oper::F, xx, yy, zz) where {F}
+    if xx isa Number && yy isa Number && zz isa Number
+        return _c3evalop(oper, xx, yy, zz)
+    elseif _c3isvector(xx) && _c3isvector(yy) && _c3isvector(zz)
+        xv = vec(xx); yv = vec(yy); zv = vec(zz)
+        vals = [_c3evalop(oper, xv[ii], yv[ii], zv[ii]) for ii in eachindex(xv)]
+        return reshape(vals, size(xx))
     else
-        vals = _c3evalop(oper, xx, yy, zz)
-        if vals isa AbstractArray && xx isa AbstractArray && _c3sizediff(vals, xx)
-            # Necessary especially when a CHEBFUN2 is made out of a CHEBFUN3.
-            vals = permutedims(vals)
-        end
-        return vals
+        n1 = size(xx, 1); n2 = size(yy, 2); n3 = size(zz, 3)
+        return [_c3evalop(oper, xx[ii, 1, 1], yy[1, jj, 1], zz[1, 1, kk])
+                for ii in 1:n1, jj in 1:n2, kk in 1:n3]
     end
 end
 # MATLAB isvector: 2D with one dimension equal to 1.
@@ -118,7 +121,7 @@ accepted as in MATLAB.  A `ChebfunPref` may be passed as well.
 
 `chebfun3()` is the empty chebfun3.
 """
-function chebfun3(varargin...)
+Base.@nospecializeinfer function chebfun3(@nospecialize(varargin...))
     if isempty(varargin) || _c3isemptyarg(varargin[1])
         return ChebFun3()
     end
@@ -130,7 +133,7 @@ _c3isemptyarg(x::ChebFun3) = isempty(x)
 _c3isemptyarg(x) = false
 
 # Port of @chebfun3/constructor.m.
-function _chebfun3_constructor(f::ChebFun3, op, varargin...)
+Base.@nospecializeinfer function _chebfun3_constructor(f::ChebFun3, @nospecialize(op), @nospecialize(varargin...))
     op, dom, pref, fiberDim, vectorize, isEqui, fixedRank = _chebfun3_parseInputs(op, varargin...)
 
     # The 'equi' flag can be used only with numeric data:
@@ -160,7 +163,7 @@ _c3isdouble(x) = x isa Number || x isa AbstractArray{<:Number}
 _c3streq(a, s::AbstractString) = (a isa AbstractString || a isa Symbol) && lowercase(String(a)) == lowercase(s)
 _c3streq(a, ss::Tuple) = any(s -> _c3streq(a, s), ss)
 
-function _chebfun3_parseInputs(op, varargin...)
+Base.@nospecializeinfer function _chebfun3_parseInputs(@nospecialize(op), @nospecialize(varargin...))
     vectorize = false
     isEqui = false
     isCoeffs = false
@@ -231,7 +234,7 @@ function _chebfun3_parseInputs(op, varargin...)
     return op, dom, pref, fiberDim, vectorize, isEqui, fixedRank
 end
 
-function _chebfun3_vectorCheck(op, dom)
+Base.@nospecializeinfer function _chebfun3_vectorCheck(@nospecialize(op), dom)
     # Check for cases like op = @(x,y,z) x*y^2*z
     vectorize = false
     xx, yy, zz = _c3ndgrid(dom[1:2], dom[3:4], dom[5:6])
@@ -351,7 +354,7 @@ end
 # =============================================================== chebfun3f ===
 # Port of @chebfun3/chebfun3f.m: the default constructor (Dolgov, Kressner,
 # Stroessner, SISC 43 (2021)).
-function _chebfun3_chebfun3f(f::ChebFun3, op, pref, dom, vectorize)
+Base.@nospecializeinfer function _chebfun3_chebfun3f(f::ChebFun3, @nospecialize(op), pref, dom, vectorize)
     f = copy(f)
     pref = copy(pref)
     vec_ = vectorize ? 1 : 0
@@ -656,7 +659,7 @@ end
 # indices (i, j, k) (arrays of indices allowed) of the n(1) x n(2) x n(3)
 # Chebyshev (or equispaced, for trigtech) grid.  (MATLAB captures `n` by
 # value, hence the copies.)
-function _chebfun3f_makeff(op, dom, isTrig::Bool, nvec)
+Base.@nospecializeinfer function _chebfun3f_makeff(@nospecialize(op), dom, isTrig::Bool, nvec)
     n1, n2, n3 = Int(nvec[1]), Int(nvec[2]), Int(nvec[3])
     if isTrig
         chebX = (i, nn) -> dom[1] + (i - 1) / (nn) * (dom[2] - dom[1])
@@ -1201,7 +1204,7 @@ end
 # ========================================================== chebfun3classic ==
 # Port of @chebfun3/chebfun3classic.m: the legacy slice-Tucker constructor of
 # Hashemi and Trefethen (SISC 39 (2017)).
-function _chebfun3_chebfun3classic(f::ChebFun3, op, pref, dom, vectorize, fiberDim)
+Base.@nospecializeinfer function _chebfun3_chebfun3classic(f::ChebFun3, @nospecialize(op), pref, dom, vectorize, fiberDim)
     f = copy(f)
     pref = copy(pref)
     dom = copy(dom)
@@ -1518,7 +1521,7 @@ function _c3setcols(A, cols, B)
 end
 
 # fibersValues(:, k) = squeeze(evaluate(op, ndgrid(pivPos3D(k,1), pivPos3D(k,2), Z)))
-function _c3fiberValues(op, pivPos3D, Z, sepRank, vec_)
+Base.@nospecializeinfer function _c3fiberValues(@nospecialize(op), pivPos3D, Z, sepRank, vec_)
     cols = Any[]
     for k in 1:sepRank
         xx, yy, zz = _c3ndgrid([pivPos3D[k, 1]], [pivPos3D[k, 2]], Z)
@@ -1527,7 +1530,7 @@ function _c3fiberValues(op, pivPos3D, Z, sepRank, vec_)
     return floatmat(reduce(hcat, cols))
 end
 
-function _c3sliceValues(op, X, Y, pivPos2D, pivPos3D, sepRank, vec_)
+Base.@nospecializeinfer function _c3sliceValues(@nospecialize(op), X, Y, pivPos2D, pivPos3D, sepRank, vec_)
     colsValues = Any[]
     for k in 1:sepRank
         xx, yy, zz = _c3ndgrid(X, pivPos2D[k][:, 2], [pivPos3D[k, 3]])
@@ -1579,7 +1582,7 @@ function _chebfun3_gridRefinePhase2(grid, pref)
 end
 
 # Choose the right dimension for clustering in Phase 1.
-function _chebfun3_dimCluster(op, dom, vectorize, pref)
+Base.@nospecializeinfer function _chebfun3_dimCluster(@nospecialize(op), dom, vectorize, pref)
     grid = 10
     tech = pref.tech
     out = tensorGrid(tech, [grid, grid, grid], dom)
@@ -1636,7 +1639,7 @@ end
 # ============================================================= sampleTest ====
 # Port of @chebfun3/private/sampleTest.m: test an evaluation of input OP
 # against a CHEBFUN3 at Halton points.
-function _chebfun3_sampleTest(f::ChebFun3, sampleOP, tol, flag = 0)
+Base.@nospecializeinfer function _chebfun3_sampleTest(f::ChebFun3, @nospecialize(sampleOP), tol, flag = 0)
     domain = f.domain
     if flag == 0
         n = 30

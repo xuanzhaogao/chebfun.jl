@@ -91,7 +91,7 @@ attempts to resolve `F` on [-1, 1] (or `"dom"`).
 References: Nakatsukasa, Sete & Trefethen, SIAM J. Sci. Comp. 40 (2018);
 Nakatsukasa & Trefethen, SIAM J. Sci. Comp. 42 (2020).
 """
-function aaa(F, varargin...; nargout::Int = 1)
+Base.@nospecializeinfer function aaa(@nospecialize(F), @nospecialize(varargin...); nargout::Int = 1)
     # Parse inputs:
     F, Z, M, dom, tol, mmax, cleanup_flag, cleanup_tol, needZ, mmax_flag,
         nlawson, dampratio, degree_flag, degree, sign_flag, deriv_deg =
@@ -105,6 +105,13 @@ function aaa(F, varargin...; nargout::Int = 1)
         return (out..., nothing)       # (wt is not assigned in this case)
     end
 
+    return _aaa_fromSamples(F, Z, tol, mmax, cleanup_flag, cleanup_tol,
+                            nlawson, dampratio, sign_flag, deriv_deg, nargout)
+end
+
+# Specialize the iteration on the samples. Callback types stay in _approx_evalF.
+function _aaa_fromSamples(F, Z, tol, mmax, cleanup_flag, cleanup_tol,
+                          nlawson, dampratio, sign_flag, deriv_deg, nargout)
     # Remove infinite or NaN function values and repeated entries:
     toKeep = .!isinf.(F) .& .!isnan.(F)
     F = F[toKeep]
@@ -324,7 +331,7 @@ function _aaa_matvec(C::AbstractMatrix, v::AbstractVector)
 end
 
 # ---------------------------------------------------------------- PARSEINPUTS
-function _aaa_parseInputs(F, varargin...)
+Base.@nospecializeinfer function _aaa_parseInputs(@nospecialize(F), @nospecialize(varargin...))
     args = collect(Any, varargin)
     # Check if F is empty:
     if F === nothing || (F isa AbstractArray && isempty(F)) || (F isa ChebFun && isempty(F))
@@ -614,7 +621,7 @@ end
 
 # ------------------------------------------------------------------ AAA_AUTOZ
 # Automated choice of sample set.
-function _aaa_autoZ(F, dom, tol, mmax, cleanup_flag, cleanup_tol, mmax_flag,
+Base.@nospecializeinfer function _aaa_autoZ(@nospecialize(F), dom, tol, mmax, cleanup_flag, cleanup_tol, mmax_flag,
                     nlawson, dampratio, degree_flag, degree, sign_flag)
     isResolved = 0                            # Flag if function has been resolved
     local r, pol, res, zer, zj, fj, wj, errvec, Z

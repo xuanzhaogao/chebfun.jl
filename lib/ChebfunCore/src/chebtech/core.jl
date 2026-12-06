@@ -162,7 +162,7 @@ _isemptyop(op) = op === nothing || (op isa AbstractArray && isempty(op)) ||
 # Shared part of the class constructors @chebtech1/chebtech1.m and
 # @chebtech2/chebtech2.m.  Returns (obj, values, isnum) or `nothing` if the
 # constructor returned early.
-function _chebtech_construct(T::Type{<:ChebTech}, op, data, pref)
+Base.@nospecializeinfer function _chebtech_construct(T::Type{<:ChebTech}, @nospecialize(op), data, pref)
     _isemptyop(op) && return T()
     data = (data === nothing || (data isa AbstractArray && isempty(data))) ? MStruct() : data
     pref = (pref === nothing || (pref isa AbstractArray && isempty(pref))) ? techPref(T) :
@@ -233,7 +233,7 @@ MATLAB constructor `chebtech1(op, data, pref)` (Chebyshev technology on
 matrix of values at 1st-kind Chebyshev points, or `ValsCoeffs(nothing, c)`
 (MATLAB `{[], c}`).  `chebtech1()` is an empty ChebTech1.
 """
-chebtech1(op = nothing, data = nothing, pref = nothing) = _chebtech_construct(ChebTech1, op, data, pref)
+chebtech1(@nospecialize(op = nothing), data = nothing, pref = nothing) = _chebtech_construct(ChebTech1, op, data, pref)
 
 """
     chebtech2(op, data=nothing, pref=nothing)
@@ -241,7 +241,7 @@ chebtech1(op = nothing, data = nothing, pref = nothing) = _chebtech_construct(Ch
 MATLAB constructor `chebtech2(op, data, pref)` (2nd-kind points).  See
 [`chebtech1`](@ref).
 """
-chebtech2(op = nothing, data = nothing, pref = nothing) = _chebtech_construct(ChebTech2, op, data, pref)
+chebtech2(@nospecialize(op = nothing), data = nothing, pref = nothing) = _chebtech_construct(ChebTech2, op, data, pref)
 
 """`make(ChebTech1, args...)` / `make(ChebTech2, args...)`: MATLAB `f.make(...)`."""
 make(::Type{ChebTech1}, args...) = chebtech1(args...)
@@ -265,7 +265,7 @@ end
 
 Port of @chebtech/populate.m.
 """
-function populate(f::ChebTech, op, data = nothing, pref = nothing)
+Base.@nospecializeinfer function populate(f::ChebTech, @nospecialize(op), data = nothing, pref = nothing)
     f = copy(f)
     T = typeof(f)
     pref = pref === nothing ? techPref(T) : pref
@@ -288,7 +288,7 @@ function populate(f::ChebTech, op, data = nothing, pref = nothing)
     return _chebtech_legacy_populate(f, op, data, pref)
 end
 
-function _chebtech_legacy_populate(f, op, data, pref, first_values=nothing)
+Base.@nospecializeinfer function _chebtech_legacy_populate(f, @nospecialize(op), data, pref, first_values=nothing)
     T = typeof(f)
     values = zeros(0, 0)
     ishappy = false
@@ -337,7 +337,7 @@ Port of @chebtech1/refine.m and @chebtech2/refine.m: dispatch to the
 'nested' or 'resampling' refinement strategies, or call a user-supplied
 `pref.refinementFunction(op, values, pref)`.
 """
-function refine(T::Type{<:ChebTech}, op, values = zeros(0, 0), pref = techPref(T))
+Base.@nospecializeinfer function refine(T::Type{<:ChebTech}, @nospecialize(op), values = zeros(0, 0), pref = techPref(T))
     refFunc = pref.refinementFunction
     if refFunc isa Union{AbstractString,Symbol} && lowercase(String(refFunc)) == "nested"
         values, giveUp = _refineNested(T, op, values, pref)
@@ -392,7 +392,7 @@ Port of @chebtech/happinessCheck.m.  `pref.happinessCheck` may be "standard",
 `(f, values, data, pref) -> (ishappy, cutoff)`.  As in MATLAB,
 `happinessCheck(f, pref::MStruct)` is accepted.
 """
-function happinessCheck(f::ChebTech, op = nothing, values = nothing, data = nothing, pref = nothing)
+Base.@nospecializeinfer function happinessCheck(f::ChebTech, @nospecialize(op = nothing), values = nothing, data = nothing, pref = nothing)
     if op isa MStruct && values === nothing && data === nothing && pref === nothing
         pref = op
         op = nothing
@@ -842,7 +842,7 @@ end
 
 Port of @chebtech/sampleTest.m: compare `op` and `f` at two arbitrary points.
 """
-function sampleTest(op, values, f::ChebTech, data, pref)
+Base.@nospecializeinfer function sampleTest(@nospecialize(op), values, f::ChebTech, data, pref)
     rawtol = pref.chebfuneps
     tol = sqrt.(mmax(eps(), rawtol isa AbstractVector ? rowmat(rawtol) : rawtol))
     vscaleF = mmaxdim(abs.(floatmat(values)), 1)
@@ -1134,7 +1134,7 @@ Port of @chebtech/constructorTurbo.m: recompute the coefficients of the happy
 chebtech `f` (constructed from `op`) by contour integration in the complex
 plane, giving 2*length(f) (or pref.fixedLength) coefficients.
 """
-function constructorTurbo(f::ChebTech, op, pref)
+Base.@nospecializeinfer function constructorTurbo(f::ChebTech, @nospecialize(op), pref)
     if !isnan(pref.fixedLength)
         n = Int(pref.fixedLength)
     else
@@ -1154,7 +1154,7 @@ function constructorTurbo(f::ChebTech, op, pref)
     return f
 end
 
-function _chebCoeffsTurbo(op, rho, n)
+Base.@nospecializeinfer function _chebCoeffsTurbo(@nospecialize(op), rho, n)
     K = 4 * n
     z = exp.(2 * pi * im .* collect(0:K-1) ./ K)
     gz = evalop(op, (rho .* z .+ 1 ./ (rho .* z)) ./ 2)

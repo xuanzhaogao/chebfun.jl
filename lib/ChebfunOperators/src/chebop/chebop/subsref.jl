@@ -2,8 +2,8 @@ const _CHEBOP_CALLBACK_FIELDS = (:lbc, :rbc, :bc, :op, :init)
 
 # Julia uses the same property access for N.op(U) and op = N.op. The
 # returned handle expands ChebMatrix inputs and otherwise calls the callback.
-struct _ChebopCallback{F<:Function} <: Function
-    callback::F
+struct _ChebopCallback <: Function
+    callback::Function
     domain::Vector{Float64}
 end
 

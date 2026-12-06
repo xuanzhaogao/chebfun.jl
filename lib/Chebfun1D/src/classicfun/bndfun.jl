@@ -10,7 +10,7 @@ MATLAB constructor `bndfun(op, data, pref)`.  `data.domain` (default
 `op` may be a Julia function (evaluated pointwise), a `VecOp`, a matrix of
 values, `ValsCoeffs(nothing, coeffs)` or a ONEFUN.  `bndfun()` is empty.
 """
-function bndfun(op = nothing, data = nothing, pref = nothing)
+Base.@nospecializeinfer function bndfun(@nospecialize(op = nothing), data = nothing, pref = nothing)
     # Construct an empty bndfun:
     if _cf_isemptyop(op)
         return BndFun(Float64[], nothing, nothing)

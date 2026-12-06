@@ -7,8 +7,8 @@ mutable struct _ChebopVectorizedBody
     compiled::Union{Nothing,Tuple{UInt,Function,Union{Nothing,Type},Core.OpaqueClosure}}
 end
 
-struct _ChebopVectorized{F} <: Function
-    original::F
+struct _ChebopVectorized <: Function
+    original::Function
     body::_ChebopVectorizedBody
 end
 
@@ -92,7 +92,7 @@ Numeric powers, including `.^`, use MATLAB-compatible values.
 Named function handles and anonymous functions with no operations to vectorize
 are returned unchanged.
 """
-function chebop_vectorizeOp(funIn)
+Base.@nospecializeinfer function chebop_vectorizeOp(@nospecialize(funIn))
     funIn isa Function || return funIn
     startswith(String(nameof(funIn)), "#") || return funIn
     ms = methods(funIn)
@@ -106,8 +106,14 @@ end
 function _chebop_vectorizeBody(m::Method)
     ci = Base.uncompressed_ast(m)
     ci isa Core.CodeInfo || return nothing
-    body = [_chebop_vectorizeCalls(stmt, ci.code) for stmt in ci.code]
-    all(i -> body[i] === ci.code[i], eachindex(body)) && return nothing
+    original = ci.code
+    body = copy(original)
+    changed = false
+    for i in eachindex(original)
+        body[i] = _chebop_vectorizeCalls(original[i], original)
+        changed |= body[i] !== original[i]
+    end
+    changed || return nothing
     ci.code = body
     return _ChebopVectorizedBody(m, ci, ReentrantLock(), nothing)
 end
@@ -127,7 +133,13 @@ function _chebop_compileVectorized(f::_ChebopVectorized, sig, sparams)
         end
         return QuoteNode(param)
     end
-    ci.code = [_chebop_vectorizeOperands(stmt, F, bindings) for stmt in ci.code]
+    # The rewrite shares code across operators. A comprehension here would
+    # capture the user's concrete closure type in a new generator type.
+    code = copy(ci.code)
+    for k in eachindex(code)
+        code[k] = _chebop_vectorizeOperands(code[k], F, bindings)
+    end
+    ci.code = code
     captures = ntuple(i -> getfield(f.original, i), fieldcount(F))
     m = f.body.method
     nargs = m.nargs - 1
@@ -152,7 +164,7 @@ function _chebop_compileVectorized(f::_ChebopVectorized, sig, sparams)
     end
 end
 
-function _chebop_vectorizeCalls(stmt, code)
+Base.@nospecializeinfer function _chebop_vectorizeCalls(@nospecialize(stmt), code::Vector{Any})
     stmt isa Expr || return stmt
     if stmt.head === :new
         # A nested anonymous body has its own method. At the construction
@@ -196,14 +208,21 @@ function _chebop_vectorizeCalls(stmt, code)
                 end
             end
             if newOp !== nothing
-                args = [_chebop_vectorizeCalls(arg, code) for arg in stmt.args[2:end]]
+                args = Vector{Any}(undef, length(stmt.args) - 1)
+                for i in eachindex(args)
+                    args[i] = _chebop_vectorizeCalls(stmt.args[i + 1], code)
+                end
                 return Expr(:call, GlobalRef(@__MODULE__, newOp), args...)
             end
         end
     end
-    args = [_chebop_vectorizeCalls(arg, code) for arg in stmt.args]
-    all(i -> args[i] === stmt.args[i], eachindex(args)) && return stmt
-    return Expr(stmt.head, args...)
+    args = copy(stmt.args)
+    changed = false
+    for i in eachindex(args)
+        args[i] = _chebop_vectorizeCalls(args[i], code)
+        changed |= args[i] !== stmt.args[i]
+    end
+    return changed ? Expr(stmt.head, args...) : stmt
 end
 
 function _chebop_vectorizeClosureType(operand, code)
@@ -224,7 +243,7 @@ end
     return :(_ChebopVectorized($original, body))
 end
 
-function _chebop_vectorizeOperands(stmt, F, bindings)
+Base.@nospecializeinfer function _chebop_vectorizeOperands(stmt, @nospecialize(F::DataType), bindings)
     if stmt isa Core.ReturnNode && isdefined(stmt, :val)
         return Core.ReturnNode(_chebop_vectorizeOperands(stmt.val, F, bindings))
     elseif stmt isa Core.GotoIfNot
@@ -242,5 +261,9 @@ function _chebop_vectorizeOperands(stmt, F, bindings)
         field = Base.fieldindex(F, stmt.args[3].value)
         return Expr(:call, stmt.args[1], stmt.args[2], field)
     end
-    return Expr(stmt.head, map(arg -> _chebop_vectorizeOperands(arg, F, bindings), stmt.args)...)
+    args = copy(stmt.args)
+    for k in eachindex(args)
+        args[k] = _chebop_vectorizeOperands(args[k], F, bindings)
+    end
+    return Expr(stmt.head, args...)
 end

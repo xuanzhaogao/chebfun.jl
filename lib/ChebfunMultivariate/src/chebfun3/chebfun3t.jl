@@ -24,14 +24,14 @@ Construct a ChebFun3t (port of the MATLAB `chebfun3t` constructor): a full
 tensor-product Chebyshev approximation of a function of three variables
 (evaluated pointwise; a VecOp is called on whole arrays).
 """
-function chebfun3t(varargin...)
+Base.@nospecializeinfer function chebfun3t(@nospecialize(varargin...))
     if isempty(varargin) || _c3isemptyarg(varargin[1])
         return ChebFun3t()
     end
     return _chebfun3t_constructor(ChebFun3t(), varargin...)
 end
 
-function _chebfun3t_constructor(f::ChebFun3t, op, varargin...)
+Base.@nospecializeinfer function _chebfun3t_constructor(f::ChebFun3t, @nospecialize(op), @nospecialize(varargin...))
     op, dom, pref, vectorize = _chebfun3t_parseInputs(op, varargin...)
     f = copy(f)
     tech = pref.tech
@@ -173,7 +173,7 @@ function _chebfun3t_getTol3D(xx, yy, zz, vals, grid, dom, pseudoLevel)
     return mpower(Float64(grid), 4 / 5) * maximum(abs.(dom)) * max(Jac_norm, vscale_) * pseudoLevel
 end
 
-function _chebfun3t_parseInputs(op, varargin...)
+Base.@nospecializeinfer function _chebfun3t_parseInputs(@nospecialize(op), @nospecialize(varargin...))
     vectorize = false
     pref = chebfunpref()
     if op isa AbstractString
@@ -252,7 +252,7 @@ end
 Port of @chebfun3t/sampleTest.m: compare `f` with `sampleOP` at 30 Halton
 points (pass if the error is below `100*tol`).
 """
-function sampleTest(f::ChebFun3t, sampleOP, tol, flag = 0)
+Base.@nospecializeinfer function sampleTest(f::ChebFun3t, @nospecialize(sampleOP), tol, flag = 0)
     dom = f.domain
     n = 30
     xeval, yeval, zeval = _chebfun3_halton(n, dom)

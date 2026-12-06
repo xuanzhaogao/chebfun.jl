@@ -9,5 +9,5 @@ continuous extension. The calling sequence and options are as in
 [`ode45`](@ref), with default `Refine = 8`. Pass the solution structure to
 [`deval`](@ref) to evaluate it between solver steps.
 """
-ode89(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 1) =
+Base.@nospecializeinfer ode89(@nospecialize(odefun), tspan, y0, options = nothing, extras...; nargout::Int = 1) =
     _ode_explicit_rk(_ode89_method, odefun, tspan, y0, options, extras, nargout)

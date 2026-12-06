@@ -10,7 +10,7 @@ are converted to a function giving `u - BC[1]; diff(u) - BC[2]; ...` (scalar
 problems) or `u1 - BC[1]; u2 - BC[2]; ...` (first-order systems); the
 keywords "dirichlet" and "neumann" to `u -> u` and `u -> diff(u)`.
 """
-function parseBC(N::ChebOp, BC, type)
+Base.@nospecializeinfer function parseBC(N::ChebOp, @nospecialize(BC), type)
     # Need to know the number of inputs to the operator.
     numIn = nargin(N)
     BC = _chebop_empty2nothing(BC)
@@ -148,7 +148,7 @@ function numVars(N::ChebOp)
                       "operates on via CHEBOP.numVars.")
             nVars = 1
         else
-            k = _chebop_maxIndexUsed(N.op, argpos)
+            k = _chebop_maxIndexUsed(getfield(N, :op), argpos)
             nVars = k == 0 ? 1 : k
         end
     end

@@ -196,3 +196,53 @@ seconds recompiling. These traces measure individual calls in fresh
 local processes. For repeated work in one session, warmed timings
 describe the execution cost after those first calls.
 [Phase 2 summary](@ref "Phase 2 summary") · [Follow-up fixes](@ref "Follow-up fixes").
+
+Constructors reuse compiled adaptive loops across callbacks. Julia still
+compiles the small sampling kernel for a new callback type and any numerical
+paths that the package's precompile workload did not exercise.
+[First-call results](@ref "First-call results").
+
+### Building a sysimage
+
+A Julia sysimage can reduce import and first-call latency for repeated
+sessions. Include a small execution script that exercises the operations
+you use. PackageCompiler records compiled methods as it runs the script.
+For example, save the following as `workload.jl`.
+
+```julia
+using Chebfun
+f = chebfun(sin)
+g = chebfun2((x, y) -> cos(x * y))
+sum(f)
+sum2(g)
+N = chebop(u -> diff(u, 2) - u, [-1, 1], "dirichlet")
+N \ 1
+```
+
+From the checkout, instantiate Chebfun and install PackageCompiler in a
+separate environment. These commands name the Linux image explicitly.
+
+```sh
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+julia --project=@chebfun-sysimage -e 'using Pkg; Pkg.add("PackageCompiler")'
+julia --project=@chebfun-sysimage -e '
+    using PackageCompiler
+    create_sysimage(:Chebfun; project=pwd(),
+        sysimage_path=abspath("ChebfunSysimage.so"),
+        precompile_execution_file=abspath("workload.jl"))
+'
+julia --project=. --sysimage=ChebfunSysimage.so
+```
+
+The root Makefile can run the same build.
+
+```sh
+make sysimage SYSIMAGE=ChebfunSysimage.so SYSIMAGE_WORKLOAD=workload.jl
+```
+
+Start Julia with `--sysimage` and use `using Chebfun` as usual. Aim to exercise each
+solver, representation, and numeric type you need in the execution script.
+Julia can compile additional methods on their first call, including methods
+for new callbacks. Rebuild the image after changing Julia or updating
+Chebfun or its dependencies because the image embeds the versions used
+at build time. [PackageCompiler sysimage manual](https://julialang.github.io/PackageCompiler.jl/stable/sysimages.html).

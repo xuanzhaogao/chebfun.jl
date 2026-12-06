@@ -55,11 +55,12 @@ _cf_evalcol(op::Union{OneFun,Fun}, x::AbstractVector) = feval_mat(op, collect(x)
 Port of `fun.constructor`: returns `op` if it is already a `Fun`, otherwise
 calls `classicfun_constructor(op, data, pref)`.
 """
-function fun_constructor(op = nothing, data = nothing, pref = nothing)
+Base.@nospecializeinfer function fun_constructor(@nospecialize(op = nothing), data = nothing, pref = nothing)
     if _cf_isemptydata(data)
         data = MStruct()
     end
-    pref = pref === nothing ? chebfunpref() : chebfunpref(pref)
+    # Forward concrete preferences to the constructor that uses them.
+    pref = pref isa ChebfunPref ? pref : chebfunpref(pref)
     if op isa Fun
         # OP is already a FUN!
         return op
@@ -76,7 +77,7 @@ chebfuns", IMA J. Numer. Anal., 2010).  Detects a blowup in the first, second,
 third or fourth derivative of `op` in the domain of the FUN `f`.  If no edge is
 detected the midpoint of the domain is returned.
 """
-function fun_detectEdge(f, op, hscale, vscale, pref)
+Base.@nospecializeinfer function fun_detectEdge(f, @nospecialize(op), hscale, vscale, pref)
     # Get the domain:
     dom = Float64.(collect(f.domain))
 
@@ -144,7 +145,8 @@ function fun_detectEdge(f, op, hscale, vscale, pref)
     return forHandle(edge)
 end
 
-function _fun_detectedgeMain(op, dom, vscale, hscale, derHandle = x -> 0 .* x .+ 1, pref = chebfunpref())
+Base.@nospecializeinfer function _fun_detectedgeMain(@nospecialize(op), dom, vscale, hscale,
+                                                  @nospecialize(derHandle = x -> 0 .* x .+ 1), pref = chebfunpref())
     # Assume no edge is found:
     edge = nothing
 
@@ -202,7 +204,7 @@ function _fun_detectedgeMain(op, dom, vscale, hscale, derHandle = x -> 0 .* x .+
 end
 
 # Detect blowup in first the derivative and use bisection to locate the edge.
-function _fun_findJump(op, dom, vscale, hscale, derHandle)
+Base.@nospecializeinfer function _fun_findJump(@nospecialize(op), dom, vscale, hscale, derHandle)
     a = dom[1]
     b = dom[2]
 
@@ -283,7 +285,7 @@ function _fun_findJump(op, dom, vscale, hscale, derHandle)
 end
 
 # Compute the norm_inf of derivatives 1:nder of f.
-function _fun_findMaxDer(op, dom, numTestDers, gridSize, derHandle)
+Base.@nospecializeinfer function _fun_findMaxDer(@nospecialize(op), dom, numTestDers, gridSize, derHandle)
     a = dom[1]
     b = dom[2]
 
@@ -324,7 +326,7 @@ function _fun_findMaxDer(op, dom, numTestDers, gridSize, derHandle)
 end
 
 # Detects blowup location in function values.
-function _fun_findBlowup(op, dom, gridSize1, gridSize234, vscale)
+Base.@nospecializeinfer function _fun_findBlowup(@nospecialize(op), dom, gridSize1, gridSize234, vscale)
     a = dom[1]
     b = dom[2]
 
@@ -377,7 +379,7 @@ function _fun_findBlowup(op, dom, gridSize1, gridSize234, vscale)
 end
 
 # Narrow down the interval in which the blow-up point is located.
-function _fun_zoomIn(op, a, b, ya, yb, gridSize)
+Base.@nospecializeinfer function _fun_zoomIn(@nospecialize(op), a, b, ya, yb, gridSize)
     # Sampling points:
     x = linspace(a, b, gridSize)
 

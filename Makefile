@@ -3,6 +3,9 @@ JULIA_FLAGS ?= --startup-file=no
 JOBS ?= 4
 COMPONENTS ?=
 BENCH_OUT ?= benchmark/results/$@-$(shell date +%Y%m%d-%H%M%S)
+SYSIMAGE_ENV ?= @chebfun-sysimage
+SYSIMAGE ?= ChebfunSysimage
+SYSIMAGE_WORKLOAD ?=
 export OPENBLAS_NUM_THREADS ?= 1
 
 JULIA = $(JL) $(JULIA_FLAGS)
@@ -10,7 +13,7 @@ PACKAGE_TESTS = test-core test-1d test-operators test-multivariate test-geometri
 ENVIRONMENTS = . $(patsubst %/Project.toml,%,$(wildcard lib/*/Project.toml)) docs
 
 .PHONY: default init precompile update test $(PACKAGE_TESTS) test-umbrella \
-        test-plotting coverage init-docs docs figures serve bench bench-quick clean help
+        test-plotting coverage init-docs docs figures serve bench bench-quick sysimage clean help
 
 default: init
 
@@ -30,6 +33,14 @@ init:
 
 precompile:
 	$(call run_pkg,Pkg.precompile(),$(ENVIRONMENTS))
+
+SYSIMAGE_CODE = using PackageCompiler, Libdl; \
+                path = abspath(ARGS[1]); isempty(splitext(path)[2]) && (path *= "." * Libdl.dlext); \
+                workload = isempty(ARGS[2]) ? String[] : [abspath(ARGS[2])]; \
+                create_sysimage(:Chebfun; project=pwd(), sysimage_path=path, precompile_execution_file=workload)
+
+sysimage:
+	$(JULIA) --project="$(SYSIMAGE_ENV)" -e '$(SYSIMAGE_CODE)' -- "$(SYSIMAGE)" "$(SYSIMAGE_WORKLOAD)"
 
 update:
 	$(call run_pkg,$(UPDATE),$(ENVIRONMENTS))
@@ -82,6 +93,7 @@ help:
 	@printf '%s\n' \
 		'default, init      Set up and precompile the umbrella, packages, and docs.' \
 		'precompile         Precompile those environments.' \
+		'sysimage           Build a Chebfun sysimage with PackageCompiler in SYSIMAGE_ENV.' \
 		'update             Update dependencies within Project.toml compat and precompile.' \
 		'test               Run numerical components in JOBS parallel processes (default 4).' \
 		'                   Set COMPONENTS="chebtech1 chebtech2" to run a subset.' \

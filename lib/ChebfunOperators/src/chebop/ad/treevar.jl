@@ -301,12 +301,14 @@ volt(K, f::TreeVar, varargin...) =
 
 # -------------------------------------------------------- display / plot --
 """
-    s = print(t::TreeVar[, varNames])
+    s = print(t::TreeVar[, varNames[, indentStr]])
 
 Port of treeVar/print: text rendering of the syntax tree of `t` (returns the
 string, see `treeVar_printTree`).
 """
-Base.print(t::TreeVar, varargin...) = treeVar_printTree(t.tree, varargin...)
+Base.print(t::TreeVar, varNames::Union{Nothing,AbstractArray,Tuple,NamedTuple} = nothing,
+           indentStr::Union{Nothing,AbstractString} = nothing) =
+    treeVar_printTree(t.tree, varNames, indentStr)
 
 # Port of treeVar/disp.
 function Base.show(io::IO, ::MIME"text/plain", u::TreeVar)

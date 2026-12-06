@@ -134,7 +134,8 @@ function _chebtech_transform(::Type{ChebTech1}, values, ::Val{true}, threading)
     native = _r2r_transform(values, FFTW.REDFT10, inv(n);
                             first_output=0.5, reverse_input=true, parity=:coefficients, threading)
     native === nothing || return native
-    return _chebtech1_values_fft(values, threading)
+    # Infer the FFT fallback only when the native transform declines the input.
+    return Base.inferencebarrier(_chebtech1_values_fft)(values, threading)::Matrix{eltype(values)}
 end
 
 function _chebtech1_values_fft(values, threading)
@@ -177,7 +178,7 @@ function _chebtech_transform(::Type{ChebTech1}, coeffs, ::Val{false}, threading)
     native = _r2r_transform(coeffs, FFTW.REDFT01, 0.5;
                             first_input=2, reverse_output=true, parity=:values, threading)
     native === nothing || return native
-    return _chebtech1_coeffs_fft(coeffs, threading)
+    return Base.inferencebarrier(_chebtech1_coeffs_fft)(coeffs, threading)::Matrix{eltype(coeffs)}
 end
 
 function _chebtech1_coeffs_fft(coeffs, threading)
@@ -240,14 +241,14 @@ end
 alias(T::Type{ChebTech1}, coeffs::AbstractVector, m::Integer) = vec(alias(T, reshape(coeffs, :, 1), m))
 
 # Port of the subfunctions of @chebtech1/refine.m.
-function _refineResampling(::Type{ChebTech1}, op, values, pref)
+Base.@nospecializeinfer function _refineResampling(::Type{ChebTech1}, @nospecialize(op), values, pref)
     n, giveUp = _resamplingSize(values, pref)
     giveUp && return values, true
     x = chebpts(ChebTech1, n)
     return evalop(op, x), false
 end
 
-function _refineNested(::Type{ChebTech1}, op, values, pref)
+Base.@nospecializeinfer function _refineNested(::Type{ChebTech1}, @nospecialize(op), values, pref)
     if isempty(values)
         # We're just starting out:
         return _refineResampling(ChebTech1, op, values, pref)

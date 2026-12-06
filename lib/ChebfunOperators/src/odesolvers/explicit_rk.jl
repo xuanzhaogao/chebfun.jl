@@ -138,51 +138,65 @@ function _rk_store_stage!(work::_RKWorkspace, j, fy)
     return nothing
 end
 
-function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, nargout::Int)
+Base.@nospecializeinfer function _ode_explicit_rk(
+    m::_RKMethod, @nospecialize(odefun), tspan, y0, options, extras, nargout::Int)
     a = _ode_arguments(m.name, odefun, tspan, y0, options, extras; promote_rhs = true)
-    T = _ode_eltype(a.y0, a.f0)
-    fcn = a.fcn
+    idxNN = _ode_nonnegative(a, a.options; allow_normcontrol = m.name in ("ode78", "ode89"))
+    # Solving with a mass matrix can promote the initial derivative and the
+    # automatic step size. Leave the controller free to widen in that case.
+    S = a.f0 isa Union{Vector{Float64},Vector{ComplexF64}} ? Float64 : Any
+    isempty(idxNN) && return _ode_rk_integrate(m, a, a.fcn, a.f0, idxNN, nargout, S)
+
+    f0 = copy(a.f0)
+    for i in idxNN
+        (real(a.y0[i]) <= 0) && (f0[i] = max(real(f0[i]), 0))
+    end
+    fcn = _ode_rk_nonnegative(a.fcn, idxNN)
+    return _ode_rk_integrate(m, a, fcn, f0, idxNN, nargout, S)
+end
+
+function _ode_rk_nonnegative(rhs, idxNN)
+    return (t, y) -> begin
+        fy = rhs(t, y)
+        for i in idxNN
+            (real(y[i]) <= 0) && (fy[i] = max(real(fy[i]), 0))
+        end
+        fy
+    end
+end
+
+# Specialize on the normalized state and RHS wrapper, which erases the
+# user callback's type.
+function _ode_rk_integrate(m::_RKMethod, a, fcn::F, f0, idxNN, nargout::Int, ::Type{S}) where {F,S}
+    T0 = _ode_eltype(a.y0, f0)
     neq = a.neq
     t0, tfinal, tdir = a.t0, a.tfinal, a.tdir
     rtol, threshold, normcontrol = a.rtol, a.threshold, a.normcontrol
     hmax = a.hmax
     pow = m.pow
     step_power = m.fsal ? (^) : mpower
-    idxNN = _ode_nonnegative(a, a.options; allow_normcontrol = m.name in ("ode78", "ode89"))
     nonNegative = !isempty(idxNN)
     thrNN = nonNegative ? (length(threshold) == 1 ? fill(threshold[1], length(idxNN)) :
                            threshold[idxNN]) : Float64[]
 
     # Previously recorded values can remain real until the outputs are assembled.
     V = Union{Vector{Float64},Vector{ComplexF64}}
-    ev = _ode_events_init(a, T; V = V)
+    # Verner trial states can widen with the step size after a mass matrix solve.
+    Y = S === Float64 ? V : Any
+    ev = _ode_events_init(a, T0; V = V)
     out = _ode_output_init(a, nargout, m.refine, V)
 
     nst = m.s + m.nextra
-    t = t0
-    y = Vector{T}(a.y0)
-    f0 = a.f0
-    if nonNegative
-        f0 = copy(f0)
-        for i in idxNN
-            (real(y[i]) <= 0) && (f0[i] = max(real(f0[i]), 0))
-        end
-        fcnNN = fcn
-        fcn = (tt, yy) -> begin
-            fy = fcnNN(tt, yy)
-            for i in idxNN
-                (real(yy[i]) <= 0) && (fy[i] = max(real(fy[i]), 0))
-            end
-            fy
-        end
-    end
-    normy = a.normy
+    local t::S = t0
+    local y::V = Vector{T0}(a.y0)
+    local normy::S = a.normy
+    local absh::S
 
     # Initial step size
     if a.htry === nothing
         # The first output interval sets the scale for the automatic step.
         absh = min(hmax, abs(a.tspan[2] - t0))
-        safety = 0.8 * step_power(rtol, pow)
+        safety = 0.8 * (step_power(rtol, pow)::Float64)
         if normcontrol
             rh = (norm(f0) / max(normy, threshold[1])) / safety
         else
@@ -195,16 +209,16 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
         absh = a.htry
     end
 
-    work = _RKWorkspace(zeros(T, neq, nst), similar(y), similar(y))
+    work = _RKWorkspace(zeros(T0, neq, nst), similar(y), similar(y))
     _rk_store_stage!(work, 1, f0)
     nsteps = 0
     nfailed = 0
     f3d = Union{Matrix{Float64},Matrix{ComplexF64}}[]  # stages of each step (for deval)
     hstep = Float64[]           # step used for the stages
     done = false
-    ynew = y
-    tnew = t
-    err = 0.0
+    local ynew::Y = y
+    local tnew::S = t
+    local err::S = 0.0
 
     while !done
         hmin = 16 * eps(t)
@@ -246,7 +260,7 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
                 ynorm = start_scale ? normy : max(normy, norm(ynew))
                 errwt = max(ynorm, threshold[1])
                 err = absh * (norm(fE) / errwt)
-                if nonNegative && err <= rtol && any(i -> real(ynew[i]) < 0, idxNN)
+                if nonNegative && err <= rtol && _rk_anynegative(ynew, idxNN)
                     errNN = norm(max.(0, -real.(ynew[idxNN]))) / errwt
                     if errNN > rtol
                         err = errNN
@@ -256,7 +270,7 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
             else
                 errwt = start_scale ? _ode_maxabsthr(y, threshold) : _ode_errwt(y, ynew, threshold)
                 err = absh * _ode_infnormw(fE, errwt)
-                if nonNegative && err <= rtol && any(i -> real(ynew[i]) < 0, idxNN)
+                if nonNegative && err <= rtol && _rk_anynegative(ynew, idxNN)
                     errNN = _ode_infnormw(max.(0, -real.(ynew[idxNN])), thrNN)
                     if errNN > rtol
                         err = errNN
@@ -283,7 +297,8 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
                         absh = max(hmin, 0.5 * absh)
                     else
                         ratio = finite_trial ? rtol / err : 0.0
-                        absh = max(hmin, absh * max(m.failfac, 0.8 * step_power(ratio, pow)))
+                        reduction = step_power(ratio, pow)::S
+                        absh = max(hmin, absh * max(m.failfac, 0.8 * reduction))
                     end
                 else
                     absh = max(hmin, 0.5 * absh)
@@ -348,7 +363,7 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
         done && break
 
         if nofailed
-            temp = 1.25 * step_power(err / rtol, pow)
+            temp = 1.25 * (step_power(err / rtol, pow)::S)
             if temp > 0.2
                 absh = absh / temp
             else
@@ -372,6 +387,8 @@ function _ode_explicit_rk(m::_RKMethod, odefun, tspan, y0, options, extras, narg
     idata = _rk_idata(m, f3d, hstep, idxNN, neq, T)
     return _ode_finish(a, out, ev, stats, idata, nargout; T = T)
 end
+
+_rk_anynegative(y, idxNN) = any(i -> real(y[i]) < 0, idxNN)
 
 function _rk_idata(m::_RKMethod, f3d, hstep, idxNN, neq, T)
     nst = m.s + m.nextra
@@ -408,7 +425,7 @@ x, y, stats, idata` and `xe, ye, ie` with events; `x` is a 1 x N Matrix,
 at the points of `tspan` if `length(tspan) > 2`; `nargout = 5` also returns
 the events `te` (Vector), `ye` (ne x neq), `ie` (Vector{Int}).
 """
-ode45(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 1) =
+Base.@nospecializeinfer ode45(@nospecialize(odefun), tspan, y0, options = nothing, extras...; nargout::Int = 1) =
     _ode_explicit_rk(_RK_DP5, odefun, tspan, y0, options, extras, nargout)
 
 """
@@ -417,5 +434,5 @@ ode45(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 1) =
 MATLAB-compatible Bogacki-Shampine 3(2) solver.  Same interface as
 [`ode45`](@ref) (default Refine = 1).
 """
-ode23(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 1) =
+Base.@nospecializeinfer ode23(@nospecialize(odefun), tspan, y0, options = nothing, extras...; nargout::Int = 1) =
     _ode_explicit_rk(_RK_BS3, odefun, tspan, y0, options, extras, nargout)

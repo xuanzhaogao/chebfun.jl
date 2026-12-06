@@ -8,6 +8,7 @@ Base.Experimental.@max_methods 1
 using LinearAlgebra
 using SparseArrays
 using FFTW
+using PrecompileTools: @setup_workload, @compile_workload
 using SpecialFunctions
 using Random
 using Printf
@@ -39,6 +40,7 @@ include("imports.jl")
 
 include("spin/types.jl")
 include("spin/include.jl")
+include("precompile.jl")
 
 export computeCoeffs, computeLR, discretize, ExpInteg, expinteg, expinteg_gammaEval,
     expinteg_gammaFun, expinteg_phiEval, expinteg_phiFun, expinteg_psiEval, getChebfunType,

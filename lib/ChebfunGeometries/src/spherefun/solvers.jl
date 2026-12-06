@@ -18,7 +18,7 @@ longitudinal Fourier modes; each mode is a banded linear system in the
 Fourier coefficients in theta (the zeroth mode is constrained by the
 integral condition).
 """
-function spherefun_poisson(f, c, m, n = m)
+Base.@nospecializeinfer function spherefun_poisson(@nospecialize(f), c, m, n = m)
     m = Int(m)
     n = Int(n)
 
@@ -58,8 +58,12 @@ function spherefun_poisson(f, c, m, n = m)
         F = vals2coeffs(TrigTech, F)
         F = permutedims(vals2coeffs(TrigTech, permutedims(F)))
     end
-    F = Matrix{ComplexF64}(F)
+    spectral = (; Im, Msin2, DF2m, Mcossin, DF1m, scl)
+    return _spherefun_poisson_solve(Matrix{ComplexF64}(F), tol, c, m, n, spectral)
+end
 
+@noinline function _spherefun_poisson_solve(F, tol, c, m, n, spectral)
+    (; Im, Msin2, DF2m, Mcossin, DF1m, scl) = spectral
     # First, let's deal with the zero mode in lambda: the integral of the
     # right-hand side must be zero.
     k = div(n, 2) + 1
@@ -111,7 +115,7 @@ discretization (m in latitude, n in longitude).  `f` is a SPHEREFUN or a
 function of (lambda, theta).  If K = sqrt(l(l+1)) for an integer l the
 solution is not unique and an error is thrown.
 """
-function spherefun_helmholtz(f, K, m, n = m)
+Base.@nospecializeinfer function spherefun_helmholtz(@nospecialize(f), K, m, n = m)
     c = 1  # Coefficient of the Laplacian.
 
     # If K = 0, then use the Poisson solver:
@@ -173,8 +177,12 @@ function spherefun_helmholtz(f, K, m, n = m)
         F = vals2coeffs(TrigTech, F)                # Get in Fourier basis
         F = permutedims(vals2coeffs(TrigTech, permutedims(F)))
     end
-    F = Matrix{ComplexF64}(F)
+    spectral = (; Im, Msin2, DF2m, Mcossin, DF1m, DF2n)
+    return _spherefun_helmholtz_solve(Matrix{ComplexF64}(F), K, c, m, n, spectral)
+end
 
+@noinline function _spherefun_helmholtz_solve(F, K, c, m, n, spectral)
+    (; Im, Msin2, DF2m, Mcossin, DF1m, DF2n) = spectral
     # The integral constraint for the zero mode:
     k = div(n, 2) + 1
     floorm = div(m, 2)

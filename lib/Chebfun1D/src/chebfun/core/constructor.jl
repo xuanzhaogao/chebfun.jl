@@ -18,7 +18,7 @@ introduces additional breakpoints, returned in `ends`.
 `chebfun_parseInputs`), and `vscale`; `hscale` and `vscale` are set here
 before the FUN constructor is called.
 """
-function chebfun_constructor(op, dom, data, pref)
+Base.@nospecializeinfer function chebfun_constructor(@nospecialize(op), dom, data, pref)
     data = data === nothing ? MStruct() : copy(data)
     dom = Float64.(vec(collect(dom)))
     for k in (:exponents, :singType, :vscale)
@@ -53,7 +53,7 @@ function chebfun_constructor(op, dom, data, pref)
 end
 
 # ------------------------------------------------------------ SPLITTING OFF --
-function _constructor_constructorNoSplit(op, domain, data, pref)
+Base.@nospecializeinfer function _constructor_constructorNoSplit(@nospecialize(op), domain, data, pref)
     # In 'OFF' mode, seek only one piece with length < maxLength.
 
     # Initial setup:
@@ -109,7 +109,7 @@ function _constructor_constructorNoSplit(op, domain, data, pref)
 end
 
 # ------------------------------------------------------------- SPLITTING ON --
-function _constructor_constructorSplit(op, dom, data, pref)
+Base.@nospecializeinfer function _constructor_constructorSplit(@nospecialize(op), dom, data, pref)
     # In 'ON' mode, seek only many pieces with total length < maxlength.
     pref = chebfunpref(pref)   # (value semantics: pref is modified below)
     op = _chebfun_iscell(op) ? Any[op...] : op
@@ -228,7 +228,7 @@ function _constructor_constructorSplit(op, dom, data, pref)
 end
 
 # ------------------------------------------------------------------ GETFUN ---
-function _constructor_getFun(op, dom, data, pref)
+Base.@nospecializeinfer function _constructor_getFun(@nospecialize(op), dom, data, pref)
     # Call the FUN constructor.
 
     # If the interval is very small then skip adaptation and treat OP as a

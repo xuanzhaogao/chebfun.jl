@@ -1,5 +1,14 @@
 # Port of tests/misc/test_trigBary.m
 using ChebfunCore, Test, LinearAlgebra, Random
+using ChebfunCore: prztrig
+
+@testset "misc/prztrig half-period support point" begin
+    pol, res, zer = prztrig(Float64[0, pi], [2.0, 4.0], [1.0, 3.0], "even")
+    order = sortperm(real.(pol))
+    @test norm(pol[order] - [pi / 3, 5pi / 3], Inf) < 100eps()
+    @test norm(res[order] - [sqrt(3) / 2, -sqrt(3) / 2], Inf) < 100eps()
+    @test norm(zer[sortperm(real.(zer))] - [0.775193373310361, 5.50799193386923], Inf) < 100eps()
+end
 
 @testset "misc/trigBary" begin
     # Generate a few random points in [-1 1] to use as test values.

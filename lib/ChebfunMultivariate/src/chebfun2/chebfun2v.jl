@@ -18,7 +18,7 @@ vector-valued function with two or three CHEBFUN2 components.  The
 components may be functions, CHEBFUN2 objects or numbers (anything the
 CHEBFUN2 constructor accepts).  `chebfun2v()` is the empty CHEBFUN2V.
 """
-function chebfun2v(varargin...)
+Base.@nospecializeinfer function chebfun2v(@nospecialize(varargin...))
     # Return an empty CHEBFUN2V:
     if isempty(varargin)
         return ChebFun2v()

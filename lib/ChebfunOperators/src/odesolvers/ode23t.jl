@@ -74,7 +74,8 @@ MATLAB-compatible trapezoidal-rule solver for moderately stiff ODEs and
 index-1 DAEs `M(t, y) y' = f(t, y)` (singular mass matrices allowed).
 Options as [`ode15s`](@ref) (except MaxOrder/BDF).  Default Refine = 1.
 """
-function ode23t(odefun, tspan, y0, options = nothing, extras...; nargout::Int = 1)
+Base.@nospecializeinfer function ode23t(
+    @nospecialize(odefun), tspan, y0, options = nothing, extras...; nargout::Int = 1)
     a = _ode_arguments("ode23t", odefun, tspan, y0, options, extras; explicit_mass = false)
     T = a.T
     fcn = a.fcn

@@ -561,6 +561,12 @@ function linsolve(L::LinOp, f, varargin...; nargout::Int = 1)
         f = chebmatrix(_cm_num2cell(f isa Number ? f : reshape(f, :, 1)))
     end
 
+    return _linop_solve(L, f, prefs, disc, vscale, nargout)
+end
+
+# The adaptive solve shares compiled code after normalizing the right-hand
+# side and parsing the options.
+@noinline function _linop_solve(L::LinOp, f, prefs::ChebopPref, disc, vscale, nargout::Int)
     # Use a given discretization, or create one?
     if disc === nothing
         # Construct the current globally set discretization:

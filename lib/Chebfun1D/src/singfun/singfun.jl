@@ -40,7 +40,7 @@ MATLAB constructor `singfun(op, data, pref)` (port of @singfun/singfun.m).
 * `pref`: a ChebfunPref or an MStruct of preferences.
 """
 singfun() = SingFun()
-function singfun(op)
+Base.@nospecializeinfer function singfun(@nospecialize(op))
     # Leave SINGFUN OPs alone, and upgrade SMOOTHFUN OPs to SINGFUNs.
     if op isa SingFun
         return op
@@ -49,12 +49,12 @@ function singfun(op)
     end
     return _singfun_construct(op, nothing, nothing)
 end
-singfun(op, data, pref = nothing) = _singfun_construct(op, data, pref)
+singfun(@nospecialize(op), data, pref = nothing) = _singfun_construct(op, data, pref)
 
 _sf_isemptyarg(x) = x === nothing || (x isa AbstractArray && isempty(x)) ||
                     (x isa MStruct && isempty(x))
 
-function _singfun_construct(op, data, pref)
+Base.@nospecializeinfer function _singfun_construct(@nospecialize(op), data, pref)
     # Parse inputs.
     data = _sf_isemptyarg(data) ? MStruct() : copy(data)
     pref = _sf_isemptyarg(pref) ? chebfunpref() : chebfunpref(pref)
@@ -159,7 +159,7 @@ end
 Port of `singfun.constructSmoothPart`: construct the smooth part with
 `smoothfun.constructor`.
 """
-function singfun_constructSmoothPart(op, data = nothing, pref = nothing)
+Base.@nospecializeinfer function singfun_constructSmoothPart(@nospecialize(op), data = nothing, pref = nothing)
     if _sf_isemptyarg(pref)
         pref = chebfunpref()
     end
@@ -173,7 +173,7 @@ Port of `singfun.findSingExponents`: determine the exponents of the endpoint
 singularities of `op` according to `singType` (2-vector of "pole", "sing",
 "root" or "none").
 """
-function singfun_findSingExponents(op, singType)
+Base.@nospecializeinfer function singfun_findSingExponents(@nospecialize(op), singType)
     exponents = zeros(2)
     if isnumeric_op(op)
         return exponents
@@ -201,7 +201,7 @@ end
 Port of `singfun.findPoleOrder`: the (negative integer) order of a pole of
 `op` at the end `singEnd` ("left" or "right").
 """
-function singfun_findPoleOrder(op, singEnd)
+Base.@nospecializeinfer function singfun_findPoleOrder(@nospecialize(op), singEnd)
     # Distance from the singularity (MATLAB 10.^(-1:-1:-15)'):
     x = [fdpow(10.0, -Float64(k)) for k in 1:15]
     s = lowercase(String(singEnd))
@@ -253,7 +253,7 @@ end
 Port of `singfun.findSingOrder`: the (fractional) order of the singularity
 of `op` at the end `singEnd` ("left" or "right").
 """
-function singfun_findSingOrder(op, singEnd)
+Base.@nospecializeinfer function singfun_findSingOrder(@nospecialize(op), singEnd)
     # Find an upper bound on the order from the pole order:
     poleBound = -singfun_findPoleOrder(op, singEnd)
     # Distance from the singularity:

@@ -34,7 +34,7 @@ The DISKFUN software system is based on: H. Wilber, A. Townsend, and
 G. Wright, Computing with functions in spherical and polar geometries II:
 The disk, SIAM J. Sci. Comput., 39-4 (2017), C238-C262.
 """
-function diskfun(@nospecialize(args...))
+Base.@nospecializeinfer function diskfun(@nospecialize(args...))
     # Return an empty DISKFUN:
     if isempty(args) || _diskfun_isemptyop(args[1])
         f = DiskFun()
@@ -75,7 +75,7 @@ The algorithm is fully described in: A. Townsend, H. Wilber, and G. Wright,
 Computing with function on spherical and polar geometries II: The disk,
 SIAM J. Sci. Comput., 2017.
 """
-function _diskfun_constructor(g::DiskFun, @nospecialize(op), @nospecialize(varargin...))
+Base.@nospecializeinfer function _diskfun_constructor(g::DiskFun, @nospecialize(op), @nospecialize(varargin...))
     # Parse the inputs:
     op, dom, pref, fixedRank, vectorize = _diskfun_parseInputs(op, varargin...)
 
@@ -530,7 +530,7 @@ function _diskfun_PhaseOne(F::AbstractMatrix, tol, alpha, factor; full::Bool = f
 end
 
 # ---------------------------------------------------------------- PhaseTwo ---
-function _diskfun_PhaseTwo(h, pivotIndices, pivotArray, n, dom, vscale, maxSample,
+Base.@nospecializeinfer function _diskfun_PhaseTwo(@nospecialize(h), pivotIndices, pivotArray, n, dom, vscale, maxSample,
                            removePoles, vectorize, pref)
     happy_columns = false   # Not happy, until proven otherwise.
     happy_rows = false
@@ -774,19 +774,7 @@ evaluated at the points (xx[1, kk], yy[jj, 1]) one by one; otherwise
 `feval(h, xx, yy)` (Julia functions are evaluated pointwise, `VecOp`s on the
 whole matrices).
 """
-function _diskfun_evaluate(@nospecialize(h), xx, yy, vectorize)
-    # Evaluate h on the non-doubled up grid
-    if vectorize
-        vals = Matrix{Any}(undef, size(yy, 1), size(xx, 2))
-        for jj in 1:size(yy, 1)
-            for kk in 1:size(xx, 2)
-                vals[jj, kk] = _sa_evalscalar(h, xx[1, kk], yy[jj, 1])
-            end
-        end
-        return _sa_tonummat(vals)
-    end
-    return _sa_evalarrays(h, xx, yy)
-end
+_diskfun_evaluate(@nospecialize(h), xx, yy, vectorize) = _chebfun2_evaluate(h, xx, yy, vectorize)
 
 # --------------------------------------------------------------- getPoints ---
 """
@@ -878,7 +866,7 @@ function _diskfun_checkPole(val, tol)
 end
 
 # ------------------------------------------------------------- parseInputs ---
-function _diskfun_parseInputs(@nospecialize(op), @nospecialize(varargin...))
+Base.@nospecializeinfer function _diskfun_parseInputs(@nospecialize(op), @nospecialize(varargin...))
     varargin = Any[varargin...]
 
     if op isa AbstractString     # DISKFUN( CHAR )
@@ -1008,7 +996,7 @@ function _diskfun_parseInputs(@nospecialize(op), @nospecialize(varargin...))
 end
 
 # op(th, r) = f(r cos(th), r sin(th)) (MATLAB @(th, r) diskfun.pol2cartf(op, th, r)).
-function _diskfun_wrappolar(@nospecialize(op))
+function _diskfun_wrappolar(op::F) where {F}
     op0 = op
     if op0 isa VecOp
         return VecOp((th, r) -> op0.f(r .* cos.(th), r .* sin.(th)))
