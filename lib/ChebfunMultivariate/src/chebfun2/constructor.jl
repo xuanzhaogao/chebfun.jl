@@ -518,10 +518,11 @@ end
     T = typeof(v)
     vals = Vector{T}(undef, n)
     @inbounds vals[1] = v
-    @inbounds for i in 2:n
-        v = op(x[i], y[i])
+    for i in 2:n
+        xi, yi = @inbounds x[i], y[i]
+        v = op(xi, yi)
         v isa T || return _chebfun2_samplemixed(op, x, y, vals, v, i)
-        vals[i] = v
+        @inbounds vals[i] = v
     end
     return vals
 end
@@ -532,8 +533,10 @@ Base.@nospecializeinfer @noinline function _chebfun2_samplemixed(
     vals = Vector{Any}(undef, length(x))
     copyto!(vals, 1, prefix, 1, i - 1)
     vals[i] = v
-    @inbounds for j in (i + 1):length(x)
-        vals[j] = op(x[j], y[j])
+    for j in (i + 1):length(x)
+        xj, yj = @inbounds x[j], y[j]
+        v = op(xj, yj)
+        @inbounds vals[j] = v
     end
     return vals
 end

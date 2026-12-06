@@ -149,4 +149,20 @@ const NS_SOLVERS = Dict("ode45" => ode45, "ode23" => ode23, "ode113" => ode113)
         @test_throws ChebfunError ode45(NS_expo, [0, 2, 1], 1.0)
         @test_throws ChebfunError ode45((t, y) -> [1.0, 2.0], [0, 1], 1.0)
     end
+
+    @testset "promoted mass matrix" begin
+        time_types = Set{DataType}()
+        rhs = (t, y) -> (push!(time_types, typeof(t)); -y)
+        opts = odeset(NS_TIGHT, "Mass", fill(BigFloat(2), 1, 1))
+        sol = ode45(rhs, [0.0, 1.0], 1.0, opts)
+        @test time_types == Set([Float64, BigFloat])
+        # The pre-latency solver's mesh and endpoint for 2y' = -y.
+        @test reinterpret(UInt64, vec(sol.x)) == [
+            0x0000000000000000, 0x3fa493cec2631f19, 0x3fc1f1c07d659493,
+            0x3fcebe8d4a326160, 0x3fd5c5ad0b7f9717, 0x3fdc2c1371e5fd7d,
+            0x3fe1493cec2631f2, 0x3fe47c701f596525, 0x3fe7afa3528c9858,
+            0x3feae2d685bfcb8c, 0x3fee1609b8f2febf, 0x3ff0000000000000,
+        ]
+        @test sol.y[1, end] === 0.606530659738563
+    end
 end

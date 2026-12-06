@@ -85,9 +85,14 @@ function (rhs::_ODECountedRHS{T,Promote})(t::Float64, y) where {T,Promote}
     return result::(Promote ? Union{Vector{Float64},Vector{ComplexF64}} : Vector{T})
 end
 
+function (rhs::_ODECountedRHS)(t::Real, y)
+    rhs.nfe[] += 1
+    return _ode_evalRHS(rhs.raw.callback, rhs, y, t)
+end
+
 # The callback and conversion specialize together, independently of the solver.
-@noinline function _ode_evalRHS(callback, rhs::_ODECountedRHS{T,Promote}, y) where {T,Promote}
-    fy = callback(rhs.t, y, rhs.raw.extras...)
+@noinline function _ode_evalRHS(callback, rhs::_ODECountedRHS{T,Promote}, y, t = rhs.t) where {T,Promote}
+    fy = callback(t, y, rhs.raw.extras...)
     return _ode_vec(Promote ? _ode_eltype(y, fy) : T, fy)
 end
 

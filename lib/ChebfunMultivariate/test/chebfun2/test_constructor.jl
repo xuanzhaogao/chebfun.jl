@@ -1,6 +1,16 @@
 using ChebfunCore, Chebfun1D, ChebfunOperators, ChebfunMultivariate, Test, LinearAlgebra, Random
 using ChebfunCore: linspace
 using ChebfunMultivariate: _sa_meshgrid as meshgrid
+
+@inline function _chebfun2_bounded_callback(x, y)
+    @boundscheck x > 0 && throw(BoundsError([0.0], 2))
+    return x + y
+end
+
+@testset "chebfun2/callback bounds checks" begin
+    @test_throws BoundsError chebfun2(_chebfun2_bounded_callback)
+end
+
 # Port of tests/chebfun2/test_constructor.m
 @testset "chebfun2/constructor" begin
     pref = chebfunpref()

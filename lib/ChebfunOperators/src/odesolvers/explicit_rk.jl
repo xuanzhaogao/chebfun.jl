@@ -142,14 +142,17 @@ Base.@nospecializeinfer function _ode_explicit_rk(
     m::_RKMethod, @nospecialize(odefun), tspan, y0, options, extras, nargout::Int)
     a = _ode_arguments(m.name, odefun, tspan, y0, options, extras; promote_rhs = true)
     idxNN = _ode_nonnegative(a, a.options; allow_normcontrol = m.name in ("ode78", "ode89"))
-    isempty(idxNN) && return _ode_rk_integrate(m, a, a.fcn, a.f0, idxNN, nargout)
+    # Solving with a mass matrix can promote the initial derivative and the
+    # automatic step size. Leave the controller free to widen in that case.
+    S = a.f0 isa Union{Vector{Float64},Vector{ComplexF64}} ? Float64 : Any
+    isempty(idxNN) && return _ode_rk_integrate(m, a, a.fcn, a.f0, idxNN, nargout, S)
 
     f0 = copy(a.f0)
     for i in idxNN
         (real(a.y0[i]) <= 0) && (f0[i] = max(real(f0[i]), 0))
     end
     fcn = _ode_rk_nonnegative(a.fcn, idxNN)
-    return _ode_rk_integrate(m, a, fcn, f0, idxNN, nargout)
+    return _ode_rk_integrate(m, a, fcn, f0, idxNN, nargout, S)
 end
 
 function _ode_rk_nonnegative(rhs, idxNN)
@@ -164,7 +167,7 @@ end
 
 # Specialize on the normalized state and RHS wrapper, which erases the
 # user callback's type.
-function _ode_rk_integrate(m::_RKMethod, a, fcn::F, f0, idxNN, nargout::Int) where {F}
+function _ode_rk_integrate(m::_RKMethod, a, fcn::F, f0, idxNN, nargout::Int, ::Type{S}) where {F,S}
     T0 = _ode_eltype(a.y0, f0)
     neq = a.neq
     t0, tfinal, tdir = a.t0, a.tfinal, a.tdir
@@ -182,10 +185,10 @@ function _ode_rk_integrate(m::_RKMethod, a, fcn::F, f0, idxNN, nargout::Int) whe
     out = _ode_output_init(a, nargout, m.refine, V)
 
     nst = m.s + m.nextra
-    local t::Float64 = t0
+    local t::S = t0
     local y::V = Vector{T0}(a.y0)
     local normy::Float64 = a.normy
-    local absh::Float64
+    local absh::S
 
     # Initial step size
     if a.htry === nothing
@@ -212,8 +215,8 @@ function _ode_rk_integrate(m::_RKMethod, a, fcn::F, f0, idxNN, nargout::Int) whe
     hstep = Float64[]           # step used for the stages
     done = false
     local ynew::V = y
-    local tnew::Float64 = t
-    local err::Float64 = 0.0
+    local tnew::S = t
+    local err::S = 0.0
 
     while !done
         hmin = 16 * eps(t)
@@ -292,7 +295,7 @@ function _ode_rk_integrate(m::_RKMethod, a, fcn::F, f0, idxNN, nargout::Int) whe
                         absh = max(hmin, 0.5 * absh)
                     else
                         ratio = finite_trial ? rtol / err : 0.0
-                        reduction = step_power(ratio, pow)::Float64
+                        reduction = step_power(ratio, pow)::S
                         absh = max(hmin, absh * max(m.failfac, 0.8 * reduction))
                     end
                 else
@@ -358,7 +361,7 @@ function _ode_rk_integrate(m::_RKMethod, a, fcn::F, f0, idxNN, nargout::Int) whe
         done && break
 
         if nofailed
-            temp = 1.25 * (step_power(err / rtol, pow)::Float64)
+            temp = 1.25 * (step_power(err / rtol, pow)::S)
             if temp > 0.2
                 absh = absh / temp
             else

@@ -215,17 +215,23 @@ N \ 1
 ```
 
 From the checkout, install PackageCompiler in a separate environment and
-build the image. These commands name the Linux image explicitly. The
-default `make sysimage` target selects the platform's library extension.
-`SYSIMAGE_WORKLOAD` is optional.
+build the image. These commands name the Linux image explicitly.
 
 ```sh
 julia --project=@chebfun-sysimage -e 'using Pkg; Pkg.add("PackageCompiler")'
-make sysimage SYSIMAGE=ChebfunSysimage.so SYSIMAGE_WORKLOAD=workload.jl
+julia --project=@chebfun-sysimage -e '
+    using PackageCompiler
+    create_sysimage(:Chebfun; project=pwd(),
+        sysimage_path=abspath("ChebfunSysimage.so"),
+        precompile_execution_file=abspath("workload.jl"))
+'
 julia --project=. --sysimage=ChebfunSysimage.so
 ```
 
-In the last command, use `using Chebfun` as usual. Aim to exercise each
+If the checkout has a Makefile, `make sysimage SYSIMAGE=ChebfunSysimage.so
+SYSIMAGE_WORKLOAD=workload.jl` runs the same build.
+
+Start Julia with `--sysimage` and use `using Chebfun` as usual. Aim to exercise each
 solver, representation, and numeric type you need in the execution script.
 Julia can compile additional methods on their first call, including methods
 for new callbacks. Rebuild the image after changing Julia or updating

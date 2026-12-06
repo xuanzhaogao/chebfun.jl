@@ -2547,8 +2547,9 @@ shape and precision. Subsequent passes specialize on that layout, and
 
 The explicit Runge–Kutta solvers dispatch on the normalized state and a
 callback-independent RHS wrapper before entering the stage loop. The
-wrapper also passes the time through a typed field, avoiding a boxed scalar
-at each RHS evaluation.
+wrapper passes Float64 times through a typed field, avoiding a boxed
+scalar at each RHS evaluation. If the mass solve promotes the initial
+derivative, the step controller and RHS preserve the promoted stage times.
 
 On the workstation baseline, SnoopCompile attributed 11.75 seconds of
 inference in the small Laguerre recurrence probe to the unused explicit

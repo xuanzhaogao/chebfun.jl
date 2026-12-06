@@ -7,7 +7,6 @@
             p = x.^2 - 0.25
             f = exp(x) .* p
             sin(x)
-            f ./ (2 + p)
             sum(f)
             diff(f)(0.5)
             cumsum(f)
@@ -18,4 +17,8 @@
             singfun(sqrt ∘ (t -> 1 + t), MStruct(exponents = [0.5, 0.0]))
         end
     end
+
+    # Cache the quotient's entry point without tracing generic array and
+    # constructor dispatch a second time.
+    precompile(rdivide, (ChebFun, ChebFun))
 end
