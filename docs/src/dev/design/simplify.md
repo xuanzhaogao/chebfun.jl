@@ -82,8 +82,8 @@ of coefficients, exponents, maps and delta data.
 | --- | --- | --- |
 | `OneFun`, `SmoothFun`, `ChebTech` | `@onefun`, `@smoothfun`, `@chebtech` | Delete the hierarchy. Use typed series kernels and interval operations. |
 | `ChebTech1`, `ChebTech2`, `TrigTech` | Corresponding technology classes | Merge their kernels into the Phase 2 series. Grid selection, nested/resampled refinement, extrapolation, happiness, transforms, trig Nyquist handling, arithmetic and queries remain. Move static grid and transform entry points to basis selectors. Remove legacy objects and their property normalization. |
-| `_ChebyshevSeries{T,C,R,S}`, `Chebyshev1`, `Chebyshev2`, `_ChebyshevOwned` | Julia native versions of Chebyshev technologies | Merge into `ChebyshevSeries{T,R}`, including first/second-kind metadata. Keep `Chebyshev1` and `Chebyshev2` as native basis selectors. Owned-array transfer becomes an internal trusted constructor. |
-| `FourierSeries{R,C,Q}`, `_TrigTechOwned` | Julia native version of `@trigtech` | Keep simplified `FourierSeries{T,R}` with owned node samples and real-column symmetry. Move ownership to the constructor. |
+| `_ChebyshevSeries{T,C,R,S}`, `Chebyshev1`, `Chebyshev2`, `_ChebyshevOwned` | Julia native versions of Chebyshev technologies | Merge into `ChebyshevSeries{T,R,N}` with first/second-kind metadata and the original array rank. Keep `Chebyshev1` and `Chebyshev2` as native basis selectors. Owned-array transfer becomes an internal trusted constructor. |
+| `FourierSeries{R,C,Q}`, `_TrigTechOwned` | Julia native version of `@trigtech` | Keep simplified `FourierSeries{T,R,N}` with owned node samples, the original array rank and real-column symmetry. Move ownership to the constructor. |
 | `NumMat`, `ValsCoeffs`, generated `shallowcopy`, setter/narrowing layer | MATLAB double/complex matrices, input cell pairs and value semantics | Delete the storage union and setters as consumers migrate. Merge the values/coefficients choice into parsing at the constructor. Preserve copy-before-write through typed rebuilding and explicit buffer copies. Retain generic `shallowcopy` only for current users outside the cutover until their steps. |
 | `VecOp{F,S}`, `evalop` and callback composition helpers | MATLAB vectorized function handles | Keep `VecOp` and pointwise/array semantics. Merge sample packing in a batch kernel. Evaluate the Julia 1.11 closure repair against the typed kernel before deleting it. |
 | `ConstructionContext{R,S}`, `ApproximationOptions{R,E,F,H}`, `_ApproximationMode` | Technology data, prefs and refinement controls | Merge scales into fit arguments, options into `ApproximationOptions{R}`, strategies into enum values and optional typed callbacks. Retain public constructor spellings as normalization functions where used. |
@@ -158,31 +158,30 @@ initialization, plan caching and API.
 express the dependent field type `real(T)` for a bare type variable.
 The public MATLAB-compatible 1D entry defaults to double precision. The
 existing native Float32 entry points stay in Core and use the same series.
-Basis and mapping choices are values. Scalar and multicomponent series
-use the same flat column-major coefficient storage. A matrix import may
-transfer the vector behind an owned matrix, or copy once at the boundary.
+Basis and mapping choices are values. The rank parameter `N` is 1 for
+a scalar series and 2 for a matrix series. The constructors enforce
+these two ranks and retain the input dimensions. Fourier coefficients
+and node samples have the same rank and dimensions.
 
 ```julia
 @enum ChebGridKind::UInt8 FirstKind SecondKind
 @enum IntervalMap::UInt8 Affine LeftInfinite RightInfinite BothInfinite
 
-struct ChebyshevSeries{T,R}
-    coeffs::Vector{T}
-    width::Int
+struct ChebyshevSeries{T,R,N}
+    coeffs::Array{T,N}
     grid::ChebGridKind
     happy::Bool
     scale::Vector{R}
-    epslevel::Vector{R}
+    epslevel::Union{Nothing,Vector{R}}
 end
 
-struct FourierSeries{T,R}
-    coeffs::Vector{Complex{R}}
-    samples::Vector{T}   # equispaced node values, in column-major order
-    width::Int
+struct FourierSeries{T,R,N}
+    coeffs::Array{Complex{R},N}
+    samples::Array{T,N}   # equispaced node values
     real_columns::BitVector
     happy::Bool
     scale::Vector{R}
-    epslevel::Vector{R}
+    epslevel::Union{Nothing,Vector{R}}
 end
 
 struct DeltaData{T,R}
@@ -190,9 +189,9 @@ struct DeltaData{T,R}
     weights::Array{T,3}  # derivative order + 1 × location × component
 end
 
-struct Piece{T,R}
+struct Piece{T,R,N}
     firstbreak::Int    # interval [breaks[firstbreak], breaks[firstbreak+1]]
-    series::Union{ChebyshevSeries{T,R},FourierSeries{T,R}}
+    series::Union{ChebyshevSeries{T,R,N},FourierSeries{T,R,N}}
     map::IntervalMap
     exponents::NTuple{2,R}
     deltas::Union{Nothing,DeltaData{T,R}}
@@ -204,10 +203,10 @@ struct ColumnPartition
     columns::UnitRange{Int}
 end
 
-struct ChebFun{T,R,A<:Union{Vector{T},Matrix{T}}}
+mutable struct ChebFun{T,R,N}
     breaks::Vector{R}
-    pieces::Vector{Piece{T,R}}
-    pointvalues::A
+    pieces::Vector{Piece{T,R,N}}
+    pointvalues::Array{T,N}
     partitions::Vector{ColumnPartition}
     transposed::Bool
     quasimatrix::Bool
@@ -222,11 +221,20 @@ time because it would resample independent columns and alter coefficient
 length and rank. Physical point-value rows correspond to the concatenated
 breaks. Shared-mesh components use several matrix columns. In independent
 partitions, each row belongs to one column and the point-value matrix has
-one physical column. Empty ranges represent empty values. The vector
-layout fixes a scalar public result. The matrix layout covers grouped
-values, including typed factor containers whose rank can change. `A`
-earns a parameter by fixing the storage rank and common scalar return
-types. Transposition and quasimatrix semantics stay as values.
+one physical column. Empty ranges represent empty values. Carry `N`
+through `Piece` to keep its basis union at two concrete alternatives,
+and through `ChebFun` so evaluation and point-value access can infer
+their result shape. Scalar series evaluated at one coordinate return a
+number. Matrix series return a vector even when they have exactly one
+column. Use `size(coeffs, 1)` for length and `size(coeffs, 2)` for width.
+This preserves the row count in an `n × 0` array through accessors and
+resizing. When a native entry currently rejects a zero-width input,
+keep that validation. Use rank-specific accessors for scales and
+tolerances, retaining the scalar/matrix-series return conventions and
+`nothing` for missing tolerance metadata. Quasimatrix partitions use
+one-column matrix pieces and column extraction can return a scalar
+series. Width and orientation remain values, so a factor can change
+its number of columns without changing its type.
 
 One pair of exponents is shared by the components of a legacy singular
 piece. If a column operation yields different exponents or partitions,
@@ -245,7 +253,7 @@ boundaries. For poles, derivatives and primitives retain the upstream
 exact treatment and errors. A pure delta is a piece with zero regular
 coefficients.
 
-The two-case series union stores concrete alternatives for each `T,R`.
+The two-case series union stores concrete alternatives for each `T,R,N`.
 Each local kernel handles one basis, and real versus complex storage is
 selected by `T` at the constructor or promotion boundary. Fourier
 spectra need complex work even when physical values are real.
@@ -272,11 +280,11 @@ assuming the two callees return `T`, the compiler sees these same
 concrete `T` values on both sides.
 
 ```julia
-function value_at(p::Piece{T,R}, breaks::Vector{R}, x::R, j::Int) where {T,R}
+function value_at(p::Piece{T,R,N}, breaks::Vector{R}, x::R, j::Int) where {T,R,N}
     y = inverse_map(p.map, breaks, p.firstbreak, x)
     s = p.series
-    v = if s isa ChebyshevSeries{T,R}
-        clenshaw_column(s.coeffs, s.width, y, j)
+    v = if s isa ChebyshevSeries{T,R,N}
+        clenshaw_column(s.coeffs, y, j)
     else
         fourier_column(s, y, j)
     end
@@ -285,9 +293,9 @@ end
 ```
 
 Add a Julia 1.11 and 1.13 inference regression for this method on a
-`Vector{Piece{Float64,Float64}}` containing both alternatives, and
-repeat for `ComplexF64`. Check the optimized IR for a branch and direct
-calls. If boxing or mixed paths measurably regress a smooth loop,
+`Vector{Piece{Float64,Float64,N}}` containing both alternatives, for
+each rank. Repeat for `ComplexF64`. Check the optimized IR for a branch
+and direct calls. If boxing or mixed paths measurably regress a smooth loop,
 classify once per piece and move the entire batch to its selected
 basis. Use function-wide dispatch on a basis parameter only if that
 measurement outweighs its mixed-basis and compile cost. Empty optional
@@ -299,10 +307,20 @@ delta storage has two cases and is branched on once per piece.
 `mapping_kind(f,k[,j])`, and `delta_data(f,k[,j])` expose numeric
 facts. Add internal `_piece_coeffview` and `_column_partition` for
 borrowed read-only data. Public queries that previously provided values
-return defensive copies. Updates rebuild the relevant record and
-owned buffers. An indexed replacement of explicit point values builds
-a new `ChebFun`, which keeps the original asserted values and avoids
-a global property setter.
+return defensive copies. `definePoint` returns a rebuilt function.
+For `setindex!`, build and validate a complete replacement with the same
+`T,R,N` before writing any field of the original `ChebFun`. Run the same
+restriction and point-value update logic for scalar points, point
+vectors, row/scalar expansion and endpoints, including singular and
+unbounded pieces. Convert assigned values to `T` during validation.
+Then assign the replacement's breaks, pieces, point values and
+partitions to the original, along with any changed flags, and return
+the original object. Aliases see the update and earlier copies retain
+their data because the edit builds fresh buffers for changed data.
+Reuse this commit for same-type column assignments. If an edit
+requires changing `T` or `N`, the returning operation can produce a
+promoted object. The in-place entry reports the incompatible edit
+before replacing any fields.
 
 Evaluation searches breaks for real coordinates, selects side limits
 when requested, uses the original extrapolation and periodic wrapping,
@@ -326,6 +344,18 @@ breakpoint against the largest root already accepted, with horizontal
 tolerance `100 * eps(R) * hscale`. Two close roots within the same
 piece must survive this cross-piece check. A real-input colleague solve
 can require complex intermediate eigenpairs.
+
+### In-place edits in the ported tests
+
+| Test sites | Migration treatment |
+| --- | --- |
+| 1D `chebfun/test_definePoint.jl` and `chebfun/test_restrict.jl` | Keep indexed assignment on the original object and all subsequent reads. Use `breakpoints` and `pointvalues` for the deleted fields. Preserve assertions and tolerances, including the scalar, array-valued, singular, unbounded and endpoint cases. |
+| 1D `chebfun/test_{abs,any,conv,isfinite,isinf,isnan,max,min,minandmax,sign}.jl` and `misc/test_quasimatrix.jl` | Set explicit values through the typed rebuild-and-commit path. Construct the NaN piece fixture directly with its intended coefficients and commit a consistent piece buffer. |
+| 1D `chebfun/test_feval.jl` and Geometries `chebfun/test_subsref.jl` | Update the typed orientation flag in place and retain the subsequent evaluation assertions. |
+| Core `chebtech/test_{alias,iszero}.jl`, `trigtech/test_iszero.jl`, `native/test_series.jl`, 1D `deltafun/test_isequal.jl`, and umbrella `test/misc/test_core_facade.jl` | These edits prepare fixtures on retired layers. Build replacement series or piece data with the asserted coefficients, samples, happiness or delta data. Retain numerical and ownership assertions. |
+| Operators `chebmatrix/test_subsassgn.jl` and `linop/test_feval_lr.jl` | Commit rebuilt block data to the same builder. Domain edits to standalone block fixtures rebuild the typed block for the new partition before evaluation. |
+| Operators `chebop/test_*.jl` (e.g. `test_autoVectorize.jl`, `test_bcsyntax.jl`, `test_vectorizeOp.jl`), Multivariate `chebop2/test_*.jl` (e.g. `test_bc.jl`, `test_construction.jl`, `test_withoutAD.jl`) and the preference suites | Keep in-place user-facing operator and preference edits. Prepare fresh typed solve state or immutable options from the edited object at the API boundary. |
+| Spin `spinop/test_spin.jl`, `spinop2/test_discretize.jl`, `spinop3/test_discretize.jl`, `spinopsphere/test_{discretize,spinsphere}.jl` and umbrella `test/spinop/test_spin_qualified_diff.jl` | Keep the in-place operator, nonlinear callback and initial-data assignments on the editable operator. Prepare typed stage state from the edited object. |
 
 ### Options and callbacks
 
@@ -565,8 +595,8 @@ is checked by constructors. A multicolumn factor uses matrix point-value
 layout even at rank one, so rank changes do not change the factor type.
 
 ```julia
-const ScalarFun{T,R} = ChebFun{T,R,Vector{T}}
-const FactorFun{T,R} = ChebFun{T,R,Matrix{T}}
+const ScalarFun{T,R} = ChebFun{T,R,1}
+const FactorFun{T,R} = ChebFun{T,R,2}
 
 abstract type SeparableApprox end
 
@@ -1206,7 +1236,16 @@ roots unless specified.
    `f.funs[k].onefun.smoothPart.coeffs` and similar queries with the
    numeric accessors. Retain length, per-piece interval, singularity,
    point and delta assertions verbatim in meaning and retain the
-   exact tolerance expressions. Validate mixed endpoint modes and
+   exact tolerance expressions. Keep indexed point updates on the original
+   `ChebFun` in `test_definePoint.jl` and `test_restrict.jl`. Keep the
+   native shape and `@inferred` assertions in `native/test_series.jl`
+   and `native/test_fourier.jl`. Replace legacy conversion fixtures
+   with equivalent canonical inputs, including the `3 × 0` Chebyshev
+   buffer and its resize assertions. Rewrite the Multivariate
+   `chebfun2/test_constructor2.jl`, `chebfun3/test_constructor2.jl` and
+   `chebfun3/test_techs.jl` basis queries in this gate, using the canonical
+   series' basis value for their existing technology assertions.
+   Validate mixed endpoint modes and
    `none`, including mode inheritance when splitting. Preserve numeric
    values and reality queries when replacing legacy storage assertions.
    Keep periodic node-value and sample-based
@@ -1235,10 +1274,9 @@ roots unless specified.
    then the Geometries one consumes them. Check ChebFun2/2v rank,
    CLA, LU, pivots and roots, ChebFun3/3v/3t HOSVD, fibers and FFT
    fixtures, ChebOp2 AD/boundaries/solvers and geometry BMC,
-   coefficient, projection and PDE suites. Rewrite three higher test
-   files touching the removed 1D fields if gate 2 has not already
-   handled them. Retain numeric formats of public `get` and
-   `subsref`. Risks are ACA pivot order, rank truncation, MKL/OpenBLAS
+   coefficient, projection and PDE suites. Rerun the three
+   Multivariate basis tests migrated in gate 2. Retain numeric formats
+   of public `get` and `subsref`. Risks are ACA pivot order, rank truncation, MKL/OpenBLAS
    QR differences, axis order and pole/center parity.
 
 4. **Operators, about 4,200 deletions and 2,200 additions.** First
@@ -1434,7 +1472,7 @@ julia --startup-file=no --threads=1 --project=. "$scratch/prototype/check.jl"
 julia --startup-file=no --threads=1 --project=. "$scratch/prototype/widening.jl"
 julia --startup-file=no --threads=1 --project=. "$scratch/prototype/breakpoint_roots.jl"
 julia --startup-file=no --threads=1 --project=. "$scratch/prototype/union.jl"
-julia --startup-file=no --threads=1 --project=. "$scratch/prototype/check_design_types.jl"
+julia --startup-file=no --threads=1 --project=. "$scratch/prototype/point_and_rank.jl"
 JULIA_LOAD_PATH="@:$scratch/jet:@stdlib" \
     julia --startup-file=no --threads=1 --project=. "$scratch/prototype/jet.jl"
 bash "$scratch/prototype/extra_baseline.sh"
@@ -1506,8 +1544,13 @@ operations. Maximum sampled value difference was `3.18e-15`,
 and both integrals and roots agreed exactly on the parity fixtures.
 The artificial split case used 32 intervals and
 had a `1.75e-14` maximum sampled error for `sin(100x)`.
-The proposed data declarations passed 92 type and field concreteness checks
-for typed real and complex instantiations. The union-splitting probe
+The proposed data declarations passed 108 type and field concreteness
+checks for typed real and complex instantiations. The rank and update
+probe passed 120 checks on the design declarations and small fixture
+kernels. These exercise vector and one-column matrix return types,
+`3 × 0` buffers, direct calls through the basis union, and successful
+and rejected commits to the same object. The scalar prototype's
+timings still use its original vector-only model. Its union-splitting probe
 passed six checks. Optimized IR shows an
 `isa` branch, then a direct `invoke` of each concrete series method
 returning the same numeric type, in both real and complex cases.
