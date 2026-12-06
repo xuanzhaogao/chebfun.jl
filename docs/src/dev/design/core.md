@@ -1404,9 +1404,11 @@ single-precision second-kind transforms use REDFT00 with both endpoint
 factors and the same parity cleanup. Single-precision constant columns retain exact
 constant coefficients and samples. The double-precision second-kind
 adapter retains the mirrored FFT and borrows packed legacy inputs before
-transforming. A native single-precision plan miss uses the same Chebyshev
-FFT formulas with serial Float32 radix-2 or Bluestein work arrays. The
-legacy FFTW 3.3.8 grouping remains available for bit comparisons.
+transforming. At this step, a native single-precision plan miss used the
+same Chebyshev FFT formulas with serial Float32 radix-2 or Bluestein work
+arrays. The [Phase 2 follow-up](@ref "Follow-up fixes") records the move to
+FFTW.jl plans for all transforms. The legacy FFTW 3.3.8 grouping remains
+available for bit comparisons.
 
 Native evaluation uses Clenshaw. The Xeon sweep crossed 3,999, 4,000,
 4,001 and 8,193 coefficients independently with 3,999, 4,000, 4,001 and
@@ -2419,9 +2421,11 @@ and extension runs in the table had zero failures or errors.
 
 ### Follow-up fixes
 
-Core uses FFTW.jl's per-plan thread keyword and restores the caller's
-single- and double-precision planner counts before releasing the lock.
-Core also preserves both counts when it initializes FastTransforms.
+All FFT, DCT and DST kernels use FFTW.jl plans. Native Float32 and
+ComplexF32 transforms use libfftw3f. The MATLAB-compatible transform
+embeddings and FFTW 3.3.8 double-precision column grouping retain their
+original arithmetic and layout.
+
 Transforms below 2^17 points, explicit serial calls and plans prepared
 for Julia workers use one FFTW thread. Eligible automatic transforms
 outside Julia workers use the caller's count for the transform precision,
@@ -2432,10 +2436,22 @@ Legacy second-kind fits and quotient grid evaluations keep their full-column
 REDFT00 batches and select the FFTW count by batch size.
 
 Plan cache keys distinguish precision and thread count. Julia 1.11
-creates fresh plans when planning is available. Process-local plan reuse
-starts with Julia 1.12. A busy planner lock allows an already prepared
-plan or a serial fallback. A later call retries planning. FFTW 3.3.8
-retains its original single-threaded grouping.
+creates fresh plans and process-local plan reuse starts with Julia 1.12.
+A cache miss releases the workspace lock before waiting on FFTW.jl's
+planner lock, then checks the cache again. Planning errors propagate.
+Operations prepare all worker plans on the calling task. Workers execute
+their plans concurrently without taking the planner lock. Root subdivision
+builds its matrices before taking the subdivision cache lock to publish them.
+Native single-precision Chebyshev transforms scale large inputs by a power
+of two before either FFT direction and undo the scale at the output.
+The backward transform also divides by the FFT length.
+
+Core checks each loaded precision library for its planner-count query.
+It scopes changes to the precision being planned and restores the count
+before releasing the planner lock. A library without a query keeps its
+configured count, which is one at startup for the FFTW 3.3.8 comparison.
+Core also preserves the available counts when initializing FastTransforms
+and while preparing its type III NUFFT.
 
 On this host with FFTW 3.3.11 configured for eight threads, the Gaussian,
 second derivative, ball Helmholtz and Runge cases again matched the R2025a
@@ -2553,9 +2569,8 @@ failures or errors.
   defaults, mapped rules, parity and platform loading on upgrades. A new
   backend needs verified plan and scratch ownership, predictable import
   latency and restoration of the caller's FFTW and BLAS settings.
-  Lock contention and FFTW versions without scoped planning require a
-  qualified serial fallback. Track package-image size and precompile time
-  alongside the first-call gains from adapter workloads.
+  Track package-image size and precompile time alongside the first-call
+  gains from adapter workloads.
 - **Precision coverage.** Qualify single-precision quadrature and basis
   conversion per backend and parameter range before expanding the native
   API guarantee.

@@ -171,14 +171,6 @@
     if Threads.nthreads() > 1 && state !== nothing
         tasks = [Threads.@spawn(from_values(FourierSeries, vals)) for _ in 1:3]
         @test all(g -> maximum(abs, coefficients(g) - coefficients(fs)) <= 16eps(), fetch.(tasks))
-        task = FFTW.set_num_threads(3) do
-            child = Threads.@spawn from_values(FourierSeries, cospi.(trigpts(TrigTech, 1031)))
-            @test timedwait(() -> istaskdone(child), 10; pollint=0.01) === :ok
-            @test FFTW.get_num_threads() == 3
-            child
-        end
-        cold = fetch(task)
-        @test maximum(abs, samplevalues(cold) - cospi.(trigpts(TrigTech, 1031))) <= 20eps()
     end
     state === nothing || @test FFTW.get_num_threads() == state
     @test BLAS.get_num_threads() == blas
@@ -247,7 +239,7 @@ end
 end
 
 if FFTW.version == v"3.3.8"
-    @testset "Grouped Fourier transforms under the FFTW planner lock" begin
+    @testset "Grouped Fourier transforms wait for FFTW planning" begin
         x = trigpts(TrigTech, 129)
         real_values = [cospi(j*t) for t in x, j in 1:4]
         mixed_values = complex.(real_values)
@@ -258,12 +250,17 @@ if FFTW.version == v"3.3.8"
             forward, inverse = lock(FFTW.fftwlock) do
                 forward = @async from_values(FourierSeries, values)
                 inverse = @async samplevalues(reference)
-                @test timedwait(() -> istaskdone(forward) && istaskdone(inverse),
-                                10; pollint=0.01) === :ok
+                @test timedwait(() -> istaskdone(forward) || istaskdone(inverse),
+                                0.5; pollint=0.01) === :timed_out
                 return forward, inverse
             end
-            @test maximum(abs, coefficients(fetch(forward)) - coefficients(reference)) <= 8eps()
-            @test maximum(abs, fetch(inverse) - samples) <= 32eps()
+            status = timedwait(() -> istaskdone(forward) && istaskdone(inverse),
+                               60; pollint=0.01)
+            @test status === :ok
+            if status === :ok
+                @test isequal(coefficients(fetch(forward)), coefficients(reference))
+                @test isequal(fetch(inverse), samples)
+            end
         end
     end
 end

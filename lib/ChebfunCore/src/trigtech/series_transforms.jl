@@ -34,8 +34,8 @@ end
 
 function _trigtech_fft_lease(cache, prefix, ::Type{Tin}, ::Type{Tout}, points) where {Tin,Tout}
     _, kind, n, _ = prefix
-    return _fft_lease(cache, prefix, points) do num_threads
-        _fft_plan_buffers(kind, n, Tin, Tout, num_threads)
+    return _fft_lease(cache, prefix, points) do
+        _fft_plan_buffers(kind, n, Tin, Tout)
     end
 end
 
@@ -53,17 +53,14 @@ function _trigtech_fft_columns!(apply!::F, out, input, kind, ::Type{Tin}, ::Type
         try
             for j in 1:chunks
                 work, key = _trigtech_fft_lease(cache, (R, kind, n, j), Tin, Tout, 0)
-                work === nothing && break
                 push!(keys, key)
                 push!(works, work)
             end
-            if length(works) == chunks
-                @sync for (j, work) in enumerate(works)
-                    cols = (fld((j-1)*m, chunks)+1):fld(j*m, chunks)
-                    Threads.@spawn _trigtech_fft_chunk!(apply!, out, input, work, cols, kind)
-                end
-                return out
+            @sync for (j, work) in enumerate(works)
+                cols = (fld((j-1)*m, chunks)+1):fld(j*m, chunks)
+                Threads.@spawn _trigtech_fft_chunk!(apply!, out, input, work, cols, kind)
             end
+            return out
         finally
             for (key, work) in zip(keys, works)
                 _fft_return(cache, key, work)
@@ -75,7 +72,7 @@ function _trigtech_fft_columns!(apply!::F, out, input, kind, ::Type{Tin}, ::Type
         _trigtech_fft_chunk!(apply!, out, input, work, 1:m, kind)
         return out
     finally
-        work === nothing || _fft_return(cache, key, work)
+        _fft_return(cache, key, work)
     end
 end
 
@@ -84,27 +81,6 @@ function _trigtech_fft_chunk!(apply!::F, out, input, work, cols, kind) where {F}
         apply!(view(out, :, j), view(input, :, j), work, kind)
     end
     return out
-end
-
-function _trigtech_fft_column(work::_FFTWorkspace, x, kind, n)
-    copyto!(work.input, 1, x, 1, length(work.input))
-    mul!(work.output, work.plan, work.input)
-    return work.output
-end
-_trigtech_fft_column(::Nothing, x::AbstractVector{T}, kind, n) where {T<:Union{Float64,ComplexF64}} =
-    _fft_serial(kind, n, x)
-
-function _trigtech_fft_column(::Nothing, x::AbstractVector{T}, kind, n) where {T<:Union{Float32,ComplexF32}}
-    y = _chebtech_fft32!(Vector{ComplexF32}(x), kind === :bwd)
-    if kind === :r2c
-        resize!(y, n ÷ 2 + 1)
-        y[1] = complex(real(y[1]))
-        iseven(n) && (y[end] = complex(real(y[end])))
-    elseif kind === :bwd
-        # Step 2's single-precision fallback already normalizes the inverse.
-        y .*= Float32(n)
-    end
-    return y
 end
 
 function _trigtech_forward_finish!(dest::AbstractVector{Complex{R}}, x, raw, half) where {R}
@@ -131,8 +107,9 @@ function _trigtech_forward_finish!(dest::AbstractVector{Complex{R}}, x, raw, hal
 end
 
 function _trigtech_forward_column!(dest, x, work, kind)
-    raw = _trigtech_fft_column(work, x, kind, length(dest))
-    return _trigtech_forward_finish!(dest, x, raw, kind === :r2c)
+    copyto!(work.input, x)
+    mul!(work.output, work.plan, work.input)
+    return _trigtech_forward_finish!(dest, x, work.output, kind === :r2c)
 end
 
 function _trigtech_transform(x::AbstractMatrix{T}, ::Val{true}, policy) where {T<:_R2RNumber}
@@ -186,14 +163,6 @@ function _trigtech_inverse_column!(dest, c, work::_FFTWorkspace, kind)
     mul!(work.output, work.plan, work.input)
     _trigtech_inverse_finish!(dest, work.output, herm, skew)
     return dest
-end
-
-function _trigtech_inverse_column!(dest::AbstractVector{T}, c, ::Nothing, kind) where {T}
-    n = length(dest)
-    buf = Vector{T}(undef, n)
-    herm, skew = _trigtech_inverse_input!(buf, c)
-    raw = _trigtech_fft_column(nothing, buf, kind, n)
-    return _trigtech_inverse_finish!(dest, raw, herm, skew)
 end
 
 function _trigtech_inverse_finish!(dest, raw, herm, skew)

@@ -109,6 +109,9 @@ function _chebtech1_rotation(theta::Float64)
     return complex(s, -c)
 end
 
+_chebtech1_fft_rotation(k, n, ::Type{Float64}) = _chebtech1_rotation(k * pi / (2n))
+_chebtech1_fft_rotation(k, n, ::Type{Float32}) = cispi(Float32(k) / Float32(2n))
+
 _chebtech1_fft_input(x::AbstractMatrix{<:Union{Float64,ComplexF64}}) = x
 _chebtech1_fft_input(x) = _fft_prep(x)
 

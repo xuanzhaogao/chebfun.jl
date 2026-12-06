@@ -174,10 +174,19 @@ function _roots_subdivisionMatrix(a, b)
 end
 
 function _chebtech_root_matrices()
+    left, right = lock(_CHEBTECH_SUBDIVISION_LOCK) do
+        return _ROOTS_TLEFT[], _ROOTS_TRIGHT[]
+    end
+    if left !== nothing && right !== nothing
+        return left, right
+    end
+
+    # A cold subdivision FFT may wait for the planner. Release the cache
+    # lock before building so a caller holding FFTW's lock can also enter.
+    left = _roots_subdivisionMatrix(-1.0, _ROOTS_SPLITPOINT)
+    right = _roots_subdivisionMatrix(_ROOTS_SPLITPOINT, 1.0)
     return lock(_CHEBTECH_SUBDIVISION_LOCK) do
         if _ROOTS_TLEFT[] === nothing || _ROOTS_TRIGHT[] === nothing
-            left = _roots_subdivisionMatrix(-1.0, _ROOTS_SPLITPOINT)
-            right = _roots_subdivisionMatrix(_ROOTS_SPLITPOINT, 1.0)
             _ROOTS_TLEFT[] = left
             _ROOTS_TRIGHT[] = right
         end

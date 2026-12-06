@@ -71,6 +71,31 @@ function _fftcols(A::AbstractVecOrMat; inverse::Bool=false, matlab_batch::Bool=f
     end
     return out
 end
+# Native Chebyshev embeddings retain the input precision. The legacy
+# transform above keeps MATLAB's double-precision grouping and narrowing.
+_chebtech_fftcols(u; kwargs...) = _fftcols(u; kwargs...)
+
+function _chebtech_fftcols(u::AbstractMatrix{T}; inverse=false, matlab_batch=false,
+                          threading=_execution_threading()) where {T<:Union{Float32,ComplexF32}}
+    n, m = size(u)
+    out = Matrix{ComplexF32}(undef, n, m)
+    isempty(out) && return out
+    kind = inverse ? :bwd : :fwd
+    normalization = inverse ? Float32(n) : 1f0
+    # Leave room for the unnormalized FFT to sum both components of every
+    # sample. Fold the power-of-two input scale into the output divisor.
+    input_scale = inv(4f0 * Float32(nextpow(2, n)))
+    limit = floatmax(Float32) * input_scale
+    for (j, col) in enumerate(eachcol(u))
+        needs_scale = any(z -> max(abs(real(z)), abs(imag(z))) > limit, col)
+        input = needs_scale ? col .* input_scale : col
+        transformed = _fft_exec(kind, n, input, ComplexF32, ComplexF32, threading)
+        divisor = needs_scale ? normalization * input_scale : normalization
+        out[:, j] = inverse || needs_scale ? transformed ./ divisor : transformed
+    end
+    return out
+end
+
 _ifftcols(A; threading::Bool=_execution_threading()) = _fftcols(A; inverse=true, threading)
 
 # MATLAB ifft: real output when every column is conjugate symmetric.
