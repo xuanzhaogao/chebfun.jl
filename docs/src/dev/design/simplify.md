@@ -1,0 +1,1392 @@
+# Chebfun.jl architecture simplification
+
+The implementation base is `e82087b`. Keep the seven-package layout and the
+Makie extension. Preserve MATLAB-style constructors, option spellings, output
+counts, numerical algorithms, tolerances and the 86 benchmark comparisons.
+Replace the MATLAB object hierarchy with typed coefficients, interval records
+and solver state. Keep FastTransforms as a hard dependency and preserve the
+FFT/BLAS thread settings of the caller and automatic work partitioning.
+The current [porting conventions](../architecture.md) apply to numerical
+kernel work. This proposal changes their object-model conventions at cutover.
+
+## Baseline inventory
+
+Counts include physical lines in tracked Julia source files under each
+package's `src` and exclude its tests, extension files and generated output.
+Run `git ls-tree -r --name-only e82087b` and count lines from those blobs
+with `git show e82087b:path | wc -l`. The Makie extension accounts for
+another 10,510 lines. Gross removals and additions below are estimates of
+cumulative implementation diff size, including moved algorithms where
+they change ownership. The after column is a planning estimate.
+
+| Package | Base | Remove | Add | After |
+| --- | ---: | ---: | ---: | ---: |
+| Core | 21,620 | 3,350 | 1,550 | 19,820 |
+| 1D | 28,052 | 8,200 | 4,000 | 23,852 |
+| Operators | 21,900 | 4,200 | 2,200 | 19,900 |
+| Multivariate | 17,544 | 2,300 | 1,650 | 16,894 |
+| Geometries | 13,462 | 1,050 | 700 | 13,112 |
+| Spin | 3,299 | 720 | 540 | 3,119 |
+| Umbrella | 1,986 | 240 | 100 | 1,846 |
+| **Total** | **107,863** | **20,060** | **10,740** | **98,543** |
+
+| Package | Tracked subdirectories and lines |
+| --- | --- |
+| Core | `chebtech` 5,536, `trigtech` 3,879, `toplevel` 9,522, `compat` 1,762, `pref` 643 |
+| 1D | `chebfun` 20,280, `classicfun` 2,548, `singfun` 1,878, `deltafun` 1,958, `compat` 854, `toplevel` 296 |
+| Operators | `chebop` 9,047, `linop` 8,886, `odesolvers` 3,833 |
+| Multivariate | `chebfun2` 8,535, `chebfun3` 6,169, `chebop2` 2,393, `compat` 46, `toplevel` 290 |
+| Geometries | `spherefun` 4,938, `diskfun` 4,650, `ballfun` 3,772 |
+| Spin | `spin` 3,229 |
+| Umbrella | `src/cheb`, `toplevel/cheblogo.jl`, imports, exports and extension interface |
+
+At the base, a singular interval follows
+`ChebFun → BndFun/UnbndFun → SingFun → ChebTech1/ChebTech2/TrigTech → coefficients`.
+The second edge crosses `ClassicFun → OneFun` and the third crosses
+`SmoothFun`. A smooth piece omits the singular wrapper. A distribution
+adds `DeltaFun` around the classical part. `ChebFun.funs::Vector{Fun}`,
+`BndFun.onefun::Union{Nothing,OneFun}`,
+`SingFun.smoothPart::Union{Nothing,SmoothFun}`,
+`Mapping.{For,Der,Inv}::Any` and `ChebTech2.coeffs::NumMat` are confirmed
+in the two `types*.jl` files. `NumMat` selects a real or complex double
+matrix. `LinOp.blocks` and `ChebMatrix.blocks` are `Matrix{Any}`, and
+`ChebOp.{op,lbc,rbc,bc}` are `Any`. These legacy data holders are mutable.
+The Phase 2 series themselves are immutable. Phase 2 added a native
+numeric API and shared workers, including the adaptive Chebyshev loop.
+Searching for the six Phase 2 names in the task finds zero numerical
+caller files outside Core. The umbrella has two references, in its
+import and export lists.
+
+The lexical command `git grep -owE 'isa|typeof' e82087b -- 'lib/*/src/*.jl'
+'src/*.jl'` yields 2,622 occurrences on 2,149 matching lines, including
+comments, type queries and branches that inference eliminates. The
+reported 2,543 runtime branches cannot be derived from that search.
+A declaration-site search for `Base.getproperty(` and
+`Base.setproperty!(` yields 32 source lines when restricted to
+definitions. Expanding the four type loops yields 37 declaration instances,
+before counting inheritance or alias dispatch. Use JET and traces to
+measure dynamic work.
+
+A tracked-test search for
+`\.(funs|onefun|smoothPart|pointValues|mapping)\b` counts 356 occurrences on
+292 lines in 62 files, including plotting tests. There are 194 `.funs`,
+37 `.onefun`, 19 `.smoothPart`, 106 `.pointValues` and zero `.mapping`
+matches. The 62 files are 49 in 1D, eight in Operators, three in
+Multivariate and two at the root. Generate the list again at cutover.
+Also search separate class-level tests for direct constructors and reads
+of coefficients, exponents, maps and delta data.
+
+### Core
+
+| Current type or layer | MATLAB origin | Disposition and behavior owner |
+| --- | --- | --- |
+| `OneFun`, `SmoothFun`, `ChebTech` | `@onefun`, `@smoothfun`, `@chebtech` | Delete the hierarchy. Use typed series kernels and interval operations. |
+| `ChebTech1`, `ChebTech2`, `TrigTech` | Corresponding technology classes | Merge their kernels into the Phase 2 series. Grid selection, nested/resampled refinement, extrapolation, happiness, transforms, trig Nyquist handling, arithmetic and queries remain. Move static grid and transform entry points to basis selectors. Remove legacy objects and their property normalization. |
+| `_ChebyshevSeries{T,C,R,S}`, `Chebyshev1`, `Chebyshev2`, `_ChebyshevOwned` | Julia native versions of Chebyshev technologies | Merge into `ChebyshevSeries{T,R}`, including first/second-kind metadata. Keep `Chebyshev1` and `Chebyshev2` as native basis selectors. Owned-array transfer becomes an internal trusted constructor. |
+| `FourierSeries{R,C,Q}`, `_TrigTechOwned` | Julia native version of `@trigtech` | Keep simplified `FourierSeries{T,R}`. Derive node values on request. Store real-column symmetry where it affects the algorithm and move ownership to the constructor. |
+| `NumMat`, `ValsCoeffs`, generated `shallowcopy`, setter/narrowing layer | MATLAB double/complex matrices, input cell pairs and value semantics | Delete the storage union and setters as consumers migrate. Merge the values/coefficients choice into parsing at the constructor. Preserve copy-before-write through typed rebuilding and explicit buffer copies. Retain generic `shallowcopy` only for current users outside the cutover until their steps. |
+| `VecOp{F,S}`, `evalop` and callback composition helpers | MATLAB vectorized function handles | Keep `VecOp` and pointwise/array semantics. Merge sample packing in a batch kernel. Evaluate the Julia 1.11 closure repair against the typed kernel before deleting it. |
+| `ConstructionContext{R,S}`, `ApproximationOptions{R,E,F,H}`, `_ApproximationMode` | Technology data, prefs and refinement controls | Merge scales into fit arguments, options into `ApproximationOptions{R}`, strategies into enum values and optional typed hook packets. Retain public constructor spellings as normalization functions where used. |
+| `_ChebtechInitialSampler`, `_ChebtechNativeSampler`, `_ChebtechLegacySampler`, `_ChebQuotientRefinement` | Julia bridges to `populate` / quotient refinement | Merge initial sampling and one batch ABI. Replace legacy fallback and transform switches with typed fit workers. Quotient sampling remains a typed numerator/denominator kernel. |
+| `_ChebtechRootOptions{All}`, `ClenshawWorkspace`, `FourierWorkspace`, `_TrigTechExecution` | Root preferences, Julia loop/FFT workspace | Keep numerical workspaces. Merge `All` into the selection between real and all-roots entry points. Merge execution into a thread budget and keep Nyquist work buffers. |
+| `ChebPref`, `ChebfunPref`, `TechPrefsProxy` | `@chebpref`, `@chebfunpref`, technology option forwarding | Delete shared inheritance and dynamic hot lookups. Keep application defaults, property edits and MATLAB spellings in the cold `chebfunpref` facade. Flatten tech prefs after precedence resolution. |
+| `QuadratureOptions`, `_QuadratureMethod`, `ChebyshevGrid`, `LegendreGrid`, `JacobiGrid`, `ExecutionOptions` | Julia typed point-grid and execution APIs | Keep. Use basis selection for grids and enum values for quadrature/execution policy. |
+| `_JacptsExtended`, `_JacobiInterior`, `_JacobiInteriorWorkspace`, `_BasisWorkspace` | Jacobi quadrature work arrays and Julia basis-transform planning | Keep. Isolate endpoint precision and selected asymptotic regions. Bind the hard backend via typed methods and retain plan lifetime management. |
+| `MStruct`, `ChebfunError`, `ChebStyle` | MATLAB struct, diagnostics and dotted operators | Keep cold `MStruct` for MATLAB-facing structs, defaults and solver outputs. Keep error IDs and eager MATLAB-like broadcast behavior. Remove field coercion and dynamic struct access from numerical loops. |
+| `_FFTWorkspace`, `_FFTWorkspaceCache`, `_R2RWorkspace`, `_R2RAdapter`, FFT/R2R keys and caches | MATLAB FFT semantics with Julia plans | Keep numeric compatibility, bounded caches, plan locks and scratch ownership. Use concrete cache values or establish a typed plan barrier on lookup. The FastTransforms binding and `mfft`/`mifft` still own numerical backend policy. |
+| `compat/{matlab,ops,errors,fft,r2r,broadcast,mstruct}.jl`, `toplevel/*` | MATLAB built-ins, root utilities and Julia adaptation | Keep rounding, shapes, error behavior, algorithms and threading. Replace container normalization where it reintroduces representation unions. Core's `operator_hooks.jl` registration for `returnValsDisc` is replaced by an owning-package method. |
+
+### 1D
+
+| Current type or layer | MATLAB origin | Disposition and behavior owner |
+| --- | --- | --- |
+| `ChebFun`, `Quasimatrix`, `AbstractChebfun` | `@chebfun`, including MATLAB object arrays | Merge all function data into `ChebFun` with shared or independent column partitions. Retain MATLAB indexing, orientation, array-valued versus quasimatrix semantics, and arithmetic. |
+| `Fun`, `ClassicFun`, `BndFun`, `UnbndFun` | Corresponding classes | Delete the hierarchy. Move constructors, break handling, restriction, composition, rescaling, infinite limits and quadrature to piece functions. |
+| `Mapping` | `@mapping` | Delete callback maps. Move affine and three infinite-domain formulas into numerical map functions on interval records. Preserve evaluation grouping, endpoint special cases, inverse and derivative. |
+| `SingFun` | `@singfun` | Delete the wrapper. Put endpoint exponents on a piece. Keep extraction of factors, endpoint limits, the product rule, weighted integrals and splitting on restriction or primitives. |
+| `DeltaFun` | `@deltafun` | Delete the wrapper. Store distribution data on the piece and preserve its ownership at shared endpoints, derivative orders, impulse scaling and classical part. |
+| `Domain`, `_ChebfunFlags` | `@domain`, constructor flags | Keep `Domain` as a vector API and normalize into exact bounds at entry. Merge flags into typed options or a local parser result. |
+| `compat/extra_chebfun_{approx,arith,calculus,linalg}.jl`, `extra_singfun.jl` | Remaining `@chebfun` and `@singfun` methods | Merge numerical methods into owning approximation, arithmetic, calculus, linear algebra or piece code. Preserve the BSD algorithms and their public names. |
+| `operator_hooks.jl`, `broadcast.jl`, import facade | Julia dependency bridge and MATLAB elementwise operators | Keep the generic bindings and broadcasting. Move methods with higher types in their signatures into the owning package. Where the identical 1D signature can return a higher object, keep a cold factory until ownership is settled. |
+
+### Multivariate and Geometries
+
+| Current type or layer | MATLAB origin | Disposition and behavior owner |
+| --- | --- | --- |
+| `SeparableApprox`, `NumVec` | `@separableApprox`, numeric MATLAB vectors | Keep only an empty dispatch interface for shared definitions and Makie. Move numerical loops to concrete typed factors. Delete `NumVec` and mutating normalizers. |
+| `ChebFun2`, `ChebFun2v` | `@chebfun2`, `@chebfun2v` | Keep typed low-rank factors, pivot values/locations and typed vector components. Preserve continuous ACA, rank and sample order. |
+| `ChebFun3`, `ChebFun3v`, `ChebFun3t`, `NumTensor`, `_C3MT19937` | Corresponding MATLAB classes, numeric arrays, Julia MATLAB RNG emulator | Keep Tucker and full tensor representations, typed components, and local seeded RNG for fiber selection. Delete the tensor storage union and setter coercions. |
+| `AdChebFun2`, `ChebOp2` | `@adchebfun2`, `@chebop2` | Keep transient typed coefficient tracer, cold editable operator spec and typed solver plan with boundary rows and Kronecker factors. |
+| `compat/extra_chebop2.jl`, separable helper layer, `chebfun2/contourc.jl` | MATLAB small matrix routines, inherited methods and numerical contours | Keep the clean-room matrix and contour algorithms. Merge factor access and evaluation with the 1D interface. Numerical contours used by roots belong to Multivariate. |
+| `SphereFun/v`, `DiskFun/v`, `BallFun/v`, `NumArr3` | Corresponding geometric classes and numeric arrays | Keep typed coefficient factorization, symmetry/pole data and typed component collections. Delete `NumArr3` and normalize in constructors or typed reconstruction. |
+| Geometry mixed-type bridges, coefficient/value and projection adapters | MATLAB mixed dispatch and geometric transforms | Keep necessary dispatch extensions and BMC projection, rearrangement, padding, transforms and solvers. Merge duplicate storage-shape coercion into construction. |
+
+### Operators
+
+| Current type or layer | MATLAB origin | Disposition and behavior owner |
+| --- | --- | --- |
+| `LinBlock`, `OperatorBlock`, `FunctionalBlock` | Corresponding block classes | Merge into a typed program plus block kind, derivative order and flags. Keep constructor and operation names. |
+| `BlockFunction`, `BlockCoeff` | Corresponding MATLAB wrappers | Delete. Interpret the same program for continuous application, coefficient expansion and discretization. Keep `toFunction` and `toCoeff` behavior as views or returned callables/matrices. |
+| `AbstractChebMatrix`, `ChebMatrix`, `LinOp`, `LinopConstraint` | `@chebmatrix`, `@linop`, `@linopConstraint` | Delete shared inheritance. Keep typed block tables, operator algebra and constraint rows. |
+| `OpDiscretization`, `ValsDiscretization`, `ChebColloc`, `CoeffsDiscretization` | MATLAB abstract discretization classes | Delete the hierarchy and forward to selected assembly kernels. |
+| `ChebColloc1`, `ChebColloc2`, `TrigColloc`, `UltraS`, `TrigSpec` | Corresponding MATLAB discretizations | Merge into a concrete grid and projection spec. Keep scheme choice, boundary ordering, grids, rectangular resampling and sparse ultraspherical assembly. |
+| `ChebDouble`, `TrigDouble`, PDE matrix caches | `@chebdouble`, MATLAB `trigdouble` | Merge into typed grid values and scheme-aware numeric caches. Keep PDE steps and conversions. |
+| `ChebopPref`, `ChebOp`, `_ChebopCallback`, `_ChebopVectorizedBody`, `_ChebopVectorized` | MATLAB preferences and editable `@chebop`, Julia callback vectorization | Keep a cold editable spec and typed prepared solve. Fold old callback wrappers into the single packet boundary. Preserve assignment, callback introspection and vectorization semantics. |
+| `ADChebfun`, `TreeVar`, `_ADX`, `_StringParserState` | `@adchebfun`, `@treeVar`, MATLAB parser and Julia seed marker | Merge AD into typed primal/Jacobian graphs and syntax into an indexed tree. Seed mode is a value. Keep parser compatibility at the input boundary. |
+| `_BVPProblem`, `_ODEEvents`, `_ODEOutput`, `_RKMethod`, `_RKWorkspace`, `_ODEJac` | ODE/BVP problem, options, tableaux and solver state | Keep typed equivalents and the solvers' algorithms. Use typed statistics, dense output and callback output buffers. Convert MATLAB struct outputs at return. |
+
+### Spin and umbrella
+
+| Current type or layer | MATLAB origin | Disposition and behavior owner |
+| --- | --- | --- |
+| `SpinOperator`, `SpinOp`, `SpinOp2`, `SpinOp3`, `SpinOpSphere`, `_SpinOpHarmonicProbe` | MATLAB operator family and Julia harmonic analysis | Merge identical fields into one editable operator with a geometry value. Keep a typed harmonic probe for Laplacian-power extraction. |
+| `SpinPreference`, `SpinPref`, `SpinPref2`, `SpinPref3`, `SpinPrefSphere` | Corresponding preference classes | Merge into a cold facade. Pass a concrete numerical scheme, dealias policy and grid parameters into setup. |
+| `SpinScheme`, `ExpInteg`, `Imex` | Corresponding time-stepping scheme classes | Merge scheme metadata and keep typed exponential and IMEX weights. Preserve all formulas and history rules. |
+| Umbrella imports/exports, `cheb` utilities, Makie interface (`ChebAxes`, `TreeVarPlot`) | MATLAB top-level API, `+cheb`, Julia plotting dispatch | Keep umbrella and shared bindings. Remove retired numerical-class reexports at their cutover and keep gallery behavior. Plotting is a separate workstream. |
+
+Names such as `_NumOrArr`, `_CFNum`, `_ADArg` and `_ChebopRHS` are
+signature aliases. Remove those referring to deleted classes, with
+accepted shapes handled at the entry point. The `FastTransforms`
+extension module names can move to ordinary include files with the hard
+dependency already in place. This is a cleanup only if it preserves
+initialization, plan caching and API.
+
+## Core and 1D representation
+
+`R` is the real coordinate and scale type. `T` is `R` or
+`Complex{R}`. Check this relation at construction because Julia cannot
+express the dependent field type `real(T)` for a bare type variable.
+The public MATLAB-compatible 1D entry defaults to double precision. The
+existing native Float32 entry points stay in Core and use the same series.
+Basis and mapping choices are values. Scalar and multicomponent series
+use the same flat column-major coefficient storage. A matrix import may
+transfer the vector behind an owned matrix, or copy once at the boundary.
+
+```julia
+@enum ChebGridKind::UInt8 FirstKind SecondKind
+@enum IntervalMap::UInt8 Affine LeftInfinite RightInfinite BothInfinite
+
+struct ChebyshevSeries{T,R}
+    coeffs::Vector{T}
+    width::Int
+    grid::ChebGridKind
+    happy::Bool
+    scale::Vector{R}
+    epslevel::Vector{R}
+end
+
+struct FourierSeries{T,R}
+    coeffs::Vector{Complex{R}}
+    width::Int
+    real_columns::BitVector
+    happy::Bool
+    scale::Vector{R}
+    epslevel::Vector{R}
+end
+
+struct DeltaData{T,R}
+    locations::Vector{R}
+    weights::Array{T,3}  # derivative order + 1 × location × component
+end
+
+struct Piece{T,R}
+    firstbreak::Int    # interval [breaks[firstbreak], breaks[firstbreak+1]]
+    series::Union{ChebyshevSeries{T,R},FourierSeries{T,R}}
+    map::IntervalMap
+    exponents::NTuple{2,R}
+    deltas::Union{Nothing,DeltaData{T,R}}
+end
+
+struct ColumnPartition
+    breaks::UnitRange{Int}
+    pieces::UnitRange{Int}
+    columns::UnitRange{Int}
+end
+
+struct ChebFun{T,R,A<:Union{Vector{T},Matrix{T}}}
+    breaks::Vector{R}
+    pieces::Vector{Piece{T,R}}
+    pointvalues::A
+    partitions::Vector{ColumnPartition}
+    transposed::Bool
+    quasimatrix::Bool
+end
+```
+
+The ordered break and piece ranges belong to one partition. One partition
+can hold all components of an array-valued function. A quasimatrix has
+independent scalar-column partitions and retains each column's breakpoint
+list, degree and singular behavior. Avoid a global union mesh at storage
+time because it would resample independent columns and alter coefficient
+length and rank. Physical point-value rows correspond to the concatenated
+breaks. Shared-mesh components use several matrix columns. In independent
+partitions, each row belongs to one column and the point-value matrix has
+one physical column. Empty ranges represent empty values. The vector
+layout fixes a scalar public result. The matrix layout covers grouped
+values, including typed factor containers whose rank can change. `A`
+earns a parameter by fixing the storage rank and common scalar return
+types. Transposition and quasimatrix semantics stay as values.
+
+One pair of exponents is shared by the components of a legacy singular
+piece. If a column operation yields different exponents or partitions,
+keep independent columns and rejoin only when the cuts and metadata
+agree. The singular weight uses canonical coordinates and the existing
+endpoint-limit algorithms. Infinite maps select one of the three
+formulas in `classicfun/mapping.jl`. The default scale and center are
+fixed by the existing formulas. Carry any numeric map parameters onto
+the piece if a supported construction overrides them. Implement
+forward, inverse and derivative with explicit branches, including
+`±Inf` limits and the original operation grouping. Store true
+breakpoint point values separately from polynomial limits. Delta
+weights are physical-coordinate data. Merge coincident locations with
+the upstream comparison and preserve single ownership at shared
+boundaries. For poles, derivatives and primitives retain the upstream
+exact treatment and errors. A pure delta is a piece with zero regular
+coefficients.
+
+The two-case series union stores concrete alternatives for each `T,R`.
+Each local kernel handles one basis, and real versus complex storage is
+selected by `T` at the constructor or promotion boundary. Fourier
+spectra need complex work even when physical values are real.
+`real_columns` preserves per-column symmetry for mixed-component
+operations. It never selects a numeric storage type. For example,
+assuming the two callees return `T`, the compiler sees these same
+concrete `T` values on both sides.
+
+```julia
+function value_at(p::Piece{T,R}, breaks::Vector{R}, x::R, j::Int) where {T,R}
+    y = inverse_map(p.map, breaks, p.firstbreak, x)
+    s = p.series
+    v = if s isa ChebyshevSeries{T,R}
+        clenshaw_column(s.coeffs, s.width, y, j)
+    else
+        fourier_column(s, y, j)
+    end
+    return endpoint_weight(p.exponents, y, v)
+end
+```
+
+Add a Julia 1.11 and 1.13 inference regression for this method on a
+`Vector{Piece{Float64,Float64}}` containing both alternatives, and
+repeat for `ComplexF64`. Check the optimized IR for a branch and direct
+calls. If boxing or mixed paths measurably regress a smooth loop,
+classify once per piece and move the entire batch to its selected
+basis. Use function-wide dispatch on a basis parameter only if that
+measurement outweighs its mixed-basis and compile cost. Empty optional
+delta storage has two cases and is branched on once per piece.
+
+`breakpoints(f[,j])`, `pieceinterval(f,k[,j])`,
+`coefficients(f,k[,j])`, `ncoefficients(f,k[,j])`,
+`pointvalues(f[,j])`, `endpoint_exponents(f,k[,j])`,
+`mapping_kind(f,k[,j])`, and `delta_data(f,k[,j])` expose numeric
+facts. Add internal `_piece_coeffview` and `_column_partition` for
+borrowed read-only data. Public queries that previously provided values
+return defensive copies. Updates rebuild the relevant record and
+owned buffers. An indexed replacement of explicit point values builds
+a new `ChebFun`, which keeps the original asserted values and avoids
+a global property setter.
+
+Evaluation searches breaks for real coordinates, selects side limits
+when requested, uses the original extrapolation and periodic wrapping,
+and applies point values or the distribution convention when appropriate.
+Vector and grid evaluation use `evaluate!` with an output type
+chosen from the coefficient and coordinate types. Arithmetic promotes
+operands and allocates the result once, aligns partitions only when
+needed and calls coefficient-level arithmetic. Preserve scalar broadcast,
+matrix and dotted products, unequal widths, and MATLAB output ordering.
+Positive-definite products, near cancellations and singular exponents
+use the existing kernels. `sum`, `cumsum` and `diff` keep the
+coefficient recurrences, endpoint weights, Jacobian and delta orders.
+For `roots`, select a real-axis `Vector{R}` kernel before recursion and
+an all-roots `Vector{Complex{R}}` kernel when requested. Retain boundary
+root extraction, local tolerances, unbounded coordinate checks, root
+ownership and column-padding behavior. A real-input colleague solve
+can require complex intermediate eigenpairs.
+
+### Options and callbacks
+
+Use one immutable normalized approximation options record. Enums are
+stored as values. The facade resolves factory, current defaults, tech
+defaults, explicit prefs and per-call overrides in the existing order;
+it materializes tolerance width and constructor data once at the typed
+boundary. Keep the cold preference update API, string expressions and
+aliases such as `"splitting", "on"`. Core grid/solver APIs retain their
+own algorithm data such as quadrature rules or time-step controls.
+
+```julia
+@enum RefineKind::UInt8 Nested Resample CustomRefine
+@enum ConvergeKind::UInt8 Standard Classic Strict Loose Plateau CustomCheck
+@enum SingularityKind::UInt8 AutomaticSingularity PoleSingularity RootSingularity
+@enum TensorConstruction::UInt8 FiberConstruction ClassicConstruction
+
+struct ApproximationOptions{R}
+    rtol::Vector{R}         # length 1 or selected component count
+    grid::ChebGridKind
+    periodic::Bool
+    refine::RefineKind
+    converge::ConvergeKind
+    min_samples::Int
+    max_length::Int
+    fixed_length::Union{Nothing,Int}
+    truncate_length::Union{Nothing,Int}
+    split_length::Int
+    split_max_length::Int
+    splitting::Bool
+    detect_singularity::Bool
+    allow_blowup::Bool
+    exponent_tol::R
+    max_pole_order::Int
+    singularity_kind::SingularityKind
+    enable_deltas::Bool
+    delta_tol::R
+    delta_proximity_tol::R
+    rank_limit::Int
+    tensor_construction::TensorConstruction
+    extrapolate::Bool
+    sample_test::Bool
+    turbo::Bool
+    thread_budget::Int
+end
+
+const TypedCallback{Y,A} = Core.OpaqueClosure{A,Y}
+
+struct EditableInput
+    raw::Any  # original specs for public assignment, reflection and normalization only
+end
+
+struct FitHooks{T,R}
+    refine::Union{Nothing,TypedCallback{Tuple{Matrix{T},Bool},
+                                       Tuple{Matrix{T},Int}}}
+    converge::Union{Nothing,TypedCallback{Tuple{Bool,Int,Vector{R}},
+                                         Tuple{Matrix{T},Matrix{T},Vector{R},R}}}
+end
+```
+
+Fixed-length, coefficient import, equispaced input, vectorization,
+double-length, command inputs and explicit piece data are entry
+operations. Explicit exponents and initial `hscale::R` and
+`vscale::Vector{R}` are fit arguments. Use built-in kernels for standard
+modes and optional typed thunk packets only for custom hooks. A thunk
+captures context and resizes/copies caller data as necessary, including
+the legacy `nothing` first-grid convention. The hot loop receives typed
+buffers. Map `splitLength` to the per-fit sample cap and `splitMaxLength`
+to the total coefficient budget. Choose `rtol`, `rank_limit` and
+`sample_test` from the active 1D, ChebFun2 or ChebFun3 scope.
+Validate the complete current preference key set against
+`pref/chebfunpref.jl` and `chebfun_parseInputs` before deleting the parser
+branches. Custom hook behaviors and unsupported-option errors remain
+covered by the existing tests.
+
+Core owns `TypedCallback` and the cold `EditableInput` adapter,
+so the higher packages share the ABI through their existing
+dependencies. The ABI has concrete argument and result types and erases
+the closure type before a numerical loop. For 1D, the packet writes a
+coefficient-type buffer from a coordinate vector, interval and sample
+layout. Build it inside the constructor and use the same packet for
+adaptive batches, test points and splitting. A pointwise callback is
+specialized only in the batch fill and first-batch type/shape classifier.
+`VecOp` writes from its batch result, preserving the callback count and
+sample order. Multivariate ACA packets cover grids, fibers and pivots.
+ChebOp packets cover primal and AD inputs. ODEs and SPIN use in-place
+RHS or nonlinear-stage packets. Termination, refinement, Newton,
+timestep and rejection loops depend on the numeric type and tensor rank.
+
+Prefer a typed Julia thunk per invocation, as exercised by the
+prototype. Guard construction with a no-inline numerical entry.
+Use `Base.@nospecializeinfer` with `@nospecialize` for cold
+wrappers whose ABI is deliberately undecided. Those annotations
+alone suppress specialization and can leave runtime dispatch.
+An opaque closure captures world age. Create it at the construction
+or solve call, where the incoming function's method world is current.
+Retain the original callable in the cold editable operator facade
+and build a fresh packet after edits or method redefinition. Before
+adopting the experimental Julia API, test supported Julia versions,
+exceptions, recursion, tasks, vectorized callbacks and world-age
+semantics. A fixed typed callable wrapper is an alternative, subject
+to dependency review and the same checks. Keep user callback
+exceptions and their diagnostics.
+
+Infer scalar versus component output and real versus complex from the
+typed first batch. Pass that batch into the loop, so stateful callbacks
+do not run twice. An explicit constructor such as
+`chebfun(Float64, f, domain)` fixes the numeric type where Julia cannot
+derive it from the callable. Typed scalar and typed buffer entry
+points must satisfy `@inferred`; test default calls with concrete
+real and complex scalar callbacks too. Legacy shape and
+value-dependent outputs are genuine exceptions. For example a
+callback can return real or complex based on input values, a dynamic
+option can request different `nargout`, and row orientation can
+change the compatibility evaluator's output rank. These adapters
+select a concrete worker at the boundary. Do not pad their type
+signatures with mode or Boolean parameters solely to pass inference
+tests. Preserve legacy widening on later samples or ODE stages by
+resuming at a typed barrier with the already computed sample/stage
+and compatible prior state, including callback counts. The strict
+typed entry reports an incompatible output before it corrupts a
+buffer.
+
+### Compile isolation
+
+On ordinary typed entry points all numerical arrays, accumulators and
+outputs are concrete. `Any`, abstract fields, reflection, arbitrary
+options, expression evaluation and heterogeneous cell import belong to
+documented cold API boundaries. A heterogeneous cache key can be cold
+only if the hot lookup and numerical call return a concrete plan type.
+Separate plan initialization/eviction from plan application, keep
+precision/transform kinds in typed cache families, and measure dispatch
+on repeated use. A small closed union can be branched once at a
+boundary. An abstract method signature can still specialize on a
+concrete argument when entering a generic kernel. Abstract storage and
+generic dispatch in inner loops are what the gate checks.
+
+| Compilation-heavy area | Split by |
+| --- | --- |
+| `lagpts.jl` `_lagpts_rule`, `_lagpts_newton`, `_lagpts_polyAsyRH`, `_lagpts_laguerreExp`, `_lagpts_asyBulk`, `_lagpts_asyBessel`, `_lagpts_asyAiry` | Parse method once, choose GW/recurrence/GLR/Newton. Select bulk, Bessel, Airy and exceptional parameters before their large bodies. Keep asymptotic orders and the chosen backend. |
+| `hermpts.jl` `_hermpts_rule`, `_hermpts_asy`, `_hermpts_asy0`, `_hermpts_hermpoly_asy_airy`, `_hermpts_HermiteInitialGuesses` | Select recurrence, GLR, asymptotic and Laguerre reduction once. Replace the `Val{:lag}` mode shim with a selected worker. |
+| `jacpts.jl` `_jacpts_rule`, `_jacpts_asy`, `_jacpts_feval_asy1!`, `_jacpts_feval_asy2`, `_jacpts_endpoint_rule` | Isolate recurrence, GW, interior, boundary and extended-precision cases. Keep Jacobi grid and endpoint accuracy. |
+| `chebtech/adaptive.jl` `_chebtech_adaptive_fit`, `_chebtech_refine_grid`, `_chebtech_convergence_check`; `chebfun/core/constructor.jl` `chebfun_constructor` | One numeric fit, typed callbacks, selected grid and fit modes, uncommon NaN/Inf and singularity logic behind narrow barriers. |
+| `chebfun2/constructor.jl` `_chebfun2_constructor`; `chebfun2/chebfun2v_roots.jl` `_c2v_roots_resultant`, `_c2v_subrootsreptwo`, `_c2v_roots_marchingSquares` | ACA setup vs sampling; split resultant, subdivision and marching squares and type root arrays across recursion. |
+| ChebFun3 fiber/classic constructors, `chebop2_discretize`, `solvepde(::ChebOp2)`; `_spherefun_PhaseOne`, `_spherefun_PhaseTwo`, `_diskfun_PhaseOne`, `_diskfun_PhaseTwo`, `_ballfun_constructor` | Workspace setup, selected sampling grid and distinct fixed-rank/ACA/DEIM/tensor or constant/variable PDE kernels. |
+| `mldivide(::ChebOp,…)`, `solvebvpNonlinear`, `_ode_explicit_rk`, `ode113`, `ode15s`, `ode23t`, BVP collocation | Prepare callbacks, pick solver once, separate assembly, Newton damping, step controller, events and output. |
+| `computeCoeffs(::ExpInteg,…)`, SPIN `solvepde`, `oneStep`, `startMultistep` | Select a scheme-family worker for weights, then enter typed time loop using those weights. |
+
+Use a non-inlined call with a known return type at every heavy
+branch boundary. Where optimized caller inference still descends
+into a heavy unselected branch, add a narrow inference barrier
+and an exact typed result there, then inspect traces. `@noinline`
+alone controls inlining. For a cold quadrature selector that still
+infers all alternatives, use a barrier such as the following. The
+request and returned rule are concrete in the caller. Only the chosen
+worker enters the numerical call.
+
+```julia
+Base.@nospecializeinfer @noinline function run_rule(
+    @nospecialize(rule::Function), request::QuadratureRequest{R}
+) where {R}
+    return rule(request)::QuadratureResult{R}
+end
+```
+
+Numeric dispatch on `T` keeps BigFloat and Float32
+algorithms out of the Float64 call graph. Real callers reach a
+complex algorithm only for a stated mathematical need or after
+input normalization actually promotes. Use trace evidence to
+distinguish a required FFT spectrum or eigensolve from an unused
+complex approximation path.
+
+The unmerged firstcall work at `e30ede2` separates numeric and
+callback kernels in ChebFun2, hoists parser specialization, uses
+non-inlined RHS evaluation and samples representative solver
+workloads. Carry over those techniques after checking their
+measured impact. The hard FastTransforms dependency and this
+design's typed callback ABI take precedence over its proposed
+soft dependency and erased hot fields.
+
+## Higher-package representations
+
+The following sketches use `T,R` as above and assume parameter consistency
+is checked by constructors. A multicolumn factor uses matrix point-value
+layout even at rank one, so rank changes do not change the factor type.
+
+```julia
+const ScalarFun{T,R} = ChebFun{T,R,Vector{T}}
+const FactorFun{T,R} = ChebFun{T,R,Matrix{T}}
+
+abstract type SeparableApprox end
+
+struct ChebFun2{T,R} <: SeparableApprox
+    cols::FactorFun{T,R}
+    rows::FactorFun{T,R}
+    pivots::Vector{T}
+    pivot_locations::Matrix{R}
+    domain::NTuple{4,R}
+end
+
+struct ChebFun2v{T,R}
+    components::Vector{ChebFun2{T,R}}
+    transposed::Bool
+end
+
+struct ChebFun3{T,R}
+    cols::FactorFun{T,R}
+    rows::FactorFun{T,R}
+    tubes::FactorFun{T,R}
+    core::Array{T,3}
+    domain::Union{Nothing,NTuple{6,R}}
+end
+
+struct ChebFun3v{T,R}
+    components::Vector{ChebFun3{T,R}}
+    transposed::Bool
+end
+
+@enum AxisBasis::UInt8 AxisChebyshev1 AxisChebyshev2 AxisFourier
+
+struct ChebFun3t{T,R,C}
+    coeffs::Array{C,3}
+    vscale::R
+    domain::Union{Nothing,NTuple{6,R}}
+    bases::NTuple{3,AxisBasis}
+end
+
+struct AdChebFun2{T,R}
+    value::ChebFun2{T,R}
+    jacobian::Matrix{Union{T,ChebFun2{T,R}}}
+end
+```
+
+A full tensor with Fourier axes selects coefficient type `C` at
+construction. A real physical tensor can have complex coefficients,
+as in BallFun. Use `T` for the physical result and preserve the
+symmetry test at the conversion boundary. This storage decision is
+local to the full tensor. Tucker and ACA keep physical factor types. Keep evaluation and rank updates in terms of typed
+columns, ACA pivot weights and Tucker factor programs. Preserve DEIM
+selection, local MATLAB-compatible RNG and the documented QR-sensitive
+test. If the two-arm AD coefficient union widens in the assembler,
+branch on scalar versus function once per coefficient or lower to
+scalar and function banks. Its storage never widens to an open set.
+
+```julia
+@enum BoundaryKind::UInt8 NoBC Dirichlet Neumann Periodic FunctionalBC
+
+mutable struct ChebOp2
+    domain::Union{Nothing,NTuple{4,Float64}}
+    op::EditableInput
+    edges::NTuple{4,EditableInput}
+    overrides::EditableInput
+end
+
+struct PDE2Edge{T,R}
+    kind::BoundaryKind
+    derivative_rows::Matrix{T}
+    coefficient_funs::Matrix{Union{T,ScalarFun{T,R}}}
+    data::FactorFun{T,R}
+end
+
+struct PDE2Plan{T,R}
+    domain::NTuple{4,R}
+    orders::NTuple{2,Int}
+    coefficients::Matrix{Union{T,ChebFun2{T,R}}}
+    rhs::Union{Nothing,ChebFun2{T,R}}
+    edges::NTuple{4,PDE2Edge{T,R}}
+end
+```
+
+The cold ChebOp2 editor retains side/periodic assignments and explicit
+coefficient and separable overrides. Its typed normalizer records
+constant coefficients and variable blocks with one internal axis order
+while preserving the MATLAB-facing distinction at import/export.
+Linearize general edge closures once into typed boundary rows where
+possible. Keep separate selected workers for constant-coefficient SVD
+and variable coefficients. A dense Kronecker term is
+`Tuple{Matrix{T},Matrix{T}}`, with sparse workers receiving
+`Tuple{SparseMatrixCSC{T,Int},SparseMatrixCSC{T,Int}}`.
+Dispatch on the selected worker before adaptive refinement. Keep the
+ChebOp1D adapter in Multivariate for edges that require 1D linearization.
+
+Sphere and disk approximations already depend on the rank structure of
+their factors. Keep the two typed coefficient banks per geometry. A
+dense duplicate would cost memory and can change rank and grid behavior.
+Ball continues to use a coefficient tensor.
+
+```julia
+struct SphereFun{T,R} <: SeparableApprox
+    cols::FactorFun{T,R}
+    rows::FactorFun{T,R}
+    pivots::Vector{T}
+    pivot_locations::Matrix{R}
+    domain::NTuple{4,R}
+    idx_plus::Vector{Int}
+    idx_minus::Vector{Int}
+    nonzero_poles::Bool
+end
+
+struct DiskFun{T,R} <: SeparableApprox
+    cols::FactorFun{T,R}
+    rows::FactorFun{T,R}
+    pivots::Vector{T}
+    pivot_locations::Matrix{R}
+    domain::NTuple{4,R}
+    idx_plus::Vector{Int}
+    idx_minus::Vector{Int}
+    nonzero_centers::Bool
+end
+
+struct BallFun{T,R,C}
+    coeffs::Array{C,3}
+    domain::Union{Nothing,NTuple{6,R}}
+end
+
+struct SphereFunv{T,R}
+    components::Vector{SphereFun{T,R}}
+    transposed::Bool
+end
+
+struct DiskFunv{T,R}
+    components::Vector{DiskFun{T,R}}
+    transposed::Bool
+end
+
+struct BallFunv{T,R,C}
+    components::Vector{BallFun{T,R,C}}
+    transposed::Bool
+end
+```
+
+Disk uses a radial Chebyshev and angular Fourier factor. Sphere uses
+Fourier factors. A real physical BallFun can have complex spectra.
+`C` is the stored coefficient type and can differ from `T`; select
+it once on construction and promote vector components together as
+needed. The same coefficient considerations apply to Fourier
+axes in ChebFun3t. Retain pole/center parity, BMC symmetry, projection
+metadata and the order of spherical and radial transforms.
+
+### Operators and solvers
+
+A typed arena holds reusable block algebra. Nodes reference children
+and payloads by index. `OpCode` covers zero, identity, constant and
+function scaling, sum, composition, derivative, primitive, Fredholm,
+Volterra, outer product, endpoint/jump evaluation, inner product,
+integral and user kernel. `BlockKind` covers scalar, function,
+operator and functional. Scalar and function Jacobian results retain
+their kinds for indexing and output. Declare both as `UInt8` enums.
+
+```julia
+struct OpNode{R}
+    code::OpCode
+    left::Int
+    right::Int
+    payload::Int
+    order::Int
+    location::R
+    side::Int8
+end
+
+struct IntegralKernel{T,R}
+    sample::TypedCallback{Nothing,Tuple{Matrix{T},Vector{R},Vector{R}}}
+    onevar::Bool
+end
+
+struct OpProgram{T,R}
+    nodes::Vector{OpNode{R}}
+    scalars::Vector{T}
+    functions::Vector{ScalarFun{T,R}}
+    points::Vector{Vector{R}}
+    kernels::Vector{IntegralKernel{T,R}}
+    user_apply::Vector{TypedCallback{ScalarFun{T,R},Tuple{ScalarFun{T,R}}}}
+    user_measure::Vector{TypedCallback{T,Tuple{ScalarFun{T,R}}}}
+end
+
+struct BlockRef
+    root::Int
+    kind::BlockKind
+    order::Int
+    iszero::Bool
+    nondifferential::Bool
+end
+
+struct BlockSlot
+    kind::BlockKind
+    bank::Int
+    index::Int
+end
+
+struct LinopConstraint{T}
+    rows::Matrix{BlockRef}
+    values::Vector{T}
+end
+
+struct LinOp{T,R}
+    domain::Vector{R}
+    program::OpProgram{T,R}
+    blocks::Matrix{BlockRef}
+    constraints::LinopConstraint{T}
+    continuity::LinopConstraint{T}
+    jumps::Vector{R}
+end
+
+struct ChebMatrix{T,R,F}
+    domain::Vector{R}
+    blocks::Matrix{BlockSlot}
+    scalars::Vector{T}
+    functions::F
+    program::OpProgram{T,R}
+    operators::Vector{BlockRef}
+end
+
+@enum DiscKind::UInt8 Colloc1 Colloc2 PeriodicColloc Ultraspherical PeriodicSpec
+
+struct Discretization{R}
+    kind::DiscKind
+    domain::Vector{R}
+    dimensions::Vector{Int}
+    dim_adjust::Matrix{Int}
+    projection_order::Matrix{Int}
+    output_space::Vector{Int}
+end
+
+struct Discretized{S,R}
+    source::S
+    spec::Discretization{R}
+end
+
+struct GridValues{T,R}
+    kind::DiscKind
+    values::Matrix{T}
+    breaks::Vector{R}
+    diff_order::Int
+end
+```
+
+Emit coefficients in descending derivative order and implement the
+existing Leibniz, Volterra, jump and interface terms. Composition
+first evaluates its right child, then applies the left child to
+that result. An interpreter that caches solely by node index would
+give incorrect values when inputs differ. Keep value and coefficient
+discretization entry points as workers. Pass sources to
+`assemble(L::LinOp{T,R}, d::Discretization{R})`. Public adapters
+such as `matrix(chebcolloc2(L))` and `extractBlock` hold their
+concrete source in `Discretized` and unpack it once. `GridValues`
+retains derivative order for the PDE driver. Preserve the
+Schur/projection, pivoted QR and sparse paths. A user block that
+provides coefficient or discrete form gets matching typed packets
+at construction, with the existing unsupported-operation errors
+for applications it did not define.
+
+A normal 1D ChebMatrix uses `F = Vector{ScalarFun{T,R}}`. Higher
+packages supply a homogeneous vector or a concrete tuple of
+homogeneous banks selected by an owning boundary for valid mixed
+geometry tables. The Operators
+package never imports those higher types. The numeric solver sees
+a normalized table before looping. Reserve heterogeneous block
+access for public indexing, MATLAB cell import and explicit
+compound values. Retain existing errors for unsupported combinations,
+and rebuild a table when Julia-style `subsasgn` changes its schema.
+Plain `setindex!` updates values within its normalized schema
+and supports scalar/function/functional/operator kind changes
+through the typed banks.
+
+```julia
+mutable struct ChebOp
+    domain::Vector{Float64}
+    op::EditableInput
+    lbc::EditableInput
+    rbc::EditableInput
+    bc::EditableInput
+    init::EditableInput
+    vectorize::Bool
+    maxnorm::Float64
+end
+
+const BlockValue{T,R} = Union{T,ScalarFun{T,R}}
+
+struct DualFun{T,R}
+    value::BlockValue{T,R}
+    jacobian::Vector{BlockRef}
+    linearity::BitVector
+    program::OpProgram{T,R}
+    domain::Vector{R}
+    jumps::Vector{R}
+end
+
+@enum BoundarySite::UInt8 LeftBoundary RightBoundary OtherBoundary
+
+const BoundaryThunk{T,R} =
+    TypedCallback{Nothing,Tuple{Vector{DualFun{T,R}},Vector{DualFun{T,R}}}}
+
+struct PreparedBoundary{T,R}
+    site::BoundarySite
+    kind::BoundaryKind
+    locations::Vector{R}
+    sides::Vector{Int8}
+    evaluate::Union{Nothing,BoundaryThunk{T,R}}
+end
+
+struct PreparedChebOp{T,R}
+    domain::Vector{R}
+    primal::TypedCallback{Nothing,Tuple{Vector{BlockValue{T,R}},Vector{BlockValue{T,R}}}}
+    derivative::TypedCallback{Nothing,Tuple{Vector{DualFun{T,R}},Vector{DualFun{T,R}}}}
+    boundary::Vector{PreparedBoundary{T,R}}
+    initial::Vector{BlockValue{T,R}}
+    periodic::Bool
+    maxnorm::R
+end
+
+struct SyntaxNode
+    op::SyntaxCode   # UInt8 enum of existing tree operations
+    left::Int
+    right::Int
+    payload::Int
+    order::Int
+    height::Int
+    has_terms::Bool
+end
+
+struct TreeVar{T,R}
+    nodes::Vector{SyntaxNode}
+    constants::Vector{BlockValue{T,R}}
+    root::Int
+    domain::Vector{R}
+end
+```
+
+`EditableInput` retains Julia callable identity, strings, scalar data,
+editable conditions and compatibility metadata. Its erased content
+never enters a prepared solver. Keep public ChebOp callback
+assignment and `vectorize=false` behavior. Resolve arity, boundary
+forms, guesses and MATLAB vectorization at solve entry. Produce
+typed primal, AD and BC outputs through callbacks. The thunk unpacks
+arbitrary-arity inputs and packs multi-column and block outputs
+without replaying the callback. The ordered boundary records
+preserve left, right, interior and periodic conditions. Lower AD
+Jacobian blocks to the same linear program as explicit LinOp algebra.
+TreeVar keeps operation, differential order and syntax used by
+first-order reduction. Generate the first-order evaluator from that
+tree once and preserve display, parser and error behavior.
+Separate BVP, IVP and Newton solve selection from numerical matrix
+assembly and residual updates. Preserve the existing linear and
+nonlinear convergence and damping criteria.
+
+```julia
+struct ODEProblem{T,R}
+    rhs::TypedCallback{Nothing,Tuple{Vector{T},R,Vector{T}}}
+    mass::Union{Nothing,TypedCallback{Nothing,Tuple{Matrix{T},R,Vector{T}}}}
+    jacobian::Union{Nothing,TypedCallback{Nothing,Tuple{Matrix{T},R,Vector{T}}}}
+    event::Union{Nothing,TypedCallback{Nothing,Tuple{Vector{R},BitVector,Vector{Int},R,Vector{T}}}}
+    output::Union{Nothing,TypedCallback{Bool,Tuple{Vector{R},Matrix{T},OutputStage}}}
+    tspan::Vector{R}
+    initial::Vector{T}
+    abstol::Vector{R}
+    reltol::R
+    initial_step::R
+    max_step::R
+end
+
+struct ODEWorkspace{T,R}
+    stages::Matrix{T}
+    increment::Vector{T}
+    trial::Vector{T}
+    residual::Vector{T}
+    event_values::Vector{R}
+    counters::Vector{Int}
+end
+
+struct ODESolution{T,R}
+    times::Vector{R}
+    values::Matrix{T}
+    dense_coeffs::Array{T,3}
+    event_times::Vector{R}
+    event_values::Matrix{T}
+    event_indices::Vector{Int}
+end
+
+struct BVPProblem{T,R}
+    rhs::TypedCallback{Nothing,Tuple{Vector{T},R,Vector{T},Vector{T}}}
+    bc::TypedCallback{Nothing,Tuple{Vector{T},Vector{T},Vector{T},Vector{T}}}
+    fjac::Union{Nothing,TypedCallback{Bool,
+                       Tuple{Matrix{T},Matrix{T},R,Vector{T},Vector{T}}}}
+    bcjac::Union{Nothing,TypedCallback{Bool,
+                        Tuple{Matrix{T},Matrix{T},Matrix{T},Vector{T},Vector{T},Vector{T}}}}
+    mesh::Vector{R}
+    initial_values::Matrix{T}
+    parameters::Vector{T}
+    singular_term::Union{Nothing,Matrix{T}}
+    abstol::Vector{R}
+    reltol::R
+    max_nodes::Int
+end
+
+struct BVPWorkspace{T,R}
+    values::Matrix{T}
+    derivatives::Matrix{T}
+    residuals::Matrix{T}
+    interval_errors::Vector{R}
+    dense_coeffs::Array{T,3}
+    rhs_calls::Int
+    bc_calls::Int
+end
+```
+
+`OutputStage` is an enum for init, iteration and finish. Stiff
+variants choose typed factors or sparse workspaces at setup and
+retain mass, Jacobian, events, dense output and controller options.
+Use typed tableaux and scheme-specific numerical interpolation
+buffers. The BVP Jacobian thunks write state and parameter matrices
+and report whether the parameter derivative was supplied. Retain
+finite-difference fallback, analytic constant matrices and evaluation
+counters. Dense output retains each solver's interpolation order and
+query shape. Package `odeset`, `odeget`, `bvpinit`, structures and
+`nargout` outputs at cold boundaries. Preserve the explicit RK
+case where a later stage first returns a complex derivative, including
+prior steps, event state, requested times and recorded callback counts.
+
+### SPIN
+
+The geometry value selects dimensions and transforms before time
+stepping. It does not parameterize the solver. `D` is the
+dimension of actual coefficient arrays. `R` is real precision and
+`T` is the physical or stage value type. Normalized Fourier
+operators use spectral coefficients even for real data.
+
+```julia
+@enum SpinGeometry::UInt8 Interval Rectangle Box Sphere
+@enum SpinSchemeKind::UInt8 Exponential ImplicitExplicit
+
+mutable struct SpinOperator
+    geometry::SpinGeometry
+    domain::Vector{Float64}
+    tspan::Vector{Float64}
+    initial::EditableInput
+    linear::EditableInput
+    nonlinear::EditableInput
+end
+
+struct SpinScheme
+    kind::SpinSchemeKind
+    id::SpinSchemeID  # UInt8 enum of upstream scheme names
+    stages::Int
+    order::Int
+    steps::Int
+end
+
+struct SpinOptions
+    scheme::SpinScheme
+    dealias::Bool
+    contour_points::Int
+end
+
+struct SpinProblem{T,R,D}
+    shape::NTuple{D,Int}
+    domain::Vector{R}
+    times::Vector{R}
+    initial::Vector{Array{Complex{R},D}}
+    linear_symbol::Vector{Array{Complex{R},D}}
+    nonlinear::TypedCallback{Nothing,Tuple{Vector{Array{T,D}},Vector{Array{T,D}}}}
+end
+
+struct ExpWeights{S,R,D}
+    a::Matrix{Union{Nothing,Array{S,D}}}
+    u::Matrix{Union{Nothing,Array{S,D}}}
+    b::Vector{Union{Nothing,Array{S,D}}}
+    v::Vector{Union{Nothing,Array{S,D}}}
+    c::Vector{R}
+    e::Vector{Array{S,D}}
+end
+
+struct ImexWeights{S,R,F,G}
+    preconditioner::SparseMatrixCSC{R,Int}
+    linear::SparseMatrixCSC{S,Int}
+    implicit_lu::F
+    explicit_lu::G
+end
+```
+
+Select `S` from the actual scheme coefficient type, and `F,G` from
+its concrete sparse factors or `Nothing`. Stage and history buffers
+are vectors of typed arrays. A missing weight has a two-arm
+branch at stage selection. Preserve contour quadrature, exponential
+and IMEX coefficients, multistep startup, the harmonic probe and
+aliasing treatment. Preserve public setter and preference behavior,
+including cold plotting preference keys. Keep the existing
+Multivariate and Geometries dependencies for reconstructing and
+packing outputs. Retain the inverse dependency rule for 1D operator
+factories and the empty `SeparableApprox` interface where it supports
+coherent cross-package dispatch. This design needs no package merge.
+
+## Migration gates
+
+Each gate is an independently mergeable numerical change. Update all
+consumers of a replaced representation in the same gate. Higher
+packages can keep their outer layouts temporarily while using the new
+1D accessors, so they have one implementation of 1D throughout.
+Delete an old storage/algorithm adapter in the gate that removes its
+last numerical user. A lowercase entry shim may delegate to the
+canonical model after the old type is gone. It cannot create
+a second representation or expose the deleted properties.
+Paths in the checklist use each named package's `src/` and `test/`
+roots unless specified.
+
+1. **Core preparation and smooth bounded slice, about 900 deletions and
+   850 additions.** Extract concrete grid-only and transform kernels,
+   normalize numerical workspace lease results, and isolate the heavy
+   quadrature selectors. Introduce `breakpoints`, `pointvalues` and
+   coefficient accessors on the sole existing 1D representation.
+   Prove the inferred callback ABI on bounded smooth construction,
+   including `VecOp`, fixed grids and real/complex closure changes.
+   If the preparation lands separately, it must call the same adaptive
+   kernel from native and legacy entries and delete superseded smooth
+   sampling/refinement switch bodies as each is replaced. Do not export
+   a new 1D type during preparation. Touch Core
+   `chebtech/{adaptive,series,core,chebtech2,roots}.jl`,
+   `compat/{fft,r2r}.jl`, `toplevel/{lagpts,hermpts,jacpts}.jl`,
+   1D `chebfun/core/{chebfun,constructor,breaks,feval}.jl`,
+   and their precompile workloads. No whole-file deletions. Run native
+   series, ChebTech1/2, grid and transform, 1D constructor, breakpoints,
+   callback-count and splitting tests. Risks are FFT rounding, accidental
+   callback replay, and code size hiding in cold inference.
+
+2. **Atomic Core series and 1D cutover, about 10,650 deletions and
+   4,700 additions across Core and 1D, plus higher caller edits.**
+   Select canonical series in one constructor and complete periodic,
+   singular, infinite-domain and delta cases before flipping
+   `chebfun`. Rewrite Core `types_core.jl`, `pref/*`,
+   `chebtech/{series*,adaptive,core,arith,calculus,evaluation,roots,include}.jl`,
+   `trigtech/{series*,adaptive,arith,calculus,core,feval,include}.jl`,
+   1D `types.jl`, `chebfun/{core,arith,calculus,linalg,struct,approx}/*`
+   and `compat/*`, and import/export and workload files. Move
+   interval, singular and delta kernels into 1D
+   `chebfun/pieces/{maps,singular,delta,calculus,arithmetic}.jl`.
+   Remove `classicfun/{bndfun,unbndfun,classicfun,fun,onefun,mapping}.jl`
+   and the component include list, `singfun/*.jl`, `deltafun/*.jl`
+   and `compat/extra_singfun.jl` after their implementations move.
+   Remove Core tech class definitions/coercions, wrapping methods
+   and `_chebtech_*legacy*` / trig equivalents in that same change.
+   Add the Operators-side `returnValsDisc` mapping and remove Core
+   `operator_hooks.jl` once its registered factories have no callers.
+   Preserve or forward public tech-independent spellings.
+
+   Update direct accesses in higher callers at this gate, notably
+   Multivariate `chebfun2/{chebfun2,chebfun2v_methods}.jl`,
+   `chebfun3/feval.jl`, Geometries
+   `{diskfun,spherefun}/{calculus,linalg}.jl` where present, and
+   Operators' `linop/{ode,chebmatrix,valsdiscretization}*`
+   and `chebop` code. Update umbrella imports and benchmark/comparison
+   fingerprints that inspect object fields. Locate users of all removed
+   constructors and fields with `git grep`. Replace
+   `f.funs[k].onefun.smoothPart.coeffs` and similar queries with the
+   numeric accessors. Retain length, per-piece interval, singularity,
+   point and delta assertions verbatim in meaning and retain the
+   exact tolerance expressions. For tests constructing class instances
+   directly, construct a canonical series or 1D piece with equivalent
+   data and assert the same numerical behavior. Cover all Core and 1D
+   components plus the higher 1D access sites. Main risks are breakpoint
+   ownership, distinct quasimatrix partitions, periodic-to-polynomial
+   conversion, exceptional samples, endpoint limits and fixed FFT
+   parity. Gate 1 and gate 2 can be one integration if the preparation
+   would otherwise leave two loops.
+
+3. **Multivariate and Geometries, about 3,350 deletions and 2,350
+   additions.** Rewrite Multivariate
+   `chebfun2/{types,separableApprox,constructor,adchebfun2,chebfun2v*,feval*,*roots*}.jl`,
+   `chebfun3/{types,constructor,feval,chebfun3t,chebfun3v}.jl`,
+   `chebop2/{types,chebop2,bc,discretize,solve}.jl` and
+   Geometries `{spherefun,diskfun,ballfun}/*` factor accesses,
+   projections, evaluation and solvers. Keep the types files as
+   homes for typed definitions and the isolated compatibility helpers
+   listed in the inventory. No required whole-file deletion. Delete
+   `NumVec`, `NumTensor`, `NumArr3`, numeric setter coercions and
+   repeated low-rank adapters. Adjust imports and workloads. A
+   Multivariate commit can land first with concrete shared accessors,
+   then the Geometries one consumes them. Check ChebFun2/2v rank,
+   CLA, LU, pivots and roots, ChebFun3/3v/3t HOSVD, fibers and FFT
+   fixtures, ChebOp2 AD/boundaries/solvers and geometry BMC,
+   coefficient, projection and PDE suites. Rewrite three higher test
+   files touching the removed 1D fields if gate 2 has not already
+   handled them. Retain numeric formats of public `get` and
+   `subsref`. Risks are ACA pivot order, rank truncation, MKL/OpenBLAS
+   QR differences, axis order and pole/center parity.
+
+4. **Operators, about 4,200 deletions and 2,200 additions.** First
+   prepare typed assembly from the existing public entry
+   points. Then switch block tables together with LinOp, ChebMatrix,
+   AD and ChebOp so every producer emits the same program.
+   Touch `linop/{linblock,linop,linopconstraint,chebmatrix,opdiscretization,valsdiscretization,coeffsdiscretization,
+   chebdouble,trigdouble,cheboppref}.jl`, `linop/ode/*`,
+   `chebop/{ad,chebop}/*`, `odesolvers/*` and exports/precompile.
+   Remove `linop/{blockfunction,blockcoeff,types,valsdiscretization_uplus}.jl`
+   and `chebop/{types_ad,types_chebop}.jl` after moving their behavior to
+   `linop/{program,assembly,blocks}.jl` and typed ChebOp/AD files.
+   Move higher-signature methods out of 1D factory code when no
+   reverse dependency is needed. Keep any remaining cold
+   constructors until their identical-signature use is replaced.
+   Update the higher ChebOp2 adapter and Spin table construction in
+   the same change. Cover all block, ChebMatrix, LinOp, ChebOp,
+   discretization, AD, TreeVar, ODE and BVP suites. Convert block
+   class tests such as `chebop/test_linearizationDimensions.jl`
+   to block kind/size queries and test the same mixed block
+   assertions. Retain AD Jacobian/linearity, TreeVar printed text,
+   event output, late complex promotion and sparse solver checks.
+   Risks include block composition order, unsupported operations,
+   QR/pivot choices, Newton tolerances and callbacks with side effects.
+
+5. **Spin, about 720 deletions and 540 additions.** Rewrite
+   `spin/{types,preferences,spinoperator,operators,discretize,schemes,
+   expinteg_coeffs,solvepde,entrypoints}.jl` and module imports. Remove
+   the duplicated layout, scheme preference and dynamic stage
+   storage definitions in those files. Keep scheme formula bodies.
+   No required whole-file deletion. Check all `spinop*`, `spinpref*`
+   and `spinscheme` suites, periodic and spherical startup,
+   variable count, setter behavior, dealiasing, real/complex spectra
+   and solver histories. Risks are periodic interval scaling, coefficient
+   order and numerical formulation of optional history weights.
+
+6. **Umbrella and cleanup, about 240 deletions and 100 additions in
+   umbrella numerical source, plus docs and workload revisions.**
+   Remove retired numerical reexports and qualified-only adapters
+   where their owning gate did not already do so. Update
+   `src/{Chebfun,imports,exports}.jl`, package precompile workloads,
+   `test/facade_imports.jl`, `test/misc/test_umbrella_compatibility.jl`,
+   architecture/API docs and comparison instructions. Keep FFT
+   initialization, native workflow benchmarks and gallery parity.
+   No required whole numerical source-file deletion. Shrink workloads
+   after tracing representative cold entry points. Run docs,
+   numerical suite and benchmarks. Risks are dependency initialization,
+   missing exports and a workload that hides branch compilation.
+
+Makie currently imports the retired types and some plot data methods
+walk their internal fields. The numeric cutover requires a coordinated
+extension patch that uses the new accessors, with a common integration
+point so Makie activation remains green. The plotting task owns that
+patch. The Operators cutover has the same coordination requirement
+for `ADChebfun`, `AbstractChebMatrix`, `TreeVar` and direct block
+queries in the extension. Keep the package and extension declarations.
+There is no numerical need for a second legacy 1D model. See the
+extension's `ChebfunMakieExt.jl` imports and `plotdata/{classicfun,deltafun,
+singfun,tech}.jl` for the ownership seam.
+
+## Acceptance and repeatable measurements
+
+1. Run `make test JOBS=2` or the full numerical component dispatcher,
+   plus the package-specific tests and root facade tests for touched
+   packages. Use original tolerances, retained MATLAB draws, and
+   the [validation guide](../validation.md). Record pass, fail,
+   error and broken counts per suite. Existing explicitly documented
+   skips and broken cases remain the baseline. Run `make docs`.
+2. Run all 86 benchmark cases against R2025a using
+   `benchmark/{run_julia,prepare_matlab,compare}.jl` and
+   `benchmark/matlab/run_matlab.m`. Compare paired case-list hash,
+   configuration, probe shapes and tolerance-level results. Require
+   86/86 in each supported configuration. Retain reference artifacts
+   and use the same executable, manifest, backend, CPU/thread budget
+   and case order at both revisions. Measure one single-thread
+   configuration on shared workstations. Use the normal provisioned
+   default configuration for release evidence.
+3. Install JET in a separate environment and stack it after the
+   active project. Pin compatible JET versions for supported Julia
+   versions, for example `JET 0.13.5` with Julia 1.13.4 for the probe
+   below. Never add JET to a package project. Save full
+   `@report_opt` output and optimized IR for the named entry points.
+   Require zero dynamic Julia dispatch in migrated numerical
+   loops and built-in numeric kernels. A sampled user callback is
+   an explicit boundary with a concrete input/output ABI. If JET
+   reports it as runtime dispatch, annotate its exact call location
+   and retain the unfiltered report. Separately count Base/library
+   diagnostics and Julia recursion warnings. Scope exceptions to
+   exact non-numerical boundary frames so FFT cache or assembly
+   dispatch remains visible. Include typed invocation in the
+   zero-dispatch gate. If the thunk is reported as runtime dispatch, qualify a replacement
+   or demonstrate the exact diagnostic is a tooling false positive
+   before cutover. Verify `@inferred`
+   independently on typed public variants and default scalar
+   stable-callable variants. Include complex inputs and value/shape
+   normalization tests, with explicit result shape parameters
+   for otherwise ambiguous compatibility forms.
+4. Capture `--trace-compile` in fresh processes with package images
+   built. Count total, package-owned, and closure-specific method
+   instances in each measured phase. Tag by numeric type, method
+   owner and selected algorithm. A Float64 case should compile
+   zero unrelated ComplexF64/BigFloat/Float32 workers. List required
+   complex spectra or LAPACK methods explicitly. Trace real
+   `chebfun`, `chebfun2`, ChebOp linear and nonlinear solves, and
+   `lagpts`/`hermpts`/`jacpts` across representative regime
+   thresholds. Compare a first callback to three different
+   type-distinct callbacks with the same input/output shape and
+   work size in each process. New-closure latency is at most
+   50 ms per `chebfun`, `chebfun2` and ChebOp after its owning
+   gate. Run unmigrated probes too, with no regression relative
+   to base. Verify that no callback type appears in the long
+   loop's method signature.
+5. Against the base and previous gate, record fresh benchmark
+   first-call sums with package import excluded and the same case
+   order and setup. Require a reduction from the base, warmed
+   geometric-mean ratio `exp(mean(log.(after ./ before))) <= 1.0`
+   and each ratio `<= 1.15`. Include all 86 agreeing, sufficiently
+   sampled cases and rerun noisy outliers with the same inputs.
+   Record cold precompile wall time in matched fresh compiled
+   caches with staged dependencies and equal permitted
+   `JULIA_NUM_PRECOMPILE_TASKS`. Require `after/before <= 1.50`.
+   Publish raw per-case timings, thread settings and instructions
+   to regenerate the report. Report tracked `src` lines per package
+   before and after every gate.
+
+| Gate | JET and inference probes in both Float64 and ComplexF64 |
+| --- | --- |
+| Core/1D | `chebfun`, typed sampling/fit and split workers, scalar `feval` and batched `evaluate!`, aligned and multi-piece `+`/`*`, `sum`, `diff`, `cumsum` and real-axis `roots`; periodic, singular, distribution and mapped evaluations; typed transform/workspace lease and selected quadrature kernels. |
+| Multivariate/Geometries | `chebfun2` and ACA pivot update, `roots(f,g)` for its supported real inputs, typed paired residual/complex arithmetic, ChebFun3 fiber/refinement, ChebFun3t transform, `spherefun`/`diskfun`/`ballfun` and their evaluation/transform workers, ChebOp2 normalized assembly and solve. |
+| Operators | `chebop`, typed linearization, boundary and block evaluation, collocation and ultraspherical assembly, typed linear/nonlinear/IVP solves, `ode45`, one high-order RK, one stiff step, normalized BVP residual, RHS/events/output packet call sites. |
+| Spin | `spin`, `spin2`, `spin3`, `spinsphere` inference for fixed output forms, typed nonlinear steps, Fourier reconstruction, one exponential and one IMEX update. |
+| Cleanup | Repeat the previous rows through umbrella bindings and confirm workload-driven cache changes leave the cold closure and precision checks intact. |
+
+Use exact result signatures for APIs with domain restrictions.
+For example, the 2D real zero intersection expects real-valued functions,
+while its complex factor arithmetic still gets its own inference probe.
+Vararg parsers accepting dynamically typed input and truly polymorphic
+outputs are covered by numerical compatibility tests as well as their
+normalized typed entry paths.
+
+## Prototype and measured baseline
+
+The scratch implementation is
+`/tmp/codex-simplify/prototype/Prototype.jl`. It uses an immutable scalar
+`ChebFun{T,R}` with `Vector{Piece{T,R}}` and `Vector{T}` coefficients
+and point values. It exercises bounded second-kind Chebyshev
+construction, nested refinement, an independent sample test,
+explicit breaks, recursive midpoint splitting, evaluation, aligned
+`+` and `*`, `sum`, `diff` and real-axis `roots`. It shares the
+base Core's grid, transform, chop, Clenshaw, arithmetic and colleague
+kernels. It preserves the identity-map fast path on `[-1,1]`. The opaque thunk
+uses a shared factory and calls the specialized pointwise fill once
+per batch. The split probe uses a small imposed local grid limit. Production
+splitting must retain Chebfun's edge detection, retry and merging
+rules.
+
+Commands are run from the repository root with the base project
+instantiated. For cold traces run a new process for each repetition,
+first with `base`, then with `proto`. Count `precompile(` trace lines
+between the flushed first/second markers. Lines before the first
+marker belong to loading and instrumentation. Use `check.jl` for
+inference, numerical parity and warmed timings, and use the separate
+JET environment for `jet.jl`.
+
+```sh
+scratch=/tmp/codex-simplify
+export OPENBLAS_NUM_THREADS=1
+for kind in base proto; do
+    for rep in 1 2 3; do
+        julia --startup-file=no --color=no --threads=1 --project=. \
+            --trace-compile=stderr "$scratch/prototype/cold.jl" "$kind" \
+            > "$scratch/prototype/cold-$kind-$rep.log" 2>&1
+    done
+done
+julia --startup-file=no --threads=1 --project=. "$scratch/prototype/check.jl"
+julia --startup-file=no --threads=1 --project=. "$scratch/prototype/union.jl"
+JULIA_LOAD_PATH="@:$scratch/jet:@stdlib" \
+    julia --startup-file=no --threads=1 --project=. "$scratch/prototype/jet.jl"
+bash "$scratch/prototype/extra_baseline.sh"
+```
+
+Julia 1.13.4, bundled FFTW 3.3.11 reported by the runner, OpenBLAS
+0.3.30, one Julia/BLAS/FFTW thread, Intel Xeon Gold 6234.
+The cold measurements use package images for base packages. The
+prototype loads by `include` and has no workload or package image.
+The new-closure probe uses `cos(3x)` after `sin(5x)`, with each
+call timed through `invokelatest` after import.
+
+| Entry | First call median (ms) | Second closure median (ms) | First trace lines (owned) | Second trace lines (owned) |
+| --- | ---: | ---: | ---: | ---: |
+| e82087b `chebfun` | 1,024.1 | 450.0 | 34 (16) | 15 (11) |
+| Prototype `chebfun` | 282.3 | 18.6 | 7 (1) | 2 (1) |
+
+The three prototype second calls were 18.6, 85.9 and 17.4 ms.
+The median meets the 50 ms target in this probe, with an outlier
+above it on the shared host. A variant that specialized the opaque
+closure factory per callback took 91.7 ms at the median for the
+second closure. The batched worker keeps that factory shared. The prototype
+trace has zero application instances on BigFloat or Float32.
+The ComplexF64 entry on its second call is a cache-size helper for
+the required complex FFT workspace. The second closure does not
+recompile the adaptive or splitting loop. Owned lines name a Chebfun package or the prototype as the
+method owner. Trace lines are an
+observable proxy for runtime compilation. They exclude package-image
+code and need not list every compiled thunk body.
+
+| Base call | Integrator time / total trace lines | Fresh reproduction time / total trace lines |
+| --- | ---: | ---: |
+| `roots(chebfun2, chebfun2)` | 10.2 s / 181 | 16.97 s / 189 |
+| Linear ChebOp BVP | 11.0 s / 222 | 10.90 s / 222 |
+| `lagpts(100)` | about 14 s / 78 | 13.93 s / 78 |
+
+The reproduction uses the integrator's input scripts and counts
+the full process traces, including imports and setup. The legacy
+1D trace contains the repeated `_chebtech_legacy_fit`,
+`_chebtech_adaptive_fit`, two transforms, convergence, refine and
+sample-test chain, consistent with the original timing. The
+integrator's `trace-chebfun.jl` has 76 total lines, 36 with Chebfun
+mentions. Phase-counted fresh traces exclude package import and
+formatting and are reported separately above. A separate Laguerre
+probe recorded a 13.13 s first call, 13.13 s of compilation and
+a 0.453 ms median over 15 warmed calls.
+
+| Warm operation | Float64 base / proto (µs) | ComplexF64 base / proto (µs) |
+| --- | ---: | ---: |
+| Construct | 116.405 / 30.639 | 128.713 / 37.697 |
+| Evaluate one point | 4.106 / 0.107 | 3.910 / 0.108 |
+| Add | 16.012 / 0.253 | 16.476 / 0.285 |
+| Multiply | 49.199 / 30.827 | 61.621 / 51.627 |
+| Integrate | 1.015 / 0.054 | 1.107 / 0.078 |
+| Differentiate | 8.214 / 0.339 | 7.969 / 0.402 |
+| Real-axis roots | 145.503 / 117.668 | 333.691 / 281.450 |
+
+Each row uses 101 warmed single-call samples and takes the median.
+The warm inputs are the cold functions and their complex-scaled
+versions. The prototype uses a smaller API and fewer checks, so
+these values are evidence about the bounded slice and do not
+predict the full benchmark speedup.
+
+All 58 scratch implementation checks passed. The two scalar constructions
+retained 26 and 31 coefficients for both element types in the
+comparison. Lengths for real `+`, `*`, `diff` were 31, 32, 25
+in both implementations, with the same sequence for complex inputs.
+With breaks `[-1,0.2,1]`, the lengths for the first construction
+were `[32,18]`, then `[32,18]` for addition, `[24,21]` for
+multiplication and `[31,17]` for differentiation. Maximum
+coefficient difference was zero over all the compared fits and
+operations. Maximum sampled value difference was `3.18e-15`,
+integral difference was zero, and maximum root difference was
+`8.88e-16`. The artificial split case used 32 intervals and
+had a `1.75e-14` maximum sampled error for `sin(100x)`.
+The proposed data declarations passed 56 field-concreteness checks
+for typed real and complex instantiations. The union-splitting probe
+passed six checks. Optimized IR shows an
+`isa` branch, then a direct `invoke` of each concrete series method
+returning the same numeric type, in both real and complex cases.
+The inferred checks exercise the explicit typed constructors,
+point evaluation, arithmetic, integration, differentiation and
+roots for both element types, plus the default Float64 constructor.
+Callback exceptions propagate.
+
+| JET 0.13.5 `@report_opt` probe | Full reports F64 / C64 | Reports originating in prototype F64 / C64 |
+| --- | ---: | ---: |
+| `chebfun` | 30 / 57 | 1 / 1 |
+| Adaptive driver | 29 / 56 | 1 / 1 |
+| Scalar evaluation, addition, sum, diff, each | 0 / 0 | 0 / 0 |
+| Product | 41 / 41 | 0 / 0 |
+| Roots | 77 / 77 | 0 / 0 |
+
+Counts are all JET reports, including recursion diagnostics. The
+one prototype construction report is the indirect call to the
+`OpaqueClosure{Tuple{Vector{T},Vector{R},R,R},Nothing}` in
+`sample`. The driver itself has a concrete result and the same
+method signature across callbacks. Inherited reports include FFT
+workspace type erasure, transform conversions, lock/error paths
+and the recursive root solver. The prototype demonstrates
+numerical typing and avoids closure-specialized long loops.
+Unfiltered JET still reports dynamic paths.
+Gate 1 owns callback ABI qualification and the numeric kernel repairs.
+A small alternate FunctionWrappers 1.1.3 probe propagated a callback
+exception and inferred the result. JET reported three dispatches in
+its precompile reinitialization branch. Neither tested ABI has yet
+produced a zero-report trace out of the box.
+
+The single-thread quick replay of `benchmark/cases.toml` at the base
+matched 86/86 against MATLAB R2025a (Chebfun `7574c77680d7`).
+Each engine completed 86 cases with zero errors and the comparison
+found zero mismatches. Julia's sum of first calls was 211.72 s in
+this shared-machine quick run. The scratch CSV, TSV and metadata are
+under `/tmp/codex-simplify/benchmark/single`. The release gate uses
+full sampling and both thread configurations.
+
+## Decisions before implementation
+
+- Coordinate the plotting task and numeric cutover so removing the 1D
+  wrappers and replacing operator block storage preserve Makie activation. The extension owns its
+  API/accessor changes. This design keeps the current package boundaries.
+- Decide whether to adopt the experimental Julia opaque-closure API
+  once qualification and world-age tests pass, or use a typed callback
+  wrapper that passes the same latency and dispatch checks. The
+  prototype's one indirect invocation is visible in JET.
+- Confirm the exact Julia-facing representation of ambiguous legacy
+  shape results. Typed numeric entry points have fixed return types.
+  Values that determine the result type at runtime require a
+  compatibility boundary. The default proposal keeps those results
+  and adds explicit typed entry points.
