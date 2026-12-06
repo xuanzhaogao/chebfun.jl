@@ -130,20 +130,36 @@ end
         @test maximum(abs, samplevalues(b) - x) < 16eps(Float32)
     end
     @test (planner_threads(), BLAS.get_num_threads()) == before
+end
 
-    # A size that has no cached r2r plan must complete under the caller's
-    # scoped planner lock, preserving the count in both threads.
-    if ChebfunCore._fft_has_thread_query()
-        FFTW.set_num_threads(3) do
-            vals = Float32[sin(i/39) for i in 1:113]
-            for family in (Chebyshev1, Chebyshev2), T in (Float32, ComplexF32)
-                v = T <: Real ? vals : complex.(vals, reverse(vals))
-                f = fetch(Threads.@spawn from_values(family, v))
-                @test eltype(f) === T
-                @test samplevalues(f) ≈ v rtol=16eps(Float32)
+@testset "Single-precision transforms against double precision" begin
+    serial = ExecutionOptions(threading=:serial)
+    for n in (1:9..., 16, 17, 255, 256, 1024, 65537, 262145)
+        samples = Float32[sin(i/13) for i in 1:n]
+        for u in (samples, hcat(complex.(samples), complex.(samples, reverse(samples))))
+            wide = widen.(u)
+            for family in (Chebyshev1, Chebyshev2, FourierSeries)
+                f = from_values(family, u; execution=serial)
+                ref = from_values(family, wide; execution=serial)
+                @test real(eltype(coefficients(f))) === Float32
+                @test maximum(abs, coefficients(f) - coefficients(ref)) <= 8eps(Float32)
+                # Compare inverse transforms on identical coefficients so
+                # the reference isolates error in this direction.
+                values = samplevalues(from_coefficients(family, u); execution=serial)
+                expected = samplevalues(from_coefficients(family, wide); execution=serial)
+                @test maximum(abs, values - expected) <= 8eps(Float32) * max(1, maximum(abs, expected))
             end
-            @test FFTW.get_num_threads() == 3
+            for (forward, inverse) in ((chebfun_dct, chebfun_idct), (chebfun_dst, chebfun_idst)), kind in 1:4
+                for transform in (forward, inverse)
+                    actual = transform(u, kind)
+                    expected = transform(wide, kind)
+                    if n == 1 && transform === chebfun_idct && kind == 1
+                        @test isequal(actual, expected)
+                    else
+                        @test maximum(abs, actual - expected) <= 8eps(Float32) * max(1, maximum(abs, expected))
+                    end
+                end
+            end
         end
-        @test (planner_threads(), BLAS.get_num_threads()) == before
     end
 end

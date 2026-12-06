@@ -247,3 +247,36 @@ end
         end
     end
 end
+
+@testset "Concurrent cold transforms prepare plans before spawning workers" begin
+    if Threads.nthreads(:default) >= 8
+        for iteration in 1:3
+            tasks = map(1:8) do slot
+                Threads.@spawn begin
+                    n = 16384 + 8iteration + slot
+                    T = isodd(slot) ? Float32 : Float64
+                    x = T[sin(i/13 + j) for i in 1:n, j in 1:16]
+                    cheb = from_values(Chebyshev1, x)
+                    fourier = from_values(FourierSeries, x)
+                    all(isfinite, samplevalues(cheb)) && all(isfinite, samplevalues(fourier))
+                end
+            end
+            status = timedwait(() -> all(istaskdone, tasks), 90; pollint=0.01)
+            @test status === :ok
+            status === :ok || break
+            @test all(fetch, tasks)
+        end
+
+        # A caller that owns the FFTW lock can prepare plans reentrantly.
+        # Its chunk workers must only execute the already prepared plans.
+        task = Threads.@spawn lock(FFTW.fftwlock) do
+            x = [sin(i/13 + j) for i in 1:16397, j in 1:16]
+            cheb = from_values(Chebyshev1, x)
+            fourier = from_values(FourierSeries, x)
+            return all(isfinite, samplevalues(cheb)) && all(isfinite, samplevalues(fourier))
+        end
+        status = timedwait(() -> istaskdone(task), 90; pollint=0.01)
+        @test status === :ok
+        status === :ok && @test fetch(task)
+    end
+end
