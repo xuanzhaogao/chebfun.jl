@@ -181,13 +181,15 @@ function _ode_rk_integrate(m::_RKMethod, a, fcn::F, f0, idxNN, nargout::Int, ::T
 
     # Previously recorded values can remain real until the outputs are assembled.
     V = Union{Vector{Float64},Vector{ComplexF64}}
+    # Verner trial states can widen with the step size after a mass matrix solve.
+    Y = S === Float64 ? V : Any
     ev = _ode_events_init(a, T0; V = V)
     out = _ode_output_init(a, nargout, m.refine, V)
 
     nst = m.s + m.nextra
     local t::S = t0
     local y::V = Vector{T0}(a.y0)
-    local normy::Float64 = a.normy
+    local normy::S = a.normy
     local absh::S
 
     # Initial step size
@@ -214,7 +216,7 @@ function _ode_rk_integrate(m::_RKMethod, a, fcn::F, f0, idxNN, nargout::Int, ::T
     f3d = Union{Matrix{Float64},Matrix{ComplexF64}}[]  # stages of each step (for deval)
     hstep = Float64[]           # step used for the stages
     done = false
-    local ynew::V = y
+    local ynew::Y = y
     local tnew::S = t
     local err::S = 0.0
 

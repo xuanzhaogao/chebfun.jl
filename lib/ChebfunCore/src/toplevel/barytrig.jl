@@ -134,7 +134,7 @@ end
 
 function _prztrig_even(zj, fj, wj)
     m = length(wj)
-    d = zj .!= pi          # Special case with support point at half of period
+    d = zj .!= Float64(pi) # Special case with support point at half of period
     zjp = tan.(zj[d] ./ 2)   # Coordinate transformation.
     wjp = wj[d] .* (1 .+ zjp .^ 2)
     if mtrue(abs.(zjp) .> 1e5)

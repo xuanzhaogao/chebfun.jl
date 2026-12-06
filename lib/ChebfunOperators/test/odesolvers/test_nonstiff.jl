@@ -1,7 +1,7 @@
 # ode45, ode23, ode113: analytic solutions and MATLAB R2025a reference values
 # (step statistics and y(end) of sol = solver(f, tspan, y0[, opts])).
 using ChebfunCore, Chebfun1D, ChebfunOperators, Test, LinearAlgebra, SpecialFunctions
-using ChebfunOperators: odeset, deval, ode45, ode23, ode113
+using ChebfunOperators: odeset, deval, ode45, ode23, ode113, ode78, ode89
 
 NS_lv(t, y) = [y[1] * (1 - 0.01 * y[2]); y[2] * (-1 + 0.02 * y[1])]
 NS_vdp1(t, y) = [y[2]; (1 - y[1]^2) * y[2] - y[1]]
@@ -164,5 +164,16 @@ const NS_SOLVERS = Dict("ode45" => ode45, "ode23" => ode23, "ode113" => ode113)
             0x3feae2d685bfcb8c, 0x3fee1609b8f2febf, 0x3ff0000000000000,
         ]
         @test sol.y[1, end] === 0.606530659738563
+    end
+
+    @testset "terminal event with promoted mass matrix" begin
+        te = 1e-5
+        opts = odeset("RelTol", 1e-12, "AbsTol", 1e-13, "Mass", fill(BigFloat(2), 1, 1),
+                      "Events", (t, y) -> ([t - te], [1], [1]))
+        for solver in (ode78, ode89)
+            sol = solver((t, y) -> -100y, [0.0, 1.0], 1.0, opts)
+            @test sol.x[end] === sol.xe[end] === te
+            @test sol.y[end] === sol.ye[end] === 0.9995001249791693
+        end
     end
 end

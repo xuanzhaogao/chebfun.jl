@@ -26,7 +26,8 @@ function diffmat(N, varargin...)
         elseif lowercase(mapFrom) == "chebkind2"
             D = chebcolloc2_diffmat(n, p)
         elseif lowercase(mapFrom) == "periodic"
-            D = trigcolloc_diffmat(n, p)
+            # Defer compilation of the Fourier formulas until a periodic grid is requested.
+            D = Base.inferencebarrier(trigcolloc_diffmat)(n, p)::Matrix{Float64}
         else
             # Legendre: Map to Chebyshev, differentiate, map back.
             x, _, v = legpts(n; nargout = 3)

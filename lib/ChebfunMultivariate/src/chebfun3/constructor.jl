@@ -59,25 +59,28 @@ _c3fillsize(v, x) = v
 # the function handle in a FOR loop if the vectorize flag is on.
 @noinline function _chebfun3_evaluate(oper::F, xx, yy, zz, flag) where {F}
     if flag == 1
-        if xx isa Number && yy isa Number && zz isa Number
-            return _c3evalop(oper, xx, yy, zz)
-        elseif _c3isvector(xx) && _c3isvector(yy) && _c3isvector(zz)
-            xv = vec(xx); yv = vec(yy); zv = vec(zz)
-            vals = [_c3evalop(oper, xv[ii], yv[ii], zv[ii]) for ii in eachindex(xv)]
-            return reshape(vals, size(xx))
-        else
-            n1 = size(xx, 1); n2 = size(yy, 2); n3 = size(zz, 3)
-            vals = [_c3evalop(oper, xx[ii, 1, 1], yy[1, jj, 1], zz[1, 1, kk])
-                    for ii in 1:n1, jj in 1:n2, kk in 1:n3]
-            return vals
-        end
+        # Only the explicit vectorize option uses the scalar sampling loops.
+        return Base.inferencebarrier(_chebfun3_evaluate_scalar)(oper, xx, yy, zz)
+    end
+    vals = _c3evalop(oper, xx, yy, zz)
+    if vals isa AbstractArray && xx isa AbstractArray && _c3sizediff(vals, xx)
+        # Necessary especially when a CHEBFUN2 is made out of a CHEBFUN3.
+        vals = permutedims(vals)
+    end
+    return vals
+end
+
+function _chebfun3_evaluate_scalar(oper::F, xx, yy, zz) where {F}
+    if xx isa Number && yy isa Number && zz isa Number
+        return _c3evalop(oper, xx, yy, zz)
+    elseif _c3isvector(xx) && _c3isvector(yy) && _c3isvector(zz)
+        xv = vec(xx); yv = vec(yy); zv = vec(zz)
+        vals = [_c3evalop(oper, xv[ii], yv[ii], zv[ii]) for ii in eachindex(xv)]
+        return reshape(vals, size(xx))
     else
-        vals = _c3evalop(oper, xx, yy, zz)
-        if vals isa AbstractArray && xx isa AbstractArray && _c3sizediff(vals, xx)
-            # Necessary especially when a CHEBFUN2 is made out of a CHEBFUN3.
-            vals = permutedims(vals)
-        end
-        return vals
+        n1 = size(xx, 1); n2 = size(yy, 2); n3 = size(zz, 3)
+        return [_c3evalop(oper, xx[ii, 1, 1], yy[1, jj, 1], zz[1, 1, kk])
+                for ii in 1:n1, jj in 1:n2, kk in 1:n3]
     end
 end
 # MATLAB isvector: 2D with one dimension equal to 1.

@@ -2565,13 +2565,17 @@ Subsequent adaptive passes specialize on the sample layout.
 The explicit Runge–Kutta stage loop dispatches on the normalized state and
 RHS wrapper. The ordinary Float64 path passes the time through a typed field.
 If a mass solve promotes the initial derivative, the step controller and RHS
-preserve the promoted stage times.
+preserve the promoted stage times. The Verner methods also retain the
+precision of the trial state and its norm through error control and event
+location.
 
 Against `e82087b`, the ChebFun2 callback regression raises the same
 `BoundsError` with default Julia flags. In the `ode45` regression for
 `2y′ = -y`, the initial RHS evaluation uses a Float64 time and the
 adaptive stages use BigFloat times. All 12 mesh points and the final
-value agree bit for bit.
+value agree bit for bit. With a BigFloat mass matrix and a terminal event
+at `1e-5`, `ode78` and `ode89` reproduce the baseline endpoint
+`0.9995001249791693`.
 
 The Laguerre dispatcher infers the long asymptotic expansions only when it
 selects them. The Hermite Airy expansion evaluates the same terms in a scalar
@@ -2596,7 +2600,16 @@ parsing overrides. The abstract constructor layers pass concrete
 preferences through to the bounded or unbounded constructor, which
 takes its own copy before construction. The odd and even AAAtrig pole
 pencils compile independently and retain the original matrix construction
-and eigensolves.
+and eigensolves. The even pencil compares its support points against the
+double-precision value of π, as MATLAB does.
+
+Chebyshev differentiation matrices defer inference of the Fourier formulas
+until a periodic grid is requested. The first two Fourier derivative orders
+also avoid inferring the higher-order formulas. The first-kind Chebyshev
+transforms defer the mirrored FFT fallback until the DCT path declines an
+input. ChebFun3 defers the scalar sampling loops used by the explicit
+`"vectorize"` option. These calls preserve the numerical branches and share
+the existing precompile workloads.
 
 Core compiles shared quadrature, transforms and native series operations
 before the dependent packages build their images. The FastTransforms
@@ -2619,6 +2632,11 @@ extensions.
 | Wider solver workloads | 556.73 | 317.72 |
 | With the umbrella extension | 616.03 | 327.93 |
 
+A fresh pair on CPUs 4 and 5 used identical installed dependencies and
+empty Chebfun caches. The strict build took 374.43 s for `e82087b` and
+553.54 s for the final changes (+47.8%). The native package images grew
+from 234.67 to 322.84 MB (+37.6%).
+
 In the quick single-thread controls on CPU 3, first calls took 194.96 s
 on the baseline, 85.01 s with tracked QR and AAAtrig, and 79.67 s with
 shared Core workloads. The wider solver workload took 71.74 s in the
@@ -2629,32 +2647,40 @@ total from 65.33 s with the wider solver workloads to 58.54 s with the
 umbrella extension. The individual totals ranged from 63.68 to 66.98 s
 and 55.05 to 62.03 s, respectively.
 
-Three alternating single-thread pairs on CPU 9 used the final worktree.
-The full replay took 210.90 → 55.30 s. The two quick
-replays took 189.32 → 56.84 s and 179.81 →
-49.68 s. The sum of per-case medians fell from 186.80 s
-to 53.46 s (3.49×). All 86 case shapes and sampled
-fingerprints matched the baseline bit for bit in each pair. All 86
-cases agreed with MATLAB R2025a at the original benchmark tolerances.
+The Julia runner in `benchmark/run_julia.jl` ran single-threaded on CPU 9
+in alternating order. The full replay took
+251.88 → 60.04 s (4.20×), and the reverse-order quick replay took
+179.98 → 48.75 s (3.69×). The sum of per-case medians fell from 215.93 s
+to 54.40 s (3.97×). All 86 case shapes and sampled fingerprints matched
+the baseline bit for bit in both pairs. The full runs used the recorded
+MATLAB R2025a reference, and all 86 cases agreed at their original
+benchmark tolerances.
 [Per-case timings](firstcall-single.csv).
 
 The interleaved warm measurements and BenchmarkTools follow-ups gave a
-geometric mean of 0.947× the baseline, with a largest per-case median
-increase of 12.4%. Two pinned BenchmarkTools follow-ups measured
-`chebpade` at 92.95 → 88.53 μs and 95.06 → 89.70 μs. A separate
-repeated-call probe allocated 110,176 → 84,640 bytes per call.
+geometric mean of 0.945× the baseline, with a largest per-case median
+increase of 10.8% for `aaatrig`. The warm pass used interleaved thread
+CPU times on CPU 8 and repeated the larger increases and targeted cases
+with BenchmarkTools. Three isolated rechecks of `chebop2_poisson` put it
+7.6–10.0% faster than the baseline after a noisier pair crossed the
+15% threshold.
 
-Five alternating fresh-process imports from the final clean caches took
-a median of 5.45 → 6.05 s, with ranges of 4.48–9.68 s and 5.33–8.02 s.
-After the numerical suites finished, five more alternating pairs on the
-same core took 4.31 → 4.87 s (+13.1%), with ranges of 4.30–4.53 s and
-4.86–4.93 s.
+Five alternating fresh-process imports from the clean caches on CPU 9
+took a median of 5.86 → 5.73 s, with ranges of 4.53–7.70 s and
+5.01–6.16 s while the numerical suites ran. Five more pairs on CPU 10
+had a narrower spread. The median was 4.53 → 4.94 s (+8.9%), with ranges
+of 4.48–4.67 s and 4.87–5.02 s.
 
-Three alternating callback probes measured medians of 28.7 ms for a new
-ChebFun callback, 17.8 ms for ChebFun2, and 19.7 ms for a ChebOp callback
-with a previously exercised coefficient shape. The second SphereFun
-callback took 103.8 → 52.1 ms. The first change from constant to variable
-ChebOp coefficients took 543.4 ms.
+Three alternating callback probes on the same CPU used the baseline
+and the final changes. Times are in milliseconds.
+
+| Callback | Baseline median (range) | Final median (range) |
+| --- | ---: | ---: |
+| New ChebFun | 429.3 (415.1–618.2) | 28.9 (28.2–29.6) |
+| New ChebFun2 | 428.3 (412.7–631.5) | 17.5 (17.5–17.8) |
+| ChebOp, previously exercised coefficient shape | 325.7 (318.0–351.2) | 15.6 (14.5–15.6) |
+| Second SphereFun | 102.5 (100.4–104.9) | 45.3 (44.9–46.3) |
+| ChebOp, first constant-to-variable transition | 913.6 (912.5–919.4) | 470.9 (467.0–473.0) |
 
 SnoopCompile found 111 → 100 Chebfun-caused Base invalidation pairs.
 The 124 method ambiguity pairs were identical. The AAAtrig trace spent
@@ -2667,17 +2693,41 @@ The four-case experiment that added a workload after loading the umbrella
 and FastTransforms reduced the median first-call total for seven related
 benchmark cases from 22.19 to 13.35 s. It added 6.38 MB of native code and
 took 46.3 s to precompile. The final extension also includes a small
-spherical Poisson solve. Its workload took 0.22 s to execute after
+spherical Poisson solve. Its workload took 0.23 s to execute after
 compilation. Each of the other measured workloads took at most 0.05 s.
 
-The 5× target requires another 16.10 s of first-call savings. AAAtrig,
-adaptive SphereFun, and quasimatrix QR now take 0.64, 0.68, and 1.00 s at
-their case medians. The largest remaining calls include the collocation
-BVP, classic ChebFun3, and Chebyshev differentiation matrix. The final
-build has 30.28 s of precompile headroom, and the quieter import
-measurement has about 80 ms of headroom. A second expansion with the
-measured precompile cost of the umbrella workload would exceed the
-build cap.
+Three alternating fresh-process pairs on CPU 10 isolated the paths changed
+by the final review. The comparison here starts from `b46cfb9`, the version
+with the same precompile workloads before the branches were deferred.
+Times are in seconds. All five benchmark fingerprints matched bit for bit.
+
+| Case | Before median (range) | After median (range) |
+| --- | ---: | ---: |
+| `diffmat_cheb` | 2.51 (2.44–2.52) | 1.18 (1.15–1.20) |
+| `diffmat_periodic` | 2.17 (2.15–2.60) | 1.41 (1.36–1.43) |
+| `chebfun3_classic` | 4.46 (3.70–4.85) | 3.27 (3.18–3.50) |
+| `linear_bvp_values` | 5.14 (5.05–5.39) | 4.92 (4.74–5.30) |
+| `chebop2_poisson` | 2.53 (2.46–2.55) | 2.50 (2.45–2.53) |
+
+The SnoopCompile trace for `diffmat_cheb` dropped from 1.92 to 1.11 s of
+inference. The trace for `linear_bvp_values` no longer contains inference
+of the mirrored FFT fallback (about 0.75 s before the deferral). Its
+remaining work includes linearization, boundary fitting and extrema.
+The classic ChebFun3 trace still compiles the adaptive slice constructor and
+its tolerance calculation. Adaptive DiskFun needs phase-two sampling and
+the real and complex Fourier transforms. Other large calls compile the
+edge detection and merge in `split_breakpoints`, the quotient refinement
+in `divide`, and the real and complex root computations in `roots_trig`.
+The quotient's median first call improved from 6.82 to 1.96 s. Across the
+86-case replays, the median for `diffmat_cheb` fell from 3.63 to 0.97 s,
+and `diffmat_periodic` went from 0.25 to 0.66 s when it took on the
+deferred Fourier compilation.
+
+Reaching 5× would require a further 11.21 s of savings from the sum of
+case medians. The clean build leaves about 8 s of headroom at +50%.
+The earlier workload experiment saved 8.84 s across its seven test cases
+and took 46.3 s to precompile. The remaining traces point to numerical
+paths the benchmarks exercise directly.
 
 ## Risks and open decisions
 

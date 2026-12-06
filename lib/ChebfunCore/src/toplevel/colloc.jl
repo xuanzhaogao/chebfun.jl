@@ -232,7 +232,17 @@ function trigcolloc_diffmat(N::Integer, m::Integer = 1)
         end
         column[1:2:end] .= -column[1:2:end]
         D = toeplitz(column)
-    elseif m == 3
+    elseif N isa Int && m isa Int
+        # Keep higher-order formulas out of the first inference of orders 1 and 2.
+        return Base.inferencebarrier(_trigcolloc_diffmat_highorder)(N, m, h, kk)::Matrix{Float64}
+    else
+        return _trigcolloc_diffmat_highorder(N, m, h, kk)
+    end
+    return pi^m .* D
+end
+
+function _trigcolloc_diffmat_highorder(N, m, h, kk)
+    if m == 3
         if isodd(N)
             cscc = csc.(kk .* h ./ 2)
             cott = cot.(kk .* h ./ 2)
