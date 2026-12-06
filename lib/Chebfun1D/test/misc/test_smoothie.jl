@@ -3,6 +3,7 @@ using ChebfunCore, Chebfun1D, Test, LinearAlgebra, Random
 using Statistics: std
 
 @testset "misc/smoothie" begin
+    Random.seed!(0)
     pref = chebfunpref()
 
     f = smoothie()

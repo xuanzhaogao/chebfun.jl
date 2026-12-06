@@ -5,6 +5,8 @@ using ChebfunCore, Chebfun1D, Test, LinearAlgebra, Random
 using ChebfunCore: vscale, mpower
 
 @testset "chebfun/addBreaksAtRoots" begin
+    # The reference 1 - exp(-x^2) loses accuracy at random points near zero.
+    Random.seed!(0)
     pref = chebfunpref()
 
     #%

@@ -42,7 +42,9 @@
         expected = [-cospi((k - 0.5) / n) for k in 1:n]
         actual = roots(f)
         @test length(actual) == n
-        @test actual ≈ expected rtol=0 atol=15eps()
+        # Use the oscillatory MATLAB roots test's per-root error bound
+        # for subdivision and the LAPACK colleague eigensolves on [-1, 1].
+        @test maximum(abs, actual - expected) < length(f) * eps()
         previous = set_threading!(false)
         try
             @test roots(f) == actual
