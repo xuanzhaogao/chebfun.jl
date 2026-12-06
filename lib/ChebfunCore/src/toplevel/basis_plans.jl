@@ -28,7 +28,9 @@ function _basis_init()
         # not record FastTransforms as a dependency of its top-level module.
         load_backend = () -> Base.require(_BASIS_FASTTRANSFORMS)
         if !was_loaded && _fft_has_thread_query()
-            _basis_backend[] = FFTW.set_num_threads(load_backend, FFTW.get_num_threads())
+            _basis_backend[] = _fft_preserve_single_threads() do
+                FFTW.set_num_threads(load_backend, FFTW.get_num_threads())
+            end
         else
             _basis_backend[] = load_backend()
             # FFTW 3.3.8 has no scoped setter. Undo the dependency's change

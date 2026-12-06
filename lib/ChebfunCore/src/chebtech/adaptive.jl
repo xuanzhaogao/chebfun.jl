@@ -393,17 +393,19 @@ end
 
 _chebtech_fit_transform(F, sample::_ChebtechNativeSampler, values, dir, threading) =
     _chebtech_series_transform(F, values, dir, threading)
-function _chebtech_fit_transform(F, sample::_ChebtechLegacySampler, values, ::Val{DIR}, threading) where {DIR}
-    T = _chebtech_series_tech(F)
+_chebtech_fit_transform(F, sample::_ChebtechLegacySampler, values, dir, threading) =
+    _chebtech_legacy_fit_transform(_chebtech_series_tech(F), values, dir, threading)
+
+function _chebtech_legacy_fit_transform(T, values, dir, threading)
     if size(values, 1) <= 1
         return values
     end
     if T === ChebTech2
-        # The legacy fit uses one-thread plans on the batched real-to-real route.
-        return narrowreal(_chebtech_transform(T, _chebtech2_fft_input(values), Val(DIR), threading;
-                                              r2r_threading=false))
+        # Keep one batched transform, with FFTW selecting threads by size.
+        return narrowreal(_chebtech_transform(T, _chebtech2_fft_input(values), dir, threading;
+                                              r2r_chunking=false))
     end
-    return narrowreal(_chebtech_data_transform(T, values, Val(DIR), threading))
+    return narrowreal(_chebtech_data_transform(T, values, dir, threading))
 end
 
 function _chebtech_fit_scales!(scales, values, finite_only)

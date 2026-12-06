@@ -224,7 +224,7 @@ function _coeff_times_main(f::AbstractMatrix, g::AbstractMatrix)
 end
 
 _coeff_times(f::AbstractMatrix, g::AbstractMatrix) =
-    _chebtech_product_transform(f, g, Float64, false)
+    _chebtech_product_transform(f, g, Float64, _execution_threading())
 
 # Multiplication in coefficient space is Toeplitz-plus-Hankel-plus-rank-one.
 # Embed the scaled Chebyshev columns in circulants, then extract the first
@@ -241,12 +241,12 @@ function _chebtech_circulant_coefficients(c::AbstractMatrix{T}) where {T}
     return out
 end
 
-function _chebtech_product_transform(f, g, ::Type{T}, _) where {T}
+function _chebtech_product_transform(f, g, ::Type{T}, threading) where {T}
     n = size(f, 1)
-    xprime = _fftcols(_chebtech_circulant_coefficients(g))
-    aprime = _fftcols(_chebtech_circulant_coefficients(f))
+    xprime = _fftcols(_chebtech_circulant_coefficients(g); threading)
+    aprime = _fftcols(_chebtech_circulant_coefficients(f); threading)
     spectrum = size(aprime) == size(xprime) ? (aprime .*= xprime) : aprime .* xprime
-    transformed = _mifftcols(spectrum)
+    transformed = _mifftcols(spectrum; threading)
     c = similar(transformed, n, size(transformed, 2))
     @inbounds for j in axes(c, 2)
         c[1, j] = 0.25 * transformed[1, j]

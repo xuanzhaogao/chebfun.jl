@@ -28,7 +28,7 @@ using ChebfunCore, FFTW, LinearAlgebra, Test
 
         cache = ChebfunCore._fft_workspace_cache()
         for (kind, len) in ((:r2c, 37), (:r2c, 5), (:fwd, 5), (:fwd, 37), (:fwd, 32))
-            ChebfunCore._fft_take(cache, (kind, len, 1))
+            ChebfunCore._fft_take(cache, (Float64, kind, len, 1))
         end
         status, task = FFTW.set_num_threads(3) do
             child = Threads.@spawn begin
@@ -407,7 +407,7 @@ end
         )
             offset = view(x, Base.IdentityUnitRange(2:48))
             packed = collect(offset)
-            C._fft_take(C._fft_workspace_cache(), (kind, length(offset), 1))
+            C._fft_take(C._fft_workspace_cache(), (Float64, kind, length(offset), 1))
             expected = reference(packed)
             task = FFTW.set_num_threads(3) do
                 child = Threads.@spawn f(offset)

@@ -38,7 +38,7 @@ _classname(x) = x isa Bool ? "logical" : x isa UInt8 ? "uint8" : x isa UInt16 ? 
 # MATLAB fft / ifft of one column, through the MATLAB-semantics FFT layer
 # (src/compat/fft.jl): r2c for real data, c2r for conjugate-symmetric inverse
 # transforms, division by N afterwards.
-function _fftvec(x::AbstractVector, threading::Bool=true)
+function _fftvec(x::AbstractVector, threading::Bool=_execution_threading())
     N = length(x)
     N == 0 && return ComplexF64[]
     all(v -> imag(v) == 0, x) && return _mfft_col(Float64.(real.(x)), threading)
@@ -48,7 +48,7 @@ end
 _isconjsym(x::AbstractVector) =
     imag(x[1]) == 0 && all(k -> x[k] == conj(x[length(x)-k+2]), 2:length(x))
 
-function _ifftvec(x::AbstractVector, threading::Bool=true)
+function _ifftvec(x::AbstractVector, threading::Bool=_execution_threading())
     N = length(x)
     N == 0 && return ComplexF64[]
     xc = ComplexF64.(x)
@@ -56,11 +56,14 @@ function _ifftvec(x::AbstractVector, threading::Bool=true)
     return _fft_c2c(xc, 1, threading) ./ N
 end
 
-function _fftcols(A::AbstractVecOrMat; inverse::Bool=false, matlab_batch::Bool=false, threading::Bool=true)
+function _fftcols(A::AbstractVecOrMat; inverse::Bool=false, matlab_batch::Bool=false,
+                  threading::Bool=_execution_threading())
     tr = inverse ? _ifftvec : _fftvec
     A isa AbstractVector && return tr(A, threading)
     if matlab_batch && _fft_matlab_batching()
-        return inverse ? mifft(A, nothing, 1) : mfft(A, nothing, 1)
+        input = _fft_prep(_fft_pack_axes(A))
+        return inverse ? _mifft_transform(input, nothing, false, threading) :
+                         _mfft_transform(input, nothing, threading)
     end
     out = Matrix{ComplexF64}(undef, size(A))
     for j in axes(A, 2)
@@ -68,11 +71,11 @@ function _fftcols(A::AbstractVecOrMat; inverse::Bool=false, matlab_batch::Bool=f
     end
     return out
 end
-_ifftcols(A) = _fftcols(A; inverse = true)
+_ifftcols(A; threading::Bool=_execution_threading()) = _fftcols(A; inverse=true, threading)
 
 # MATLAB ifft: real output when every column is conjugate symmetric.
-function _mifftcols(A::AbstractMatrix)
-    y = _ifftcols(A)
+function _mifftcols(A::AbstractMatrix; threading::Bool=_execution_threading())
+    y = _ifftcols(A; threading)
     for j in axes(A, 2)
         _isconjsym(view(A, :, j)) || return y
     end

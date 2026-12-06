@@ -1,5 +1,6 @@
 # From the repository root:
 # julia --project=docs docs/figures/make_figures.jl
+# Append --genoa-only to regenerate just the benchmark figure.
 using Chebfun, CairoMakie
 using CSV, Markdown
 
@@ -26,15 +27,21 @@ end
 
 function genoa_ratios()
     modes = (
-        ("single", "Single thread", :steelblue),
-        ("default", "Launcher defaults", :darkorange),
+        ("single", "Single thread"),
+        ("default", "Launcher defaults"),
     )
-    files = [CSV.File(joinpath(@__DIR__, "data", "genoa-$mode.csv")) for (mode, _, _) in modes]
+    data_dir = joinpath(@__DIR__, "data")
+    files = [CSV.File(joinpath(data_dir, "genoa-$mode.csv")) for (mode, _) in modes]
     areas = unique(first(files).area)
     labels = Dict("ode" => "ODE solvers", "chebfun2" => "Chebfun2",
                   "chebfun3" => "Chebfun3", "spin" => "SPIN")
-    fig = Figure(size=(920, 660), figure_padding=20)
-    for (col, ((_, title, color), rows)) in enumerate(zip(modes, files))
+    current_style = (; marker=:circle, color=:steelblue, markersize=7)
+    baseline_style = (; marker=:circle, color=:transparent, strokecolor=:gray45, strokewidth=1.3, markersize=10)
+    insufficient_style = (; baseline_style..., marker=:diamond)
+    fig = Figure(size=(920, 700), figure_padding=20)
+    for (col, ((mode, title), rows)) in enumerate(zip(modes, files))
+        baseline = CSV.File(joinpath(data_dir, "genoa-pre-phase2-$mode.csv"))
+        baseline_by_case = Dict(row.case => row for row in baseline)
         ax = Axis(fig[1, col]; title, xscale=log10, xlabel="MATLAB / Julia median time",
                   xticks=([0.01, 0.1, 1, 10], ["0.01×", "0.1×", "1×", "10×"]),
                   yticks=(eachindex(areas), [get(labels, a, uppercasefirst(a)) for a in areas]),
@@ -42,24 +49,35 @@ function genoa_ratios()
                   yticklabelsvisible=(col == 1), yticksvisible=false)
         hlines!(ax, [i + 0.5 for i in 1:length(areas)-1]; color=(:gray, 0.2), linewidth=1)
         vlines!(ax, [1.0]; color=:gray, linestyle=:dash, linewidth=1.5)
+        current_points, baseline_points, insufficient_points = Point2d[], Point2d[], Point2d[]
         for (i, area) in enumerate(areas)
             cases = filter(row -> row.area == area, rows)
             for (row, offset) in zip(cases, range(-0.28, 0.28; length=length(cases)))
-                if ismissing(row.matlab_over_julia)
-                    ratio = row.matlab_median_s / row.julia_median_s
-                    scatter!(ax, [ratio], [i + offset]; color=:white, marker=:diamond,
-                             strokecolor=color, strokewidth=1.5, markersize=9)
+                previous = baseline_by_case[row.case]
+                y = i + offset
+                push!(current_points, Point2d(row.matlab_over_julia, y))
+                if ismissing(previous.matlab_over_julia)
+                    ratio = previous.matlab_median_s / previous.julia_median_s
+                    push!(insufficient_points, Point2d(ratio, y))
                 else
-                    scatter!(ax, [row.matlab_over_julia], [i + offset]; color, markersize=7)
+                    push!(baseline_points, Point2d(previous.matlab_over_julia, y))
                 end
             end
         end
-        limits!(ax, 0.002, 20, length(areas) + 0.5, 0.5)
+        scatter!(ax, baseline_points; baseline_style...)
+        isempty(insufficient_points) || scatter!(ax, insufficient_points; insufficient_style...)
+        scatter!(ax, current_points; current_style...)
+        limits!(ax, 0.002, 30, length(areas) + 0.5, 0.5)
     end
+    Legend(fig[2, 1:2],
+           [MarkerElement(; current_style...), MarkerElement(; baseline_style...),
+            MarkerElement(; insufficient_style...)],
+           ["After follow-up", "Pre-Phase 2", "Pre-Phase 2, too few samples"];
+           orientation=:horizontal, framevisible=false)
     return fig
 end
 
-function make_figures()
+function make_figures(; genoa_only=false)
     mkpath(ASSET_DIR)
     @assert Base.get_extension(Chebfun, :ChebfunMakieExt) !== nothing
     set_theme!(Theme(
@@ -70,6 +88,8 @@ function make_figures()
         Lines=(; color=:steelblue, linewidth=2.3),
         Scatter=(; color=:steelblue, markersize=9),
     ))
+    save_figure("genoa-ratios", genoa_ratios(); svg=true)
+    genoa_only && return
     save_figure("quick-start", render_example("index.md", "Quick start"); svg=true)
     examples = (
         ("Runge function", "runge", true),
@@ -84,7 +104,6 @@ function make_figures()
     for (title, name, svg) in examples
         save_figure(name, render_example("examples.md", title); svg)
     end
-    save_figure("genoa-ratios", genoa_ratios(); svg=true)
 end
 
-make_figures()
+make_figures(; genoa_only=ARGS == ["--genoa-only"])

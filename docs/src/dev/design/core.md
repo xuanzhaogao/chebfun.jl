@@ -342,6 +342,9 @@ on old coefficients. Preserve exact parity zeros and endpoint handling.
 
 ### Transform plans
 
+The [Phase 2 follow-up](@ref "Follow-up fixes") records the final FFTW threading
+policy and supersedes the original planner restrictions below.
+
 Keep the warm-plan reuse from `c4aeabe` and its follow-ups. The existing
 FFT helper uses `num_threads=1` below `2^17` on supported backends. Replace
 that planning path to meet the shared-settings contract below. Use the
@@ -2416,15 +2419,23 @@ and extension runs in the table had zero failures or errors.
 
 ### Follow-up fixes
 
-FFTW.jl's per-plan thread keyword restores the caller's FFTW setting
-before returning. Transforms below 2^17 points, explicit serial calls and
-plans prepared for Julia workers use one FFTW thread. The serial policy
-also reaches both directions of the mirrored Chebyshev FFT. Eligible
-automatic transforms outside Julia workers can use the caller's count
-even with one Julia thread. Cache keys distinguish the selected count.
-A busy planner lock allows an already prepared plan or a serial fallback.
-A later call retries planning. FFTW 3.3.8 retains its original
-single-threaded grouping.
+Core uses FFTW.jl's per-plan thread keyword and restores the caller's
+single- and double-precision planner counts before releasing the lock.
+Core also preserves both counts when it initializes FastTransforms.
+Transforms below 2^17 points, explicit serial calls and plans prepared
+for Julia workers use one FFTW thread. Eligible automatic transforms
+outside Julia workers use the caller's count for the transform precision,
+even with one Julia thread. The operation's threading policy carries through
+both directions of the mirrored Chebyshev FFT, double-precision
+multiplication, Chebyshev quadrature weights and legacy quotient refinement.
+Legacy second-kind fits and quotient grid evaluations keep their full-column
+REDFT00 batches and select the FFTW count by batch size.
+
+Plan cache keys distinguish precision and thread count. Julia 1.11
+creates fresh plans when planning is available. Process-local plan reuse
+starts with Julia 1.12. A busy planner lock allows an already prepared
+plan or a serial fallback. A later call retries planning. FFTW 3.3.8
+retains its original single-threaded grouping.
 
 On this host with FFTW 3.3.11 configured for eight threads, the Gaussian,
 second derivative, ball Helmholtz and Runge cases again matched the R2025a
@@ -2480,43 +2491,50 @@ The follow-up moves the legacy Fourier and Jacobi work out of Core
 and trims the duplicated transform and native-precision exercises
 in the extension. The combined Core compiler time fell by 29.5 s.
 
-The review rerun compared `6ff7132` with the final policy fixes. Strict
-local precompile with cached dependencies took 575 → 391 s while other
-suites ran. Local package images grew from 223.40 to 224.60 MB. Three
-fresh one-thread processes per revision measured cached import at
-3.88 → 4.15 s, direct first `trigtech(cospi)` calls at 409 → 402 ms
-and the wrapped Jacobi call at 1.492 → 1.498 s. None of the six
-first-call medians increased by more than 2%.
+Matched strict builds from `main` at `82a429b` used one worker on CPUs
+8–11 and cached third-party dependencies. Local precompile took 271 → 258 s
+and package images used 229.8 → 225.7 MB. Core took 75.7 → 34.9 s and its
+FastTransforms extension took 63.1 → 82.1 s. With these images, cached
+import took 3.86 → 4.06 s and the first `trigtech(cospi)` call took
+2.99 → 0.40 s. The separate replay of the multiplication, quadrature and
+legacy fit fixes against `16b6554` kept all six first-call median increases
+within 4.9%. The wrapped Jacobi call took 2.43 → 2.41 s.
 
-The review replay used the full launcher sampling policy and CPUs 8–15.
-Both revisions use the archived R2025a reference for each mode. The
-MATLAB/Julia geometric mean was 2.67 → 2.97× in `single` and
-1.55 → 3.39× in `default`. Agreements were 86 → 86 and 82 → 86
-out of 86 cases, respectively. Default mode used eight Julia, BLAS and
-FFTW threads.
+The planner precision follow-up kept the earlier latency gains. Three
+paired fresh processes per revision on CPU 2 measured 10.03 → 9.87 ms
+for DCT-II and 463 → 444 ms for `trigtech(cospi)` against `6035b32`.
+The isolated Jacobi call took 1.48 → 1.47 s. Median cached import across
+the six probes took 3.99 → 4.17 s. A fresh strict pair against `82a429b`
+with two workers and concurrent suites took 399 → 419 s for the umbrella
+and 184 → 160 s for the Core and extension compiler subprocesses combined.
+
+The full launcher replay compares `main` at `82a429b` with the final
+fixes. Each mode uses the same R2025a timings for both revisions. The
+MATLAB/Julia geometric mean was 2.69 → 3.07× in `single` and
+1.65 → 2.48× in `default`. Agreements were 86 → 86 and 82 → 86 out of
+86 cases, respectively. Default mode used eight Julia, BLAS and FFTW
+threads. Both revisions used CPUs 4–11, with test suites running
+concurrently.
 
 | Case | Single before → after (ms) | Default before → after (ms) |
 | --- | ---: | ---: |
-| DCT-I | 24.01 → 23.54 | 148.81 → 6.70 |
-| DCT-II | 3.47 → 3.43 | 42.71 → 0.76 |
-| `chebfun2_roots` | 17.70 → 15.11 | 50.79 → 15.87 |
-| `ballfun_cartesian` | 174.84 → 175.47 | 640.69 → 197.41 |
+| DCT-I | 24.18 → 23.60 | 173.43 → 6.27 |
+| DCT-II | 3.52 → 3.40 | 48.94 → 1.48 |
+| `chebfun2_roots` | 17.99 → 16.27 | 59.19 → 19.11 |
+| `ballfun_cartesian` | 178.90 → 181.85 | 713.79 → 215.31 |
 
-The concurrent single-thread replay on CPU 2 also matched 86 cases
-and had a geometric mean of 2.00×. The CPU 8–15 reports are in
-`/tmp/codex-p2fix/bench-before` and
-`/tmp/codex-p2fix/fix-round1/{bench-isolated/single,bench-paired/default}`.
+The reports are in
+`/tmp/codex-p2fix/fix-round3/{paired-main,paired-head}`.
 
-The 46 numerical umbrella components passed 13,495 checks, with two
-inherited broken entries. Standalone Core passed 6,094 checks with
-bundled FFTW and 5,886 with system FFTW 3.3.8. The review reruns of the
-eight-Julia-thread native suite each passed 2,253 checks with FFTW set to
-one and eight, respectively.
-The separate FFTW 3.3.8 bit-parity fixture passed 107 checks with
-`--depwarn=error` after moving the FastTransforms lookups inside
-`invokelatest`. These runs had zero failures or errors. The other five
-standalone packages passed their suites, with the two inherited broken
-entries in Multivariate.
+The 46 numerical umbrella components passed 13,496 checks, with two
+inherited broken entries. Standalone Core passed 6,143 checks with
+bundled FFTW and 5,886 with system FFTW 3.3.8. Both eight-Julia-thread native
+runs passed 2,301 checks with FFTW set to one and eight, respectively.
+The process that loaded FastTransforms before Core passed all 17 planner
+checks. The FFTW 3.3.8 bit-parity fixture passed 107 checks with
+`--depwarn=error`. The other five standalone packages passed their suites,
+with two inherited broken entries in Multivariate. These runs had zero
+failures or errors.
 
 ## Risks and open decisions
 
