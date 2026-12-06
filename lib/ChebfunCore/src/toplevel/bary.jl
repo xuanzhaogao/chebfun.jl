@@ -45,7 +45,7 @@ function bary(x, fvals::AbstractVecOrMat, xk = nothing, vk = nothing)
         _chebtech_legacy_barycentric!(fx, xv, F, xk, vk)
     end
     for k in findall(isnan, view(fx, :, 1))
-        index = findfirst(==(xv[k]), xk)
+        index = findfirst(==(xv[k]), vec(xk))
         if index !== nothing
             fx[k, :] = F[index, :]
         end
@@ -177,8 +177,11 @@ end
 # The legacy small-batch formula keeps its BLAS dot product and sum order.
 function _chebtech_barycentric_blas!(dest, x, values, nodes, weights)
     for j in eachindex(x)
-        xx = weights ./ (x[j] .- nodes)
-        dest[j, :] = (transpose(xx) * values) ./ sum(xx)
+        xx = vec(weights ./ (x[j] .- nodes))
+        denom = msum(xx)
+        for k in axes(values, 2)
+            dest[j, k] = (transpose(xx) * view(values, :, k)) / denom
+        end
     end
     return dest
 end

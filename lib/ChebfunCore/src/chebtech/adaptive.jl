@@ -162,6 +162,16 @@ function _chebtech_same_samples(batch::C, values::C) where {C<:AbstractVecOrMat}
     return batch
 end
 
+# Keep an explicit value type visible to inference across the grid sampler call.
+struct _ChebtechInitialSampler{O,T}
+    op::O
+    value_type::T
+end
+_ChebtechInitialSampler(op::O, ::Type{T}) where {O,T} =
+    _ChebtechInitialSampler{O,Type{T}}(op, T)
+(s::_ChebtechInitialSampler)(x::Vector{R}) where {R} =
+    _chebtech_native_sample(s.op, x, R, s.value_type)
+
 struct _ChebtechNativeSampler{O,C}
     op::O
     layout::C
@@ -233,8 +243,8 @@ function _chebtech_initial_fit(F, op::O, o::ApproximationOptions{R}, value_type)
             _chebtech_extrapolation_error()
         end
         # Fixed-length construction samples the entire selected grid.
-        values = _chebtech_sample_grid(T,
-            z -> _chebtech_native_sample(op, z, R, value_type), x, !fixed && o.extrapolate)
+        sample = _ChebtechInitialSampler(op, value_type)
+        values = _chebtech_sample_grid(T, sample, x, !fixed && o.extrapolate)
         return values, false
     end
     values, give_up = o.refinement(op, nothing, o)

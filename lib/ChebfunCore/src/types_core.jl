@@ -79,10 +79,34 @@ Wrap a function `f` that is *vectorised*: `f(x::Vector)` returns a vector (or
 an n x m matrix for array-valued functions).  Plain Julia functions passed to
 constructors are instead evaluated pointwise (`f.(x)`).
 """
-struct VecOp{F} <: Function
+struct VecOp{F,S} <: Function
     f::F
+    sample::S
+
+    function VecOp{F}(f) where {F}
+        op = convert(F, f)
+        sample = _vecop_typed_closure(op)
+        return new{F,typeof(sample)}(op, sample)
+    end
+    VecOp(f::F) where {F} = VecOp{F}(f)
 end
-(v::VecOp)(x) = v.f(x)
+(v::VecOp{F,Nothing})(x) where {F} = v.f(x)
+(v::VecOp)(x) = v.sample(x)
+
+# Julia 1.11 widens a captured type to DataType, losing the shape of a
+# broadcast that uses it as a conversion function. Preserve it as Type{T}
+# when each field of the anonymous closure has its own type parameter.
+@generated function _vecop_typed_closure(f::F) where {F}
+    F <: Function && !ismutabletype(F) && startswith(String(nameof(F)), "#") &&
+        DataType in fieldtypes(F) || return :(nothing)
+    wrapper = Base.typename(F).wrapper
+    signature = Base.unwrap_unionall(wrapper)
+    signature.types == signature.parameters || return :(nothing)
+    fields = [:(getfield(f, $i)) for i in 1:fieldcount(F)]
+    params = [fieldtype(F, i) === DataType ? :(Type{$(fields[i])}) : fieldtype(F, i)
+              for i in eachindex(fields)]
+    return Expr(:new, :($wrapper{$(params...)}), fields...)
+end
 
 """
     ValsCoeffs(values, coeffs)

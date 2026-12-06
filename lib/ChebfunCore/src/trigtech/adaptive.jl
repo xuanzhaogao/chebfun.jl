@@ -108,7 +108,7 @@ function _trigtech_initial_fit(op::O, o::ApproximationOptions{R}, value_type) wh
         else
             Int(min(o.max_length, _trigtech_resampling_length(0, o.min_samples)))
         end
-        sample = x -> _chebtech_native_sample(op, x, R, value_type)
+        sample = _ChebtechInitialSampler(op, value_type)
         x = fixed === nothing ? _trigtech_fit_nodes(n, R) : _trigtech_nodes(n, R)
         return n == 0 ? (sample(x), false) : (_trigtech_full_samples(sample, x), false)
     end
