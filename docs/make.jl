@@ -41,6 +41,7 @@ makedocs(
             "Architecture" => "dev/architecture.md",
             "Roadmap" => "dev/roadmap.md",
             "ChebfunCore design proposal" => "dev/design/core.md",
+            "Architecture simplification" => "dev/design/simplify.md",
             "Validation" => "dev/validation.md",
             "Porting notes" => "dev/porting_notes.md",
         ],
