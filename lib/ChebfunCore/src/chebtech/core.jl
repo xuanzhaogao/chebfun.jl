@@ -322,20 +322,24 @@ Base.@nospecializeinfer function _chebtech_legacy_populate(f::T, @nospecialize(o
         data.vscale = mmax(data.vscale, mmax(abs.(valuesTemp)))
 
         # Extrapolate out NaNs:
-        values, maskNaN, maskInf = extrapolate(f, values)
-        values = _chebtech_requested_values(values, sampler.value_type)::NumMat
+        hook_values, maskNaN, maskInf = extrapolate(f, values)
+        values = _chebtech_requested_values(hook_values, sampler.value_type)::NumMat
 
         # Compute the Chebyshev coefficients:
         coeffs = vals2coeffs(T, values)
         setfield!(f, :coeffs, _chebtech_requested_values(coeffs, sampler.value_type))
 
         # Check for happiness:
-        ishappy, cutoff = happinessCheck(_chebtech_legacy_real(f), op, narrowreal(values), data, pref; sampler)
+        ishappy, cutoff = happinessCheck(_chebtech_legacy_real(f), op, hook_values, data, pref; sampler)
 
         if ishappy
             # Normalize the cutoff returned by the legacy hook before truncation.
             n = Int(cutoff)::Int
-            setfield!(f, :coeffs, _chebtech_fit_truncate(f.coeffs, n))
+            if n != length(f)
+                # A custom happiness hook can retain the untruncated fit.
+                f = copy(f)
+                setfield!(f, :coeffs, _chebtech_fit_truncate(f.coeffs, n))
+            end
             break
         end
 

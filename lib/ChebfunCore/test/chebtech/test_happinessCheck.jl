@@ -47,6 +47,42 @@ end
     @test feval(f, 0.25) ≈ 10.0625 atol=8eps(10.0625)
 end
 
+@testset "Legacy cutoff preserves the fit retained by a happiness hook" begin
+    for tech in (ChebTech1, ChebTech2)
+        retained = Ref{tech}()
+        function check(f, values, data, pref)
+            size(values, 1) < 3 && return false, size(values, 1)
+            retained[] = f
+            return true, 2
+        end
+        pref = MStruct(minSamples=1, refinementFunction="resampling",
+                       sampleTest=false, happinessCheck=check)
+        f = make(tech, x -> 1 + x^2, nothing, pref)
+        @test f.ishappy && length(f) == 2
+        @test f !== retained[]
+        @test !retained[].ishappy && length(retained[]) == 3
+        @test feval(retained[], 1.0) == 2.0
+    end
+end
+
+@testset "Legacy happiness hook keeps the sample type through extrapolation" begin
+    for tech in (ChebTech1, ChebTech2), min_samples in (1, 2)
+        sample_types = DataType[]
+        function check(f, values, data, pref)
+            push!(sample_types, typeof(values))
+            @test all(==(2.0), values)
+            return size(values, 1) >= 2, 2
+        end
+        pref = MStruct(minSamples=min_samples, refinementFunction="resampling",
+                       sampleTest=false, happinessCheck=check)
+        f = make(tech, x -> x > 0.6 ? complex(NaN, 1.0) : 2.0, nothing, pref)
+        expected = min_samples == 1 ? [Matrix{Float64}, Matrix{ComplexF64}] : [Matrix{ComplexF64}]
+        @test sample_types == expected
+        @test f.ishappy && length(f) == 2
+        @test f.coeffs isa Matrix{Float64}
+    end
+end
+
 @testset "chebtech/happinessCheck" begin
     inputPref = techPref(ChebTech2)
     for (n, testclass) in enumerate((ChebTech1, ChebTech2))

@@ -1213,6 +1213,9 @@ roots unless specified.
    default entry when `ChebFun{T,R,N}` lands. Remove the Gate 1
    narrowing at ChebTech object assembly and update real-only operations
    such as `measure` to consume exactly real data from typed storage.
+   Revisit legacy resampling when a `VecOp` returns 32 rows for a
+   33-point request. Both the base and Gate 1 repeat that grid when
+   the fit remains unhappy.
    Rewrite Core `types_core.jl`, `pref/*`,
    `chebtech/{series*,adaptive,core,arith,calculus,evaluation,roots,include}.jl`,
    `trigtech/{series*,adaptive,arith,calculus,core,feval,include}.jl`,
@@ -2962,3 +2965,52 @@ All entries below are in milliseconds and exclude import and fixture setup.
 | `gallery_wiggly` | 60.9 | 77.9 | 56.6 | 71.9 | 904.8 | 879.7 |
 | `gallery_gaussian` | 79.6 | 124.6 | 74.9 | 119.1 | 995.4 | 1062.0 |
 | `gallery_seismograph` | 54.4 | 88.4 | 52.1 | 85.8 | 905.6 | 902.0 |
+
+#### Happiness hook compatibility
+
+When a legacy happiness hook accepts a different length, the compatibility
+fit copies the temporary ChebTech and resizes the copy in its current
+coefficient type. For both grid kinds, a hook that accepts two coefficients
+for `1 + x^2` retains the original unhappy, three-coefficient fit with
+value `2.0` at `x = 1`.
+
+The compatibility path passes the extrapolator's output directly to the
+happiness check. In the shared fit, the legacy hook receives the extrapolated
+samples in the type selected before replacing nonfinite entries. A grid
+that includes `complex(NaN, 1.0)` can therefore give the hook a complex
+matrix even when its extrapolated values are exactly real. The native hook
+keeps its typed samples. The default fit applies the coefficient narrowing
+rule at final assembly. R2025a agrees on the retained fit and extrapolated
+values and reports the extrapolated array as real on this fixture. The Julia
+hook keeps the matrix element type observed on the Julia base.
+
+The 26 new regression checks cover both Chebyshev kinds, including the
+compatibility and shared fitting paths for exceptional complex samples.
+The targeted JET and typed IR probe covers the legacy convergence
+adapter, its opaque call, and the shared fit for both kinds and both
+numeric types on Julia 1.13.4 and 1.11.9. The adapter had no JET findings.
+The fit retains the annotated opaque calls and inherited library
+diagnostics. The round adds ten tracked Core source lines, bringing Core
+to 22,422. The other package totals are as shown above.
+
+The 417-signature sweep passed all 271 return-type checks per Julia
+version. The prototype replay passed 766 checks. All 81 coefficient
+matrices kept their numeric bits, with the four existing storage
+differences confined to explicitly typed fits. Fresh Julia benchmark
+outputs matched the retained 86 R2025a results and 930 base coefficient
+arrays in both thread configurations.
+
+Five alternating first-call pairs on CPU 3 gave default and mapped
+constructor medians of 461.69 → 362.88 ms and 478.76 → 372.45 ms.
+The largest subsequent callback time on Gate 1 was 47.60 ms. The median
+cached imports were 4.924 → 5.043 s and 4.983 → 5.053 s, respectively.
+The paired cold builds used CPUs 4 and 5 with two precompile tasks and
+89 staged dependency images. Wall time was 616.23 → 648.01 s and the ten
+local package and extension images totaled 308.06 → 302.21 MiB. The
+46-component dispatcher passed 13,675 assertions with two existing skips.
+
+The 86-case first-call sums fell from 65.99 to 51.17 s on one thread and
+from 49.90 to 40.21 s on eight. With fresh warm retests, the geometric
+means were 0.901 and 0.870 and the largest case ratios were 1.098 and
+1.131, respectively. The paired benchmark outputs and isolated first-call
+table are under `/tmp/codex-simplify1/fix9/bench`.

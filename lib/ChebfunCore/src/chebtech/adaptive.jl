@@ -807,7 +807,7 @@ end
             check_scale .= mmax.(check_scale, sample_scale)
         end
         happy, cutoff, tol = _chebtech_convergence_check(F, callbacks, coeffs, safe,
-            hscale, check_scale, sample_scale, rtol, o, envelope)
+            hscale, check_scale, sample_scale, rtol, o, envelope, values)
         if happy && o.sample_test
             # MATLAB normalizes the tolerance width for chopping only.
             sample_tol = callbacks.legacy ? o.rtol : rtol
@@ -870,12 +870,16 @@ function _chebtech_sample_test(callbacks, coeffs, hscale::R, scale, sample_scale
     return !isempty(columns)
 end
 
-function _chebtech_convergence_check(F::Type{S}, callbacks, coeffs, values, hscale::R, scale,
-                                    sample_scale, rtol, o, envelope) where {S,R}
+function _chebtech_convergence_check(F::Type{S}, callbacks, coeffs, values::C, hscale::R, scale,
+                                    sample_scale, rtol, o, envelope, sampled::C=values) where {S,R,C}
     converge = callbacks.converge
     if converge !== nothing
-        # This opaque call invokes the user-supplied convergence test.
-        result = converge(coeffs, values, scale, hscale)
+        # These opaque calls invoke the legacy and native convergence hooks.
+        result = if converge isa Core.OpaqueClosure{Tuple{C,C,Vector{R},C}}
+            converge(coeffs, values, scale, sampled)
+        else
+            converge(coeffs, values, scale, hscale)
+        end
         return result.happy, result.cutoff, result.tolerance
     elseif o.convergence === _StandardConvergence
         return _chebtech_standard_fit(coeffs, hscale, scale, sample_scale, rtol, envelope)
@@ -1188,15 +1192,17 @@ Base.@nospecializeinfer function _chebtech_legacy_hook_packets(::Type{T}, @nospe
     converger = if check_hook === nothing
         nothing
     else
-        check = (coeffs, values, scale, _) -> begin
+        check = (coeffs, values, scale, sampled) -> begin
             f = T()
             setfield!(f, :coeffs, narrowreal(coeffs))
             check_data = copy(data)
             check_data.vscale = rowmat(copy(scale))
-            happy, cutoff = _chebtech_call_legacy_check(check_hook, f, narrowreal(values), check_data, pref)
+            # The legacy extrapolator selects its storage before replacing NaNs or Infs.
+            hook_values = eltype(C) <: Complex && all(isreal, sampled) ? real.(values) : values
+            happy, cutoff = _chebtech_call_legacy_check(check_hook, f, hook_values, check_data, pref)
             return _ChebtechConvergenceResult{Float64}(happy, happy ? Int(cutoff) : 0, nothing)
         end
-        _chebtech_batch_callback(check, _ChebtechConvergenceResult{Float64}, Tuple{C,C,Vector{Float64},Float64})
+        _chebtech_batch_callback(check, _ChebtechConvergenceResult{Float64}, Tuple{C,C,Vector{Float64},C})
     end
     return refiner, converger
 end
