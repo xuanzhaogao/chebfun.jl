@@ -8,17 +8,12 @@ uses the original tolerances in its ported tests.
 
 ## Installation
 
-Julia 1.11 or later is required. From a checkout of the monorepo, run
+Julia 1.13 or later is required. From a checkout of the monorepo, run
 
 ```julia
 using Pkg
 Pkg.develop(path="/path/to/chebfun.jl")
 ```
-
-On Julia 1.11, if you previously installed Chebfun with `Pkg.add(url=...)`,
-run the checkout command above in the same environment. This switches the
-installation to the checkout so Julia can resolve the local packages under
-`lib/`.
 
 ## Quick start
 
@@ -77,7 +72,7 @@ Run `make init` from the repository root to set up all local environments.
 Use `make test` for the numerical suites, `make test COMPONENTS="chebtech1 chebtech2"`
 for selected components, `make test-spin` for a standalone package, or
 `make test-umbrella` for a quick smoke run. Set `JOBS` to change the default
-of four parallel test processes, or select Julia with `make JL="julia +1.11"`.
+of four parallel test processes, or select Julia with `make JL="julia +1.13"`.
 Use `make coverage` to collect coverage and `make update` to refresh
 dependencies within their compatibility bounds. Run `make docs` to build
 the documentation, `make serve` to preview it with LiveServer, or `make help`

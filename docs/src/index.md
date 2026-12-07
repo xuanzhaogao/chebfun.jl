@@ -8,7 +8,7 @@ follows Chebfun's algorithms and uses the original test tolerances.
 
 ## Installation
 
-Use Julia 1.11 or later. Clone the repository and develop the checkout in
+Use Julia 1.13 or later. Clone the repository and develop the checkout in
 your Julia environment.
 
 ```julia
