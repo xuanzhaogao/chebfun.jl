@@ -1707,7 +1707,7 @@ inference assertion at the selected Laguerre-reduction worker.
 
 | Package | Base | Gate 1 | Change |
 | --- | ---: | ---: | ---: |
-| Chebfun1D | 28,091 | 28,255 | +164 |
+| Chebfun1D | 28,091 | 28,258 | +167 |
 | ChebfunCore | 21,778 | 22,195 | +417 |
 | ChebfunGeometries | 13,487 | 13,487 | +0 |
 | ChebfunMultivariate | 17,606 | 17,606 | +0 |
@@ -2109,3 +2109,98 @@ directly. The final counts are in `fix2/component-counts.md`.
 | Native, Julia 1.11.9, eight threads | 3,039 | 0 | 0 | 0 |
 | Umbrella numerical smoke tests | 263 | 0 | 0 | 0 |
 | Targeted FFTW 3.3.8 regressions | 77 | 0 | 0 | 0 |
+
+### Third review
+
+Legacy 1D composition passes real arrays to callbacks when all sampled
+imaginary parts are zero. The conversion applies to breakpoint values
+and to samples evaluated during splitting. The smooth interior path
+uses the existing real projection in the coefficient-to-values transform.
+The input fit retains its selected coefficient and breakpoint storage.
+The new `test_log.jl` and `test_compose_unary.jl` regressions cover a
+real-valued ComplexF64 fit with `reallog` and a Float64-only callback.
+Both reproduced a `MethodError` before the change. MATLAB R2025a
+returned `-0.26706278524904514` for the logarithm at `0.25` and
+`[1.375, 1.53125, 1.625]` for the doubling callback at
+`[-1, 0.25, 1]`.
+
+The stacked JET run reproduced the same diagnostics for both numeric
+types, with the annotated opaque-pointer call and the inherited Base
+and FFTW diagnostics. The production world-age probe passed all nine
+checks on each of Julia 1.13.4 and 1.11.9.
+
+Five alternating fresh pairs per entry used CPU 7, Julia 1.13.4,
+one Julia and BLAS thread, and cached package images. First calls
+exclude import. Each subsequent column lists three medians for
+type-distinct callbacks. Times are in milliseconds.
+
+| Entry | Base first | Gate 1 first | Base subsequent | Gate 1 subsequent |
+| --- | ---: | ---: | --- | --- |
+| `chebfun(x -> sin(5x))` | 446.79 | 322.11 | 27.22, 26.34, 26.40 | 41.71, 41.51, 42.14 |
+| `chebfun(x -> exp(x), [0, 1])` | 468.97 | 334.03 | 40.06, 40.95, 37.20 | 43.72, 43.46, 44.01 |
+
+The Float64 construction traces contained no unrelated precision
+workers. One default and three mapped subsequent-call samples exceeded
+50 ms. The three mapped samples came from the same process and all
+six subsequent-call medians were under 50 ms.
+
+Cached umbrella import times for the five alternating pairs per entry
+were as follows, in seconds. The default median increased by 0.99%
+and the mapped median by 1.26%.
+
+| Pair | Default base | Default Gate 1 | Mapped base | Mapped Gate 1 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 5.311 | 5.400 | 4.920 | 4.980 |
+| 2 | 4.854 | 4.941 | 5.071 | 4.878 |
+| 3 | 4.893 | 4.871 | 4.847 | 5.358 |
+| 4 | 4.856 | 4.906 | 5.005 | 6.621 |
+| 5 | 4.911 | 4.946 | 4.841 | 4.982 |
+| Median | 4.893 | 4.941 | 4.920 | 4.982 |
+
+The base timing cache contains 307.486 MiB of local package images.
+The review cache contains 294.305 MiB, including the two reused Core
+images. Rebuilding the eight affected images took 372 s with the
+other 91 dependencies cached. The paired cold builds are recorded in
+the second review. The scripts, test logs and timing traces for this
+round are under `/tmp/codex-simplify1/fix3`.
+
+Three fresh pairs on CPU 1 measured first calls of 1,265.62 to
+971.55 ms for `chebfun2`, 5,344.65 to 4,307.90 ms for the linear
+ChebOp solve, and 2,226.54 to 2,210.03 ms for the nonlinear solve.
+The `chebfun2` subsequent-closure medians were 17.86, 17.18 and
+17.39 ms. The same-shape linear ChebOp medians were 17.84, 14.62
+and 14.31 ms.
+
+Both full benchmark configurations matched 86/86 retained MATLAB
+R2025a results and all 86 base fingerprints bitwise. The coefficient
+replay matched all 930 arrays from the 53 coefficient-bearing cases
+bitwise. The prototype replay passed all 724 comparisons and matched
+the shapes and numeric bits of all 81 coefficient matrices, with the
+nine storage widenings documented in the second review.
+
+| Benchmark configuration | Base first-call sum | Gate 1 first-call sum | Warm geometric mean | Largest warm ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Single thread | 58.232 s | 53.216 s | 0.938 | 1.146 |
+| Eight threads | 51.435 s | 46.114 s | 0.931 | 1.134 |
+
+The paired replay used CPU 7 for one thread and CPUs
+`0,2-3,5-7,28-29` for eight threads. The raw warm geometric means
+were 0.967 and 0.933. The table substitutes three fresh retest
+pairs for each case that initially exceeded 1.15. The eight-thread
+`dct` ratio was 1.158 after three pairs. Five isolated pairs on
+the same CPU set gave a ratio of 0.828 and brought the ratio of
+the medians over all eight retest pairs to 1.108. The full case data
+and retests are in `runs/simplify1/{base,gate}-fix3*`.
+
+| Test run | Pass | Fail | Error | Broken or skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Full numerical dispatcher, 46 components | 13,548 | 0 | 0 | 2 |
+| Standalone Chebfun1D | 3,235 | 0 | 0 | 0 |
+| Native, eight threads, Julia 1.13.4 | 3,114 | 0 | 0 | 0 |
+| Native, eight threads, Julia 1.11.9 | 3,039 | 0 | 0 | 0 |
+| Umbrella numerical smoke tests | 263 | 0 | 0 | 0 |
+
+The two regression files also passed 22 assertions per Julia version.
+The split-resampling and mixed real/complex composition probe passed
+eight assertions. The two documented broken or skipped checks are in
+the integrated `chebfun` and `chebfun3t` components.

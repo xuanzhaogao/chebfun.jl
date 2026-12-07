@@ -85,8 +85,11 @@ end
 
 # MATLAB feval(op, V) for a matrix of values V (op applied elementwise or
 # called on the whole array if it is a VecOp).
-_compose_evalvals(op, V::AbstractMatrix) = floatmat(applyelem(op, V))
-_compose_evalvals(op, V::AbstractMatrix, W::AbstractMatrix) = floatmat(applyelem(op, V, W))
+# A fit can retain complex storage for real values. Give legacy callbacks
+# real arguments at breakpoints and when splitting resamples a piece.
+_compose_evalvals(op, V::AbstractMatrix) = floatmat(applyelem(op, narrowreal(V)))
+_compose_evalvals(op, V::AbstractMatrix, W::AbstractMatrix) =
+    floatmat(applyelem(op, narrowreal(V), narrowreal(W)))
 
 # A name for op in warning messages (MATLAB func2str).
 _compose_opname(op) = try
