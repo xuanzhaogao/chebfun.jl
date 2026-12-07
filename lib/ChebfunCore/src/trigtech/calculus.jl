@@ -270,9 +270,9 @@ function compose(f::TrigTech, op, g = nothing, data = nothing, pref = nothing)
     end
     if pref.refinementFunction isa Union{AbstractString,Symbol}
         if nfuns == 1
-            newop = VecOp(x -> _tt_applyop(op, _tt_fevalmat(f, x)))
+            newop = VecOp(x -> _tt_applyop(op, narrowreal(_tt_fevalmat(f, x))))
         else
-            newop = VecOp(x -> _tt_applyop(op, _tt_fevalmat(f, x), _tt_fevalmat(g, x)))
+            newop = VecOp(x -> _tt_applyop(op, narrowreal(_tt_fevalmat(f, x)), narrowreal(_tt_fevalmat(g, x))))
         end
     else
         newop = op

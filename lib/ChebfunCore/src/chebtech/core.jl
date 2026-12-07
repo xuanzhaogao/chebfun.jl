@@ -179,6 +179,7 @@ Base.@nospecializeinfer function _chebtech_construct(T::Type{<:ChebTech}, @nospe
         sampler = _ChebtechLegacySampler(op, data)
         n = Int(pref.fixedLength)::Int
         op = _chebtech_sample(sampler, _chebtech_fit_nodes(T, n, Float64), 0, _ChebtechFullGrid)
+        _chebtech_initial_storage!(data, op, sampler.value_type)
     end
 
     # Actual construction takes place here:
@@ -291,15 +292,18 @@ Base.@nospecializeinfer function populate(f::ChebTech, @nospecialize(op), data =
     return _chebtech_legacy_populate(f, op, data, pref)
 end
 
-Base.@nospecializeinfer function _chebtech_legacy_populate(f, @nospecialize(op), data, pref, first_values=nothing)
-    T = typeof(f)
+Base.@nospecializeinfer function _chebtech_legacy_populate(f::T, @nospecialize(op), data, pref,
+        first_values::Union{Nothing,NumMat}=nothing) where {T<:ChebTech}
     sampler = _ChebtechLegacySampler(op, data)
     values = zeros(0, 0)
     ishappy = false
     while true
         # Call the appropriate refinement routine:
         if first_values === nothing
-            values, giveUp = refine(T, op, values, pref; sampler)
+            values, giveUp = refine(T, op, values, pref; sampler)::Tuple{NumMat,Bool}
+            if sampler.value_type === nothing && _chebtech_initial_storage!(data, values, nothing) !== nothing
+                sampler = _ChebtechLegacySampler(op, data)
+            end
             giveUp && break
         else
             values = first_values
@@ -313,7 +317,7 @@ Base.@nospecializeinfer function _chebtech_legacy_populate(f, @nospecialize(op),
 
         # Extrapolate out NaNs:
         values, maskNaN, maskInf = extrapolate(f, values)
-        values = _chebtech_requested_values(values, sampler.value_type)
+        values = _chebtech_requested_values(values, sampler.value_type)::NumMat
 
         # Compute the Chebyshev coefficients:
         coeffs = vals2coeffs(T, values)
@@ -356,7 +360,10 @@ Base.@nospecializeinfer function refine(T::Type{<:ChebTech}, @nospecialize(op), 
         if !giveUp && sampler.strict_shape && !isempty(values) && size(raw, 2) != size(values, 2)
             throw(DimensionMismatch("custom refinement changed the component width"))
         end
-        if !giveUp && sampler.value_type === Float64 && _chebtech_has_complex(raw)
+        if sampler.detect_complex && _chebtech_has_complex(raw)
+            sampler.value_type === Float64 && throw(_ChebtechWiden(0im))
+            return Matrix{ComplexF64}(floatmat(raw)), giveUp
+        elseif !giveUp && sampler.value_type === Float64 && _chebtech_has_complex(raw)
             throw(_ChebtechWiden(0im))
         end
         values = raw
@@ -909,7 +916,7 @@ end
 Port of @chebtech/extrapolate.m: replace NaN/Inf rows of `values` (samples at
 the Chebyshev points of `f`'s type) by barycentric extrapolation.
 """
-function extrapolate(f::ChebTech, values)
+function extrapolate(f::T, values) where {T<:ChebTech}
     vin = values
     values = floatmat(values)
     maskNaN = vec(any(isnan.(values); dims = 2))
@@ -917,8 +924,8 @@ function extrapolate(f::ChebTech, values)
     mask = maskNaN .| maskInf
     if any(mask)
         n = size(values, 1)
-        x = chebpts(typeof(f), n)
-        w = barywts(typeof(f), n)
+        x = _chebtech_fit_nodes(T, n, Float64)
+        w = _chebtech_fit_weights(T, n, Float64)
         values = _chebtech_extrapolate(values, x, w, mask)
     end
     return (vin isa AbstractVector ? vec(values) : values), maskNaN, maskInf

@@ -1,6 +1,29 @@
 # Port of tests/chebtech/test_happinessCheck.m
 using ChebfunCore, Test, LinearAlgebra
 using ChebfunCore: make, techPref, chebpts, coeffs2vals, happinessCheck, classicCheck, strictCheck, plateauCheck, normest
+using ChebfunCore: ChebTech1, ChebTech2, chebtech1, chebtech2, feval, MStruct
+
+@testset "Legacy hook rejection and terminal samples" begin
+    for (tech, ctor, refined) in ((ChebTech1, chebtech1, 51), (ChebTech2, chebtech2, 33))
+        sizes = Int[]
+        function check(f, values, data, pref)
+            push!(sizes, size(values, 1))
+            return length(sizes) == 1 ? (false, nothing) : (true, 3)
+        end
+        f = ctor(x -> 1+x^2, nothing, MStruct(happinessCheck=check, sampleTest=false))
+        @test sizes == [17, refined]
+        @test f.ishappy
+        @test feval(f, 0.25) ≈ 1.0625 atol=8eps()
+    end
+    function refine_last(op, previous, pref)
+        x = chebpts(ChebTech2, 17)
+        return isempty(previous) ? (1 .+ x.^2, false) : (10 .+ x.^2, true)
+    end
+    f = chebtech2(identity, nothing, MStruct(refinementFunction=refine_last,
+        happinessCheck=(args...) -> (false, nothing), extrapolate=true))
+    @test !f.ishappy
+    @test feval(f, 0.25) ≈ 10.0625 atol=8eps(10.0625)
+end
 
 @testset "chebtech/happinessCheck" begin
     inputPref = techPref(ChebTech2)

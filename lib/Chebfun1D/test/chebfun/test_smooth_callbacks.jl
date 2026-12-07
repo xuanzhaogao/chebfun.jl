@@ -1,5 +1,5 @@
 using Test, Chebfun1D
-using ChebfunCore: VecOp, Chebyshev2, ApproximationOptions, approximate
+using ChebfunCore: VecOp, Chebyshev2, ApproximationOptions, approximate, chebpts
 
 @testset "Smooth construction callbacks" begin
     domain = [-1, 1]
@@ -69,6 +69,54 @@ end
     @test_throws DimensionMismatch chebfun(Float64, irregular, domain, resampling...)
     @test_throws DimensionMismatch approximate(Chebyshev2, irregular;
         options=ApproximationOptions(; refinement=:resampling))
+end
+
+@testset "Initial complex samples are used without replay" begin
+    requests = Int[]
+    op = VecOp(x -> begin
+        push!(requests, length(x))
+        length(requests) == 1 ? complex.(x.^2) : 2 .* x.^2
+    end)
+    f = chebfun(op, [-1, 1], "novectorcheck", "sampleTest", false)
+    @test requests == [17, 2]
+    @test f(0.25) ≈ 0.0625 atol=8eps()
+    @test eltype(coefficients(f, 1)) === ComplexF64
+    @test eltype(pointvalues(f)) === ComplexF64
+
+    empty!(requests)
+    f = chebfun(op, [-1, 1], 17, "novectorcheck")
+    @test requests == [17, 2]
+    @test f(0.25) ≈ 0.0625 atol=8eps()
+    @test eltype(coefficients(f, 1)) === ComplexF64
+
+    empty!(requests)
+    later = VecOp(x -> begin
+        push!(requests, length(x))
+        length(x) == 17 ? sin.(50x) : complex.(sin.(50x), x)
+    end)
+    f = chebfun(later, [-1, 1], "novectorcheck", "resampling", "on")
+    @test requests[1:4] == [17, 33, 17, 33]
+    @test f(0.25) ≈ sin(12.5) + 0.25im atol=1e-13
+end
+
+@testset "Fixed-type VecOp checks the raw layout" begin
+    op = VecOp(x -> length(x) <= 17 ? sin.(50x) : reshape(sin.(50x), :, 1))
+    for T in (Float64, ComplexF64)
+        @test_throws DimensionMismatch chebfun(T, op, [-1, 1], "resampling", "on")
+    end
+    endpoints = VecOp(x -> length(x) == 2 ? reshape(x, :, 1) : x)
+    @test_throws DimensionMismatch chebfun(Float64, endpoints, [-1, 1], 17, "novectorcheck")
+end
+
+@testset "Mixed periodic composition projects real samples" begin
+    p = chebfun(cospi, [-1, 1], "periodic")
+    q = chebfun(x -> complex(sinpi(x)), [-1, 1])
+    add(x::Float64, y::Float64) = x + y
+    add_grid(x::Matrix{Float64}, y::Matrix{Float64}) = x + y
+    for op in (add, VecOp(add_grid))
+        @test compose(p, op, q)(0.25) ≈ sqrt(2) atol=64eps()
+    end
+    @test eltype(coefficients(q, 1)) === ComplexF64
 end
 
 @testset "Typed compatibility fits validate all samples" begin

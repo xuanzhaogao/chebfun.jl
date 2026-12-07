@@ -2546,3 +2546,53 @@ inventory.
 | ChebfunGeometries | 13,487 | 13,487 |
 | ChebfunSpin | 3,311 | 3,311 |
 | Chebfun | 1,988 | 1,988 |
+
+### Sixth review
+
+The first complete batch selects storage when inference leaves the type
+open. The stateful callback sees grids of 17 and 2 points and evaluates
+to `0.0625`. Later type widening still replays construction. Legacy
+happiness hooks can reject a batch with an unused cutoff, and ChebTech2
+finalizes with the terminal refinement batch. Both values match R2025a
+(`1.0625` and `10.0625`). Mixed periodic composition projects exactly
+real callback inputs. Fixed-type `VecOp` fits validate raw layout.
+
+A shrinking replay carries a concrete scale vector, preserving singleton
+broadcasting. Standard and Classic matched all 90 base coefficients
+bitwise on an asymmetric scale fixture. Legacy extrapolation uses concrete grids,
+and compressed Laguerre slices use `UnitRange{Int}`. The full stacked
+JET and optimized IR sweep ran 417 signatures and passed all 271 explicit
+return-type checks on each Julia version. That includes sampling, fits,
+restarts, transforms and leases, the 1D facade, and quadrature. The
+migrated loops retained concrete buffers. Diagnostics at the opaque
+callback and cold compatibility boundaries remain annotated.
+
+The numerical dispatcher passed 13,603 checks with two existing skips.
+The 930 benchmark arrays matched bitwise. The 724-check prototype replay
+preserved lengths and numeric bits in all 81 coefficient matrices. Nine
+widened because their callbacks returned complex values. The FFTW 3.3.8
+transform replay passed 1,621 checks with the existing rounding and
+signed-zero differences (`3.65e-16` maximum scaled error).
+
+The repeated full benchmark pairs used CPU 0 and CPUs 8–15. Both agreed
+with R2025a on 86/86 cases and matched all base fingerprints. Warm
+outliers were retested in three pairs using the median of their ratios.
+
+| Configuration | Base → Gate 1 first-call sum (s) | Warm geometric mean | Largest warm ratio |
+| --- | ---: | ---: | ---: |
+| One thread | 49.712 → 48.664 | 0.926× | 1.074× |
+| Eight threads | 54.066 → 52.079 | 0.889× | 1.122× |
+
+Five quiet pairs on CPU 31 gave default and mapped constructor medians
+of 452.05 → 362.42 ms and 468.70 → 371.48 ms. Subsequent closures stayed
+below 44.4 ms. Imports rose from 4.879 to 4.993 s and 4.914 to 5.036 s.
+Float64 traces retained precision isolation. CPU 5 pairs measured the
+isolated linear solve at 5.062 → 4.789 s and ChebFun2 at 1.198 → 0.999 s.
+The linearization product and derivative reused their specializations.
+Periodic roots retained additional first-kind fit compilation. All 11
+quadrature fingerprints and three compressed Laguerre fixtures matched.
+
+Matched cold builds took 559.62 → 636.75 s and image sizes were
+307.832 → 297.205 MiB. Tracked Core and 1D source grew from 21,778 to
+22,388 and 28,091 to 28,289 lines. Other package counts match the fifth
+review table. Raw results are under `/tmp/codex-simplify1/fix6`.

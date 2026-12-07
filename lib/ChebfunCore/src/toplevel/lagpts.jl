@@ -1217,7 +1217,8 @@ function _lagpts_laguerreExp(n, compRepr, alpha)
         cheb_error("Wrong node or weight.")
     end
     if compRepr
-        k = findlast(!=(0), w)
+        k = findlast(!iszero, w)
+        k === nothing && return empty!(x), empty!(w)
         x = x[1:k]
         w = w[1:k]
     end
