@@ -19,17 +19,18 @@ function times(f::AbstractChebfun, g::AbstractChebfun)
     end
     dimCheck(f, g)
     if f isa ChebFun && g isa ChebFun
-        # Convert to the non-periodic technology if needed:
+        # Keep a periodic conversion's constructor out of product inference.
         if !isPeriodicTech(f.funs[1]) && isPeriodicTech(g.funs[1])
-            g = chebfun(g, g.domain, "tech", get(f.funs[1], :tech))
+            g = Base.inferencebarrier(chebfun)(g, g.domain, "tech", get(f.funs[1], :tech))::ChebFun
         elseif isPeriodicTech(f.funs[1]) && !isPeriodicTech(g.funs[1])
-            f = chebfun(f, f.domain, "tech", get(g.funs[1], :tech))
+            f = Base.inferencebarrier(chebfun)(f, f.domain, "tech", get(g.funs[1], :tech))::ChebFun
         end
         # Overlap the domains:
-        f, g = overlap(f, g)
+        f, g = overlap(f, g)::Tuple{ChebFun,ChebFun}
         f = copy(f)
         # Multiply the FUNs:
-        f.funs = [times(f.funs[k], g.funs[k]) for k in eachindex(f.funs)]
+        left, right = f.funs, g.funs
+        f.funs = [times(left[k], right[k]) for k in eachindex(left)]
         # Multiply the pointValues:
         f.pointValues = f.pointValues .* g.pointValues
         return thresholdBreakpointValues(f)

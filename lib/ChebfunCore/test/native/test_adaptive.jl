@@ -10,6 +10,15 @@ struct _AdaptiveErasedCallback
 end
 (op::_AdaptiveErasedCallback)(x) = op.f(x)
 
+@testset "first-kind FFT fallback inference" begin
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        data = reshape(T.(1:17), :, 1)
+        coeffs = @inferred ChebfunCore._chebtech1_values_fft(data, false)
+        @test coeffs isa Matrix{T}
+        @test @inferred(ChebfunCore._chebtech1_coeffs_fft(coeffs, false)) isa Matrix{T}
+    end
+end
+
 @testset "adaptive construction" begin
     for F in (Chebyshev1, Chebyshev2), T in (Float32, Float64, ComplexF32, ComplexF64)
         R = real(T)
@@ -208,7 +217,8 @@ end
         end)
         pref = MStruct(refinementFunction="resampling", maxLength=33, sampleTest=false)
         f = ctor(op, nothing, pref)
-        @test batches == [17, 33]
+        # The full grid that changed width is sampled again on restart.
+        @test batches == [17, 33, 33]
         @test ishappy(f) && length(f) == 3
         @test feval(f, [0.375]) ≈ [0.375 0.140625] atol=8eps()
     end
@@ -246,6 +256,18 @@ end
         f = @inferred approximate(F, x -> (x, im*x); options)
         @test eltype(f) === Complex{R}
         @test f(R(0.25)) ≈ Complex{R}[0.25, 0.25im] atol=8eps(R)
+    end
+end
+
+@testset "vector-backed adaptive fits infer both transform directions" begin
+    opts = ApproximationOptions(; refinement=:resampling)
+    oscillating(::Type{T}) where {T} = x -> T(sin(50x))
+    for F in (Chebyshev1, Chebyshev2), T in (Float64, ComplexF64)
+        fit = @inferred _adaptive_typed(F, oscillating(T), opts, T)
+        @test coefficients(fit) isa Vector{T}
+        @test (@inferred samplevalues(fit)) isa Vector{T}
+        @test fit.ishappy
+        @test fit(0.25) ≈ sin(12.5) atol=64eps()
     end
 end
 

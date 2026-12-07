@@ -16,7 +16,7 @@ makedocs(
         repolink = "https://github.com/xuanzhaogao/chebfun.jl",
         edit_link = "main",
         size_threshold_warn = 180 * 1024,
-        size_threshold_ignore = ["dev/design/core.md"],
+        size_threshold_ignore = ["dev/design/core.md", "dev/design/simplify.md"],
     ),
     checkdocs = :none,
     doctest = true,

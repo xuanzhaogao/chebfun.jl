@@ -1,3 +1,5 @@
+import ChebfunCore: _ChebtechLegacySampler, _ChebtechWiden, _ChebtechInitialStorage, _chebtech_initial_storage!
+
 # Port of @chebfun/constructor.m (the private static method chebfun.constructor)
 # with its subfunctions constructorNoSplit, constructorSplit, getFun and
 # getSingInfo.
@@ -46,10 +48,141 @@ Base.@nospecializeinfer function chebfun_constructor(@nospecialize(op), dom, dat
 
     # Construct the FUNs.
     if mtrue(pref.splitting)
-        return _constructor_constructorSplit(op, dom, data, pref)
+        # Defer edge detection and split retries until splitting is enabled.
+        return Base.inferencebarrier(_constructor_constructorSplit)(op, dom, data, pref)::Tuple{Vector{Fun},Vector{Float64}}
     else
         return _constructor_constructorNoSplit(op, dom, data, pref)
     end
+end
+
+# Select the floating-point type once for the smooth bounded construction.
+# A failed real attempt is replayed from its original domain and preferences.
+Base.@nospecializeinfer function _chebfun_construct_pieces(@nospecialize(op), dom, data, pref,
+                                                           double_length, value_type)
+    smooth = op isa Function && all(isfinite, dom) && !mtrue(pref.blowup) &&
+        !mtrue(pref.enableFunqui) && pref.tech in (ChebTech1, ChebTech2) && pref.techPrefs.useTurbo === false
+    if !smooth
+        value_type === nothing || throw(ArgumentError("fixed element type requires a smooth bounded Chebyshev fit"))
+        return _chebfun_piece_attempt(op, dom, data, pref, double_length, nothing)
+    end
+    inferred_type = _chebfun_sample_type(op)
+    T = value_type === nothing ? inferred_type : value_type
+    detect_complex = T !== ComplexF64 && inferred_type !== Float64
+    strict_shape = value_type !== nothing
+    if strict_shape
+        op = op isa VecOp ? _chebfun_check_batch_layout(op) : _chebfun_check_point_layout(op)
+    end
+    try
+        return _chebfun_piece_attempt(op, dom, data, pref, double_length, T, detect_complex, strict_shape)
+    catch err
+        err isa _ChebtechWiden && T !== ComplexF64 || rethrow()
+        value_type === nothing ||
+            throw(InexactError(:chebfun, Float64, err.value))
+        return _chebfun_piece_attempt(op, dom, data, pref, double_length, ComplexF64, false, strict_shape)
+    end
+end
+
+function _chebfun_check_point_layout(op)
+    layout = Ref{Union{Nothing,Tuple{},Int,Tuple{Int},Tuple{Int,Int}}}(nothing)
+    return x -> begin
+        value = op(x)
+        shape = if value isa Number
+            ()
+        elseif value isa Tuple
+            length(value)
+        elseif value isa AbstractVecOrMat
+            size(value)
+        else
+            throw(DimensionMismatch("expected a number, tuple, vector, or matrix from the callback"))
+        end
+        previous = layout[]
+        if previous === nothing
+            layout[] = shape
+        elseif shape !== previous
+            throw(DimensionMismatch("the callback changed the sample layout"))
+        end
+        return value
+    end
+end
+
+function _chebfun_check_batch_layout(op::VecOp)
+    layout = Ref(-1)
+    return VecOp(x -> begin
+        batch = op(x)
+        rank = batch isa AbstractMatrix ? 2 : batch isa Union{Number,AbstractVector} ? 1 : 0
+        if layout[] == -1
+            layout[] = rank
+        end
+        rank > 0 && rank == layout[] ||
+            throw(DimensionMismatch("the callback changed the sample layout"))
+        return batch
+    end)
+end
+
+Base.@nospecializeinfer @noinline function _chebfun_sample_type(@nospecialize(op))
+    typ = op isa VecOp ? Base.promote_op(op.f, Vector{Float64}) : Base.promote_op(op, Float64)
+    typ === Union{} && return nothing
+    element = if typ <: AbstractArray
+        eltype(typ)
+    elseif typ <: Tuple && isconcretetype(typ)
+        promote_type(fieldtypes(typ)...)
+    else
+        typ
+    end
+    element === Union{} && return nothing
+    element <: Complex && return ComplexF64
+    element <: Real && return Float64
+    return nothing
+end
+
+Base.@nospecializeinfer function _chebfun_piece_attempt(@nospecialize(op), dom, data, pref,
+                                                         double_length, storage_type,
+                                                         detect_complex=false, strict_shape=false)
+    selected_type = storage_type === nothing && detect_complex ?
+        _ChebtechInitialStorage(nothing) : storage_type
+    if selected_type !== nothing
+        data = copy(data)
+        data._chebfun_value_type = selected_type
+        data._chebfun_detect_complex = detect_complex
+        data._chebfun_strict_shape = strict_shape
+    end
+    funs, ends = chebfun_constructor(op, dom, data, pref)
+    if double_length
+        # A fixed length is mutually exclusive with splitting. Keep the
+        # caller's preferences available if the entire fit must be retried.
+        pref = chebfunpref(pref)
+        pref.techPrefs.fixedLength = 2 * length(funs[1]) - 1
+        funs, ends = chebfun_constructor(op, dom, data, pref)
+    end
+    # Copies of the legacy constructor data share the initial type selection.
+    if selected_type isa _ChebtechInitialStorage
+        storage_type = selected_type[]
+        detect_complex = storage_type !== ComplexF64
+    end
+    vals = chebfun_getValuesAtBreakpoints(funs, ends, op; detect_complex, strict_shape, storage_type)
+    storage_type === Float64 && eltype(vals) <: Complex && throw(_ChebtechWiden(first(vals)))
+    f = ChebFun(ends, funs, vals, false)
+    if strict_shape && storage_type === ComplexF64
+        setfield!(f, :pointValues, Matrix{ComplexF64}(vals))
+        _chebfun_complex_storage!(f)
+    end
+    return f
+end
+
+# Legacy constructors and setters can narrow all-real complex data.
+function _chebfun_complex_storage!(f::ChebFun)
+    values = f.pointValues
+    if values isa Matrix{Float64}
+        setfield!(f, :pointValues, Matrix{ComplexF64}(values))
+    end
+    for piece in f.funs
+        onefun = (piece::BndFun).onefun::Union{ChebTech1,ChebTech2}
+        coeffs = onefun.coeffs
+        if coeffs isa Matrix{Float64}
+            setfield!(onefun, :coeffs, Matrix{ComplexF64}(coeffs))
+        end
+    end
+    return f
 end
 
 # ------------------------------------------------------------ SPLITTING OFF --
@@ -234,7 +367,12 @@ Base.@nospecializeinfer function _constructor_getFun(@nospecialize(op), dom, dat
     # If the interval is very small then skip adaptation and treat OP as a
     # constant:
     if dom[2] - dom[1] < 4 * 1e-14 * data.hscale && !isnumeric_op(op) && !(op isa ValsCoeffs)
-        op = evalop(op, [(dom[1] + dom[2]) / 2])
+        sampler = _ChebtechLegacySampler(op, data)
+        op = sampler([(dom[1] + dom[2]) / 2])
+        _chebtech_initial_storage!(data, op, sampler.value_type)
+        if sampler.strict_shape && size(op, 1) != 1
+            throw(DimensionMismatch("expected one row from the midpoint callback"))
+        end
     end
 
     # Bolt domain information onto the data structure.

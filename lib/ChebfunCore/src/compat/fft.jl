@@ -55,8 +55,7 @@ _fft_set_planner_threads(::Type{Float64}, count) =
 
 # The caller holds fftwlock and has checked that it can restore this count.
 # Only change the precision being planned, even with mixed FFTW libraries.
-function _fft_with_planner_threads(f, R, current, selected)
-    @nospecialize f
+function _fft_with_planner_threads(f::F, R, current, selected) where {F}
     selected == current && return f()
     FFTW.fftw_provider == "fftw" || return FFTW.set_num_threads(f, selected)
     _fft_set_planner_threads(R, selected)
@@ -93,12 +92,12 @@ end
 mutable struct _FFTWorkspaceCache{K,W}
     lock::ReentrantLock
     idle::Dict{K,W}
-    last_used::Dict{K,UInt}
+    last_used::Dict{K,Tuple{UInt,Int}}  # timestamp and buffer bytes
     timestamp::UInt
     bytes::Int
 end
 function _FFTWorkspaceCache{K,W}() where {K,W}
-    return _FFTWorkspaceCache(ReentrantLock(), Dict{K,W}(), Dict{K,UInt}(), UInt(0), 0)
+    return _FFTWorkspaceCache(ReentrantLock(), Dict{K,W}(), Dict{K,Tuple{UInt,Int}}(), UInt(0), 0)
 end
 _fft_workspace_bytes(work) = sizeof(work.input) + sizeof(work.output)
 
@@ -113,8 +112,8 @@ function _fft_take(cache, key)
     return lock(cache.lock) do
         work = pop!(cache.idle, key, nothing)
         if work !== nothing
-            delete!(cache.last_used, key)
-            cache.bytes -= _fft_workspace_bytes(work)
+            _, bytes = pop!(cache.last_used, key)
+            cache.bytes -= bytes
         end
         work
     end
@@ -127,13 +126,14 @@ function _fft_return(cache, key, work; limit=32 << 20, entries=128)
     lock(cache.lock) do
         haskey(cache.idle, key) && return
         while length(cache.idle) >= entries || cache.bytes + bytes > limit
-            evict = first(argmin(last, cache.last_used))
-            delete!(cache.last_used, evict)
-            cache.bytes -= _fft_workspace_bytes(pop!(cache.idle, evict))
+            evict = first(argmin(entry -> first(last(entry)), cache.last_used))
+            _, evicted_bytes = pop!(cache.last_used, evict)
+            delete!(cache.idle, evict)
+            cache.bytes -= evicted_bytes
         end
         cache.idle[key] = work
         cache.timestamp += 1
-        cache.last_used[key] = cache.timestamp
+        cache.last_used[key] = (cache.timestamp, bytes)
         cache.bytes += bytes
     end
     return
@@ -142,14 +142,19 @@ end
 # The key includes the input type and the planner count. The workspace
 # cache lock is released before waiting for the planner. Recheck both the
 # planner count and the cache after acquiring FFTW's lock.
-function _fft_lease(makeplan::F, cache, prefix::Tuple, points::Int; parity::Bool=false) where {F}
-    R = real(first(prefix))
+function _fft_lease(makeplan::F, cache, prefix::Tuple, points::Int;
+                    parity::Bool=false) where {F}
+    return _fft_lease(makeplan, cache, prefix, points, Any, real(first(prefix)); parity)
+end
+
+function _fft_lease(makeplan::F, cache, prefix::Tuple, points::Int, ::Type{W},
+                    ::Type{R}; parity::Bool=false) where {F,W,R}
     can_scope = !parity && _fft_has_thread_query(R)
     inherit_threads = can_scope && points >= _FFT_THREAD_THRESHOLD
     threads = !can_scope ? _FFT_UNSPECIFIED_THREADS : inherit_threads ? _fft_planner_threads(R) : 1
     key = (prefix..., threads)
     cached = _fft_take(cache, key)
-    cached === nothing || return cached, key
+    cached === nothing || return cached::W, key
 
     return lock(FFTW.fftwlock) do
         current = can_scope ? _fft_planner_threads(R) : _FFT_UNSPECIFIED_THREADS
@@ -159,7 +164,7 @@ function _fft_lease(makeplan::F, cache, prefix::Tuple, points::Int; parity::Bool
         if work === nothing
             work = _fft_with_planner_threads(makeplan, R, current, selected)
         end
-        return work, plan_key
+        return work::W, plan_key
     end
 end
 
@@ -173,20 +178,22 @@ function _fft_destructive_c2r_plan(input::StridedArray{ComplexF64,N},
         input, output, (1,), FFTW.ESTIMATE, FFTW.NO_TIMELIMIT)
 end
 
-function _fft_plan_buffers(kind, n, ::Type{Tin}, ::Type{Tout}) where {Tin,Tout}
+_fft_plan_buffers(kind::Symbol, n, Tin, Tout) = _fft_plan_buffers(Val(kind), n, Tin, Tout)
+
+function _fft_plan_buffers(::Val{Kind}, n, ::Type{Tin}, ::Type{Tout}) where {Kind,Tin,Tout}
     h = n ÷ 2 + 1
-    input = Vector{Tin}(undef, kind === :c2r ? h : n)
-    output = Vector{Tout}(undef, kind === :r2c ? h : n)
-    plan = if kind === :fwd
+    input = Vector{Tin}(undef, Kind === :c2r ? h : n)
+    output = Vector{Tout}(undef, Kind === :r2c ? h : n)
+    plan = if Kind === :fwd
         FFTW.plan_fft(input)
-    elseif kind === :bwd
+    elseif Kind === :bwd
         FFTW.plan_bfft(input)
-    elseif kind === :r2c
+    elseif Kind === :r2c
         FFTW.plan_rfft(input)
     elseif Tin === ComplexF64 && _fft_matlab_batching()
         _fft_destructive_c2r_plan(input, output)
     else
-        FFTW.plan_brfft(input, n)
+        FFTW.plan_brfft(input, n, (1,))
     end
     return _FFTWorkspace(plan, input, output)
 end
@@ -197,13 +204,25 @@ function _fft_apply!(work::_FFTWorkspace, x)
     return copy(work.output)
 end
 
-function _fft_exec(kind::Symbol, n::Int, x::AbstractVector, ::Type{Tin},
-                   ::Type{Tout}, threading::Bool=_execution_threading()) where {Tin,Tout}
+# All four vector planners use the same one-dimension region representation.
+# The cache key selects the plan type along with the buffer precision.
+_fft_worktype(::Val{:fwd}, ::Type{T}, ::Type{T}) where {T} =
+    _FFTWorkspace{FFTW.cFFTWPlan{T,FFTW.FORWARD,false,1,Tuple{Int}},Vector{T},Vector{T}}
+_fft_worktype(::Val{:bwd}, ::Type{T}, ::Type{T}) where {T} =
+    _FFTWorkspace{FFTW.cFFTWPlan{T,FFTW.BACKWARD,false,1,Tuple{Int}},Vector{T},Vector{T}}
+_fft_worktype(::Val{:r2c}, ::Type{T}, ::Type{Complex{T}}) where {T} =
+    _FFTWorkspace{FFTW.rFFTWPlan{T,FFTW.FORWARD,false,1,Tuple{Int}},Vector{T},Vector{Complex{T}}}
+_fft_worktype(::Val{:c2r}, ::Type{Complex{T}}, ::Type{T}) where {T} =
+    _FFTWorkspace{FFTW.rFFTWPlan{Complex{T},FFTW.BACKWARD,false,1,Tuple{Int}},Vector{Complex{T}},Vector{T}}
+
+function _fft_exec(::Val{Kind}, n::Int, x::AbstractVector, ::Type{Tin},
+                   ::Type{Tout}, threading::Bool=_execution_threading()) where {Kind,Tin,Tout}
     parity = real(Tin) === Float64 && _fft_matlab_batching()
     cache = _fft_workspace_cache()
     points = threading ? n : 0
-    work, key = _fft_lease(cache, (real(Tin), kind, n), points; parity) do
-        _fft_plan_buffers(kind, n, Tin, Tout)
+    work, key = _fft_lease(cache, (real(Tin), Kind, n), points,
+                           _fft_worktype(Val(Kind), Tin, Tout), real(Tin); parity) do
+        _fft_plan_buffers(Val(Kind), n, Tin, Tout)
     end
     try
         return _fft_apply!(work, x)::Vector{Tout}
@@ -216,14 +235,14 @@ end
 function _fft_c2c(x::AbstractVector, sign::Integer, threading::Bool=_execution_threading())
     n = length(x)
     n == 0 && return ComplexF64[]
-    return _fft_exec(sign < 0 ? :fwd : :bwd, n, x, ComplexF64, ComplexF64, threading)
+    return _fft_exec(sign < 0 ? Val(:fwd) : Val(:bwd), n, x, ComplexF64, ComplexF64, threading)
 end
 
 """Forward real-to-complex DFT of a real vector: the first `n÷2+1` coefficients."""
 function _fft_r2c(x::AbstractVector{<:Real}, threading::Bool=_execution_threading())
     n = length(x)
     n == 0 && return ComplexF64[]
-    return _fft_exec(:r2c, n, x, Float64, ComplexF64, threading)
+    return _fft_exec(Val(:r2c), n, x, Float64, ComplexF64, threading)
 end
 
 """Unnormalized complex-to-real inverse DFT of length `n` from the first
@@ -242,7 +261,7 @@ function _fft_c2r(y::AbstractVector, n::Integer, threading::Bool=_execution_thre
         end
         return real.(_fft_c2c(full, 1, threading))
     end
-    return _fft_exec(:c2r, Int(n), half, ComplexF64, Float64, threading)
+    return _fft_exec(Val(:c2r), Int(n), half, ComplexF64, Float64, threading)
 end
 
 # --------------------------------------------------- MATLAB fft / ifft ----
@@ -294,9 +313,10 @@ function _mfft_transform(x, n, threading)
     input_length = size(x, 1)
     x = _fft_pad(x, n)
     size(x, 1) == 1 && return input_length == 1 ? x : narrowreal(x)
-    if x isa AbstractVector
-        return narrowreal(_mfft_col(x, threading))
-    end
+    return narrowreal(x isa AbstractVector ? _mfft_col(x, threading) : _mfft_matrix(x, threading))
+end
+
+function _mfft_matrix(x::AbstractMatrix, threading)
     out = Matrix{ComplexF64}(undef, size(x))
     N, k = size(x)
     kb = N > 0 ? _fft_nbatch(k) : 0
@@ -318,7 +338,7 @@ function _mfft_transform(x, n, threading)
     for j in kb+1:k
         out[:, j] = _mfft_col(view(x, :, j), threading)
     end
-    return narrowreal(out)
+    return out
 end
 
 """
@@ -336,18 +356,23 @@ is given.
 function mifft(x::AbstractVecOrMat, args...)
     threading = _execution_threading()
     sym = false
-    a = Any[]
+    n = nothing
+    dim = nothing
+    positional = 0
     for v in args
         if v isa AbstractString
             lowercase(v) == "symmetric" ? (sym = true) :
                 lowercase(v) == "nonsymmetric" ? (sym = false) :
                 cheb_error("MATLAB:ifft:badFlag", "Unknown ifft flag '$v'.")
         else
-            push!(a, v)
+            positional += 1
+            if positional == 1
+                n = v
+            elseif positional == 2
+                dim = v
+            end
         end
     end
-    n = length(a) >= 1 ? a[1] : nothing
-    dim = length(a) >= 2 ? a[2] : nothing
     x = _fft_prep(_fft_pack_axes(x))
     dim === nothing && (dim = (x isa AbstractMatrix && size(x, 1) == 1) ? 2 : 1)
     dim == 2 && return permutedims(_mifft_transform(permutedims(x), n, sym, threading))
@@ -361,15 +386,21 @@ function _mifft_transform(x, n, sym, threading)
     if N == 1
         return sym ? real.(x) : input_length == 1 ? x : narrowreal(x)
     end
-    cols = x isa AbstractVector ? (x,) : eachcol(x)
-    symm = sym || all(_fft_isconjsym, cols)
-    x isa AbstractVector && return symm ? _fft_c2r(x, N, threading) ./ N : _fft_c2c(x, 1, threading) ./ N
-    k = size(x, 2)
-    out = Matrix{symm ? Float64 : ComplexF64}(undef, N, k)
+    if x isa AbstractVector
+        return sym || _fft_isconjsym(x) ? _fft_c2r(x, N, threading) ./ N :
+                                          _fft_c2c(x, 1, threading) ./ N
+    end
+    return sym || all(_fft_isconjsym, eachcol(x)) ? _mifft_matrix(x, Float64, threading) :
+                                                  _mifft_matrix(x, ComplexF64, threading)
+end
+
+function _mifft_matrix(x::AbstractMatrix, ::Type{T}, threading) where {T<:Union{Float64,ComplexF64}}
+    N, k = size(x)
+    out = Matrix{T}(undef, N, k)
     kb = N > 0 ? _fft_nbatch(k) : 0
     if kb > 0
         batch = Matrix{ComplexF64}(view(x, :, 1:kb))
-        if symm
+        if T === Float64
             half = view(batch, 1:N÷2+1, :)
             dest = view(out, :, 1:kb)
             plan = _fft_destructive_c2r_plan(half, dest)
@@ -381,7 +412,9 @@ function _mifft_transform(x, n, sym, threading)
         end
     end
     for j in kb+1:k
-        out[:, j] = symm ? _fft_c2r(cols[j], N, threading) ./ N : _fft_c2c(cols[j], 1, threading) ./ N
+        col = view(x, :, j)
+        out[:, j] = T === Float64 ? _fft_c2r(col, N, threading) ./ N :
+                                   _fft_c2c(col, 1, threading) ./ N
     end
     return out
 end

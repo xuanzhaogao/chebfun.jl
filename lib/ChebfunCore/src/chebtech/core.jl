@@ -80,7 +80,7 @@ function _chebtech_fftcols(u::AbstractMatrix{T}; inverse=false, matlab_batch=fal
     n, m = size(u)
     out = Matrix{ComplexF32}(undef, n, m)
     isempty(out) && return out
-    kind = inverse ? :bwd : :fwd
+    kind = inverse ? Val(:bwd) : Val(:fwd)
     normalization = inverse ? Float32(n) : 1f0
     # Leave room for the unnormalized FFT to sum both components of every
     # sample. Fold the power-of-two input scale into the output divisor.
@@ -176,25 +176,33 @@ Base.@nospecializeinfer function _chebtech_construct(T::Type{<:ChebTech}, @nospe
 
     # Force a fixed length if requested:
     if !(isnumeric_op(op) || op isa ValsCoeffs) && !isnan(pref.fixedLength) && !pref.useTurbo
-        op = evalop(op, chebpts(T, Int(pref.fixedLength)))
+        sampler = _ChebtechLegacySampler(op, data)
+        n = Int(pref.fixedLength)::Int
+        op = _chebtech_sample(sampler, _chebtech_fit_nodes(T, n, Float64), 0, _ChebtechFullGrid)
+        _chebtech_initial_storage!(data, op, sampler.value_type)
     end
 
     # Actual construction takes place here:
-    obj, values = populate(T(), op, data, pref)
-
     if isnumeric_op(op) || op isa ValsCoeffs
+        obj, _ = populate(T(), op, data, pref)
+        obj = obj::T
         # Set length of obj to PREF.FIXEDLENGTH (if it is non-trivial).
         if !isnan(pref.fixedLength)
-            obj = prolong(obj, Int(pref.fixedLength))
-        end
-        return obj
-    elseif obj.ishappy
-        if pref.useTurbo
-            obj = constructorTurbo(obj, op, pref)
+            obj = prolong(obj, Int(pref.fixedLength))::T
         end
         return obj
     end
-    return _chebtech_unhappy(obj, values, pref)
+
+    obj, values = _chebtech_legacy_populate(T(), op, data, pref)
+    obj = obj::T
+    if obj.ishappy
+        if pref.useTurbo
+            obj = constructorTurbo(obj, op, pref)::T
+        end
+    else
+        obj = _chebtech_unhappy(obj, values, pref)
+    end
+    return _chebtech_assemble_fit!(obj, _chebtech_fixed_storage(data))
 end
 
 # Final step of the chebtech1 constructor for unhappy results.
@@ -285,17 +293,23 @@ Base.@nospecializeinfer function populate(f::ChebTech, @nospecialize(op), data =
         return f, values
     end
 
-    return _chebtech_legacy_populate(f, op, data, pref)
+    f, values = _chebtech_legacy_populate(f, op, data, pref)
+    return _chebtech_assemble_fit!(f, _chebtech_fixed_storage(data)), values
 end
 
-Base.@nospecializeinfer function _chebtech_legacy_populate(f, @nospecialize(op), data, pref, first_values=nothing)
-    T = typeof(f)
+Base.@nospecializeinfer function _chebtech_legacy_populate(f::T, @nospecialize(op), data, pref,
+        first_values::Union{Nothing,NumMat}=nothing) where {T<:ChebTech}
+    sampler = _ChebtechLegacySampler(op, data)
     values = zeros(0, 0)
     ishappy = false
     while true
         # Call the appropriate refinement routine:
         if first_values === nothing
-            values, giveUp = refine(T, op, values, pref)
+            previous = pref.refinementFunction isa Union{AbstractString,Symbol} ? values : narrowreal(values)
+            values, giveUp = refine(T, op, previous, pref; sampler)::Tuple{NumMat,Bool}
+            if sampler.value_type === nothing && _chebtech_initial_storage!(data, values, nothing) !== nothing
+                sampler = _ChebtechLegacySampler(op, data)
+            end
             giveUp && break
         else
             values = first_values
@@ -308,16 +322,24 @@ Base.@nospecializeinfer function _chebtech_legacy_populate(f, @nospecialize(op),
         data.vscale = mmax(data.vscale, mmax(abs.(valuesTemp)))
 
         # Extrapolate out NaNs:
-        values, maskNaN, maskInf = extrapolate(f, values)
+        hook_values, maskNaN, maskInf = extrapolate(f, values)
+        values = _chebtech_requested_values(hook_values, sampler.value_type)::NumMat
 
         # Compute the Chebyshev coefficients:
-        f.coeffs = vals2coeffs(T, values)
+        coeffs = vals2coeffs(T, values)
+        setfield!(f, :coeffs, _chebtech_requested_values(coeffs, sampler.value_type))
 
         # Check for happiness:
-        ishappy, cutoff = happinessCheck(f, op, values, data, pref)
+        ishappy, cutoff = happinessCheck(_chebtech_legacy_real(f), op, hook_values, data, pref; sampler)
 
         if ishappy
-            f = prolong(f, cutoff)
+            # Normalize the cutoff returned by the legacy hook before truncation.
+            n = Int(cutoff)::Int
+            if n != length(f)
+                # A custom happiness hook can retain the untruncated fit.
+                f = copy(f)
+                setfield!(f, :coeffs, _chebtech_fit_truncate(f.coeffs, n))
+            end
             break
         end
 
@@ -337,16 +359,27 @@ Port of @chebtech1/refine.m and @chebtech2/refine.m: dispatch to the
 'nested' or 'resampling' refinement strategies, or call a user-supplied
 `pref.refinementFunction(op, values, pref)`.
 """
-Base.@nospecializeinfer function refine(T::Type{<:ChebTech}, @nospecialize(op), values = zeros(0, 0), pref = techPref(T))
+Base.@nospecializeinfer function refine(T::Type{<:ChebTech}, @nospecialize(op), values = zeros(0, 0), pref = techPref(T);
+                                       sampler=_ChebtechLegacySampler(op))
     refFunc = pref.refinementFunction
     if refFunc isa Union{AbstractString,Symbol} && lowercase(String(refFunc)) == "nested"
-        values, giveUp = _refineNested(T, op, values, pref)
+        values, giveUp = _chebtech_refine_legacy(T, sampler, values, pref, _NestedRefinement)
     elseif refFunc isa Union{AbstractString,Symbol} && lowercase(String(refFunc)) == "resampling"
-        values, giveUp = _refineResampling(T, op, values, pref)
+        values, giveUp = _chebtech_refine_legacy(T, sampler, values, pref, _ResamplingRefinement)
     else
-        values, giveUp = refFunc(op, values, pref)
+        raw, giveUp = refFunc(op, values, pref)
+        if !giveUp && sampler.strict_shape && !isempty(values) && size(raw, 2) != size(values, 2)
+            throw(DimensionMismatch("custom refinement changed the component width"))
+        end
+        if sampler.detect_complex && _chebtech_has_complex(raw)
+            sampler.value_type === Float64 && throw(_ChebtechWiden(0im))
+            return Matrix{ComplexF64}(floatmat(raw)), giveUp
+        elseif !giveUp && sampler.value_type === Float64 && _chebtech_has_complex(raw)
+            throw(_ChebtechWiden(0im))
+        end
+        values = raw
     end
-    return floatmat(values), giveUp
+    return _chebtech_requested_values(floatmat(values), sampler.value_type), giveUp
 end
 
 # Grid size of the next 'resampling' refinement step (shared by refine and
@@ -365,7 +398,7 @@ function _chebtech_resampling_size(previous_rows, min_samples, max_length)
         # (Approximately) powers of sqrt(2):
         pow = log2(previous_rows - 1)
         if pow == floor(pow) && pow > 5
-            n = Int(mround(mpower(2.0, floor(pow) + 0.5))) + 1
+            n = Int(mround(_mpower_real(2.0, floor(pow) + 0.5))) + 1
             n = n - mod(n, 2) + 1
         else
             n = 2^(Int(floor(pow)) + 1) + 1
@@ -392,7 +425,8 @@ Port of @chebtech/happinessCheck.m.  `pref.happinessCheck` may be "standard",
 `(f, values, data, pref) -> (ishappy, cutoff)`.  As in MATLAB,
 `happinessCheck(f, pref::MStruct)` is accepted.
 """
-Base.@nospecializeinfer function happinessCheck(f::ChebTech, @nospecialize(op = nothing), values = nothing, data = nothing, pref = nothing)
+Base.@nospecializeinfer function happinessCheck(f::ChebTech, @nospecialize(op = nothing), values = nothing, data = nothing, pref = nothing;
+                                               sampler=_ChebtechLegacySampler(op))
     if op isa MStruct && values === nothing && data === nothing && pref === nothing
         pref = op
         op = nothing
@@ -418,21 +452,34 @@ Base.@nospecializeinfer function happinessCheck(f::ChebTech, @nospecialize(op = 
         elseif h == "plateau"
             ishappy, cutoff = plateauCheck(f, values, data, pref)
         else
-            ishappy, cutoff = getfield(@__MODULE__, Symbol(hc))(f, values, data, pref)
+            ishappy, cutoff = _chebtech_call_legacy_check(hc, f, values, data, pref)
         end
     else
-        ishappy, cutoff = hc(f, values, data, pref)
+        ishappy, cutoff = _chebtech_call_legacy_check(hc, f, values, data, pref)
     end
 
     # Check also that sampleTest is happy:
     if ishappy && op !== nothing && !isnumeric_op(op) && pref.sampleTest
-        ishappy = sampleTest(op, values, f, data, pref)
+        ishappy = sampleTest(op, values, f, data, pref; sampler)
         if !ishappy
             # It wasn't. Revert cutoff value.
             cutoff = size(values, 1)
         end
     end
     return ishappy, cutoff
+end
+
+function _chebtech_legacy_real(f::ChebTech)
+    coeffs = narrowreal(f.coeffs)
+    coeffs === f.coeffs && return f
+    g = copy(f)
+    setfield!(g, :coeffs, coeffs)
+    return g
+end
+
+function _chebtech_call_legacy_check(hc, f::ChebTech, values, data, pref)
+    check = hc isa Union{AbstractString,Symbol} ? getfield(@__MODULE__, Symbol(hc)) : hc
+    return check(f, values, data, pref)
 end
 
 # A tolerance (scalar or vector) as a 1 x m Float64 row.
@@ -598,14 +645,30 @@ function strictCheck(f::ChebTech, values = nothing, data = nothing, pref = nothi
     c[ac .<= epslevel] .= 0
     tail = c[end-testLength+1:end, :]
     if !any(!iszero, tail)
-        rowmax = [mfindmax(c[i, :])[1] for i in axes(c, 1)]
-        cutoff = findlast(v -> real(v) > 0, rowmax)
-        cutoff = cutoff === nothing ? n : cutoff
+        cutoff = _chebtech_strict_cutoff(c)
         ishappy = true
     else
         cutoff = n
     end
     return ishappy, cutoff
+end
+
+_chebtech_strict_cutoff(c) = _chebtech_strict_cutoff_rows(c)
+
+function _chebtech_strict_cutoff(c::AbstractMatrix{<:Complex})
+    # All-real coefficients can have complex storage in a typed fit.
+    if all(isreal, c)
+        return _chebtech_strict_cutoff_rows(real.(c))
+    end
+    return _chebtech_strict_cutoff_rows(c)
+end
+
+function _chebtech_strict_cutoff_rows(c)
+    cutoff = findlast(axes(c, 1)) do i
+        _, j = mfindmax(view(c, i, :))
+        j != 0 && real(c[i, j]) > 0
+    end
+    return something(cutoff, size(c, 1))
 end
 
 """Port of @chebtech/looseCheck.m (not implemented in MATLAB either)."""
@@ -684,9 +747,9 @@ function _plateauCheckColumn(absCoeff::AbstractVector{R}, epslevel) where {R<:Ab
     if cutoff !== nothing && cutoff < R(0.95) * n
         ishappy = true
     else
-        thresh = max((R(2) / 3) * mlog(epslevel), mlog(R(1e-7)))
-        logAbs = mlog(absCoeff)
-        logAbs = mmax(logAbs, mlog(eps(R) / 1000))
+        thresh = max((R(2) / 3) * (mlog(epslevel)::typeof(float(epslevel))), _ol_log(R(1e-7)))
+        logAbs = _ol_log.(absCoeff)
+        logAbs = mmax(logAbs, _ol_log(eps(R) / 1000))
         winSize = 6
         n <= winSize && return false, epslevel, (cutoff === nothing ? n : cutoff)
         winMax = logAbs
@@ -712,7 +775,7 @@ function _plateauCheckColumn(absCoeff::AbstractVector{R}, epslevel) where {R<:Ab
         LSLines = A \ smoothLAC[index]
         slopes = LSLines[2, :]
         slopes = [fill(R(NaN), LSWindow); slopes]
-        slopeMin = mminimum(slopes)
+        slopeMin = mminimum(slopes)::R
         tstart = findlast(<(R(0.3) * slopeMin), slopes)
         if tstart === nothing
             slow = Int[]
@@ -730,7 +793,7 @@ function _plateauCheckColumn(absCoeff::AbstractVector{R}, epslevel) where {R<:Ab
     end
     if ishappy
         winEnd = min(n, cutoff + 6)
-        epslevel = mmaximum(absCoeff[cutoff:winEnd])
+        epslevel = mmaximum(absCoeff[cutoff:winEnd])::R
     else
         epslevel = absCoeff[n]
     end
@@ -842,14 +905,15 @@ end
 
 Port of @chebtech/sampleTest.m: compare `op` and `f` at two arbitrary points.
 """
-Base.@nospecializeinfer function sampleTest(@nospecialize(op), values, f::ChebTech, data, pref)
+Base.@nospecializeinfer function sampleTest(@nospecialize(op), values, f::ChebTech, data, pref;
+                                          sampler=_ChebtechLegacySampler(op))
     rawtol = pref.chebfuneps
     tol = sqrt.(mmax(eps(), rawtol isa AbstractVector ? rowmat(rawtol) : rawtol))
     vscaleF = mmaxdim(abs.(floatmat(values)), 1)
     tol = tol .* mmax(data.hscale .* vscaleF, data.vscale)
     xeval = [-0.357998918959666, 0.036785641195074]
     vFun = feval_mat(f, xeval)
-    vOp = evalop(op, xeval)
+    vOp = _chebtech_sample(sampler, xeval, size(values, 2), _ChebtechCheckBatch)
     err = abs.(vOp .- vFun)
     return mtrue(mmax(abs.(err)) .<= tol)
 end
@@ -861,7 +925,7 @@ end
 Port of @chebtech/extrapolate.m: replace NaN/Inf rows of `values` (samples at
 the Chebyshev points of `f`'s type) by barycentric extrapolation.
 """
-function extrapolate(f::ChebTech, values)
+function extrapolate(f::T, values) where {T<:ChebTech}
     vin = values
     values = floatmat(values)
     maskNaN = vec(any(isnan.(values); dims = 2))
@@ -869,8 +933,8 @@ function extrapolate(f::ChebTech, values)
     mask = maskNaN .| maskInf
     if any(mask)
         n = size(values, 1)
-        x = chebpts(typeof(f), n)
-        w = barywts(typeof(f), n)
+        x = _chebtech_fit_nodes(T, n, Float64)
+        w = _chebtech_fit_weights(T, n, Float64)
         values = _chebtech_extrapolate(values, x, w, mask)
     end
     return (vin isa AbstractVector ? vec(values) : values), maskNaN, maskInf

@@ -1,5 +1,12 @@
 # Port of jacpts.m (Gauss-Jacobi points and weights).
 
+# The public selectors choose a rule at runtime. Compile the selected worker
+# independently, keeping the result of the selection typed for normalization.
+Base.@nospecializeinfer @noinline function _quadrature_run(
+        ::Type{Result}, @nospecialize(rule::Function), args::Tuple) where {Result}
+    return rule(args...)::Result
+end
+
 """
     x = jacpts(n, alpha, beta)
     x = jacpts(n, alpha, beta, interval)
@@ -67,7 +74,8 @@ function jacpts(n::Real, a::Real, b::Real, int = nothing, meth = nothing; nargou
     d = (interval[1], interval[2])
     if n > 1 && a == b == 0.5
         # MATLAB's legacy call uses the preferred Chebyshev domain here.
-        return _point_grids_legacy_output(nargout, _jacpts_second_kind(chebpts(n + 2, 2), n, d, a, b)...)
+        points = chebpts(n + 2, 2)::Vector{Float64}
+        return _point_grids_legacy_output(nargout, _jacpts_second_kind(points, n, d, a, b)...)
     end
     budget = _execution_budget(execution)
     rule = _jacpts_rule(n, a, b, d, selector, nargout > 2, budget; legacy=true)
@@ -90,7 +98,8 @@ function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_Quadrat
     if a == b
         if a == 0           # Gauss-Legendre: alpha = beta = 0
             selector = method === _QUAD_AUTO ? _QUAD_DEFAULT : method
-            x, w, v, _ = _legpts_rule(n, _POINTS_INTERVAL, selector, 3)
+            x, w, v, _ = _quadrature_run(NTuple{4,Vector{Float64}}, _legpts_rule,
+                                          (n, _POINTS_INTERVAL, selector, 3))
             x, w = _jacpts_rescale(x, w, interval, a, b)
             return x, w, v
         elseif a == -0.5    # Gauss-Chebyshev: alpha = beta = -.5
@@ -104,28 +113,28 @@ function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_Quadrat
             return _jacpts_second_kind(_chebpts_nodes(ChebTech2, n + 2), n, interval, a, b)
         else                # Gauss-Gegenbauer: alpha = beta
             lambda = a + 0.5
-            rule = ultrapts(n, lambda, [interval...]; nargout = 3)
-            return T === R === Float64 ? rule::NTuple{3,Vector{Float64}} : rule
+            result = T === R === Float64 ? NTuple{3,Vector{Float64}} : NTuple{3,Vector}
+            return _quadrature_run(result, _jacpts_gegenbauer, (n, lambda, [interval...]))
         end
     end
 
     if backend && method === _QUAD_AUTO && _jacpts_backend_qualified(n, a, b)
-        x, w = FastGaussQuadrature.gaussjacobi(n, a, b)::Tuple{Vector{Float64},Vector{Float64}}
+        # For these nonsymmetric parameters the pinned FastGaussQuadrature
+        # 1.3.0 selector always uses its recurrence (n ≤ 100, max(a,b) < 5).
+        x, w = _quadrature_run(NTuple{2,Vector{Float64}}, FastGaussQuadrature.jacobi_rec, (n, a, b))
         v = barycentric ? _point_grids_barycentric(x, w) : Float64[]
         x, w = _jacpts_rescale(x, w, interval, a, b)
         return x, w, v
     end
 
     # Choose an algorithm:
+    result = T === Float64 ? NTuple{3,Vector{Float64}} : NTuple{3,Vector}
     if n < 20 || (n < 100 && method === _QUAD_AUTO) || method === _QUAD_REC
-        x, w, v = _jacpts_rec(n, a, b)       # REC (Recurrence relation)
+        x, w, v = _quadrature_run(result, _jacpts_rec, (n, a, b))
     elseif method === _QUAD_GW
-        x, w, v = _jacpts_gw(n, a, b)        # GW  see [1]
+        x, w, v = _quadrature_run(result, _jacpts_gw, (n, a, b))
     else
-        x, w, v = _jacpts_asy(n, a, b, budget) # HT  see [2]
-    end
-    if T === Float64
-        x, w, v = (x, w, v)::NTuple{3,Vector{Float64}}
+        x, w, v = _quadrature_run(result, _jacpts_asy, (n, a, b, budget))
     end
 
     # Compute the constant for the weights:
@@ -155,6 +164,8 @@ function _jacpts_rule(n::Int, a::T, b::T, interval::Tuple{R,R}, method::_Quadrat
     return x, w, v
 end
 
+_jacpts_gegenbauer(n, lambda, interval) = ultrapts(n, lambda, interval; nargout=3)
+
 function _jacpts_grid_rule(grid::JacobiGrid{R}, n::Integer, options::QuadratureOptions,
                            barycentric::Bool, execution::ExecutionOptions) where {R}
     n = _point_grids_count(n)
@@ -176,7 +187,7 @@ function _jacpts_grid_rule(grid::JacobiGrid{R}, n::Integer, options::QuadratureO
         a64, b64 = Float64(a), Float64(b)
         # If conversion reaches -1, the double-precision rule is undefined.
         if check_endpoint && min(a64, b64) <= -1
-            return _jacpts_endpoint_rule(grid, n, barycentric)
+            return _quadrature_run(NTuple{3,Vector{R}}, _jacpts_endpoint_rule, (grid, n, barycentric))
         end
         x, w, v = _jacpts_rule(n, a64, b64, _POINTS_INTERVAL, method,
                                barycentric, 1; backend=false)
@@ -185,7 +196,7 @@ function _jacpts_grid_rule(grid::JacobiGrid{R}, n::Integer, options::QuadratureO
     xr = _point_grids_cast(R, x)::Vector{R}
     wr = _point_grids_cast(R, w)::Vector{R}
     if check_endpoint && !_jacpts_valid_rule(xr, wr, grid.interval)
-        return _jacpts_endpoint_rule(grid, n, barycentric)
+        return _quadrature_run(NTuple{3,Vector{R}}, _jacpts_endpoint_rule, (grid, n, barycentric))
     end
     return xr, wr, _point_grids_cast(R, v)::Vector{R}
 end
@@ -558,10 +569,8 @@ function _jacpts_asy(n::Int, a::T, b::T, budget::Int = 1) where {T<:Real}
     bdyidx2 = nbdy:-1:1
 
     # Interior formula:
-    x, w, v = _jacpts_asy1(n, a, b, nbdy, budget)
-    if T === Float64
-        x, w, v = (x, w, v)::NTuple{3,Vector{Float64}}
-    end
+    result = T === Float64 ? NTuple{3,Vector{Float64}} : NTuple{3,Vector}
+    x, w, v = _quadrature_run(result, _jacpts_asy1, (n, a, b, nbdy, budget))
 
     # Boundary formula (right):
     xbdy, wbdy, vbdy = _jacpts_asy2(n, a, b, nbdy)
@@ -600,20 +609,26 @@ end
 
 function _jacpts_asy1_halves(n::Int, a::T, b::T, left::Vector{T}, lidx::UnitRange{Int},
                              right::Vector{T}, ridx::UnitRange{Int}, budget::Int) where {T<:AbstractFloat}
-    local left_task, wr, vr
     if T === Float64 && budget > 1 && n >= _JACPTS_THREAD_MIN
-        # Both halves own their scratch and preserve their serial reductions.
-        # Join the background half even if the current half raises an error.
-        @sync begin
-            left_task = Threads.@spawn :default _jacpts_refine_half!(n, b, a, left, lidx)
-            wr, vr = _jacpts_refine_half!(n, a, b, right, ridx)
-        end
-        wl, vl = fetch(left_task)::Tuple{Vector{T},Vector{T}}
+        wl, vl, wr, vr = _quadrature_run(NTuple{4,Vector{T}}, _jacpts_threaded_halves,
+                                        (n, a, b, left, lidx, right, ridx))
     else
         wr, vr = _jacpts_refine_half!(n, a, b, right, ridx)
         wl, vl = _jacpts_refine_half!(n, b, a, left, lidx)
     end
     return [-cos.(left); cos.(right)], [wl; wr], [vl; vr]
+end
+
+function _jacpts_threaded_halves(n, a::T, b::T, left, lidx, right, ridx) where {T}
+    # Both halves own their scratch and preserve their serial reductions.
+    # Join the background half even if the current half raises an error.
+    local left_task, wr, vr
+    @sync begin
+        left_task = Threads.@spawn :default _jacpts_refine_half!(n, b, a, left, lidx)
+        wr, vr = _jacpts_refine_half!(n, a, b, right, ridx)
+    end
+    wl, vl = fetch(left_task)::NTuple{2,Vector{T}}
+    return wl, vl, wr, vr
 end
 
 const _JACPTS_THREAD_MIN = 32768
@@ -1051,8 +1066,8 @@ function _jacpts_asy2_higherterms(alph, bet, theta, n)
     f = f .- fcos
 
     # Integrals for B1: (Note that N isn't large, so we don't need to be fancy).
-    C = chebcolloc2_cumsummat(N) .* (0.5 * c)
-    D = chebcolloc2_diffmat(N) .* (2 / c)
+    C = (chebcolloc2_cumsummat(N)::Matrix{Float64}) .* (0.5 * c)
+    D = (chebcolloc2_diffmat(N)::Matrix{Float64}) .* (2 / c)
     I = (C * A1p_t)
     J = (C * (f .* A1))
 
@@ -1089,9 +1104,19 @@ function _jacpts_asy2_higherterms(alph, bet, theta, n)
     A3 = A3 .- A3[1]
 
     # Make function for output
-    tB1f = theta -> bary(theta, tB1, t, v)
-    A2f = theta -> bary(theta, A2, t, v)
-    tB2f = theta -> bary(theta, tB2, t, v)
-    A3f = theta -> bary(theta, A3, t, v)
+    tB1f = _jacpts_boundary_interp(tB1, t, v)
+    A2f = _jacpts_boundary_interp(A2, t, v)
+    tB2f = _jacpts_boundary_interp(tB2, t, v)
+    A3f = _jacpts_boundary_interp(A3, t, v)
     return tB1f, A2f, tB2f, A3f
 end
+
+_jacpts_boundary_interp(values, nodes, weights) =
+    theta -> _jacpts_boundary_interp(theta, values, nodes, weights)
+
+function _jacpts_boundary_interp(theta::Vector, values, nodes, weights)
+    T = promote_type(eltype(theta), eltype(values), eltype(weights), Float64)
+    return bary(theta, values, nodes, weights)::Vector{T}
+end
+
+_jacpts_boundary_interp(theta, values, nodes, weights) = bary(theta, values, nodes, weights)

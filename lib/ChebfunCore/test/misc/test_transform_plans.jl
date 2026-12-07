@@ -292,6 +292,21 @@ end
     end
 end
 
+@testset "Empty and singleton Chebyshev transforms" begin
+    for transform in (ChebfunCore.vals2coeffs, ChebfunCore.coeffs2vals)
+        for input in (reshape(ComplexF64[complex(-2.0, -0.0)], 1, 1), zeros(ComplexF64, 0, 2))
+            first_kind = transform(ChebTech1, input)
+            @test first_kind isa Matrix{ComplexF64}
+            @test isequal(first_kind, input)
+            second_kind = transform(ChebTech2, input)
+            @test second_kind isa Matrix{Float64}
+            @test isequal(second_kind, real.(input))
+        end
+    end
+    c = ComplexF64[complex(-2.0, -0.0)]
+    @test log(only(ChebfunCore.coeffs2vals(ChebTech1, c))) == complex(log(2.0), -Float64(π))
+end
+
 @testset "Offset axes in transform adapters" begin
     data = reshape(collect(1.0:20.0), 5, 4)
     u = view(data, Base.IdentityUnitRange(2:4), Base.IdentityUnitRange(2:3))

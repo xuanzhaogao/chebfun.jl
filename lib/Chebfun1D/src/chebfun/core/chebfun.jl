@@ -46,14 +46,26 @@ Keyword arguments are an extra Julia convenience: flags as `kw = true`
 `name = value` (`eps = 1e-10`, `maxdegree = 100`, ...).
 """
 Base.@nospecializeinfer chebfun(@nospecialize(op::Function), @nospecialize(args...); kw...) =
-    _chebfun_construct((op, args...), kw)
+    _chebfun_construct((op, args...), kw)::ChebFun
 
 Base.@nospecializeinfer chebfun(@nospecialize(args...); kw...) =
     _chebfun_construct(args, kw)
 
+"""
+    chebfun(::Type{T}, op, domain, [n], options...; kw...)
+
+Construct a smooth, bounded Chebfun with coefficients and breakpoint
+values of type `T` (`Float64` or `ComplexF64`). The callback is
+sampled pointwise, or on whole grids if wrapped in `VecOp`.
+"""
+Base.@nospecializeinfer function chebfun(::Type{T}, @nospecialize(op::Function), domain,
+                                          @nospecialize(args...); kw...) where {T<:Union{Float64,ComplexF64}}
+    return _chebfun_construct((op, domain, args...), kw, T)::ChebFun
+end
+
 # Keep the constructor body cached when a downstream package adds a
 # conversion method to the public generic (e.g. for a ChebMatrix).
-Base.@nospecializeinfer function _chebfun_construct(@nospecialize(args::Tuple), @nospecialize(kw))
+Base.@nospecializeinfer function _chebfun_construct(@nospecialize(args::Tuple), @nospecialize(kw), value_type=nothing)
     if !isempty(kw)
         args = (args..., _chebfun_kwargs2args(kw)...)
     end
@@ -93,29 +105,20 @@ Base.@nospecializeinfer function _chebfun_construct(@nospecialize(args::Tuple), 
     else
         # Construct from function_handle, numeric, or string input:
 
-        # Call the main constructor:
-        funs, ends = chebfun_constructor(op, dom, data, pref)
-
-        if flags.doubleLength
-            # Using the length of f.funs{1} is okay because the 'doubleLength'
-            # flag is mutually exclusive with 'splitting on'.
-            pref.techPrefs.fixedLength = 2 * length(funs[1]) - 1
-            funs, ends = chebfun_constructor(op, dom, data, pref)
-        end
-
-        # Update values at breakpoints (first row of f.pointValues):
-        f = ChebFun(ends, funs, chebfun_getValuesAtBreakpoints(funs, ends, op), false)
+        f = _chebfun_construct_pieces(op, dom, data, pref, flags.doubleLength, value_type)
 
         # Remove unnecessary breaks (but not those that were given):
         index = findall(x -> !(x in dom), f.domain)
         if !isempty(index)
             f = merge(f, index, pref)
+            value_type === ComplexF64 && _chebfun_complex_storage!(f)
         end
     end
 
     if mtrue(flags.trunc)
         # Truncate the CHEBFUN to the required length:
         f = truncate(f, flags.trunc)
+        value_type === ComplexF64 && _chebfun_complex_storage!(f)
     end
 
     return f

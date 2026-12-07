@@ -158,7 +158,7 @@ const _ROOTS_TRIGHT = Ref{Union{Nothing,Matrix{Float64}}}(nothing)
 const _CHEBTECH_SUBDIVISION_LOCK = ReentrantLock()
 const _ROOTS_SPLITPOINT = -0.004849834917525  # (an arbitrary number)
 
-_chebptsAB(n, a, b) = (x = chebpts(ChebTech2, n); b .* (x .+ 1) ./ 2 .+ a .* (1 .- x) ./ 2)
+_chebptsAB(n, a, b) = (x = _chebtech_fit_nodes(ChebTech2, n, Float64); b .* (x .+ 1) ./ 2 .+ a .* (1 .- x) ./ 2)
 
 function _roots_subdivisionMatrix(a, b)
     x = _chebptsAB(513, a, b)
@@ -168,7 +168,7 @@ function _roots_subdivisionMatrix(a, b)
         T[:, k] = 2 .* x .* T[:, k-1] .- T[:, k-2]
     end
     T = [T[513:-1:2, :]; T[1:512, :]]
-    T = real.(_fftcols(T) ./ 512)
+    T = real.((_fftcols(T)::Matrix{ComplexF64}) ./ 512)
     T = triu([0.5 .* T[1:1, :]; T[2:512, :]; 0.5 .* T[513:513, :]])
     return T
 end
@@ -183,12 +183,12 @@ function _chebtech_root_matrices()
 
     # A cold subdivision FFT may wait for the planner. Release the cache
     # lock before building so a caller holding FFTW's lock can also enter.
-    left = _roots_subdivisionMatrix(-1.0, _ROOTS_SPLITPOINT)
-    right = _roots_subdivisionMatrix(_ROOTS_SPLITPOINT, 1.0)
+    new_left = _roots_subdivisionMatrix(-1.0, _ROOTS_SPLITPOINT)
+    new_right = _roots_subdivisionMatrix(_ROOTS_SPLITPOINT, 1.0)
     return lock(_CHEBTECH_SUBDIVISION_LOCK) do
         if _ROOTS_TLEFT[] === nothing || _ROOTS_TRIGHT[] === nothing
-            _ROOTS_TLEFT[] = left
-            _ROOTS_TRIGHT[] = right
+            _ROOTS_TLEFT[] = new_left
+            _ROOTS_TRIGHT[] = new_right
         end
         return _ROOTS_TLEFT[]::Matrix{Float64}, _ROOTS_TRIGHT[]::Matrix{Float64}
     end
@@ -321,7 +321,7 @@ function _chebtech_legacy_extrema(tech, c::AbstractMatrix{Float64})
     pos = similar(vals)
     m == 0 && return vals, pos
     dc = n <= 1 ? c : _computeDerCoeffs(c)
-    xpts = chebpts(tech, n)
+    xpts = _chebtech_fit_nodes(tech, n, Float64)
     for j in 1:m
         v, x = _chebtech_legacy_extrema_column(tech, view(c, :, j), view(dc, :, j), xpts)
         vals[1, j], vals[2, j] = v

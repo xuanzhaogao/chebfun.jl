@@ -1,6 +1,87 @@
 # Port of tests/chebtech/test_happinessCheck.m
 using ChebfunCore, Test, LinearAlgebra
-using ChebfunCore: make, techPref, chebpts, coeffs2vals, happinessCheck, classicCheck, plateauCheck, normest
+using ChebfunCore: make, techPref, chebpts, coeffs2vals, happinessCheck, classicCheck, strictCheck, plateauCheck, normest
+using ChebfunCore: ChebTech1, ChebTech2, chebtech1, chebtech2, feval, MStruct
+using ChebfunCore: refine
+
+@testset "Direct hooks receive the caller's samples" begin
+    values = fill(complex(2.0, -0.0), 4, 1)
+    function check(f, batch::Matrix{ComplexF64}, data, pref)
+        @test batch === values
+        return true, size(batch, 1)
+    end
+    function refine_hook(op, batch::Matrix{ComplexF64}, pref)
+        @test batch === values
+        return batch, true
+    end
+    for tech in (ChebTech1, ChebTech2)
+        f = make(tech, real.(values))
+        pref = techPref(tech, MStruct(happinessCheck=check, refinementFunction=refine_hook))
+        @test happinessCheck(f, nothing, values, nothing, pref) == (true, 4)
+        refined, give_up = refine(tech, identity, values, pref)
+        @test give_up
+        @test refined isa Matrix{Float64}
+        @test refined == real.(values)
+    end
+end
+
+@testset "Legacy hook rejection and terminal samples" begin
+    for (tech, ctor, refined) in ((ChebTech1, chebtech1, 51), (ChebTech2, chebtech2, 33))
+        sizes = Int[]
+        function check(f, values, data, pref)
+            push!(sizes, size(values, 1))
+            return length(sizes) == 1 ? (false, nothing) : (true, 3)
+        end
+        f = ctor(x -> 1+x^2, nothing, MStruct(happinessCheck=check, sampleTest=false))
+        @test sizes == [17, refined]
+        @test f.ishappy
+        @test feval(f, 0.25) ≈ 1.0625 atol=8eps()
+    end
+    function refine_last(op, previous, pref)
+        x = chebpts(ChebTech2, 17)
+        return isempty(previous) ? (1 .+ x.^2, false) : (10 .+ x.^2, true)
+    end
+    f = chebtech2(identity, nothing, MStruct(refinementFunction=refine_last,
+        happinessCheck=(args...) -> (false, nothing), extrapolate=true))
+    @test !f.ishappy
+    @test feval(f, 0.25) ≈ 10.0625 atol=8eps(10.0625)
+end
+
+@testset "Legacy cutoff preserves the fit retained by a happiness hook" begin
+    for tech in (ChebTech1, ChebTech2)
+        retained = Ref{tech}()
+        function check(f, values, data, pref)
+            size(values, 1) < 3 && return false, size(values, 1)
+            retained[] = f
+            return true, 2
+        end
+        pref = MStruct(minSamples=1, refinementFunction="resampling",
+                       sampleTest=false, happinessCheck=check)
+        f = make(tech, x -> 1 + x^2, nothing, pref)
+        @test f.ishappy && length(f) == 2
+        @test f !== retained[]
+        @test !retained[].ishappy && length(retained[]) == 3
+        @test feval(retained[], 1.0) == 2.0
+    end
+end
+
+@testset "Legacy happiness hook keeps the sample type through extrapolation" begin
+    for tech in (ChebTech1, ChebTech2), min_samples in (1, 2)
+        sample_types = DataType[]
+        function check(f, values, data, pref)
+            push!(sample_types, typeof(values))
+            @test all(==(2.0), values)
+            return size(values, 1) >= 2, 2
+        end
+        pref = MStruct(minSamples=min_samples, refinementFunction="resampling",
+                       sampleTest=false, happinessCheck=check)
+        f = make(tech, x -> x > 0.6 ? complex(NaN, 1.0) : 2.0, nothing, pref)
+        expected = min_samples == 1 ? [Matrix{Float64}, Matrix{ComplexF64}] : [Matrix{ComplexF64}]
+        @test sample_types == expected
+        @test f.ishappy && length(f) == 2
+        @test f.coeffs isa Matrix{Float64}
+    end
+end
 
 @testset "chebtech/happinessCheck" begin
     inputPref = techPref(ChebTech2)
@@ -85,6 +166,13 @@ using ChebfunCore: make, techPref, chebpts, coeffs2vals, happinessCheck, classic
         ishappy2 = happinessCheck(g2, f, values2, nothing, pref)[1]
 
         @test !ishappy1 && ishappy2
+
+        # Retain the signed real cutoff when the fit uses complex storage.
+        g = testclass()
+        c = zeros(ComplexF64, 17, 2)
+        c[1:2, :] = [1 1; 1 -2]
+        setfield!(g, :coeffs, c)
+        @test strictCheck(g, nothing, MStruct(vscale=[2.0 3.0]), pref) == (true, 2)
 
         # Test plateauCheck with an array-valued input:
         p = copy(pref)

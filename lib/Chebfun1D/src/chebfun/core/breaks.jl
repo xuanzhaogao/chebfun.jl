@@ -1,6 +1,66 @@
+import ChebfunCore: _chebtech_legacy_samples
+
 # Breakpoint utilities of @chebfun: getValuesAtBreakpoints,
 # thresholdBreakpointValues, resetPointValues, tolUnion, tolUnique,
 # whichInterval, addBreaks, addBreaksAtRoots, getRootsForBreaks.
+
+"""
+    breakpoints(f)
+    breakpoints(f, j)
+
+Return a copy of the physical breakpoints. For a quasimatrix, give the column
+`j` to select its breakpoints, or omit it to get a vector of breakpoint lists.
+"""
+breakpoints(f::ChebFun) = copy(f.domain)
+function breakpoints(f::ChebFun, j::Integer)
+    checkbounds(f.pointValues, :, j)
+    return breakpoints(f)
+end
+breakpoints(q::Quasimatrix) = [breakpoints(f) for f in q.columns]
+breakpoints(q::Quasimatrix, j::Integer) = breakpoints(q.columns[j])
+
+"""
+    pointvalues(f)
+    pointvalues(f, j)
+
+Return a copy of the stored values at the physical breakpoints, one row per
+breakpoint. With `j`, return a one-column matrix. For a quasimatrix, omitting
+`j` returns a vector of matrices on the independent column partitions.
+"""
+pointvalues(f::ChebFun) = copy(f.pointValues)
+pointvalues(f::ChebFun, j::Integer) = f.pointValues[:, j:j]
+pointvalues(q::Quasimatrix) = NumMat[pointvalues(f) for f in q.columns]
+pointvalues(q::Quasimatrix, j::Integer) = pointvalues(q.columns[j])
+
+# Borrow the coefficient buffer of the local smooth series.
+_chebfun_piece_coeffview(f::ChebFun, k::Integer) = get(f.funs[k], :coeffs)::NumMat
+
+"""
+    coefficients(f, k)
+    coefficients(f, k, j)
+
+Return a copy of the stored coefficients of piece `k` in its local basis.
+For a singular or delta piece, these are the coefficients of its smooth
+part. With `j`, return a one-column matrix. A quasimatrix requires `j` to
+identify the column whose partition contains piece `k`.
+"""
+coefficients(f::ChebFun, k::Integer) = copy(_chebfun_piece_coeffview(f, k))
+coefficients(f::ChebFun, k::Integer, j::Integer) = _chebfun_piece_coeffview(f, k)[:, j:j]
+coefficients(q::Quasimatrix, k::Integer, j::Integer) = coefficients(q.columns[j], k)
+
+"""
+    ncoefficients(f, k[, j])
+
+Return the number of coefficient rows in piece `k`. For a quasimatrix,
+supply the partition's column index `j`.
+"""
+ncoefficients(f::ChebFun, k::Integer) = size(_chebfun_piece_coeffview(f, k), 1)
+function ncoefficients(f::ChebFun, k::Integer, j::Integer)
+    c = _chebfun_piece_coeffview(f, k)
+    checkbounds(c, :, j)
+    return size(c, 1)
+end
+ncoefficients(q::Quasimatrix, k::Integer, j::Integer) = ncoefficients(q.columns[j], k)
 
 """
     vals = chebfun_getValuesAtBreakpoints(funs, ends, op)
@@ -13,7 +73,8 @@ throw a `DomainError`, MATLAB returns NaN there) are replaced by the average of
 the left and right limits of the funs.  Otherwise the left/right limits are
 averaged.
 """
-Base.@nospecializeinfer function chebfun_getValuesAtBreakpoints(funs, ends = nothing, @nospecialize(op = nothing))
+Base.@nospecializeinfer function chebfun_getValuesAtBreakpoints(funs, ends = nothing, @nospecialize(op = nothing);
+                                                         detect_complex=false, strict_shape=false, storage_type=nothing)
     numFuns = length(funs)
 
     if numFuns == 1 && isempty(funs[1])
@@ -21,6 +82,9 @@ Base.@nospecializeinfer function chebfun_getValuesAtBreakpoints(funs, ends = not
     end
 
     numCols = size(funs[1], 2)
+    if strict_shape && any(f -> size(f, 2) != numCols, funs)
+        throw(DimensionMismatch("the callback changed component width across pieces"))
+    end
 
     if op === nothing || isnumeric_op(op) || op isa ValsCoeffs || _chebfun_iscell(op)
         # Take the average of the left and right values:
@@ -37,9 +101,12 @@ Base.@nospecializeinfer function chebfun_getValuesAtBreakpoints(funs, ends = not
     end
 
     # Evaluate OP at the breakpoints:
-    v = _chebfun_safeevalop(op, collect(Float64, ends))
-    T = promote_type(Float64, eltype(v))
-    vals = zeros(T, numFuns + 1, numCols)
+    x = collect(Float64, ends)
+    v = _chebfun_safeevalop(op, x, detect_complex, storage_type)
+    if strict_shape && size(v) != (numFuns + 1, numCols)
+        throw(DimensionMismatch("the callback changed shape at the breakpoints"))
+    end
+    vals = similar(v, numFuns + 1, numCols)
     vals[1:numFuns+1, :] = size(v, 2) == numCols ? v : repeat(v[:, 1:1], 1, numCols)
 
     # Replace NaN values with left and right values:
@@ -73,16 +140,17 @@ end
 
 # Evaluate an op at points; points where a (pointwise) Julia function throws a
 # DomainError (e.g. sin(Inf)) give NaN, as in MATLAB.
-Base.@nospecializeinfer function _chebfun_safeevalop(@nospecialize(op), x::AbstractVector)
+Base.@nospecializeinfer function _chebfun_safeevalop(@nospecialize(op), x::AbstractVector,
+                                                    detect_complex=false, storage_type=nothing)
     try
-        return evalop(op, x)
+        return _chebtech_legacy_samples(op, x, detect_complex, storage_type)
     catch err
         (err isa DomainError || err isa InexactError) || rethrow()
         op isa VecOp && rethrow()
-        vals = Any[]
+        vals = NumMat[]
         for xk in x
             vk = try
-                evalop(op, [xk])
+                _chebtech_legacy_samples(op, [xk], detect_complex, storage_type)
             catch err2
                 (err2 isa DomainError || err2 isa InexactError) || rethrow()
                 fill(NaN, 1, 1)
@@ -90,8 +158,9 @@ Base.@nospecializeinfer function _chebfun_safeevalop(@nospecialize(op), x::Abstr
             push!(vals, vk)
         end
         m = maximum(size(v, 2) for v in vals)
-        vals = [size(v, 2) == m ? v : fill(v[1], 1, m) for v in vals]
-        return floatmat(reduce(vcat, vals))
+        batches = NumMat[size(v, 2) == m ? v : fill(v[1], 1, m) for v in vals]
+        out = reduce(vcat, batches)::NumMat
+        return detect_complex && eltype(out) <: Complex ? Matrix{ComplexF64}(out) : floatmat(out)
     end
 end
 
