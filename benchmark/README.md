@@ -8,7 +8,7 @@ multivariate functions and PDEs, SPIN, and deterministic gallery examples.
 
 ## Run locally
 
-Use Julia 1.11 or newer and a MATLAB installation. The benchmark
+Use Julia 1.13 or newer and a MATLAB installation. The benchmark
 was developed against Julia 1.13 and MATLAB R2025a. Set
 `CHEBFUN_MATLAB_PATH` to the root of a MATLAB Chebfun checkout. Start a quick run
 from this repository's root.

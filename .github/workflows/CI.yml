@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        julia: ['1.11', '1']
+        julia: ['1']
         group:
           - package: ChebfunCore
             components: ''
