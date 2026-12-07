@@ -162,17 +162,9 @@ Base.@nospecializeinfer function _chebfun_piece_attempt(@nospecialize(op), dom, 
     vals = chebfun_getValuesAtBreakpoints(funs, ends, op; detect_complex, strict_shape, storage_type)
     storage_type === Float64 && eltype(vals) <: Complex && throw(_ChebtechWiden(first(vals)))
     f = ChebFun(ends, funs, vals, false)
-    if storage_type === ComplexF64
-        if strict_shape
-            setfield!(f, :pointValues, Matrix{ComplexF64}(vals))
-            _chebfun_complex_storage!(f)
-        else
-            # Match the legacy storage of each piece independently.
-            for piece in f.funs
-                onefun = (piece::BndFun).onefun::Union{ChebTech1,ChebTech2}
-                setfield!(onefun, :coeffs, narrowreal(onefun.coeffs))
-            end
-        end
+    if strict_shape && storage_type === ComplexF64
+        setfield!(f, :pointValues, Matrix{ComplexF64}(vals))
+        _chebfun_complex_storage!(f)
     end
     return f
 end

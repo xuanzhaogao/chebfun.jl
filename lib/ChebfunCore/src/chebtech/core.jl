@@ -183,22 +183,26 @@ Base.@nospecializeinfer function _chebtech_construct(T::Type{<:ChebTech}, @nospe
     end
 
     # Actual construction takes place here:
-    obj, values = populate(T(), op, data, pref)
-    obj = obj::T
-
     if isnumeric_op(op) || op isa ValsCoeffs
+        obj, _ = populate(T(), op, data, pref)
+        obj = obj::T
         # Set length of obj to PREF.FIXEDLENGTH (if it is non-trivial).
         if !isnan(pref.fixedLength)
             obj = prolong(obj, Int(pref.fixedLength))::T
         end
         return obj
-    elseif obj.ishappy
+    end
+
+    obj, values = _chebtech_legacy_populate(T(), op, data, pref)
+    obj = obj::T
+    if obj.ishappy
         if pref.useTurbo
             obj = constructorTurbo(obj, op, pref)::T
         end
-        return obj
+    else
+        obj = _chebtech_unhappy(obj, values, pref)
     end
-    return _chebtech_unhappy(obj, values, pref)
+    return _chebtech_assemble_fit!(obj, _chebtech_fixed_storage(data))
 end
 
 # Final step of the chebtech1 constructor for unhappy results.
@@ -289,7 +293,8 @@ Base.@nospecializeinfer function populate(f::ChebTech, @nospecialize(op), data =
         return f, values
     end
 
-    return _chebtech_legacy_populate(f, op, data, pref)
+    f, values = _chebtech_legacy_populate(f, op, data, pref)
+    return _chebtech_assemble_fit!(f, _chebtech_fixed_storage(data)), values
 end
 
 Base.@nospecializeinfer function _chebtech_legacy_populate(f::T, @nospecialize(op), data, pref,
@@ -300,7 +305,8 @@ Base.@nospecializeinfer function _chebtech_legacy_populate(f::T, @nospecialize(o
     while true
         # Call the appropriate refinement routine:
         if first_values === nothing
-            values, giveUp = refine(T, op, values, pref; sampler)::Tuple{NumMat,Bool}
+            previous = pref.refinementFunction isa Union{AbstractString,Symbol} ? values : narrowreal(values)
+            values, giveUp = refine(T, op, previous, pref; sampler)::Tuple{NumMat,Bool}
             if sampler.value_type === nothing && _chebtech_initial_storage!(data, values, nothing) !== nothing
                 sampler = _ChebtechLegacySampler(op, data)
             end
@@ -324,10 +330,12 @@ Base.@nospecializeinfer function _chebtech_legacy_populate(f::T, @nospecialize(o
         setfield!(f, :coeffs, _chebtech_requested_values(coeffs, sampler.value_type))
 
         # Check for happiness:
-        ishappy, cutoff = happinessCheck(f, op, values, data, pref; sampler)
+        ishappy, cutoff = happinessCheck(_chebtech_legacy_real(f), op, narrowreal(values), data, pref; sampler)
 
         if ishappy
-            f = prolong(f, cutoff)
+            # Normalize the cutoff returned by the legacy hook before truncation.
+            n = Int(cutoff)::Int
+            setfield!(f, :coeffs, _chebtech_fit_truncate(f.coeffs, n))
             break
         end
 
@@ -355,8 +363,7 @@ Base.@nospecializeinfer function refine(T::Type{<:ChebTech}, @nospecialize(op), 
     elseif refFunc isa Union{AbstractString,Symbol} && lowercase(String(refFunc)) == "resampling"
         values, giveUp = _chebtech_refine_legacy(T, sampler, values, pref, _ResamplingRefinement)
     else
-        # The legacy callback may accept only the real view of the previous grid.
-        raw, giveUp = refFunc(op, narrowreal(values), pref)
+        raw, giveUp = refFunc(op, values, pref)
         if !giveUp && sampler.strict_shape && !isempty(values) && size(raw, 2) != size(values, 2)
             throw(DimensionMismatch("custom refinement changed the component width"))
         end
@@ -428,7 +435,6 @@ Base.@nospecializeinfer function happinessCheck(f::ChebTech, @nospecialize(op = 
     data.vscale = mmax(data.vscale, vscale(f))
 
     hc = pref.happinessCheck
-    values = narrowreal(values)
     if hc isa Union{AbstractString,Symbol}
         h = lowercase(String(hc))
         if h == "standard"
@@ -469,8 +475,7 @@ end
 
 function _chebtech_call_legacy_check(hc, f::ChebTech, values, data, pref)
     check = hc isa Union{AbstractString,Symbol} ? getfield(@__MODULE__, Symbol(hc)) : hc
-    # Preferences can contain a user-defined check with the legacy signature.
-    return check(_chebtech_legacy_real(f), values, data, pref)
+    return check(f, values, data, pref)
 end
 
 # A tolerance (scalar or vector) as a 1 x m Float64 row.

@@ -1211,7 +1211,7 @@ roots unless specified.
    singular, infinite-domain and delta cases before flipping
    `chebfun`. Preserve the inferred or promoted storage type in the
    default entry when `ChebFun{T,R,N}` lands. Remove the Gate 1
-   narrowing at legacy object assembly and update real-only operations
+   narrowing at ChebTech object assembly and update real-only operations
    such as `measure` to consume exactly real data from typed storage.
    Rewrite Core `types_core.jl`, `pref/*`,
    `chebtech/{series*,adaptive,core,arith,calculus,evaluation,roots,include}.jl`,
@@ -2707,3 +2707,258 @@ Files beyond the Gate 1 source checklist serve these parts of the gate.
 | `lib/ChebfunCore/src/chebtech/compose.jl`, `lib/Chebfun1D/src/chebfun/arith/compose.jl` | Pass real arguments to smooth composition callbacks on the explicit complex storage path. |
 | `lib/Chebfun1D/src/chebfun/arith/times.jl`, `lib/Chebfun1D/src/chebfun/core/domain.jl` | Restore cached linearization arithmetic after the first-call trace exposed boxed operands. |
 | `lib/ChebfunOperators/src/precompile.jl`, `ext/ChebfunFastTransformsExt.jl` | Exercise the linearization and dense ODE construction workloads used by the first-call probes. |
+
+### Closing review
+
+Legacy Chebyshev fits apply the coefficient storage rule at ChebTech
+assembly. The same rule covers smooth, fixed-length, cell, local type
+retry, split, and compatibility-resume fits for both technologies.
+The audit also covered standalone ChebTech constructors and `populate`,
+mapped and singular pieces, the short-interval midpoint path, numeric
+and coefficient imports, and post-fit merging and truncation. Sample
+and coefficient buffers in the shared fit keep their inferred or
+promoted type. The explicit typed entry still preserves complex
+coefficients and breakpoint values, and the native entry retains its
+typed coefficients. The standalone technology adapter also honors a
+fixed element type supplied through its construction data. The width
+restart and shrinking-grid probes exercise this case.
+
+Direct calls to `refine` and `happinessCheck` pass the supplied sample
+matrix to custom hooks. The adaptive hook packets and the compatibility
+fit adapter project their own exactly real buffers on the way to legacy
+hooks. The regression checks exercise both Chebyshev technologies,
+including the local retry from the cell form of `chebfun`.
+
+The first-kind public inverse transform uses the base precision
+conversion for empty and singleton inputs. A complex singleton retains
+the sign of its imaginary zero. The matching forward transform and the
+second-kind public transforms retain their respective base conventions.
+The native series early returns preserve element type and shape.
+
+`domain(::Quasimatrix)` passes its vector of partitions to the same
+merge implementation as the public variadic `domain_merge` entry.
+The merge uses concrete domain vectors and checks the endpoint
+differences without a column-count-dependent concatenation. The umbrella
+workload exercises mixed-partition SVD with the full method table.
+The 1D workload covers split and unbounded fits, unary and binary
+piecewise composition, periodic roots and Chebyshev–Padé approximation.
+The umbrella workload also covers fixed grids, explicit endpoint
+exponents, unbounded maps and the fits used by composition and periodic
+roots. The cold-fit trace showed inference entering the fixed-grid path
+and both possible sample types from the adaptive entry. A function
+barrier at the fixed-grid branch dispatches to the fixed operation.
+When the initial batch selects the numeric type, a second barrier
+passes that batch to the fit with the selected concrete buffer type.
+
+The stacked JET sweep and optimized IR cover 417 signatures on each of
+Julia 1.13.4 and 1.11.9, with all 271 explicit return-type checks
+passing. The sweep covers scalar, tuple and vectorized sampling,
+legacy and native fits, transform and workspace kernels, 1D entries,
+and quadrature. The supplemental probes exercise grid replay, shrinking
+scale, extrapolation, callback layout and method-world preservation.
+The supplemental assembly and domain-merge probes infer concrete
+results, and JET reports no dispatch in the merge worker on either
+version. The shared fit retains the documented opaque callback and
+inherited library diagnostics.
+
+The prototype replay passed 766 comparisons. All 81 coefficient
+matrices match the base in length and numeric bits, with the same four
+explicitly typed storage differences. Both Julia configurations match
+all 86 R2025a benchmark cases and all 930 base coefficient arrays.
+On FFTW 3.3.8, each Julia version passed 118 construction checks and
+1,621 transform comparisons. Restoring the trivial inverse return
+removes the three singleton signed-zero differences. The remaining 42
+first-kind array differences have a maximum scaled error of
+`3.65e-16`.
+
+The historical method-world probe now checks real storage on the
+inferred entry and complex storage on the explicit entry. Its
+callback redefinition and value tests use the same inputs and
+tolerance. The width and shrinking-grid probes retain their original
+assertions. The tracked tests add regressions without changing the
+existing assertions or tolerances.
+
+| Package | Base tracked `src` lines | Closing review |
+| --- | ---: | ---: |
+| ChebfunCore | 21,778 | 22,412 |
+| Chebfun1D | 28,091 | 28,314 |
+| ChebfunOperators | 22,024 | 22,023 |
+| ChebfunMultivariate | 17,606 | 17,606 |
+| ChebfunGeometries | 13,487 | 13,487 |
+| ChebfunSpin | 3,311 | 3,311 |
+| Chebfun | 1,988 | 1,988 |
+
+The numerical dispatcher recorded 13,649 passes across 46 components
+with two existing broken or skipped checks. The umbrella suite passed
+263 checks. Fresh local package images built in 554.80 s for the base
+and 583.66 s for Gate 1, using CPUs 4 and 5, two precompile tasks and
+89 staged dependency images. The host load at the start of each build
+was 2.17 and 2.70, respectively. The ten local package and extension
+images total 307.95 MiB and 302.20 MiB.
+
+Five alternating process pairs used one Julia and BLAS thread on CPU 1
+for the constructors and CPU 3 for the separate solver probes. The SVD
+pairs used CPUs 8–15 and eight Julia, BLAS and FFTW threads. Timers
+exclude import and fixture setup.
+
+| Entry | Base first (ms) | Gate 1 first (ms) | Gate 1 subsequent callbacks (ms) |
+| --- | ---: | ---: | --- |
+| `chebfun(x -> sin(5x))` | 470.64 | 369.02 | 43.02, 42.67, 42.32 |
+| `chebfun(x -> exp(x), [0, 1])` | 496.37 | 377.25 | 45.60, 48.22, 46.00 |
+| `chebfun2` | 1,595.4 | 1,024.0 | |
+| Linear ChebOp solve | 4,960.0 | 2,291.2 | |
+| `ode45` with options | 2,029.4 | 1,220.9 | |
+| `ode45` with defaults | 1,619.2 | 1,166.4 | |
+| Mixed-partition quasimatrix SVD | 1,252.9 | 780.8 | |
+
+The SVD traces show no timed recompilation on Gate 1. The single-thread
+isolated Gaussian fit medians are 549.39 and 550.30 ms. The default and
+mapped Float64 constructor traces contain 17 and 21 first-call entries,
+with no unrelated precision workers. The largest subsequent callback
+times were 46.38 ms on the default domain and 49.44 ms on the mapped
+domain. In the four-callback probes, the ChebFun2 subsequent medians
+were 17.93, 16.80 and 16.97 ms, and the linear ChebOp medians were
+17.18, 13.72 and 13.43 ms. The nonlinear ChebOp first call went from
+2.218 to 2.069 s.
+
+| Pair | Default base import (s) | Default Gate 1 (s) | Mapped base import (s) | Mapped Gate 1 (s) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 5.020 | 5.045 | 4.985 | 5.651 |
+| 2 | 5.507 | 5.197 | 4.917 | 4.919 |
+| 3 | 4.905 | 5.182 | 5.154 | 5.051 |
+| 4 | 4.960 | 5.205 | 5.009 | 5.038 |
+| 5 | 4.808 | 5.041 | 4.986 | 5.397 |
+| Median | 4.960 | 5.182 | 4.986 | 5.051 |
+
+The quadrature measurements use medians of three alternating fresh
+process pairs on CPU 7, with one Julia and BLAS thread. All three
+returned arrays match the base bitwise in each regime.
+
+| First call | Base (ms) | Gate 1 (ms) |
+| --- | ---: | ---: |
+| `lagpts(299)` | 8.756 | 8.632 |
+| `lagpts(300)` | 51.095 | 34.895 |
+| `lagpts(1000)` | 34.907 | 34.838 |
+| `lagpts(3000)` | 8.150 | 7.985 |
+| `hermpts(20)` | 556.701 | 348.149 |
+| `hermpts(21)` | 630.638 | 4.598 |
+| `hermpts(200)` | 532.119 | 5.027 |
+| `jacpts(99, 0.1, 2.0)` | 6.426 | 6.045 |
+| `jacpts(100, 0.1, 2.0)` | 326.845 | 11.095 |
+| `jacpts(100, 0.1, 0.2)` | 5.692 | 5.661 |
+| `jacpts(20, 0.1, 0.2, "ASY")` | 350.011 | 52.638 |
+
+#### Per-case first calls
+
+The stock pairs alternated base revision `0f349f3` and Gate 1 after one
+import in each process. The one-thread pair used CPU 7, and the
+eight-thread pair used CPUs 8–15.
+The first-call sums were 50.544 → 39.793 s on one thread
+and 49.471 → 39.121 s on eight. Both configurations agreed with all
+86 R2025a cases and matched all base fingerprints.
+
+Warm cases above 1.15 in the stock pair were measured in three
+alternating fresh pairs with the same pinning. The one-thread median
+ratios were 1.056 for `diffmat_periodic`, 0.990 for `ultras_diffmat`
+and 1.004 for `ode113`. The eight-thread `ode113` ratio was 0.986.
+After replacing those ratios with the paired medians, the warm
+geometric means were 0.917 and 0.899. The worst cases were
+`ode15s` at 1.119 on one thread and `nufft1` at 1.104 on eight.
+
+The isolated columns use a new base and Gate 1 process for every case.
+The first pass rotated CPUs 0, 2 and 6 and kept the same pinning within
+each pair. The four cases retested in isolation use five-pair
+medians. This includes the unbounded Gaussian retest on CPU 1.
+Its initial pair crossed both first-call regression thresholds.
+No five-pair median exceeded both 15% and 50 ms.
+The sum across the isolated cases fell from 118.969 to 86.148 s.
+All entries below are in milliseconds and exclude import and fixture setup.
+
+| Case | Stock 1T base | Stock 1T Gate 1 | Stock 8T base | Stock 8T Gate 1 | Isolated 1T base | Isolated 1T Gate 1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `smooth_runge` | 447.2 | 367.4 | 435.3 | 360.0 | 1405.9 | 958.0 |
+| `smooth_piecewise` | 141.5 | 148.4 | 125.6 | 142.3 | 1240.0 | 738.7 |
+| `oscillatory_long` | 32.7 | 42.9 | 33.1 | 44.9 | 446.8 | 360.3 |
+| `fixed_vector` | 95.3 | 54.2 | 95.3 | 56.5 | 1003.3 | 757.8 |
+| `split_breakpoints` | 1581.3 | 1158.4 | 1520.9 | 1168.1 | 2019.3 | 1530.9 |
+| `endpoint_exponents` | 326.9 | 186.0 | 315.5 | 190.8 | 823.5 | 563.1 |
+| `unbounded_gaussian` | 95.9 | 66.2 | 88.1 | 64.7 | 549.4 | 550.3 |
+| `unbounded_rational` | 81.1 | 104.7 | 84.4 | 106.5 | 554.0 | 554.6 |
+| `trig_periodic` | 195.1 | 190.5 | 198.1 | 192.7 | 595.0 | 229.7 |
+| `add` | 244.2 | 185.1 | 244.2 | 189.2 | 598.9 | 585.3 |
+| `multiply` | 457.4 | 158.0 | 474.1 | 157.0 | 656.7 | 331.1 |
+| `divide` | 1380.8 | 1039.3 | 1409.5 | 1060.6 | 1599.6 | 1292.8 |
+| `compose_exp` | 205.8 | 247.2 | 209.9 | 242.2 | 549.6 | 337.3 |
+| `compose_binary` | 257.2 | 267.2 | 264.1 | 257.2 | 802.0 | 591.8 |
+| `sum` | 14.0 | 14.2 | 16.1 | 15.7 | 24.5 | 23.3 |
+| `cumsum` | 831.1 | 332.5 | 864.4 | 320.0 | 1010.6 | 461.5 |
+| `diff_second` | 279.4 | 106.4 | 292.5 | 107.6 | 468.3 | 165.0 |
+| `norm_l2` | 382.9 | 53.5 | 383.8 | 52.2 | 567.3 | 160.8 |
+| `max` | 1043.0 | 384.1 | 1003.2 | 368.9 | 1574.1 | 441.9 |
+| `min` | 13.9 | 13.0 | 13.8 | 12.9 | 1509.7 | 445.7 |
+| `roots_many` | 373.4 | 56.6 | 365.3 | 44.3 | 908.5 | 402.6 |
+| `roots_trig` | 1313.8 | 512.7 | 1306.5 | 496.9 | 2177.0 | 845.4 |
+| `roots_piecewise` | 293.5 | 298.4 | 295.3 | 296.0 | 792.2 | 624.0 |
+| `quasimatrix_qr` | 838.1 | 510.0 | 885.8 | 505.2 | 1221.9 | 786.6 |
+| `quasimatrix_svd` | 116.4 | 32.6 | 125.4 | 31.2 | 1273.8 | 775.1 |
+| `quasimatrix_gram` | 518.1 | 454.6 | 496.4 | 406.9 | 1261.3 | 677.7 |
+| `aaa` | 933.3 | 999.2 | 926.3 | 970.3 | 1160.0 | 1170.1 |
+| `aaatrig` | 596.3 | 653.3 | 593.9 | 622.2 | 830.7 | 860.3 |
+| `ratinterp` | 1054.8 | 561.4 | 1041.7 | 537.8 | 1167.8 | 635.9 |
+| `chebpade` | 409.5 | 80.8 | 409.5 | 78.9 | 554.8 | 136.4 |
+| `minimax` | 1204.0 | 1254.7 | 1130.5 | 1166.8 | 2070.1 | 1693.3 |
+| `remez` | 16.3 | 16.9 | 17.1 | 16.8 | 2097.1 | 1684.2 |
+| `cf` | 300.8 | 343.9 | 294.5 | 326.0 | 547.1 | 463.4 |
+| `chebpts` | 31.7 | 30.4 | 30.5 | 29.7 | 46.7 | 45.9 |
+| `chebpts_first` | 44.6 | 46.1 | 44.4 | 41.1 | 83.6 | 55.7 |
+| `legpts` | 10.1 | 9.9 | 10.2 | 10.6 | 9.1 | 9.1 |
+| `jacpts` | 921.1 | 64.9 | 868.6 | 78.6 | 1019.4 | 68.4 |
+| `hermpts` | 702.1 | 21.7 | 688.2 | 21.6 | 765.8 | 19.8 |
+| `lagpts` | 11.6 | 11.7 | 12.7 | 12.4 | 16.1 | 15.7 |
+| `dct` | 7.7 | 7.8 | 10.3 | 7.0 | 8.4 | 8.3 |
+| `idct` | 6.8 | 7.0 | 6.2 | 6.1 | 8.3 | 8.5 |
+| `dct_type1` | 32.9 | 32.3 | 13.1 | 14.1 | 33.7 | 32.9 |
+| `cheb2leg` | 169.2 | 179.4 | 162.4 | 164.0 | 189.2 | 190.7 |
+| `leg2cheb` | 306.0 | 304.9 | 293.0 | 299.4 | 329.8 | 320.8 |
+| `nufft1` | 24.7 | 44.9 | 23.6 | 42.7 | 51.8 | 48.6 |
+| `nufft2` | 26.0 | 34.4 | 24.8 | 20.6 | 45.0 | 43.6 |
+| `diffmat_cheb` | 1029.0 | 1014.9 | 982.6 | 1005.4 | 1112.6 | 1150.3 |
+| `diffmat_periodic` | 689.3 | 683.7 | 683.5 | 679.8 | 1396.4 | 1357.3 |
+| `ultras_diffmat` | 54.0 | 55.5 | 56.1 | 55.4 | 54.9 | 56.0 |
+| `ultras_convert` | 19.8 | 21.5 | 21.6 | 21.1 | 21.8 | 20.6 |
+| `linear_bvp_values` | 2278.0 | 937.3 | 2259.0 | 933.0 | 4244.4 | 1871.0 |
+| `linear_bvp_coeffs` | 568.1 | 379.0 | 565.3 | 389.8 | 4435.9 | 2032.0 |
+| `nonlinear_bvp` | 1645.9 | 1422.2 | 1617.0 | 1409.9 | 5967.0 | 3449.9 |
+| `linop_eigs` | 1683.5 | 1567.7 | 1589.5 | 1531.7 | 3306.8 | 2425.3 |
+| `chebop_eigs` | 305.1 | 316.5 | 290.3 | 325.8 | 5101.7 | 3474.9 |
+| `chebop_expm` | 1411.5 | 1371.2 | 1351.5 | 1412.6 | 3313.6 | 2335.1 |
+| `ode45` | 869.6 | 632.6 | 830.6 | 613.2 | 1825.0 | 1213.3 |
+| `ode113` | 1196.3 | 1131.6 | 1118.6 | 1097.6 | 2805.8 | 2303.6 |
+| `ode15s` | 1207.1 | 1145.7 | 1165.0 | 1118.2 | 2900.6 | 2492.9 |
+| `chebfun2_adaptive` | 714.6 | 678.1 | 698.3 | 646.0 | 1566.4 | 988.6 |
+| `chebfun2_product` | 1204.7 | 1176.3 | 1191.9 | 1184.8 | 1214.3 | 1293.0 |
+| `chebfun2_sum2` | 44.3 | 42.8 | 42.1 | 43.8 | 49.8 | 50.0 |
+| `chebfun2_integral2` | 526.5 | 504.0 | 514.5 | 539.5 | 739.4 | 649.1 |
+| `chebfun2_roots` | 1319.9 | 855.9 | 1314.7 | 884.2 | 2628.9 | 2005.0 |
+| `chebop2_poisson` | 1814.3 | 1731.0 | 1804.1 | 1766.2 | 2331.5 | 2311.7 |
+| `chebop2_adaptive` | 1741.2 | 1640.0 | 1689.3 | 1609.4 | 3915.4 | 3669.4 |
+| `chebfun3_adaptive` | 1237.1 | 1213.5 | 1261.1 | 1179.7 | 2206.3 | 1712.3 |
+| `chebfun3_sum3` | 58.4 | 55.3 | 55.3 | 57.2 | 67.2 | 66.9 |
+| `chebfun3_classic` | 1806.8 | 1710.7 | 1713.6 | 1752.6 | 2938.1 | 2511.8 |
+| `spherefun_adaptive` | 686.5 | 376.8 | 639.2 | 361.4 | 1576.4 | 910.1 |
+| `spherefun_poisson` | 776.1 | 485.2 | 736.9 | 479.8 | 1026.6 | 774.0 |
+| `spherefun_helmholtz` | 302.3 | 292.3 | 299.7 | 288.9 | 656.9 | 653.1 |
+| `diskfun_adaptive` | 1766.2 | 1747.7 | 1695.4 | 1692.8 | 3250.9 | 2745.4 |
+| `diskfun_poisson` | 1016.5 | 927.7 | 1036.6 | 908.6 | 2514.2 | 2032.3 |
+| `diskfun_helmholtz` | 102.1 | 101.0 | 103.2 | 101.8 | 2862.8 | 2379.9 |
+| `ballfun_cartesian` | 749.3 | 648.3 | 718.2 | 609.1 | 1206.0 | 981.9 |
+| `ballfun_poisson` | 1471.5 | 1495.0 | 1483.9 | 1417.7 | 1748.4 | 1841.8 |
+| `ballfun_helmholtz` | 553.9 | 545.1 | 538.3 | 508.5 | 1611.6 | 1672.9 |
+| `spin_kdv` | 531.3 | 400.3 | 493.3 | 377.6 | 2354.5 | 1811.6 |
+| `spin_ac` | 80.8 | 77.5 | 77.5 | 74.0 | 2364.9 | 1810.1 |
+| `spin_ch` | 36.1 | 34.3 | 36.9 | 33.2 | 2340.0 | 1780.2 |
+| `gallery_runge` | 417.3 | 307.6 | 404.3 | 297.9 | 903.6 | 867.9 |
+| `gallery_chirp` | 64.8 | 86.3 | 60.5 | 78.8 | 935.5 | 900.1 |
+| `gallery_wiggly` | 60.9 | 77.9 | 56.6 | 71.9 | 904.8 | 879.7 |
+| `gallery_gaussian` | 79.6 | 124.6 | 74.9 | 119.1 | 995.4 | 1062.0 |
+| `gallery_seismograph` | 54.4 | 88.4 | 52.1 | 85.8 | 905.6 | 902.0 |

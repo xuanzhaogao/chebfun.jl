@@ -207,6 +207,14 @@ function _chebtech_construction_type(data)
     return selection isa _ChebtechInitialStorage ? selection[] : selection
 end
 
+function _chebtech_fixed_storage(data)
+    # An inferred 1D fit marks its storage selection as provisional.
+    if isfield(data, :_chebfun_strict_shape) && data._chebfun_strict_shape === false
+        return nothing
+    end
+    return _chebtech_construction_type(data)
+end
+
 _chebtech_initial_storage!(data, values, value_type) = value_type
 function _chebtech_initial_storage!(data, values, ::Nothing)
     isfield(data, :_chebfun_value_type) || return nothing
@@ -1072,6 +1080,19 @@ Base.@nospecializeinfer @noinline function _chebtech_try_adaptive(T::Type{<:Cheb
                                                         Val(value_type), detect_complex, resize, hooks)::T
 end
 
+Base.@nospecializeinfer @noinline function _chebtech_legacy_fixed_fit(tech::Type{T}, @nospecialize(op),
+        fixed::Int, data, pref, ::Val{S}, detect_complex, resize, threading) where {T<:ChebTech,S}
+    # Legacy fixed-length imports accept a different number of samples.
+    values = _chebtech_legacy_samples(op, _chebtech_fit_nodes(tech, fixed, Float64), detect_complex, S)
+    resize || size(values, 1) == fixed ||
+        throw(DimensionMismatch("expected $fixed rows from the fixed-grid callback"))
+    values = _chebtech_requested_values(values, S)
+    _chebtech_initial_storage!(data, values, S)
+    safe = all(isnan, values) ? values : _chebtech_interpolation_values(tech, values)[1]
+    c = _chebtech_fit_transform(_chebtech_native_family(tech), true, safe, Val(true), threading)
+    return _chebtech_legacy_result(tech, _chebtech_fit_truncate(c, fixed), true, safe, pref, data)
+end
+
 Base.@nospecializeinfer @noinline function _chebtech_legacy_fit(tech::Type{T}, @nospecialize(op),
                                                                o, hscale, scale, data, pref,
                                                                storage::Val{S}, detect_complex, resize,
@@ -1080,15 +1101,8 @@ Base.@nospecializeinfer @noinline function _chebtech_legacy_fit(tech::Type{T}, @
     threading = _execution_threading()
     fixed = o.fixed_length
     if fixed !== nothing
-        # Legacy fixed-length imports accept a different number of samples.
-        values = _chebtech_legacy_samples(op, _chebtech_fit_nodes(tech, fixed, Float64), detect_complex, value_type)
-        resize || size(values, 1) == fixed ||
-            throw(DimensionMismatch("expected $fixed rows from the fixed-grid callback"))
-        values = _chebtech_requested_values(values, value_type)
-        value_type = _chebtech_initial_storage!(data, values, value_type)
-        safe = all(isnan, values) ? values : _chebtech_interpolation_values(tech, values)[1]
-        c = _chebtech_fit_transform(_chebtech_native_family(tech), true, safe, Val(true), threading)
-        return _chebtech_legacy_result(tech, _chebtech_fit_truncate(c, fixed), true, safe, pref, value_type)
+        return Base.inferencebarrier(_chebtech_legacy_fixed_fit)(tech, op, fixed, data, pref,
+            storage, detect_complex, resize, threading)::T
     end
 
     give_up = false
@@ -1102,7 +1116,7 @@ Base.@nospecializeinfer @noinline function _chebtech_legacy_fit(tech::Type{T}, @
     end
     value_type = _chebtech_initial_storage!(data, values, value_type)
     if give_up
-        return _chebtech_legacy_result(tech, similar(values, 0, 0), false, values, pref, value_type)
+        return _chebtech_legacy_result(tech, similar(values, 0, 0), false, values, pref, data)
     end
     detect_complex = detect_complex && value_type !== ComplexF64
     resize || size(values, 1) == n || throw(DimensionMismatch("expected $n rows from the callback"))
@@ -1116,6 +1130,11 @@ Base.@nospecializeinfer @noinline function _chebtech_legacy_fit(tech::Type{T}, @
     end
     initial_scale = _chebtech_initial_scale(scale, width)
     try
+        if S === nothing
+            # The initial batch selected the concrete buffer type.
+            return Base.inferencebarrier(_chebtech_legacy_attempt)(tech, op, values, o, hscale,
+                initial_scale, threading, pref, data, value_type, detect_complex, resize, hooks)::T
+        end
         return _chebtech_legacy_attempt(tech, op, values, o, hscale, initial_scale, threading, pref,
                                          data, value_type, detect_complex, resize, hooks)
     catch err
@@ -1155,7 +1174,7 @@ Base.@nospecializeinfer function _chebtech_legacy_hook_packets(::Type{T}, @nospe
     else
         sampler = _ChebtechLegacySampler(op, value_type, detect_complex, !resize)
         step = previous -> begin
-            values, give_up = refine(T, op, previous, pref; sampler)
+            values, give_up = refine(T, op, narrowreal(previous), pref; sampler)
             packed = _chebtech_requested_values(values, eltype(C))
             # A legacy custom refiner owns the new grid and can change width.
             # Preserve its output when handing an irregular batch to populate.
@@ -1171,7 +1190,7 @@ Base.@nospecializeinfer function _chebtech_legacy_hook_packets(::Type{T}, @nospe
     else
         check = (coeffs, values, scale, _) -> begin
             f = T()
-            setfield!(f, :coeffs, coeffs)
+            setfield!(f, :coeffs, narrowreal(coeffs))
             check_data = copy(data)
             check_data.vscale = rowmat(copy(scale))
             happy, cutoff = _chebtech_call_legacy_check(check_hook, f, narrowreal(values), check_data, pref)
@@ -1195,7 +1214,7 @@ Base.@nospecializeinfer function _chebtech_legacy_attempt(tech::Type{T}, @nospec
         try
             coeffs, happy, _, _, last_values = _chebtech_adaptive_fit(F, callbacks, values,
                 o, hscale, running_scale, threading)
-            return _chebtech_legacy_result(tech, coeffs, happy, last_values, pref, value_type)
+            return _chebtech_legacy_result(tech, coeffs, happy, last_values, pref, data)
         catch err
             if err isa _ChebtechRefinementResize{C}
                 restart_data = copy(data)
@@ -1227,16 +1246,22 @@ Base.@nospecializeinfer @noinline function _chebtech_resume_compat(::Type{T}, @n
                                                                  values, data, pref) where {T<:ChebTech}
     f, last_values = _chebtech_legacy_populate(T(), op, data, pref, values)
     obj = f::T
-    return obj.ishappy ? obj : _chebtech_unhappy(obj, last_values, pref)
+    obj = obj.ishappy ? obj : _chebtech_unhappy(obj, last_values, pref)
+    return _chebtech_assemble_fit!(obj, _chebtech_fixed_storage(data))
 end
 
-function _chebtech_legacy_result(tech, coeffs, happy, values, pref, value_type)
+function _chebtech_legacy_result(tech, coeffs, happy, values, pref, data)
     f = tech()
-    setfield!(f, :coeffs, value_type === ComplexF64 ? coeffs : narrowreal(coeffs))
+    setfield!(f, :coeffs, coeffs)
     setfield!(f, :ishappy, happy)
     f = happy ? f : _chebtech_unhappy(f, values, pref)
-    if value_type === ComplexF64 && f.coeffs isa Matrix{Float64}
-        setfield!(f, :coeffs, Matrix{ComplexF64}(f.coeffs))
-    end
+    return _chebtech_assemble_fit!(f, _chebtech_fixed_storage(data))
+end
+
+# Apply the legacy storage convention only to an accepted fit.
+function _chebtech_assemble_fit!(f::ChebTech, fixed_storage)
+    coeffs = f.coeffs
+    coeffs = fixed_storage === ComplexF64 ? convert(Matrix{ComplexF64}, coeffs) : narrowreal(coeffs)
+    setfield!(f, :coeffs, coeffs)
     return f
 end

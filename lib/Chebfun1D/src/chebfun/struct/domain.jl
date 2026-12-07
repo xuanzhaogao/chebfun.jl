@@ -90,27 +90,26 @@ vectors) to the tolerance `tol` (default `100*eps*max(hscales)`).  Throws
 Always returns a `Vector{Float64}`.
 """
 function domain_merge(varargin...)
-    # Make sure we have doubles, not domains:
-    doms = Any[v isa Number ? v : Float64.(vec(collect(v))) for v in varargin]
-    # Ignore empties:
-    doms = Any[d for d in doms if !isempty(d)]
-    # Initialise newDom:
+    last = varargin[end]
+    inputs, tol = last isa Number ? (Base.front(varargin), Float64(last)) : (varargin, nothing)
+    doms = [Float64.(vec(collect(d))) for d in inputs if !isempty(d)]
+    return _chebfun_merge_domains(doms, tol)
+end
+
+function _chebfun_merge_domains(domains::Vector{Vector{Float64}}, tol::Union{Nothing,Float64}=nothing)
+    doms = filter(!isempty, domains)
     newDom = Float64[]
-    # Choose a tolerance:
-    if varargin[end] isa Number
-        # One is given:
-        tol = Float64(varargin[end])
-        pop!(doms)
-    else
+    tolerance = if tol === nothing
         # 100*eps*hscale:
         hscales = [norm(d, Inf) for d in doms]
         hscales[isinf.(hscales)] .= 1
-        tol = 100 * eps() * maximum(hscales)
+        100 * eps() * maximum(hscales)
+    else
+        tol
     end
     # Check to see if the domains are compatible:
-    ends = [d[[1, end]] for d in doms]
-    diffEnds = vcat([permutedims(e) for e in ends]...) .- permutedims(ends[1])
-    if any(diffEnds .> tol)
+    left, right = first(doms[1]), last(doms[1])
+    if any(d -> first(d) - left > tolerance || last(d) - right > tolerance, doms)
         cheb_error("CHEBFUN:DOMAIN:merge:incompat", "Incompatible domains.")
     end
     while !isempty(doms)
@@ -122,7 +121,7 @@ function domain_merge(varargin...)
             # Remove -inf
             dk = dk[.!(isinf.(dk) .& (dk .< 0))]
             # Remove subsequent domains less than tol away:
-            dk = dk[.!(dk .< newDom[j] + tol)]
+            dk = dk[.!(dk .< newDom[j] + tolerance)]
             doms[k] = dk
             if isempty(dk)
                 deleteat!(doms, k)  # Discard if this domain is now empty.

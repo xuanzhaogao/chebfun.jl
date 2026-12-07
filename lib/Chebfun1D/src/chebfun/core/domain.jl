@@ -29,7 +29,7 @@ function domain(F::Quasimatrix, flag = nothing; nargout::Int = 1)
     if length(F.columns) == 1
         return F.columns[1].domain
     end
-    return domain_merge([Fk.domain for Fk in F.columns]...)
+    return _chebfun_merge_domains([Fk.domain for Fk in F.columns])
 end
 
 """

@@ -2,6 +2,28 @@
 using ChebfunCore, Test, LinearAlgebra
 using ChebfunCore: make, techPref, chebpts, coeffs2vals, happinessCheck, classicCheck, strictCheck, plateauCheck, normest
 using ChebfunCore: ChebTech1, ChebTech2, chebtech1, chebtech2, feval, MStruct
+using ChebfunCore: refine
+
+@testset "Direct hooks receive the caller's samples" begin
+    values = fill(complex(2.0, -0.0), 4, 1)
+    function check(f, batch::Matrix{ComplexF64}, data, pref)
+        @test batch === values
+        return true, size(batch, 1)
+    end
+    function refine_hook(op, batch::Matrix{ComplexF64}, pref)
+        @test batch === values
+        return batch, true
+    end
+    for tech in (ChebTech1, ChebTech2)
+        f = make(tech, real.(values))
+        pref = techPref(tech, MStruct(happinessCheck=check, refinementFunction=refine_hook))
+        @test happinessCheck(f, nothing, values, nothing, pref) == (true, 4)
+        refined, give_up = refine(tech, identity, values, pref)
+        @test give_up
+        @test refined isa Matrix{Float64}
+        @test refined == real.(values)
+    end
+end
 
 @testset "Legacy hook rejection and terminal samples" begin
     for (tech, ctor, refined) in ((ChebTech1, chebtech1, 51), (ChebTech2, chebtech2, 33))

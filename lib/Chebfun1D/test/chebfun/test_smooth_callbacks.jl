@@ -1,5 +1,17 @@
 using Test, Chebfun1D
-using ChebfunCore: VecOp, Chebyshev2, ApproximationOptions, approximate, chebpts
+using ChebfunCore: VecOp, Chebyshev2, ApproximationOptions, approximate, chebpts, ChebTech1, ChebTech2
+
+@testset "Legacy local retry assembles real coefficients" begin
+    callback(x) = x == -0.357998918959666 ?
+        complex(0.5 + 0.25cos(x), 1e-17) : 0.5 + 0.25cos(x)
+    for tech in (ChebTech1, ChebTech2)
+        for op in (callback, [callback])
+            f = chebfun(op, [-1, 1], "tech", tech)
+            @test eltype(coefficients(f, 1)) === Float64
+            @test measure(f, 0.05, 0.95) == 2.0
+        end
+    end
+end
 
 @testset "Smooth construction callbacks" begin
     domain = [-1, 1]

@@ -176,7 +176,7 @@ Port of `chebtech1.coeffs2vals`: Chebyshev coefficients -> values at
 function coeffs2vals(::Type{ChebTech1}, coeffs::AbstractMatrix)
     coeffs = _tomat(coeffs)
     n, m = size(coeffs)
-    n <= 1 && return narrowreal(_fft_prep(coeffs))
+    n <= 1 && return _fft_prep(coeffs)
     coeffs = _chebtech1_fft_input(coeffs)
     return narrowreal(_chebtech_transform(ChebTech1, coeffs, Val(false), _execution_threading()))
 end
