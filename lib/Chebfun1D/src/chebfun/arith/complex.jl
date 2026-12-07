@@ -125,7 +125,7 @@ function _atan2_columnAtan(y::ChebFun, x::ChebFun, pref)
     x, y = overlap(x, y)
     # Find the roots of y (where atan2 has a jump if x < 0):
     ry = vec(roots(y))
-    ry = ry[.!(narrowreal(_arith_fevalvec(x, ry)) .> tol)]
+    ry = ry[.!(_arith_fevalvec(x, ry) .> tol)]
     # If y has a zero FUN, include the roots of x on that interval:
     rx = Float64[]
     for k in eachindex(y.funs)

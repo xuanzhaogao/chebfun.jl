@@ -56,8 +56,8 @@ function inv(f::ChebFun, varargin...)
     # Find the domain of the output:
     gEnds = vec(_linalg_mat(minandmax(f)[1]))
     fBreaks = f.domain[2:end-1]
-    gBreaksL = _inv_vec(_inv_feval(f, fBreaks, "left"))   # We must evaluate to the left and the
-    gBreaksR = _inv_vec(_inv_feval(f, fBreaks, "right"))  # of breaks in f in case there are jumps.
+    gBreaksL = _inv_vec(feval(f, fBreaks, "left"))   # We must evaluate to the left and the
+    gBreaksR = _inv_vec(feval(f, fBreaks, "right"))  # of breaks in f in case there are jumps.
     gBreaks = chebfun_tolUnion(gBreaksL, gBreaksR)
     gDomain = chebfun_tolUnion(gEnds, gBreaks)
 
@@ -85,8 +85,6 @@ function inv(f::ChebFun, varargin...)
 
     return g
 end
-
-_inv_feval(f, x, args...) = narrowreal(feval(f, x, args...))
 
 _inv_vec(x::Number) = [x]
 _inv_vec(x::AbstractArray) = vec(x)
@@ -185,7 +183,7 @@ function _inv_doMonoCheck(f, fp, tol, splitYesNo)
         for k in 1:length(tPoints)
             endtest[k] = minimum(abs.(tPoints[k] .- f.domain))
         end
-        if any(endtest .> 100 .* abs.(_inv_vec(_inv_feval(f, tPoints))) .* tol)
+        if any(endtest .> 100 .* abs.(_inv_vec(feval(f, tPoints))) .* tol)
             cheb_error("CHEBFUN:CHEBFUN:inv:doMonoCheck:notMonotonic",
                        "F must be monotonic on its domain.")
         elseif !splitYesNo
@@ -220,7 +218,7 @@ function _inv_fInverseRoots(f, x, tol)
     for j in 1:length(x)
         temp = _inv_vec(roots(minus(f, x[j])))
         if length(temp) != 1
-            fvals = _inv_vec(_inv_feval(f, f.domain))
+            fvals = _inv_vec(feval(f, f.domain))
             err = abs.(fvals .- x[j])
             k = mfindmin(err)[2]
             if err[k] > 100 * tol * abs(fvals[k])
@@ -252,12 +250,12 @@ function _inv_fInverseNewton(f, fp, x, tol)
         for j in 1:length(x)
             # Do Newton iteration with solution for previous sample point as
             # the starting guess:
-            ft = _inv_feval(f, t) - x[j]
+            ft = feval(f, t) - x[j]
             counter = 0
             while abs(ft) > tol
-                fpt = _inv_feval(fp, t)
+                fpt = feval(fp, t)
                 t = t - ft / fpt
-                ft = _inv_feval(f, t) - x[j]
+                ft = feval(f, t) - x[j]
                 counter = counter + 1
                 if counter > 10
                     # TODO:  Issue a warning here?
@@ -281,11 +279,11 @@ function _inv_fInverseBisection(f, x)
 
     # The loop below is written for functions which are monotone increasing.
     # Flip the signs if this is not the case.
-    fab = _inv_vec(_inv_feval(f, [a, b]))
+    fab = _inv_vec(feval(f, [a, b]))
     sgn = sign(fab[2] - fab[1])
 
     while norm(b .- a, Inf) >= eps()
-        vals = sgn .* (_inv_feval(f, c) .- x)
+        vals = sgn .* (feval(f, c) .- x)
         # Bisection:
         I1 = (vals .<= -eps())
         I2 = (vals .>= eps())
@@ -303,14 +301,14 @@ function _inv_fInverseRegulaFalsi(f, x)
     x = vec(x)
     a = f.domain[1]
     b = f.domain[end]
-    fa = _inv_feval(f, a) .- x
-    fb = _inv_feval(f, b) .- x
+    fa = feval(f, a) .- x
+    fb = feval(f, b) .- x
     c = b .- fb .* (b - a) ./ (fb .- fa)  # Regula Falsi
     cOld = Inf
 
     while norm(c .- cOld, Inf) >= eps()
         cOld = c
-        fc = _inv_feval(f, c) .- x
+        fc = feval(f, c) .- x
 
         I1 = (fc .< 0)
         I2 = (fc .> 0)
@@ -332,8 +330,8 @@ function _inv_fInverseIllinois(f, x)
     x = vec(x)
     a = f.domain[1]
     b = f.domain[end]
-    fa = _inv_feval(f, a) .- x
-    fb = _inv_feval(f, b) .- x
+    fa = feval(f, a) .- x
+    fb = feval(f, b) .- x
     c = b .- fb .* (b - a) ./ (fb .- fa)  # Regula Falsi
     cOld = Inf
 
@@ -341,7 +339,7 @@ function _inv_fInverseIllinois(f, x)
 
     while norm(c .- cOld, Inf) >= eps()
         cOld = c
-        fc = _inv_feval(f, c) .- x
+        fc = feval(f, c) .- x
 
         I1 = (fc .< 0)
         I2 = (fc .> 0)
@@ -382,8 +380,8 @@ function _inv_fInverseBrent(f, x)
     b = f.domain[end]
 
     # Calculate f(a) and f(b) (including x shift):
-    fa = _inv_feval(f, a) .- x
-    fb = _inv_feval(f, b) .- x
+    fa = feval(f, a) .- x
+    fb = feval(f, b) .- x
     fs = Inf
 
     # Make a and b vectors:
@@ -445,7 +443,7 @@ function _inv_fInverseBrent(f, x)
         mFlag = idx          # <-- Stores previous decision state.
 
         # Calculate f(s) (including x shift):
-        fs = _inv_vec(_inv_feval(f, s)) .- x
+        fs = _inv_vec(feval(f, s)) .- x
 
         # Store as previous values for next iteration:
         d = c

@@ -11,6 +11,11 @@ using ChebfunCore, Chebfun1D, Test
     # The whole interval:
     @test measure(f, -Inf, Inf) == 2
 
+    real_fit = chebfun(x -> ComplexF64(0.5 + 0.25cos(x)))
+    @test measure(real_fit, 0.05, 0.95) == 2.0
+    @test eltype(coefficients(real_fit, 1)) === Float64
+    @test eltype(pointvalues(real_fit)) === Float64
+
     x = chebfun(x -> x, [0, 2])
     @test abs(measure(x .^ 2, 0.5, 1) - (1 - sqrt(0.5))) < 1e-13
 

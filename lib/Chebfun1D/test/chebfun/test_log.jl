@@ -29,7 +29,7 @@ using Chebfun1D: reallog
         @test norm(err, Inf) < 1e2 * vscale(g) * eps()
     end
 
-    f = chebfun(x -> complex(0.75 + x / 16, 0.0))
+    f = chebfun(ComplexF64, x -> complex(0.75 + x / 16, 0.0), [-1, 1])
     @test isreal(f)
     @test abs(reallog(f)(0.25) - log(0.75 + 0.25 / 16)) < 10eps()
     @test eltype(pointvalues(f)) === ComplexF64

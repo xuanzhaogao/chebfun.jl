@@ -255,7 +255,7 @@ function _compose_composeTwoChebfuns(f::ChebFun, g::ChebFun, pref)
     h = compose(f, VecOp(x -> feval(gg, x)), pref)
 
     # Fix impulse values:
-    h.pointValues = feval(g, narrowreal(feval(f, h.domain)))
+    h.pointValues = feval(g, feval(f, h.domain))
 
     if isTransposed
         h = transpose(h)

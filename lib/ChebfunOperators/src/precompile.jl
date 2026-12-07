@@ -18,9 +18,8 @@
             solvebvp(N, 0, pref)
 
             rhs = (t, y) -> [y[2], (1 - y[1]^2)*y[2] - y[1]]
-            tspan = [0.0, 1.0]
-            sol = _ode_explicit_rk(_RK_DP5, rhs, tspan, [2, 0], nothing, (), 1)
-            chebfun_odesol(sol, tspan)
+            chebfun_ode45(rhs, [0, 1], [2, 0])
+            chebfun_ode45(rhs, [0, 1], [2, 0], odeset("RelTol", 1e-8, "AbsTol", 1e-10))
             chebfun_ode113(rhs, [0, 1], [2, 0])
             chebfun_ode15s((t, y) -> [-100y[1], -y[2]], [0, 1], [1, 1])
         end

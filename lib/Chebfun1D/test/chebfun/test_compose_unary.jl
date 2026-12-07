@@ -160,7 +160,7 @@ using ChebfunCore: ishappy, mnorm
     v = sin(u)
     @test ishappy(v) && length(v) < 1e3                         # pass(12)
 
-    f = chebfun(x -> complex(0.75 + x / 16, 0.0))
+    f = chebfun(ComplexF64, x -> complex(0.75 + x / 16, 0.0), [-1, 1])
     twice(x::Float64) = 2x
     h = compose(f, twice)
     @test h([-1.0, 0.25, 1.0]) ≈ [1.375, 1.53125, 1.625] atol=10eps() rtol=0

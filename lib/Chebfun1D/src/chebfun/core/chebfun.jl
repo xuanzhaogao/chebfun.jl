@@ -102,24 +102,23 @@ Base.@nospecializeinfer function _chebfun_construct(@nospecialize(args::Tuple), 
     if op isa ChebFun && mtrue(flags.trunc)
         # Deal with the particular case when we're asked to truncate a CHEBFUN:
         f = op
-        storage_type = nothing
     else
         # Construct from function_handle, numeric, or string input:
 
-        f, storage_type = _chebfun_construct_pieces(op, dom, data, pref, flags.doubleLength, value_type)
+        f = _chebfun_construct_pieces(op, dom, data, pref, flags.doubleLength, value_type)
 
         # Remove unnecessary breaks (but not those that were given):
         index = findall(x -> !(x in dom), f.domain)
         if !isempty(index)
             f = merge(f, index, pref)
-            storage_type === ComplexF64 && _chebfun_complex_storage!(f)
+            value_type === ComplexF64 && _chebfun_complex_storage!(f)
         end
     end
 
     if mtrue(flags.trunc)
         # Truncate the CHEBFUN to the required length:
         f = truncate(f, flags.trunc)
-        storage_type === ComplexF64 && _chebfun_complex_storage!(f)
+        value_type === ComplexF64 && _chebfun_complex_storage!(f)
     end
 
     return f

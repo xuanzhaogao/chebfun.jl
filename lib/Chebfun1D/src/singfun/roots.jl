@@ -269,9 +269,9 @@ function _singfun_compose(f, op, g = nothing, data = nothing, pref = nothing)
     h = simplify(h)
     return singFun2SmoothFun(h)
 end
-_sf_applyop(op::OneFun, V) = feval(op, narrowreal(V))
-_sf_applyop(op, V) = applyelem(op, narrowreal(V))
-_sf_applyop(op, V, W) = applyelem(op, narrowreal(V), narrowreal(W))
+_sf_applyop(op::OneFun, V) = feval(op, V)
+_sf_applyop(op, V) = applyelem(op, V)
+_sf_applyop(op, V, W) = applyelem(op, V, W)
 
 compose(f::SingFun, op, g = nothing, data = nothing, pref = nothing) =
     _singfun_compose(f, op, g, data, pref)

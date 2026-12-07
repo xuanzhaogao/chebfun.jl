@@ -19,21 +19,21 @@ using ChebfunCore: VecOp, Chebyshev2, ApproximationOptions, approximate, chebpts
     complex_callback(a) = x -> complex(cos(4x), a*sin(4x))
     for a in (0.0, 1.0)
         g = @inferred chebfun(complex_callback(a), domain)
-        @test eltype(coefficients(g, 1)) === ComplexF64
+        @test eltype(coefficients(g, 1)) === (iszero(a) ? Float64 : ComplexF64)
         @test isreal(g) == iszero(a)
     end
 
     # Only the later nested grid returns the wider type.
     wider(x) = x > 0.96 && x < 0.99 ? complex(sin(50x), 0.0) : sin(50x)
     f = chebfun(wider, domain)
-    @test eltype(coefficients(f, 1)) === ComplexF64
+    @test eltype(coefficients(f, 1)) === Float64
     @test isreal(f)
     @test coefficients(f, 1) == coefficients(chebfun(ComplexF64, wider, domain), 1)
     @test_throws InexactError chebfun(Float64, wider, domain)
 
     late_piece(x) = x <= 0 ? sin(x) : complex(sin(x), x^3)
     pieces = chebfun(late_piece, [-1, 0, 1])
-    @test eltype(coefficients(pieces, 1)) === ComplexF64
+    @test eltype(coefficients(pieces, 1)) === Float64
     @test eltype(coefficients(pieces, 2)) === ComplexF64
     @test pieces(0.23) ≈ late_piece(0.23) atol=1e-13
 
@@ -80,14 +80,14 @@ end
     f = chebfun(op, [-1, 1], "novectorcheck", "sampleTest", false)
     @test requests == [17, 2]
     @test f(0.25) ≈ 0.0625 atol=8eps()
-    @test eltype(coefficients(f, 1)) === ComplexF64
-    @test eltype(pointvalues(f)) === ComplexF64
+    @test eltype(coefficients(f, 1)) === Float64
+    @test eltype(pointvalues(f)) === Float64
 
     empty!(requests)
     f = chebfun(op, [-1, 1], 17, "novectorcheck")
     @test requests == [17, 2]
     @test f(0.25) ≈ 0.0625 atol=8eps()
-    @test eltype(coefficients(f, 1)) === ComplexF64
+    @test eltype(coefficients(f, 1)) === Float64
 
     empty!(requests)
     later = VecOp(x -> begin
@@ -108,7 +108,18 @@ end
     @test_throws DimensionMismatch chebfun(Float64, endpoints, [-1, 1], 17, "novectorcheck")
 end
 
-@testset "Mixed periodic composition projects real samples" begin
+@testset "Fixed-type pointwise callbacks check the raw layout" begin
+    endpoints(x) = abs(x) == 1 ? (1 + x^2,) : 1 + x^2
+    grid(x) = x < 0 ? [x] : reshape([x], 1, 1)
+    tuple_width(x) = x < 0 ? (x,) : (x, x)
+    for T in (Float64, ComplexF64)
+        @test_throws DimensionMismatch chebfun(T, endpoints, [-1, 1], 17, "chebkind", 1)
+        @test_throws DimensionMismatch chebfun(T, grid, [-1, 1], 17, "chebkind", 1)
+        @test_throws DimensionMismatch chebfun(T, tuple_width, [-1, 1], 17, "chebkind", 1)
+    end
+end
+
+@testset "Mixed periodic composition of real-valued fits" begin
     p = chebfun(cospi, [-1, 1], "periodic")
     q = chebfun(x -> complex(sinpi(x)), [-1, 1])
     add(x::Float64, y::Float64) = x + y
@@ -116,7 +127,7 @@ end
     for op in (add, VecOp(add_grid))
         @test compose(p, op, q)(0.25) ≈ sqrt(2) atol=64eps()
     end
-    @test eltype(coefficients(q, 1)) === ComplexF64
+    @test eltype(coefficients(q, 1)) === Float64
 end
 
 @testset "Typed compatibility fits validate all samples" begin
@@ -143,9 +154,9 @@ end
     inferred = chebfun(x -> complex(sin(x), 0.0), domain, "trunc", 5)
     split = chebfun(ComplexF64, x -> abs(x-0.2), domain, "splitting", "on")
     @test length(breakpoints(split)) > 2
-    for f in (truncated, inferred, split)
-        @test eltype(pointvalues(f)) === ComplexF64
-        @test all(k -> eltype(coefficients(f, k)) === ComplexF64, 1:length(breakpoints(f))-1)
+    for (f, T) in ((truncated, ComplexF64), (inferred, Float64), (split, ComplexF64))
+        @test eltype(pointvalues(f)) === T
+        @test all(k -> eltype(coefficients(f, k)) === T, 1:length(breakpoints(f))-1)
         @test isreal(f)
     end
 end
@@ -155,7 +166,7 @@ end
     f = chebfun(op, [-1, 1], "happinessCheck", "strict", "sampleTest", false)
     @test length(f) == 2
     @test f(0.25) == [1.25 0.5]
-    @test eltype(coefficients(f, 1)) === ComplexF64
+    @test eltype(coefficients(f, 1)) === Float64
 end
 
 @testset "First-kind fits preserve exact reality" begin
@@ -163,10 +174,10 @@ end
     complex_fit = chebfun(x -> ComplexF64(exp(x)), [-1, 1], 17, "chebkind", 1)
     @test isreal(complex_fit)
     @test coefficients(complex_fit, 1) == coefficients(real_fit, 1)
-    @test eltype(coefficients(complex_fit, 1)) === ComplexF64
+    @test eltype(coefficients(complex_fit, 1)) === Float64
 
     # The FFTW 3.3.8 fallback must also give real values to legacy callbacks.
-    fit = chebfun(x -> ComplexF64(2 + exp(x)), [-1, 1], 17, "chebkind", 1)
+    fit = chebfun(ComplexF64, x -> ComplexF64(2 + exp(x)), [-1, 1], 17, "chebkind", 1)
     twice(x::Float64) = 2x
     @test isreal(fit)
     @test compose(fit, twice)(0.25) ≈ twice(2 + exp(0.25)) atol=64eps()
@@ -187,7 +198,7 @@ end
         f = chebfun(x -> complex(1 + x^2), [-1, 1], "chebkind", kind,
                     "happinessCheck", happy)
         @test sizes == [17, kind == 1 ? 51 : 33]
-        @test eltype(coefficients(f, 1)) === ComplexF64
+        @test eltype(coefficients(f, 1)) === Float64
         @test f(0.25) ≈ 1.0625 atol=8eps()
     end
 
@@ -200,7 +211,7 @@ end
     f = chebfun(x -> complex(1 + x^2), [-1, 1], "refinementFunction", refiner,
                 "happinessCheck", (f, v::Matrix{Float64}, d, p) -> (size(v, 1) == 33, 3))
     @test seen == [0, 17]
-    @test eltype(coefficients(f, 1)) === ComplexF64
+    @test eltype(coefficients(f, 1)) === Float64
     @test f(0.25) ≈ 1.0625 atol=8eps()
 end
 
@@ -211,7 +222,7 @@ end
         return r
     end
     @test roots(fit.funs[1], "filter", filter_root) ≈ [0.25] atol=8eps()
-    @test eltype(coefficients(fit, 1)) === ComplexF64
+    @test eltype(coefficients(fit, 1)) === Float64
 end
 
 @testset "Real-only operations on exactly real complex fits" begin
@@ -221,7 +232,7 @@ end
     y = chebfun(t -> complex(2 + t), [-1, 1])
     @test atan(x, y)(0.25) ≈ atan(0.25, 2.25) atol=16eps()
     @test inv(y)(2.25) ≈ 0.25 atol=16eps()
-    @test eltype(coefficients(y, 1)) === ComplexF64
+    @test eltype(coefficients(y, 1)) === Float64
 end
 
 @testset "Typed pieces validate midpoint samples and share a width" begin

@@ -69,8 +69,8 @@ Base.@nospecializeinfer function _chebfun_construct_pieces(@nospecialize(op), do
     T = value_type === nothing ? inferred_type : value_type
     detect_complex = T !== ComplexF64 && inferred_type !== Float64
     strict_shape = value_type !== nothing
-    if strict_shape && op isa VecOp
-        op = _chebfun_check_batch_layout(op)
+    if strict_shape
+        op = op isa VecOp ? _chebfun_check_batch_layout(op) : _chebfun_check_point_layout(op)
     end
     try
         return _chebfun_piece_attempt(op, dom, data, pref, double_length, T, detect_complex, strict_shape)
@@ -79,6 +79,29 @@ Base.@nospecializeinfer function _chebfun_construct_pieces(@nospecialize(op), do
         value_type === nothing ||
             throw(InexactError(:chebfun, Float64, err.value))
         return _chebfun_piece_attempt(op, dom, data, pref, double_length, ComplexF64, false, strict_shape)
+    end
+end
+
+function _chebfun_check_point_layout(op)
+    layout = Ref{Union{Nothing,Tuple{},Int,Tuple{Int},Tuple{Int,Int}}}(nothing)
+    return x -> begin
+        value = op(x)
+        shape = if value isa Number
+            ()
+        elseif value isa Tuple
+            length(value)
+        elseif value isa AbstractVecOrMat
+            size(value)
+        else
+            throw(DimensionMismatch("expected a number, tuple, vector, or matrix from the callback"))
+        end
+        previous = layout[]
+        if previous === nothing
+            layout[] = shape
+        elseif shape !== previous
+            throw(DimensionMismatch("the callback changed the sample layout"))
+        end
+        return value
     end
 end
 
@@ -140,10 +163,18 @@ Base.@nospecializeinfer function _chebfun_piece_attempt(@nospecialize(op), dom, 
     storage_type === Float64 && eltype(vals) <: Complex && throw(_ChebtechWiden(first(vals)))
     f = ChebFun(ends, funs, vals, false)
     if storage_type === ComplexF64
-        setfield!(f, :pointValues, Matrix{ComplexF64}(vals))
-        _chebfun_complex_storage!(f)
+        if strict_shape
+            setfield!(f, :pointValues, Matrix{ComplexF64}(vals))
+            _chebfun_complex_storage!(f)
+        else
+            # Match the legacy storage of each piece independently.
+            for piece in f.funs
+                onefun = (piece::BndFun).onefun::Union{ChebTech1,ChebTech2}
+                setfield!(onefun, :coeffs, narrowreal(onefun.coeffs))
+            end
+        end
     end
-    return f, storage_type
+    return f
 end
 
 # Legacy constructors and setters can narrow all-real complex data.
