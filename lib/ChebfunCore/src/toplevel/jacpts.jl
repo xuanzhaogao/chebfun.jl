@@ -74,7 +74,8 @@ function jacpts(n::Real, a::Real, b::Real, int = nothing, meth = nothing; nargou
     d = (interval[1], interval[2])
     if n > 1 && a == b == 0.5
         # MATLAB's legacy call uses the preferred Chebyshev domain here.
-        return _point_grids_legacy_output(nargout, _jacpts_second_kind(chebpts(n + 2, 2), n, d, a, b)...)
+        points = chebpts(n + 2, 2)::Vector{Float64}
+        return _point_grids_legacy_output(nargout, _jacpts_second_kind(points, n, d, a, b)...)
     end
     budget = _execution_budget(execution)
     rule = _jacpts_rule(n, a, b, d, selector, nargout > 2, budget; legacy=true)

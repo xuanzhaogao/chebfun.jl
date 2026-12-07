@@ -177,21 +177,22 @@ Base.@nospecializeinfer function _chebtech_construct(T::Type{<:ChebTech}, @nospe
     # Force a fixed length if requested:
     if !(isnumeric_op(op) || op isa ValsCoeffs) && !isnan(pref.fixedLength) && !pref.useTurbo
         sampler = _ChebtechLegacySampler(op, data)
-        op = _chebtech_sample(sampler, chebpts(T, Int(pref.fixedLength)), 0, _ChebtechFullGrid)
+        op = _chebtech_sample(sampler, _chebtech_fit_nodes(T, Int(pref.fixedLength), Float64), 0, _ChebtechFullGrid)
     end
 
     # Actual construction takes place here:
     obj, values = populate(T(), op, data, pref)
+    obj = obj::T
 
     if isnumeric_op(op) || op isa ValsCoeffs
         # Set length of obj to PREF.FIXEDLENGTH (if it is non-trivial).
         if !isnan(pref.fixedLength)
-            obj = prolong(obj, Int(pref.fixedLength))
+            obj = prolong(obj, Int(pref.fixedLength))::T
         end
         return obj
     elseif obj.ishappy
         if pref.useTurbo
-            obj = constructorTurbo(obj, op, pref)
+            obj = constructorTurbo(obj, op, pref)::T
         end
         return obj
     end
@@ -377,7 +378,7 @@ function _chebtech_resampling_size(previous_rows, min_samples, max_length)
         # (Approximately) powers of sqrt(2):
         pow = log2(previous_rows - 1)
         if pow == floor(pow) && pow > 5
-            n = Int(mround(mpower(2.0, floor(pow) + 0.5))) + 1
+            n = Int(mround(_mpower_real(2.0, floor(pow) + 0.5))) + 1
             n = n - mod(n, 2) + 1
         else
             n = 2^(Int(floor(pow)) + 1) + 1
@@ -619,11 +620,22 @@ function strictCheck(f::ChebTech, values = nothing, data = nothing, pref = nothi
     return ishappy, cutoff
 end
 
-function _chebtech_strict_cutoff(c)
+_chebtech_strict_cutoff(c) = _chebtech_strict_cutoff_rows(c)
+
+function _chebtech_strict_cutoff(c::AbstractMatrix{<:Complex})
     # All-real coefficients can have complex storage in a typed fit.
-    testing = narrowreal(c)
-    cutoff = findlast(i -> real(mfindmax(view(testing, i, :))[1]) > 0, axes(testing, 1))
-    return something(cutoff, size(testing, 1))
+    if all(isreal, c)
+        return _chebtech_strict_cutoff_rows(real.(c))
+    end
+    return _chebtech_strict_cutoff_rows(c)
+end
+
+function _chebtech_strict_cutoff_rows(c)
+    cutoff = findlast(axes(c, 1)) do i
+        _, j = mfindmax(view(c, i, :))
+        j != 0 && real(c[i, j]) > 0
+    end
+    return something(cutoff, size(c, 1))
 end
 
 """Port of @chebtech/looseCheck.m (not implemented in MATLAB either)."""
@@ -702,9 +714,9 @@ function _plateauCheckColumn(absCoeff::AbstractVector{R}, epslevel) where {R<:Ab
     if cutoff !== nothing && cutoff < R(0.95) * n
         ishappy = true
     else
-        thresh = max((R(2) / 3) * mlog(epslevel), mlog(R(1e-7)))
-        logAbs = mlog(absCoeff)
-        logAbs = mmax(logAbs, mlog(eps(R) / 1000))
+        thresh = max((R(2) / 3) * (mlog(epslevel)::typeof(float(epslevel))), _ol_log(R(1e-7)))
+        logAbs = _ol_log.(absCoeff)
+        logAbs = mmax(logAbs, _ol_log(eps(R) / 1000))
         winSize = 6
         n <= winSize && return false, epslevel, (cutoff === nothing ? n : cutoff)
         winMax = logAbs
@@ -730,7 +742,7 @@ function _plateauCheckColumn(absCoeff::AbstractVector{R}, epslevel) where {R<:Ab
         LSLines = A \ smoothLAC[index]
         slopes = LSLines[2, :]
         slopes = [fill(R(NaN), LSWindow); slopes]
-        slopeMin = mminimum(slopes)
+        slopeMin = mminimum(slopes)::R
         tstart = findlast(<(R(0.3) * slopeMin), slopes)
         if tstart === nothing
             slow = Int[]
@@ -748,7 +760,7 @@ function _plateauCheckColumn(absCoeff::AbstractVector{R}, epslevel) where {R<:Ab
     end
     if ishappy
         winEnd = min(n, cutoff + 6)
-        epslevel = mmaximum(absCoeff[cutoff:winEnd])
+        epslevel = mmaximum(absCoeff[cutoff:winEnd])::R
     else
         epslevel = absCoeff[n]
     end

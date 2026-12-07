@@ -1707,8 +1707,8 @@ inference assertion at the selected Laguerre-reduction worker.
 
 | Package | Base | Gate 1 | Change |
 | --- | ---: | ---: | ---: |
-| Chebfun1D | 28,091 | 28,258 | +167 |
-| ChebfunCore | 21,778 | 22,195 | +417 |
+| Chebfun1D | 28,091 | 28,259 | +168 |
+| ChebfunCore | 21,778 | 22,236 | +458 |
 | ChebfunGeometries | 13,487 | 13,487 | +0 |
 | ChebfunMultivariate | 17,606 | 17,606 | +0 |
 | ChebfunOperators | 22,024 | 22,024 | +0 |
@@ -2204,3 +2204,177 @@ The two regression files also passed 22 assertions per Julia version.
 The split-resampling and mixed real/complex composition probe passed
 eight assertions. The two documented broken or skipped checks are in
 the integrated `chebfun` and `chebfun3t` components.
+
+### Fourth review
+
+The first-kind FFT fallback passes its real precision as a static
+parameter in both directions. Julia 1.11.9 previously inferred `Any`
+because the rotation comprehensions captured a `DataType`. The eight
+new inference assertions exercise the FFT fallback directly for
+`Float32`, `Float64`, `ComplexF32`, and `ComplexF64`. The shared fit
+and both transform directions infer their coefficient or sample buffers
+on both supported Julia versions.
+
+The strict check selects real or complex ordering before entering the
+row reduction. The reduction uses the index from MATLAB's maximum
+comparison to read a scalar of known type. Both branches infer
+`Int`, and JET reports zero diagnostics at the reduction. The
+existing signed-cutoff regression still returns `(true, 2)`, as did
+the R2025a replay with a small imaginary entry removed by thresholding.
+
+The inference sweep also exposed mixed-storage broadcasts during
+complex quotient refinement and a widening custom convergence result
+on Julia 1.11.9. Quotient division now specializes on the selected
+operand buffers. The custom convergence packet returns one concrete
+record with an optional tolerance vector. The rotation, resampling,
+and convergence fixes retain the original FFT grouping, real power and
+logarithm routines, and tolerance comparisons. The breakpoint sampler
+and complex-storage conversion pass concrete numeric buffers across
+the legacy object boundary.
+
+The following sweep used JET 0.13.5 on Julia 1.13.4 and JET 0.9.20 on
+Julia 1.11.9. The JET projects were stacked after the active package
+project in `JULIA_LOAD_PATH`. The scripts save unfiltered JET reports and
+optimized typed IR under `/tmp/codex-simplify1/fix4`.
+`sweep.jl`, `sweep-facade.jl` and `sweep-quadrature.jl` contain the
+probe inputs. `sweep-summary.tsv` lists the logs and assertion counts.
+
+| Sweep | Signatures covered |
+| --- | --- |
+| Sampling | Native and legacy scalar, tuple and `VecOp` factories, packets, captured adapters, initial and full-grid samplers, custom refinement and convergence, and an always-throwing callback |
+| Fitting | Both bases, native and legacy shared fits, both refinement regimes, fixed-length and contour construction, independent sample checks, convergence rules, legacy typed restart attempts, irregular fallback and quotient refinement |
+| Grids and transforms | Both grid families, both transform directions and embedding fallbacks, vector and matrix native series, FFT and inverse FFT matrices and vectors, FFT and R2R workspace leases, interpolation, parity and root subdivision buffers |
+| 1D | Default and fixed-type `chebfun`, mapped and split intervals, fixed grids, widening and width restarts, breakpoint assembly and sampling, coefficient and point-value accessors, quasimatrices and composition |
+| Quadrature | Public selectors and selected Laguerre, Hermite and Jacobi rules, Laguerre RH table variants, and Jacobi interior and endpoint kernels |
+
+The sweep covered 417 signatures on each Julia version with
+`Float64` and `ComplexF64` for the supported buffer layouts. All 271
+explicit return-type checks passed on each compiler. All eight
+shared-fit probes per Julia version reported only the annotated
+opaque invocation and inherited Base and FFTW diagnostics. The
+scalar, tuple, `VecOp`, custom refinement and custom convergence
+adapters had zero runtime dispatch. The quotient adapter also
+reported the FFT library paths. Callback factories, mutable
+preferences, breakpoint assembly and fallback construction retain
+their legacy dispatch boundaries. The real-root probes still
+report the inherited recursive and Clenshaw paths.
+
+The typed Laguerre expansion fills the Bessel weights in a real
+buffer. All 18 tested node and weight pairs, including compact rules,
+matched the base bitwise. The Laguerre RH region workers and Hermite
+recurrence and asymptotic workers had concrete numeric results.
+The Jacobi interior and boundary probes retained the inherited
+collocation, barycentric interpolation and task diagnostics. The
+quadrature selector dispatch occurs at the typed `_quadrature_run`
+boundary.
+
+The R2025a kernel tests passed 187 checks. The FFTW 3.3.8 transform
+replay passed 1,621 assertions over 324 fixtures. The 42 changed
+arrays relative to the base are the same all-real complex first-kind
+fixtures recorded in the second review, with a maximum scaled error
+of `3.65e-16`. The round-four changes preserved all their bits
+relative to the pre-review candidate.
+
+The cold build used CPUs 4 and 5, two precompile tasks, one Julia
+and BLAS thread, and the same 89 staged dependencies for both
+revisions. The base built 10 local package and extension images in
+603.24 s, totaling 307.945 MiB. Gate 1 built them in 533.85 s,
+totaling 296.698 MiB.
+
+Five alternating fresh umbrella pairs per entry used Julia 1.13.4
+and CPU 7. The fit times exclude import. Each subsequent-call
+column gives medians for three distinct callback types in the same
+process, in milliseconds.
+
+| Entry | Base first | Gate 1 first | Base subsequent | Gate 1 subsequent |
+| --- | ---: | ---: | --- | --- |
+| `chebfun(x -> sin(5x))` | 467.20 | 331.04 | 28.04, 26.61, 26.52 | 42.36, 43.31, 42.88 |
+| `chebfun(x -> exp(x), [0, 1])` | 475.29 | 323.81 | 37.21, 37.14, 37.71 | 44.39, 44.20, 44.09 |
+
+Two subsequent calls in the third default-domain Gate 1 process
+measured 50.48 and 51.54 ms. All six subsequent-call medians were
+below 50 ms. The Float64 traces had zero unrelated precision
+workers and the adaptive loop signature used the numeric packet
+type. The first call's trace count went from 19 to 17 for the
+default domain and from 23 to 21 for the mapped domain.
+`fix4/timing-summary.log` records the total, package-owned and
+callback-specific counts by phase for all five pairs.
+
+| Pair | Default base import (s) | Default Gate 1 import (s) | Mapped base import (s) | Mapped Gate 1 import (s) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 7.783 | 5.111 | 4.875 | 5.168 |
+| 2 | 5.851 | 5.301 | 4.926 | 5.342 |
+| 3 | 6.646 | 5.299 | 4.948 | 5.274 |
+| 4 | 4.860 | 5.178 | 4.815 | 5.139 |
+| 5 | 5.068 | 5.078 | 4.955 | 5.120 |
+| Median | 5.851 | 5.178 | 4.926 | 5.168 |
+
+The 11 pinned quadrature probes matched their base fingerprints.
+Laguerre Golub–Welsch moved from 48.06 to 32.66 ms. Hermite
+recurrence and asymptotics moved from 616.73 and 521.57 ms to
+5.27 and 5.18 ms. Jacobi asymptotics and the boundary rule moved
+from 318.73 and 349.68 ms to 11.41 and 53.79 ms. The selective
+trace for each case is in `fix4/quad`.
+
+Five additional pinned solver pairs gave first-call medians of
+4.243 s on the base and 5.525 s on Gate 1 for the linear solve
+following the fit probes. The timed trace showed additional
+compilation of the workload closure, `diff(::ChebFun, ::Int)`,
+and the linearization product. The nonlinear solve took 2.204
+and 2.325 s respectively. The linear solve alone took 4.955 and
+5.771 s over five pinned pairs after importing the umbrella.
+Three pinned pairs after importing ChebfunOperators and Chebfun1D
+gave 7.303 and 6.127 s. All of these runs returned the same
+sampled solution value. Adding the exact variable-coefficient
+solve to the ChebfunOperators workload in a scratch build gave a
+median of 8.935 s after umbrella import.
+The same-shape linear solve's subsequent callback medians were
+19.37, 14.73 and 14.68 ms on Gate 1. The `chebfun2` subsequent
+callback medians were all below 22 ms.
+
+The paired full benchmark runs matched all 86 base fingerprints
+and all 86 retained MATLAB R2025a reference results in each thread
+configuration. All 930 arrays from the benchmark coefficient dump
+matched the base bitwise. The prototype comparison passed 724
+assertions. It matched the numeric
+bits and lengths of all 81 coefficient matrices. The nine storage
+widenings came from the same complex-returning callbacks recorded in
+the second review.
+
+| Benchmark configuration | Base first-call sum | Gate 1 first-call sum | Warm geometric mean | Largest warm ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Single thread, CPU 7 | 52.126 s | 48.628 s | 0.959 | 1.131 |
+| Eight threads, CPUs `0,2-3,5-7,28-29` | 58.021 s | 55.866 s | 0.899 | 1.221 |
+| Eight threads, CPUs `8-15` | 51.264 s | 47.717 s | 0.913 | 1.132 |
+
+The raw warm geometric means were 0.981, 0.927 and 0.923. Each case
+whose initial ratio exceeded 1.15 ran again in three alternating
+fresh pairs. `ballfun_poisson` remained above 1.15 on the original
+eight-thread split-socket CPU set. The ratio of median times across
+all eight retests on those CPUs was 1.221. Allocations fell from
+92,912 to 44,843 and the best sample was faster in every pair.
+Four fresh, non-overlapping pairs confined to CPUs `8-15` on a
+single socket gave a ratio of 0.897 for `ballfun_poisson`. The full
+replay on that socket matched all 86 MATLAB results and base
+fingerprints. Its two warm outliers, `ratinterp` and
+`linear_bvp_values`, measured 0.858 and 0.991 in the retests.
+The timing rows are in `runs/simplify1/{base,gate}-fix4*`.
+
+| Test run | Pass | Fail | Error | Broken or skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Full numerical dispatcher, 46 components | 13,548 | 0 | 0 | 2 |
+| Standalone ChebfunCore | 6,915 | 0 | 0 | 0 |
+| Standalone Chebfun1D | 3,235 | 0 | 0 | 0 |
+| Standalone ChebfunOperators | 2,412 | 0 | 0 | 0 |
+| Standalone ChebfunMultivariate | 2,296 | 0 | 0 | 2 |
+| Standalone ChebfunGeometries | 1,457 | 0 | 0 | 0 |
+| Standalone ChebfunSpin | 77 | 0 | 0 | 0 |
+| Native, eight threads, Julia 1.13.4 | 3,122 | 0 | 0 | 0 |
+| Native, eight threads, Julia 1.11.9 | 3,047 | 0 | 0 | 0 |
+| Umbrella numerical smoke tests | 263 | 0 | 0 | 0 |
+
+On each Julia version, the world-age probe passed nine assertions,
+the composition boundary probe passed eight, and the cutoff probe
+passed 12. The cutoff probe checked optimized LLVM for generic
+Julia calls in both storage paths. `make docs` passed with a
+Documenter search-index size warning.

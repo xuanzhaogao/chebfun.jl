@@ -115,11 +115,14 @@ function (ref::_ChebQuotientRefinement)(op, previous, options)
     v = _chebtech_quotient_grid(ref.numerator, ref.family, n, ref.threading)
     w = _chebtech_quotient_grid(ref.denominator, ref.family, n, ref.threading)
     if nested
-        next = _chebtech_quotient_middle(v) ./ _chebtech_quotient_middle(w)
+        next = _chebtech_quotient_divide(_chebtech_quotient_middle(v), _chebtech_quotient_middle(w))
         return _chebtech_quotient_interleave(previous, next, n, ref.value_type), false
     end
-    return _chebtech_quotient_pack(v ./ w, ref.value_type), false
+    return _chebtech_quotient_pack(_chebtech_quotient_divide(v, w), ref.value_type), false
 end
+
+# The compatibility transform may narrow either operand to real storage.
+@noinline _chebtech_quotient_divide(v::V, w::W) where {V,W} = v ./ w
 
 _chebtech_quotient_pack(data::AbstractArray{T}, ::Type{T}) where {T<:_R2RNumber} = data
 _chebtech_quotient_pack(data, ::Type{T}) where {T} = T.(data)
@@ -138,8 +141,9 @@ function _chebtech_legacy_quotient(T, a, b, n)
     value_type = eltype(a) <: Complex || eltype(b) <: Complex ? ComplexF64 : Float64
     ref = _ChebQuotientRefinement(T, a, b, value_type, threading)
     o = ApproximationOptions(; refinement=ref, min_samples=n, sample_test=false)
-    values, _ = ref(/, nothing, o)
-    C = typeof(values)
+    initial, _ = ref(/, nothing, o)
+    C = Matrix{value_type}
+    values = initial::C
     refine = _chebtech_refine_callback(ref, /, o, C, true)
     callbacks = _ChebtechFitCallbacks{C,Float64}(nothing, refine, nothing, true)
     c, happy, _, _, last_values = _chebtech_adaptive_fit(_chebtech_native_family(T), callbacks, values,

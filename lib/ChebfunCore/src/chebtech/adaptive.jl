@@ -213,6 +213,8 @@ const TypedCallback{Y,A} = Core.OpaqueClosure{A,Y}
     end
 
     Base.@nospecializeinfer @noinline function (thunk::_ChebtechCallbackThunk{Y})(args...) where {Y}
+        # This fallback preserves the declared ABI when inference finds an
+        # always-throwing callback. Its erased call stays at the callback boundary.
         return thunk.f(args...)::Y
     end
 end
@@ -297,9 +299,9 @@ end
         # A return type assertion inside this closure trips Julia 1.11's
         # opaque closure inference. The concrete callable returns C.
         packet = Base.Experimental.@opaque A ((args...) -> sample(args...))
-        packet isa TypedCallback{C,A} && return packet
+        packet isa TypedCallback{C,A} && return packet::TypedCallback{C,A}
         # Preserve the declared signature even if a callback always throws.
-        return _chebtech_typed_callback(sample, C, A)
+        return _chebtech_typed_callback(sample, C, A)::TypedCallback{C,A}
     end
 else
     const _chebtech_batch_callback = _chebtech_typed_callback
@@ -450,6 +452,12 @@ function _chebtech_custom_batch(refine, op, previous::C, o, legacy) where {C}
     return _chebtech_same_samples(packed, previous)::C, false
 end
 
+struct _ChebtechConvergenceResult{R}
+    happy::Bool
+    cutoff::Int
+    tolerance::Union{Nothing,Vector{R}}
+end
+
 @noinline function _chebtech_converge_callback(o::ApproximationOptions{R}, ::Type{C}) where {R,C}
     check = (coeffs, values, scale, hscale) -> begin
         context = ConstructionContext(R; hscale, vscale=_chebtech_fit_metadata(values, scale))
@@ -457,17 +465,18 @@ end
         happy, cutoff = result
         tol = length(result) == 2 ? nothing : _chebtech_initial_scale(
             _chebtech_option_tol(R, result[3]), size(coeffs, 2))
-        (happy, Int(cutoff), tol)
+        _ChebtechConvergenceResult{R}(happy::Bool, cutoff, tol)
     end
-    return _chebtech_batch_callback(check, Tuple{Bool,Int,Union{Nothing,Vector{R}}}, Tuple{C,C,Vector{R},R})
+    return _chebtech_batch_callback(check, _ChebtechConvergenceResult{R}, Tuple{C,C,Vector{R},R})
 end
 
 _chebtech_numeric_options(o::ApproximationOptions{R,E,_ApproximationMode,_ApproximationMode}) where {R,E} = o
 function _chebtech_numeric_options(o::ApproximationOptions{R}) where {R}
+    refinement = o.refinement isa _ApproximationMode ? o.refinement : _NestedRefinement
+    convergence = o.convergence isa _ApproximationMode ? o.convergence : _StandardConvergence
     return ApproximationOptions(R; rtol=o.rtol, min_samples=o.min_samples, max_length=o.max_length,
         fixed_length=o.fixed_length, extrapolate=o.extrapolate, sample_test=o.sample_test, turbo=o.turbo,
-        refinement=o.refinement isa _ApproximationMode ? o.refinement : _NestedRefinement,
-        convergence=o.convergence isa _ApproximationMode ? o.convergence : _StandardConvergence)
+        refinement, convergence)::ApproximationOptions{R,typeof(o.rtol),_ApproximationMode,_ApproximationMode}
 end
 
 function _chebtech_fit_nodes(::Type{ChebTech1}, n, ::Type{Float32})
@@ -820,7 +829,8 @@ function _chebtech_convergence_check(F, callbacks, coeffs, values, hscale::R, sc
     converge = callbacks.converge
     if converge !== nothing
         # This opaque call invokes the user-supplied convergence test.
-        return converge(coeffs, values, scale, hscale)
+        result = converge(coeffs, values, scale, hscale)
+        return result.happy, result.cutoff, result.tolerance
     elseif o.convergence === _StandardConvergence
         return _chebtech_standard_fit(coeffs, hscale, scale, sample_scale, rtol, envelope)
     elseif o.convergence === _ClassicConvergence
@@ -881,7 +891,7 @@ function _chebtech_classic_fit(c, v, x, hscale::R, scale, rtol) where {R}
     end
 
     ac = abs.(c) ./ transpose(vscale)
-    all(j -> mmaximum(view(ac, n-test_length+1:n, j)) < tol[j], 1:m) ||
+    all(j -> (mmaximum(view(ac, n-test_length+1:n, j))::R) < tol[j], 1:m) ||
         return false, 0, tol
     last_large = findlast(i -> any(j -> ac[i, j] >= tol[j], 1:m), 1:n)
     last_large === nothing && return true, 1, tol
@@ -953,12 +963,15 @@ Base.@nospecializeinfer function _chebtech_turbo_fit(@nospecialize(op), c::C, fi
     R = real(T)
     n = fixed === nothing ? 2size(c, 1) : fixed
     n == 0 && return similar(c, 0, Base.tail(size(c))...)
-    rho = mexp(abs(mlog(eps(R))) / size(c, 1)) ^ (R(2) / 3)
+    rho = mexp(abs(_ol_log(eps(R))) / size(c, 1)) ^ (R(2) / 3)
     K = 4n
-    z = [rho * cis(R(2pi) * k / K) for k in 0:K-1]
+    two_pi = R(2pi)
+    z = [rho * cis(two_pi * k / K) for k in 0:K-1]
     x = [(zi + inv(zi)) / 2 for zi in z]
-    values = _chebtech_native_sample(op, x, R, Complex{R})
-    ndims(values) == ndims(c) && size(values, 2) == size(c, 2) ||
+    # The callback is erased here, but the contour samples have a fixed layout.
+    values = _chebtech_native_sample(op, x, R, Complex{R})::Union{Vector{Complex{R}},Matrix{Complex{R}}}
+    Q = C <: AbstractVector ? Vector{Complex{R}} : Matrix{Complex{R}}
+    values isa Q && size(values, 2) == size(c, 2) ||
         throw(DimensionMismatch("the callback changed the sample layout on the contour"))
     fourier = _chebtech_fftcols(_tomat(values); threading)
     out = similar(c, n, Base.tail(size(c))...)
@@ -1097,9 +1110,11 @@ Base.@nospecializeinfer function _chebtech_legacy_attempt(tech::Type{<:ChebTech}
     end
 end
 
-Base.@nospecializeinfer function _chebtech_resume_compat(tech, @nospecialize(op), values, data, pref)
-    f, last_values = _chebtech_legacy_populate(tech(), op, data, pref, values)
-    return f.ishappy ? f : _chebtech_unhappy(f, last_values, pref)
+Base.@nospecializeinfer @noinline function _chebtech_resume_compat(::Type{T}, @nospecialize(op),
+                                                                 values, data, pref) where {T<:ChebTech}
+    f, last_values = _chebtech_legacy_populate(T(), op, data, pref, values)
+    obj = f::T
+    return obj.ishappy ? obj : _chebtech_unhappy(obj, last_values, pref)
 end
 
 function _chebtech_legacy_result(tech, coeffs, happy, values, pref, value_type)

@@ -124,13 +124,15 @@ end
 
 # Legacy constructors and setters can narrow all-real complex data.
 function _chebfun_complex_storage!(f::ChebFun)
-    if f.pointValues isa Matrix{Float64}
-        setfield!(f, :pointValues, Matrix{ComplexF64}(f.pointValues))
+    values = f.pointValues
+    if values isa Matrix{Float64}
+        setfield!(f, :pointValues, Matrix{ComplexF64}(values))
     end
     for piece in f.funs
-        onefun = (piece::BndFun).onefun::ChebTech
-        if onefun.coeffs isa Matrix{Float64}
-            setfield!(onefun, :coeffs, Matrix{ComplexF64}(onefun.coeffs))
+        onefun = (piece::BndFun).onefun::Union{ChebTech1,ChebTech2}
+        coeffs = onefun.coeffs
+        if coeffs isa Matrix{Float64}
+            setfield!(onefun, :coeffs, Matrix{ComplexF64}(coeffs))
         end
     end
     return f

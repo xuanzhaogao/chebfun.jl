@@ -356,18 +356,23 @@ is given.
 function mifft(x::AbstractVecOrMat, args...)
     threading = _execution_threading()
     sym = false
-    a = Any[]
+    n = nothing
+    dim = nothing
+    positional = 0
     for v in args
         if v isa AbstractString
             lowercase(v) == "symmetric" ? (sym = true) :
                 lowercase(v) == "nonsymmetric" ? (sym = false) :
                 cheb_error("MATLAB:ifft:badFlag", "Unknown ifft flag '$v'.")
         else
-            push!(a, v)
+            positional += 1
+            if positional == 1
+                n = v
+            elseif positional == 2
+                dim = v
+            end
         end
     end
-    n = length(a) >= 1 ? a[1] : nothing
-    dim = length(a) >= 2 ? a[2] : nothing
     x = _fft_prep(_fft_pack_axes(x))
     dim === nothing && (dim = (x isa AbstractMatrix && size(x, 1) == 1) ? 2 : 1)
     dim == 2 && return permutedims(_mifft_transform(permutedims(x), n, sym, threading))

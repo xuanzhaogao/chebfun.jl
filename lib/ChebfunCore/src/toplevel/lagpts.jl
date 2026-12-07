@@ -1203,7 +1203,10 @@ function _lagpts_laguerreExp(n, compRepr, alpha)
     air = 1 / d .+ ak .* (d / 4)^(-1 / 3) .+ air
     bulk = bulk .+ t ./ d
 
-    w = [4 * d .* bes .^ alpha .* exp.(-bes) ./ (_lag_besselj.(alpha - 1, jak)) .^ 2 .* (1 .+ wbes);
+    # The positive Bessel roots keep these weights in real storage.
+    bessel = alpha isa Float64 ? [_lag_besselj(alpha - 1, x)::Float64 for x in jak] :
+                               _lag_besselj.(alpha - 1, jak)
+    w = [4 * d .* bes .^ alpha .* exp.(-bes) ./ bessel .^ 2 .* (1 .+ wbes);
         bulk .^ alpha .* exp.(-bulk) .* 2 .* pi .* sqrt.(t ./ (1 .- t)) .* (1 .+ wbulk);
         4^(1 / 3) .* air .^ (alpha + 1 / 3) .* exp.(-air) ./ (airyaiprime.(ak)) .^ 2]
     # For the Airy region, only O(n^{-4}) relative error for x and O(n^{-2/3}) for w as the latter are

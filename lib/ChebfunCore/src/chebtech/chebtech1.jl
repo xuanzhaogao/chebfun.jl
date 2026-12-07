@@ -143,11 +143,12 @@ function _chebtech_transform(::Type{ChebTech1}, values, ::Val{true}, threading)
     return _chebtech1_values_fft(values, threading)
 end
 
-@noinline function _chebtech1_values_fft(values::AbstractMatrix{T}, threading) where {T}
+# Keep the precision static in the rotation comprehensions on Julia 1.11.
+@noinline function _chebtech1_values_fft(values::AbstractMatrix{T}, threading,
+                                        ::Type{R}=real(T)) where {T,R}
     n = size(values, 1)
     isEven = _chebtech_reflection_zero(-, values)
     isOdd = _chebtech_reflection_zero(+, values)
-    R = real(eltype(values))
     w = [2 * _chebtech1_fft_rotation(k, n, R) for k in 0:n-1]
     fft_values = narrowreal(values)
     tmp = [fft_values[n:-1:1, :]; fft_values]
@@ -187,12 +188,12 @@ function _chebtech_transform(::Type{ChebTech1}, coeffs, ::Val{false}, threading)
     return _chebtech1_coeffs_fft(coeffs, threading)
 end
 
-@noinline function _chebtech1_coeffs_fft(coeffs::AbstractMatrix{T}, threading) where {T}
+@noinline function _chebtech1_coeffs_fft(coeffs::AbstractMatrix{T}, threading,
+                                        ::Type{R}=real(T)) where {T,R}
     n, m = size(coeffs)
     isEven = @views map(_chebtech_zero_max, eachcol(coeffs[2:2:end, :]))
     isOdd = @views map(_chebtech_zero_max, eachcol(coeffs[1:2:end, :]))
     # The zero phase is positive in MATLAB's negative rotation vector.
-    R = real(eltype(coeffs))
     w = [_chebtech1_fft_rotation(k, n, R) / 2 for k in 0:-1:(1-2n)]
     w[1] = 2 * w[1]
     w[n+1] = 0

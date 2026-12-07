@@ -10,6 +10,15 @@ struct _AdaptiveErasedCallback
 end
 (op::_AdaptiveErasedCallback)(x) = op.f(x)
 
+@testset "first-kind FFT fallback inference" begin
+    for T in (Float32, Float64, ComplexF32, ComplexF64)
+        data = reshape(T.(1:17), :, 1)
+        coeffs = @inferred ChebfunCore._chebtech1_values_fft(data, false)
+        @test coeffs isa Matrix{T}
+        @test @inferred(ChebfunCore._chebtech1_coeffs_fft(coeffs, false)) isa Matrix{T}
+    end
+end
+
 @testset "adaptive construction" begin
     for F in (Chebyshev1, Chebyshev2), T in (Float32, Float64, ComplexF32, ComplexF64)
         R = real(T)

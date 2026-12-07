@@ -106,8 +106,7 @@ Base.@nospecializeinfer function chebfun_getValuesAtBreakpoints(funs, ends = not
     if strict_shape && size(v) != (numFuns + 1, numCols)
         throw(DimensionMismatch("the callback changed shape at the breakpoints"))
     end
-    T = promote_type(Float64, eltype(v))
-    vals = zeros(T, numFuns + 1, numCols)
+    vals = similar(v, numFuns + 1, numCols)
     vals[1:numFuns+1, :] = size(v, 2) == numCols ? v : repeat(v[:, 1:1], 1, numCols)
 
     # Replace NaN values with left and right values:
@@ -148,7 +147,7 @@ Base.@nospecializeinfer function _chebfun_safeevalop(@nospecialize(op), x::Abstr
     catch err
         (err isa DomainError || err isa InexactError) || rethrow()
         op isa VecOp && rethrow()
-        vals = Any[]
+        vals = NumMat[]
         for xk in x
             vk = try
                 _chebtech_legacy_samples(op, [xk], detect_complex, storage_type)
@@ -159,8 +158,8 @@ Base.@nospecializeinfer function _chebfun_safeevalop(@nospecialize(op), x::Abstr
             push!(vals, vk)
         end
         m = maximum(size(v, 2) for v in vals)
-        vals = [size(v, 2) == m ? v : fill(v[1], 1, m) for v in vals]
-        out = reduce(vcat, vals)
+        batches = NumMat[size(v, 2) == m ? v : fill(v[1], 1, m) for v in vals]
+        out = reduce(vcat, batches)::NumMat
         return detect_complex && eltype(out) <: Complex ? Matrix{ComplexF64}(out) : floatmat(out)
     end
 end
