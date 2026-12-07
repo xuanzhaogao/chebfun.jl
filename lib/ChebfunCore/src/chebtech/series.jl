@@ -190,10 +190,10 @@ _chebtech_series_tech(::Type{Chebyshev2}) = ChebTech2
 _chebtech_native_family(::Type{ChebTech1}) = Chebyshev1
 _chebtech_native_family(::Type{ChebTech2}) = Chebyshev2
 
-function _chebtech_series_transform(F, u::AbstractVector{T}, dir, threading) where {T}
+function _chebtech_series_transform(F::Type{S}, u::AbstractVector{T}, dir, threading) where {S,T}
     return vec(_chebtech_series_transform(F, _tomat(u), dir, threading))::Vector{T}
 end
-function _chebtech_series_transform(F, u::AbstractMatrix{T}, dir, threading) where {T}
+function _chebtech_series_transform(F::Type{S}, u::AbstractMatrix{T}, dir, threading) where {S,T}
     (isempty(u) || size(u, 1) == 1) && return Matrix{T}(u)
     tech = _chebtech_series_tech(F)
     v = _tomat(u)
@@ -207,7 +207,10 @@ function _chebtech_series_transform(F, u::AbstractMatrix{T}, dir, threading) whe
     return dest
 end
 
-function _chebtech_fit_transform(F, legacy::Bool, values::C, dir, threading) where {C}
+_chebtech_fit_transform(F::Type{S}, ::Bool, values::Vector, dir, threading) where {S} =
+    _chebtech_series_transform(F, values, dir, threading)
+
+function _chebtech_fit_transform(F::Type{S}, legacy::Bool, values::C, dir, threading) where {S,C<:Matrix}
     if legacy
         out = _chebtech_legacy_fit_transform(_chebtech_series_tech(F), values, dir, threading)
         return out isa C ? out : C(out)
@@ -215,7 +218,7 @@ function _chebtech_fit_transform(F, legacy::Bool, values::C, dir, threading) whe
     return _chebtech_series_transform(F, values, dir, threading)::C
 end
 
-function _chebtech_legacy_fit_transform(T, values, dir, threading)
+function _chebtech_legacy_fit_transform(T::Type{S}, values::AbstractMatrix, dir, threading) where {S}
     size(values, 1) <= 1 && return values
     if T === ChebTech2
         # Keep one batched transform, with FFTW selecting threads by size.

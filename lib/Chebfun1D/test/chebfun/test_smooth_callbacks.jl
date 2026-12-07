@@ -116,6 +116,64 @@ end
     @test isreal(complex_fit)
     @test coefficients(complex_fit, 1) == coefficients(real_fit, 1)
     @test eltype(coefficients(complex_fit, 1)) === ComplexF64
+
+    # The FFTW 3.3.8 fallback must also give real values to legacy callbacks.
+    fit = chebfun(x -> ComplexF64(2 + exp(x)), [-1, 1], 17, "chebkind", 1)
+    twice(x::Float64) = 2x
+    @test isreal(fit)
+    @test compose(fit, twice)(0.25) ≈ twice(2 + exp(0.25)) atol=64eps()
+    @test Chebfun1D.reallog(fit)(0.25) ≈ log(2 + exp(0.25)) atol=64eps()
+    @test eltype(coefficients(fit, 1)) === ComplexF64
+end
+
+@testset "Legacy hooks receive real arrays from real-valued fits" begin
+    for kind in (1, 2)
+        sizes = Int[]
+        function happy(f, values::Matrix{Float64}, data, pref)
+            @test isreal(f)
+            @test eltype(f.coeffs) === Float64
+            @test only(data.vscale) ≈ maximum(abs, values) rtol=8eps()
+            push!(sizes, size(values, 1))
+            return length(sizes) == 2, 3
+        end
+        f = chebfun(x -> complex(1 + x^2), [-1, 1], "chebkind", kind,
+                    "happinessCheck", happy)
+        @test sizes == [17, kind == 1 ? 51 : 33]
+        @test eltype(coefficients(f, 1)) === ComplexF64
+        @test f(0.25) ≈ 1.0625 atol=8eps()
+    end
+
+    seen = Int[]
+    function refiner(op, previous::Matrix{Float64}, pref)
+        push!(seen, size(previous, 1))
+        n = isempty(previous) ? 17 : 33
+        return complex.(1 .+ chebpts(n).^2), false
+    end
+    f = chebfun(x -> complex(1 + x^2), [-1, 1], "refinementFunction", refiner,
+                "happinessCheck", (f, v::Matrix{Float64}, d, p) -> (size(v, 1) == 33, 3))
+    @test seen == [0, 17]
+    @test eltype(coefficients(f, 1)) === ComplexF64
+    @test f(0.25) ≈ 1.0625 atol=8eps()
+end
+
+@testset "Legacy root filters receive a real polynomial" begin
+    fit = chebfun(x -> complex(x - 0.25), [-1, 1])
+    function filter_root(r::Vector{Float64}, tech)
+        @test tech.coeffs isa Matrix{Float64}
+        return r
+    end
+    @test roots(fit.funs[1], "filter", filter_root) ≈ [0.25] atol=8eps()
+    @test eltype(coefficients(fit, 1)) === ComplexF64
+end
+
+@testset "Real-only operations on exactly real complex fits" begin
+    jump = chebfun(x -> complex(x < 0 ? -1.0 : 1.0), [-1, 0, 1], "extrapolate", true)
+    @test roots(jump) == [0.0]
+    x = chebfun(t -> complex(t), [-1, 1])
+    y = chebfun(t -> complex(2 + t), [-1, 1])
+    @test atan(x, y)(0.25) ≈ atan(0.25, 2.25) atol=16eps()
+    @test inv(y)(2.25) ≈ 0.25 atol=16eps()
+    @test eltype(coefficients(y, 1)) === ComplexF64
 end
 
 @testset "Typed pieces validate midpoint samples and share a width" begin

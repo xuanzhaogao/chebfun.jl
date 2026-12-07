@@ -22,8 +22,11 @@ columns (padded with NaN) are the roots of the columns of `f`.
 function roots(f::ChebTech, varargin...)
     isempty(f) && return Float64[]
     c = f.coeffs
-    if isempty(varargin) && c isa Matrix{Float64}
-        return _chebtech_default_roots(typeof(f), c)
+    if isempty(varargin)
+        coeffs = narrowreal(c)
+        if coeffs isa Matrix{Float64}
+            return _chebtech_default_roots(typeof(f), coeffs)
+        end
     end
     if size(c, 2) == 1
         return _roots_scalar(f, varargin...)
@@ -94,6 +97,8 @@ function _roots_scalar(f::ChebTech, varargin...)
         end
     end
 
+    # Real polynomials use the real colleague algorithm and filter arguments.
+    f = _chebtech_legacy_real(f)
     # Get scaled coefficients for the recursive call:
     c = vec(f.coeffs ./ vscale(f))
 
@@ -103,7 +108,7 @@ function _roots_scalar(f::ChebTech, varargin...)
     # Try to filter out spurious roots:
     if !_isemptyval(rootsPref.filter)
         r = msort(r)
-        r = rootsPref.filter(r, f)
+        r = rootsPref.filter(r, f)  # Optional user-supplied legacy filter.
     end
 
     # Prune the roots, if required:
@@ -496,7 +501,8 @@ function isdecay(f::ChebTech)
     out = zeros(2, size(f, 2))
     tol = 1e2 * eps() .* vscale(f)
     if length(f) == 1
-        mask = vec((f.coeffs .< tol) .| (f.coeffs .== 0))
+        c = narrowreal(f.coeffs)
+        mask = vec((c .< tol) .| (c .== 0))
         if any(mask)
             out[:, mask] .= 1
         end

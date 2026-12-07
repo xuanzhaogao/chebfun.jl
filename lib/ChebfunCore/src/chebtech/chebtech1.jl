@@ -176,7 +176,7 @@ Port of `chebtech1.coeffs2vals`: Chebyshev coefficients -> values at
 function coeffs2vals(::Type{ChebTech1}, coeffs::AbstractMatrix)
     coeffs = _tomat(coeffs)
     n, m = size(coeffs)
-    n <= 1 && return _fft_prep(coeffs)
+    n <= 1 && return narrowreal(_fft_prep(coeffs))
     coeffs = _chebtech1_fft_input(coeffs)
     return narrowreal(_chebtech_transform(ChebTech1, coeffs, Val(false), _execution_threading()))
 end
@@ -190,6 +190,9 @@ end
 
 @noinline function _chebtech1_coeffs_fft(coeffs::AbstractMatrix{T}, threading,
                                         ::Type{R}=real(T)) where {T,R}
+    if T <: Complex && isreal(coeffs)
+        return Matrix{T}(_chebtech1_coeffs_fft(real.(coeffs), threading, R))
+    end
     n, m = size(coeffs)
     isEven = @views map(_chebtech_zero_max, eachcol(coeffs[2:2:end, :]))
     isOdd = @views map(_chebtech_zero_max, eachcol(coeffs[1:2:end, :]))

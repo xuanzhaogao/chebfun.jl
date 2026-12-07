@@ -259,6 +259,18 @@ end
     end
 end
 
+@testset "vector-backed adaptive fits infer both transform directions" begin
+    opts = ApproximationOptions(; refinement=:resampling)
+    oscillating(::Type{T}) where {T} = x -> T(sin(50x))
+    for F in (Chebyshev1, Chebyshev2), T in (Float64, ComplexF64)
+        fit = @inferred _adaptive_typed(F, oscillating(T), opts, T)
+        @test coefficients(fit) isa Vector{T}
+        @test (@inferred samplevalues(fit)) isa Vector{T}
+        @test fit.ishappy
+        @test fit(0.25) ≈ sin(12.5) atol=64eps()
+    end
+end
+
 @testset "adaptive construction against MATLAB R2025a" begin
     # Output at x=.375 from chebtech1/2 with the listed preferences.
     # Three first-kind tails at roundoff require the comparison FFT backend.

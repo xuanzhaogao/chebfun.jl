@@ -368,8 +368,8 @@ function overlap(f::Union{ChebFun,Quasimatrix}, g::Union{ChebFun,Quasimatrix})
     end
 
     # Get the domains:
-    fDom = domain(f)
-    gDom = domain(g)
+    fDom = domain(f)::Vector{Float64}
+    gDom = domain(g)::Vector{Float64}
 
     if f isa ChebFun && g isa ChebFun
         if length(fDom) == length(gDom) && all(fDom .== gDom)
@@ -378,13 +378,13 @@ function overlap(f::Union{ChebFun,Quasimatrix}, g::Union{ChebFun,Quasimatrix})
         end
         # Tweak domain to allow for some tolerance:
         f, g, _, _ = tweakDomain(f, g)
-        fDom = domain(f)
-        gDom = domain(g)
+        fDom = domain(f)::Vector{Float64}
+        gDom = domain(g)::Vector{Float64}
     else
         g, _, _, _ = tweakDomain(g, fDom)
-        gDom = domain(g)
+        gDom = domain(g)::Vector{Float64}
         f, _, _, _ = tweakDomain(f, gDom)
-        fDom = domain(f)
+        fDom = domain(f)::Vector{Float64}
     end
 
     # Take the union of the domains:

@@ -2,11 +2,13 @@
 
 # Evaluate a compose op at a matrix of values (MATLAB `feval(op, V)`).
 function _composeEval(op, V::AbstractMatrix)
+    V = narrowreal(V)
     size(V, 2) == 1 && return evalop(op, vec(V))
     return floatmat(applyelem(op, V))
 end
-_composeEval(op::ChebTech, V::AbstractMatrix) = floatmat(feval(op, V))
-_composeEval(op, V::AbstractMatrix, W::AbstractMatrix) = floatmat(applyelem(op, V, W))
+_composeEval(op::ChebTech, V::AbstractMatrix) = floatmat(feval(op, narrowreal(V)))
+_composeEval(op, V::AbstractMatrix, W::AbstractMatrix) =
+    floatmat(applyelem(op, narrowreal(V), narrowreal(W)))
 
 _isemptyg(g) = g === nothing || (g isa AbstractArray && isempty(g)) || (g isa ChebTech && isempty(g))
 

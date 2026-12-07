@@ -7,7 +7,12 @@ import FastTransforms
 # Cache methods shared by several Chebfun packages after all packages and
 # FastTransforms have installed their methods.
 @setup_workload begin
+    # Linearization needs the two-argument derivative after all packages load.
+    precompile(diff, (ChebFun, Int))
+
     @compile_workload begin
+        # Exercise variable-coefficient linearization with the full method table.
+        chebop((x, u) -> diff(u, 2) + x*u, [-1, 1], "dirichlet") \ 1
         d = [-1.0, 0.0, 1.0]
         e = [-1.0, 0.25, 1.0]
         A = hcat(chebfun(cos, d), chebfun(sin, e), chebfun(exp, d))

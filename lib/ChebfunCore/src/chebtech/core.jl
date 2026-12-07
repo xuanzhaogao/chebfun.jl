@@ -177,7 +177,8 @@ Base.@nospecializeinfer function _chebtech_construct(T::Type{<:ChebTech}, @nospe
     # Force a fixed length if requested:
     if !(isnumeric_op(op) || op isa ValsCoeffs) && !isnan(pref.fixedLength) && !pref.useTurbo
         sampler = _ChebtechLegacySampler(op, data)
-        op = _chebtech_sample(sampler, _chebtech_fit_nodes(T, Int(pref.fixedLength), Float64), 0, _ChebtechFullGrid)
+        n = Int(pref.fixedLength)::Int
+        op = _chebtech_sample(sampler, _chebtech_fit_nodes(T, n, Float64), 0, _ChebtechFullGrid)
     end
 
     # Actual construction takes place here:
@@ -350,7 +351,8 @@ Base.@nospecializeinfer function refine(T::Type{<:ChebTech}, @nospecialize(op), 
     elseif refFunc isa Union{AbstractString,Symbol} && lowercase(String(refFunc)) == "resampling"
         values, giveUp = _chebtech_refine_legacy(T, sampler, values, pref, _ResamplingRefinement)
     else
-        raw, giveUp = refFunc(op, values, pref)
+        # The legacy callback may accept only the real view of the previous grid.
+        raw, giveUp = refFunc(op, narrowreal(values), pref)
         if !giveUp && sampler.strict_shape && !isempty(values) && size(raw, 2) != size(values, 2)
             throw(DimensionMismatch("custom refinement changed the component width"))
         end
@@ -419,6 +421,7 @@ Base.@nospecializeinfer function happinessCheck(f::ChebTech, @nospecialize(op = 
     data.vscale = mmax(data.vscale, vscale(f))
 
     hc = pref.happinessCheck
+    values = narrowreal(values)
     if hc isa Union{AbstractString,Symbol}
         h = lowercase(String(hc))
         if h == "standard"
@@ -432,10 +435,10 @@ Base.@nospecializeinfer function happinessCheck(f::ChebTech, @nospecialize(op = 
         elseif h == "plateau"
             ishappy, cutoff = plateauCheck(f, values, data, pref)
         else
-            ishappy, cutoff = getfield(@__MODULE__, Symbol(hc))(f, values, data, pref)
+            ishappy, cutoff = _chebtech_call_legacy_check(hc, f, values, data, pref)
         end
     else
-        ishappy, cutoff = hc(f, values, data, pref)
+        ishappy, cutoff = _chebtech_call_legacy_check(hc, f, values, data, pref)
     end
 
     # Check also that sampleTest is happy:
@@ -447,6 +450,20 @@ Base.@nospecializeinfer function happinessCheck(f::ChebTech, @nospecialize(op = 
         end
     end
     return ishappy, cutoff
+end
+
+function _chebtech_legacy_real(f::ChebTech)
+    coeffs = narrowreal(f.coeffs)
+    coeffs === f.coeffs && return f
+    g = copy(f)
+    setfield!(g, :coeffs, coeffs)
+    return g
+end
+
+function _chebtech_call_legacy_check(hc, f::ChebTech, values, data, pref)
+    check = hc isa Union{AbstractString,Symbol} ? getfield(@__MODULE__, Symbol(hc)) : hc
+    # Preferences can contain a user-defined check with the legacy signature.
+    return check(_chebtech_legacy_real(f), values, data, pref)
 end
 
 # A tolerance (scalar or vector) as a 1 x m Float64 row.

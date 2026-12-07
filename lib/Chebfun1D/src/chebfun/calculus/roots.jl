@@ -95,7 +95,9 @@ function _roots_columnRoots(f::ChebFun, rootsPref)
             index = abs.(f.pointValues[k+1, :]) .< vtol    # Include if zero pointValues
         end
         if rootsPref.jumpRoot && k < numFuns                # Or a change in sign in a jump
-            index = index .| vec(rowmat(rval(funs[k])) .* rowmat(lval(funs[k+1])) .<= 0)
+            right = narrowreal(rowmat(rval(funs[k])))
+            left = narrowreal(rowmat(lval(funs[k+1])))
+            index = index .| vec(right .* left .<= 0)
         end
         if !isempty(r)                                      # But not if already a root!
             mx = mmaximum(r; dims = 1)
